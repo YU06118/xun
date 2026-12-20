@@ -66,9 +66,9 @@ func _run() -> void:
 		print("[m3-03-shot] 醉生快照 intox=%.3f edge=%.3f scale=%.2f" % [snap["intox"], snap["edge"], snap["filter_scale"]])
 	await _shoot("m3_03_world_dead_drunk")
 
-	# ③ 滤镜系数 0%：主滤镜（模糊/重影/双影/暖调）关闭，仅保留边缘提示
+	# ③ 滤镜系数 0%：主滤镜（模糊/重影/双影/暖调）关闭，仅保留边缘提示；等主滤镜完全沉降（3s）
 	gs.call("set_intox_filter_scale", 0.0)
-	await _wait(2.0)
+	await _wait(3.0)
 	if fx != null:
 		var snap: Dictionary = fx.call("get_state_snapshot")
 		print("[m3-03-shot] 系数0 快照 intox=%.3f edge=%.3f scale=%.2f" % [snap["intox"], snap["edge"], snap["filter_scale"]])

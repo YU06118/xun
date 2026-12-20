@@ -14,9 +14,9 @@
 | `xun/scripts/ui/pause_menu.gd` | 「醉意滤镜强度」HSlider（0–100%）+ 百分比文案；`_refresh_filter()` / `_on_filter_scale_changed()`；open/refresh 同步；滑条 mouse_filter 恢复 STOP |
 | `xun/scripts/ui/hud.gd` | 霸体轻量提示 `_armor_label`（大醉跨档 3 秒内显示，其余隐藏）；`_current_player()` 辅助取 Battle/World 玩家 |
 | `xun/scripts/main.gd` | 饮酒打断判定接入霸体：霸体期间受击不 `_interrupt_drink`，不白喝 |
-| `xun/tests/test_m3_03_intox_filter.gd` | headless 自测，109 条断言 |
+| `xun/tests/test_m3_03_intox_filter.gd` | headless 自测，120 条断言 |
 | `xun/tests/run_m3_03_regression.ps1` | 全量回归脚本（15 项） |
-| `xun/tests/bench_60fps.gd` | 新增 `intox90` 段（intoxication=90 常驻全屏 shader 采样） |
+| `xun/tests/bench_60fps.gd` | 不限帧 + 禁 vsync；三段（world_idle / battle_burn / intox90）记录帧数、平均 fps、p95 帧时 |
 | `xun/tests/capture_m3_03_filter.gd` | 三屏 1080p 截图脚本 |
 
 数据表（`tools/build_data.py`、CSV）本次未改动；`hidden_objects` 表尚未落地，起始区用代码内置 3 个占位。
@@ -62,25 +62,26 @@
 - **强度公式**：最终主滤镜强度 = 档位基础强度 × 用户设置系数（0–1）× 模式系数（菜单/面板弱化，世界/战斗 1.0）。
 - **档位基础强度**：清醒 0.0 / 微醺 0.18 / 半醉 0.42 / 大醉 0.68 / 醉生 1.0。
 - **最低档行为**：设置系数拉到 0% 时，主滤镜（边缘模糊、酒红重影、双通道错位、暖调、双影）全部关闭；仅保留独立的边缘提示通道 `edge_strength`（封顶 0.12），即轻微暖边/暗角，不做模糊与双影。
-- **层级与共存**：滤镜 CanvasLayer `layer=4`，位于世界层之上、HUD 层之下；HUD 文字不被糊（大醉「UI 略模糊」只作用于 3D/世界层）。与失魂灰屏、报应红边、低血红晕各自独立通道，叠加不冲突；世界与战斗场景都生效。
+- **层级与共存**：滤镜 CanvasLayer `layer=4`，位于世界层之上、HUD 层之下。本版按 HUD 可读性优先，大醉「UI 略模糊」只对世界/3D 层做重影与模糊，不糊 HUD 文字；与失魂灰屏、报应红边、低血红晕各自独立通道，叠加不冲突；世界与战斗场景都生效。
 - **平滑**：显示值按各自速度平滑逼近目标，切换档位不跳变。
 
 ### 6. 设置持久化
 
 - **位置**：`GameState.settings["intox_filter_scale"]`（0–1，默认 1.0），随 `to_dict/from_dict` 进存档。
-- **容错**：旧档缺 `settings` 或缺该字段、或值损坏（非数值/越界），回落默认 1.0，不崩。
+- **容错口径**：数值越界钳制到 0–1；非数值 / NaN / Inf 回落默认 1.0，不进 clampf；旧档缺 `settings` 或缺字段同样回落 1.0，不崩。
 - **生效**：暂停菜单滑条 0–100%，拖动立即写入并刷新；打开暂停菜单时从当前设置同步滑条与文案。
 
 ## 三、测试与回归
 
-新测试 `tests/test_m3_03_intox_filter.gd`：**109 条断言，全部通过**。覆盖：
+新测试 `tests/test_m3_03_intox_filter.gd`：**120 条断言，全部通过**。覆盖：
 
 - 五档边界（19/20、39/40、59/60、84/85、100）与每档攻击/暴击/移速数值，加成只乘一次；
 - 跨入大醉触发 3 秒霸体、同档不重复刷新；霸体期间受击伤害照常但不硬直/不击退/不闪白；霸体期间饮酒不被打断、不记白喝；霸体到期失效、离开再进可再触发；半醉不触发霸体；
-- 半醉翻滚结束窗口内出手走醉步追斩，倍率 1.25 / 范围 1.18 正确；清醒、微醺不可用；
-- 隐藏物按档位可见：大醉见 level 1、醉生见 level 2，`is_hidden_visible` 口径；
-- 滤镜强度计算：0 / 50 / 100% 系数下各档强度正确；最低档主滤镜≈0、仅留边缘提示；
-- 设置持久化往返；旧档缺 settings / 损坏值回落 1.0；
+- 半醉翻滚结束窗口内出手走醉步追斩，伤害 = 普攻×1.25、范围 = 90×1.18 分别断言；清醒、微醺不可用；
+- 真实战斗结算路径断言：基础普攻 = 攻×(1−减伤)×(1+等级压制)；雷音特攻 ×1.3、黄泉特攻 ×1.5 各只乘一次（不平方、不同阵营不叠加）；
+- 隐藏物按档位可见：大醉见 level 1、醉生见 level 2；未达档位对象不进可见名单（名牌层数据源口径）；
+- 滤镜强度计算：0 / 50 / 100% 系数下各档强度正确；最低档主滤镜≈0、仅留边缘提示；菜单/面板模式系数弱化；
+- 设置持久化往返；旧档缺 settings / 损坏值 / NaN / Inf 回落 1.0；
 - HUD 档位名与 GameState 档位一致。
 
 全量回归（`run_m3_03_regression.ps1`，headless，退出码 0，无 SCRIPT ERROR）：
@@ -101,17 +102,19 @@
 | test_soul_loss | 0 | 75 checks, 0 failed |
 | test_wine_effects | 0 | 检查 68 项，失败 0 项，TEST_RESULT=PASS |
 | test_m3_02_drink_slot | 0 | pass=58 fail=0 |
-| test_m3_03_intox_filter | 0 | pass=109 fail=0 |
+| test_m3_03_intox_filter | 0 | pass=120 fail=0 |
 
 ## 四、性能（bench_60fps.gd，三段）
 
-| 分段 | 帧率 | 门槛 |
-| --- | --- | --- |
-| world_idle | 60.0 fps | ≥57 |
-| battle_burn | 60.0 fps | ≥57 |
-| intox90（intoxication=90 常驻全屏 shader） | 60.0 fps | ≥57 |
+测量方式：真实渲染窗口（非 headless），opengl3 驱动，1280×720，`--disable-vsync`；脚本内 `Engine.max_fps=0` 并 `VSYNC_DISABLED`，不限帧；每段预热 15 帧后采样 2 秒，记录帧数、平均 fps 与 p95 帧时（ms，帧间隔排序取 95 分位）。
 
-三段均达标。headless 下按 vsync 60 封顶，未在独显满负载下复测；醉生档全屏 shader 采样步数未出现跌帧。
+| 分段 | 帧数 | 平均 fps | p95 帧时 | 门槛 |
+| --- | --- | --- | --- | --- |
+| world_idle | 224 | 111.8 fps | 12.23 ms | ≥57 fps 且 p95 ≤20 ms |
+| battle_burn | 211 | 105.4 fps | 10.33 ms | ≥57 fps 且 p95 ≤20 ms |
+| intox90（intoxication=90 常驻全屏 shader） | 162 | 80.9 fps | 13.41 ms | ≥57 fps 且 p95 ≤20 ms |
+
+三段均达标（fps ≥57、p95 ≤20 ms）。醉生档全屏 shader 帧率最低但仍有 80.9 fps，未出现跌帧；shader 采样步数无需下调。
 
 ## 五、截图（1920×1080，已逐张 Read 目视核对）
 
@@ -119,15 +122,16 @@
   `D:\文档\游戏文件\游戏骨架\xun\docs\qa\screenshots_v3\m3_03_world_sober.png`
 - 醉生（醉意 90）：暖调 + 边缘重影 + 双影满幅，HUD 文字仍可读：
   `D:\文档\游戏文件\游戏骨架\xun\docs\qa\screenshots_v3\m3_03_world_dead_drunk.png`
-- 滤镜系数 0%：主滤镜退净，仅保留边缘暖边/暗角：
+- 滤镜系数 0%：主滤镜等待 3 秒完全沉降后截取，仅保留边缘暖边/暗角：
   `D:\文档\游戏文件\游戏骨架\xun\docs\qa\screenshots_v3\m3_03_filter_zero.png`
 
-对比结论：醉生档相对清醒档暖红边与重影可辨；0% 档画面回到清晰锐利，只剩极淡边缘提示；HUD 名牌、任务追踪、酒槽文字未被糊到不可读。
+对比结论：醉生档相对清醒档暖红边与重影可辨；0% 档画面回到清晰锐利，中心无残留暖调/重影，只剩极淡边缘提示；HUD 名牌、任务追踪、酒槽文字未被糊到不可读。
 
 ## 六、遗留与边界
 
 - 隐藏物本次只做可见性与名称提示，未接交互/拾取/奖励；`hidden_objects` 数据表尚未落地，起始区 3 个占位为代码内置，M4 技能系统扩展时再补表与交互。
 - 醉步追斩目前只接普攻攻击请求，招式变体/伤害类型/动画留待 M4 技能系统；档位判定接口已留好。
 - 霸体为 3 秒定时状态，离档不提前清；若设计要求离档即失效，后续改 `_tick_timers` 判定即可。
-- bench 在 headless vsync 封顶下测得 60.0，未代表独显实机满负载帧率；如后续要压画质，先看 shader 采样步数（边缘 8 点采样 + 双影）。
+- 本次交叉验证处置：删除 `atmosphere.gd` 已无引用的 `INTOX_FLOOR` 死常量；设置容错改为非有限/非数值回落 1.0、越界钳制 0–1；派生伤害与范围分别断言；补战斗结算倍率单乘、隐藏物名单口径、菜单/面板弱化用例。
+- bench 在本机 opengl3 窗口测得（见 §四），未代表其他独显实机满负载帧率；如后续要压画质，先看 shader 采样步数（边缘 8 点采样 + 双影）。
 - 本轮未做 M3-4 复苏度/祟醒、M3-5 酿酒；相关入口与数据未改动。

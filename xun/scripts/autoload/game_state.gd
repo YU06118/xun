@@ -197,11 +197,15 @@ func is_hidden_visible(obj: Dictionary, tier_id: String = "") -> bool:
 	return reveal <= intox_tier_level(tier_id)
 
 
-## 醉意滤镜强度系数（0–1，默认 1.0）；非法/缺省值回落到 1.0（旧档容错）。
+## 醉意滤镜强度系数（0–1，默认 1.0）；非数值 / NaN / Inf 回落 1.0，越界钳制到 0–1（旧档容错）。
 func get_intox_filter_scale() -> float:
 	var v: Variant = settings.get("intox_filter_scale", 1.0)
-	var f: float = float(v) if v is int or v is float else 1.0
-	return clampf(f, 0.0, 1.0)
+	if v is int or v is float:
+		var f: float = float(v)
+		if not is_finite(f):
+			return 1.0
+		return clampf(f, 0.0, 1.0)
+	return 1.0
 
 
 func set_intox_filter_scale(value: float) -> void:
@@ -450,5 +454,7 @@ func _load_settings(saved: Variant) -> Dictionary:
 	var out: Dictionary = defaults.duplicate(true)
 	var raw: Variant = saved.get("intox_filter_scale", 1.0)
 	if raw is int or raw is float:
-		out["intox_filter_scale"] = clampf(float(raw), 0.0, 1.0)
+		var f: float = float(raw)
+		if is_finite(f):
+			out["intox_filter_scale"] = clampf(f, 0.0, 1.0)
 	return out

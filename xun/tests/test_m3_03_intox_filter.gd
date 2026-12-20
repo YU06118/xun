@@ -5,8 +5,9 @@ extends SceneTree
 ## 2) 跨入大醉触发 3 秒霸体，不重复触发；霸体期间受击不硬直/不击退/不打断饮酒、不白喝；
 ## 3) 半醉及以上翻滚结束窗口内派生「醉步追斩」，倍率/范围正确；清醒/微醺不可用；
 ## 4) 隐藏物按档位可见（大醉部分、醉生全部），is_hidden_visible 口径；
-## 5) 滤镜强度 = 档位基础 × 设置系数（0/50/100），最低档只留边缘提示；设置持久化往返与旧档容错；
-## 6) HUD 档位名与 GameState 一致。
+## 5) 滤镜强度 = 档位基础 × 设置系数（0/50/100），最低档只留边缘提示；菜单/面板模式弱化；设置持久化往返与旧档容错（含 NaN/Inf）；
+## 6) 真实战斗结算路径断言暴击/雷音/黄泉特攻倍率只乘一次；隐藏物不进不可见名单；
+## 7) HUD 档位名与 GameState 一致。
 ## 注意：--script 模式下 autoload 不以全局名注册，统一 root.get_node_or_null 取。
 
 const AtmosphereScript := preload("res://scripts/fx/atmosphere.gd")
@@ -45,6 +46,11 @@ func _ok(cond: bool, label: String) -> void:
 
 func _near(a: float, b: float, tol: float) -> bool:
 	return absf(a - b) <= tol
+
+
+## 与 BattleManager._standard_defense 同口径（40 + 等级增量×7.5）。
+func _std_defense(level: int) -> float:
+	return 40.0 + clampf(float(level) - 1.0, 0.0, 59.0) * 7.5
 
 
 func _settle(frames: int = 2) -> void:
@@ -211,11 +217,12 @@ func _run() -> void:
 	if not captured.is_empty():
 		var combo: Dictionary = captured[captured.size() - 1]
 		_ok(str(wp.get("last_attack_variant")) == "drunk_step", "半醉走醉步追斩派生（variant=%s）" % str(wp.get("last_attack_variant")))
-		var base_atk: int = int(_gs.hero.get("attack", 120))
-		var base_dmg: int = int(round(float(base_atk) * 1.18))
+		# 派生伤害 = 当前普攻伤害 ×1.25（范围倍率不折进伤害）；reach = 90×1.18 单独断言
+		var base_dmg: int = int(wp.call("get_attack_damage"))
 		var expected_combo: int = int(round(float(base_dmg) * 1.25))
 		_ok(int(combo.get("damage", 0)) == expected_combo, "派生伤害 = 普攻×1.25（%d，期望 %d）" % [int(combo.get("damage", 0)), expected_combo])
-		_ok(float(combo.get("reach", 0.0)) > 90.0, "派生范围大于普攻（reach=%.1f）" % float(combo.get("reach", 0.0)))
+		var expected_reach: float = 90.0 * 1.18
+		_ok(_near(float(combo.get("reach", 0.0)), expected_reach, 0.01), "派生范围 = 90×1.18（reach=%.1f，期望 %.1f）" % [float(combo.get("reach", 0.0)), expected_reach])
 		_ok(float(wp.call("get_dodge_combo_window")) <= 0.0, "派生出手后窗口清零，不连段")
 
 	# 微醺 / 清醒：不可用
@@ -232,6 +239,56 @@ func _run() -> void:
 		wp.call("try_attack")
 		await _settle(1)
 		_ok(str(wp.get("last_attack_variant")) == "", "%s 翻滚后出手不派生（variant=%s）" % [tier_id, str(wp.get("last_attack_variant"))])
+
+	# ---------- 3b. 真实战斗结算路径：暴击/雷音/黄泉倍率只乘一次 ----------
+	print("[3b] 战斗结算倍率单乘口径")
+	var enemies: Array = _battle.call("get_enemies")
+	_ok(not enemies.is_empty(), "战斗内存在敌人供结算断言")
+	if not enemies.is_empty():
+		for e in enemies:
+			e.set_process(false)
+		var en: Node = enemies[0]
+		_gs.wine_buffs.clear()
+		_gs.burn_next_stacks = 0
+		_gs.set_intoxication(0.0)
+		var base_atk: int = int(_gs.hero.get("attack", 120))
+		var def_v: int = int(en.defense)
+		var lvl: int = int(en.level)
+		var reduce: float = float(def_v) / (float(def_v) + _std_defense(lvl) * 3.0)
+		var suppress: float = clampf((1.0 - float(lvl)) * 0.015, -0.3, 0.3)
+
+		# 基础普攻：攻 ×(1−减伤) ×(1+等级压制)，无暴击无特攻
+		en.faction = "none"
+		en.hp = 9999
+		bp.global_position = en.global_position + Vector2(-46.0, 0.0)
+		bp.emit_signal("attack_requested", bp.global_position, Vector2.RIGHT, base_atk, 90.0)
+		await _settle(1)
+		var drop0: int = 9999 - int(en.hp)
+		var expect0: int = int(round(float(base_atk) * (1.0 - reduce) * (1.0 + suppress)))
+		_ok(drop0 == expect0, "基础普攻结算 = 攻×(1−减伤)×等级压制（%d，期望 %d）" % [drop0, expect0])
+
+		# 雷音酒：阴邪 +30%，只乘一次（不平方）
+		_gs.wine_buffs.append({"id": "thunder_t", "wine_id": "thunder", "name": "雷音酒",
+			"effect_type": "thunder", "value": 0.3, "duration": 30.0, "remaining": 30.0})
+		en.faction = "yinxie"
+		en.hp = 9999
+		bp.emit_signal("attack_requested", bp.global_position, Vector2.RIGHT, base_atk, 90.0)
+		await _settle(1)
+		var drop_t: int = 9999 - int(en.hp)
+		var expect_t: int = int(round(float(base_atk) * (1.0 - reduce) * (1.0 + suppress) * 1.3))
+		_ok(drop_t == expect_t, "雷音特攻 ×1.3 只乘一次（%d，期望 %d）" % [drop_t, expect_t])
+
+		# 黄泉酿：鬼类 +50%，只乘一次（与雷音不同阵营，不叠加）
+		_gs.wine_buffs.append({"id": "ghost_t", "wine_id": "ghost_slayer", "name": "黄泉酿",
+			"effect_type": "ghost_slayer", "value": 0.5, "duration": 30.0, "remaining": 30.0})
+		en.faction = "ghost"
+		en.hp = 9999
+		bp.emit_signal("attack_requested", bp.global_position, Vector2.RIGHT, base_atk, 90.0)
+		await _settle(1)
+		var drop_g: int = 9999 - int(en.hp)
+		var expect_g: int = int(round(float(base_atk) * (1.0 - reduce) * (1.0 + suppress) * 1.5))
+		_ok(drop_g == expect_g, "黄泉特攻 ×1.5 只乘一次（%d，期望 %d）" % [drop_g, expect_g])
+		_gs.wine_buffs.clear()
 
 	# ---------- 4. 隐藏物按档位可见 ----------
 	print("[4] 隐藏物可见性口径")
@@ -254,6 +311,12 @@ func _run() -> void:
 		else:
 			_ok(not bool(_world.call("is_hidden_visible", obj, "drunk")), "深层隐藏物「%s」大醉不可见" % str(obj.get("name", "")))
 			_ok(bool(_world.call("is_hidden_visible", obj, "dead_drunk")), "深层隐藏物「%s」醉生可见" % str(obj.get("name", "")))
+	# 名牌层之外的可视项口径：不可见对象不进可见名单（名单即名牌层数据源）
+	_gs.set_intoxication(70.0)
+	var visible_drunk: Array = _world.call("get_visible_hidden")
+	for obj in hidden:
+		if not bool(_world.call("is_hidden_visible", obj, "drunk")):
+			_ok(not visible_drunk.has(obj), "未达档位的隐藏物「%s」不进大醉可见名单" % str(obj.get("name", "")))
 
 	# ---------- 5. 滤镜强度计算与设置持久化 ----------
 	print("[5] 滤镜强度计算 / 系数 / 持久化")
@@ -278,6 +341,19 @@ func _run() -> void:
 		_ok(_near(got, float(cs["expect_intox"]), 0.02),
 			"系数 %.0f%%、醉意 %.0f → 滤镜强度 %.2f（期望 %.2f）" % [float(cs["scale"]) * 100.0, float(cs["intox"]), got, float(cs["expect_intox"])])
 		_ok(edge >= float(cs["edge_min"]) - 0.001, "边缘提示保留（edge=%.3f）" % edge)
+
+	# 菜单/面板模式弱化：同一档位基础强度 × 模式系数（menu 0.35 / panel 0.30 / world 1.0）
+	_gs.set_intox_filter_scale(1.0)
+	_gs.set_intoxication(45.0)
+	var mode_snaps: Dictionary = {}
+	for mode in ["world", "menu", "panel"]:
+		atm.call("set_mode", mode)
+		atm.call("refresh_now")
+		mode_snaps[mode] = float(atm.call("get_state_snapshot").get("intox", 0.0))
+	_ok(float(mode_snaps["menu"]) < float(mode_snaps["world"]), "菜单模式滤镜系数弱化（menu %.2f < world %.2f）" % [float(mode_snaps["menu"]), float(mode_snaps["world"])])
+	_ok(float(mode_snaps["panel"]) < float(mode_snaps["world"]), "面板模式滤镜系数弱化（panel %.2f < world %.2f）" % [float(mode_snaps["panel"]), float(mode_snaps["world"])])
+	_ok(_near(float(mode_snaps["menu"]), 0.42 * 0.35, 0.02), "菜单强度 ≈ 半醉基础×0.35（%.2f）" % float(mode_snaps["menu"]))
+	_ok(_near(float(mode_snaps["panel"]), 0.42 * 0.30, 0.02), "面板强度 ≈ 半醉基础×0.30（%.2f）" % float(mode_snaps["panel"]))
 	# 最低档：主滤镜强度≈0，但仍有边缘提示，不做模糊/双影
 	_gs.set_intox_filter_scale(0.0)
 	_gs.set_intoxication(90.0)
@@ -301,9 +377,18 @@ func _run() -> void:
 	var gs4: Node = _gs.duplicate()
 	gs4.from_dict({"settings": {"intox_filter_scale": "abc"}})
 	_ok(is_equal_approx(float(gs4.get_intox_filter_scale()), 1.0), "损坏系数值容错回落 1.0")
+	# 非有限值（NaN / Inf）回落 1.0，不进 clampf
+	var gs5: Node = _gs.duplicate()
+	gs5.from_dict({"settings": {"intox_filter_scale": NAN}})
+	_ok(_near(float(gs5.get_intox_filter_scale()), 1.0, 0.001), "NaN 系数回落 1.0")
+	var gs6: Node = _gs.duplicate()
+	gs6.from_dict({"settings": {"intox_filter_scale": INF}})
+	_ok(_near(float(gs6.get_intox_filter_scale()), 1.0, 0.001), "Inf 系数回落 1.0")
 	if is_instance_valid(gs2): gs2.free()
 	if is_instance_valid(gs3): gs3.free()
 	if is_instance_valid(gs4): gs4.free()
+	if is_instance_valid(gs5): gs5.free()
+	if is_instance_valid(gs6): gs6.free()
 	atm.queue_free()
 
 	# ---------- 6. HUD 档位名一致 ----------

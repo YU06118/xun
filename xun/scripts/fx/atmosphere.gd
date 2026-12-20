@@ -31,8 +31,6 @@ const VIGNETTE_STRENGTH := 0.38
 const GRAIN_STRENGTH := 0.030
 const PAPER_STRENGTH := 0.040
 const EXPOSURE := 1.0
-## 醉意强度映射：0~100 醉意 -> 0~1（低醉意时几乎不可见，半醉以上才明显）
-const INTOX_FLOOR := 0.12
 ## 五档基础滤镜强度（M3-3）：清醒 0 / 微醺 微暖 / 半醉 轻影 / 大醉 明显 / 醉生 满幅
 const TIER_BASE_INTOX: Dictionary = {
 	"sober": 0.0,

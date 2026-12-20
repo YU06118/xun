@@ -61,4 +61,20 @@ func _run() -> void:
 	print("[bench60] battle_burn: %d frames in %.2fs -> %.1f fps (burn_stacks=3, burn_time=4.0)" % [
 		b_frames, b_secs, b_fps])
 
-	quit(0 if fps >= 57.0 and b_fps >= 57.0 else 2)
+	# —— 醉生档（intox=90）全屏 shader 采样 ——
+	var gs := root.get_node_or_null("GameState")
+	if gs != null and gs.has_method("set_intoxication"):
+		gs.call("set_intoxication", 90.0)
+	for i in 15:
+		await process_frame
+	var i_frames: int = 0
+	var i_t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - i_t0 < 2000:
+		await process_frame
+		i_frames += 1
+	var i_secs: float = float(Time.get_ticks_msec() - i_t0) / 1000.0
+	var i_fps: float = float(i_frames) / maxf(0.001, i_secs)
+	print("[bench60] intox90: %d frames in %.2fs -> %.1f fps (intoxication=90)" % [
+		i_frames, i_secs, i_fps])
+
+	quit(0 if fps >= 57.0 and b_fps >= 57.0 and i_fps >= 57.0 else 2)

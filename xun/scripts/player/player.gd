@@ -28,6 +28,11 @@ const HIT_FLASH_TIME := 0.16
 const HIT_STUN_TIME := 0.20  # 受击硬直约 0.2 秒（计划书 7.3）
 const KNOCKBACK_SPEED := 300.0
 const DEFAULT_SPEED := 220.0
+# —— 醉意派生 / 霸体（M3-3，计划书 §8.4）——
+const SUPER_ARMOR_DURATION := 3.0   # 跨入大醉档获得 3 秒霸体
+const DODGE_COMBO_WINDOW := 0.6     # 翻滚结束后派生可用窗口（秒）
+const COMBO_DAMAGE_MULT := 1.25     # 醉步追斩倍率（在普攻结算上只乘一次）
+const COMBO_REACH_MULT := 1.18      # 醉步追斩范围加成
 
 # —— 美术常量 ——
 const SPRITE_DIRS := ["down", "left", "right", "up"]
@@ -59,6 +64,12 @@ var _hit_flash := 0.0
 var _hit_stun := 0.0
 var _knockback_velocity := Vector2.ZERO
 var _facing := Vector2.DOWN
+# —— 霸体 / 醉步派生（M3-3）——
+var super_armor_timer: float = 0.0        # >0 即处于霸体（3 秒）
+var last_attack_variant: String = ""      # 最近一次普攻的招式派生标识（""=普攻）
+var _dodge_combo_window: float = 0.0      # 翻滚结束后的派生可用窗口
+var _prev_tier_id: String = ""            # 上一醉意档（跨档触发霸体用）
+var _was_dodging: bool = false
 var _anim_time := 0.0
 var _moving := false
 var _trail: Array = []  # 闪避拖影 [{pos: Vector2, life: float, facing: int, dir: Vector2}]
@@ -188,6 +199,21 @@ func _tick_timers(delta: float) -> void:
 		_hit_stun = maxf(0.0, _hit_stun - delta)
 	if _hit_flash > 0.0:
 		_hit_flash = maxf(0.0, _hit_flash - delta)
+	# —— 霸体倒计时（M3-3）——
+	if super_armor_timer > 0.0:
+		super_armor_timer = maxf(0.0, super_armor_timer - delta)
+	# —— 醉步派生窗口（翻滚结束后开启，半醉及以上可用）——
+	if _dodge_combo_window > 0.0:
+		_dodge_combo_window = maxf(0.0, _dodge_combo_window - delta)
+	# 翻滚结束沿检测：本轮不再翻滚且上一轮在翻滚 → 打开派生窗口
+	if _was_dodging and not is_dodging() and GameState.tier_allows_combo():
+		_dodge_combo_window = DODGE_COMBO_WINDOW
+	_was_dodging = is_dodging()
+	# 跨档进入大醉 → 触发一次 3 秒霸体；离开后再进可再次触发
+	var cur_tier: String = GameState.intoxication_tier_id()
+	if cur_tier == "drunk" and _prev_tier_id != "drunk":
+		super_armor_timer = SUPER_ARMOR_DURATION
+	_prev_tier_id = cur_tier
 	# 受击闪白（程序化绘制用 _hit_flash 做白化；贴图模式额外用亮度提升近似闪白）
 	if _hit_flash > 0.0:
 		var k: float = clampf(_hit_flash / HIT_FLASH_TIME, 0.0, 1.0)
@@ -301,6 +327,11 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	_hit_flash = 0.0
 	_hit_stun = 0.0
 	_knockback_velocity = Vector2.ZERO
+	super_armor_timer = 0.0
+	last_attack_variant = ""
+	_dodge_combo_window = 0.0
+	_prev_tier_id = ""
+	_was_dodging = false
 	_trail.clear()
 	_dust.clear()
 	_dust_spawn_timer = 0.0
@@ -335,9 +366,19 @@ func get_crit_chance() -> float:
 
 ## 普攻：朝鼠标方向发 attack_requested(origin, direction, damage, reach)。
 ## 返回是否成功出手（冷却中 / 死亡返回 false）。
+## 半醉及以上、翻滚结束窗口内出手走「醉步追斩」派生：倍率/范围更高，其余结算流程一致。
 func try_attack() -> bool:
 	if _dead or _attack_cooldown > 0.0:
 		return false
+	var combo: bool = _dodge_combo_window > 0.0 and GameState.tier_allows_combo()
+	var damage: int = get_attack_damage()
+	var reach: float = ATTACK_REACH
+	last_attack_variant = ""
+	if combo:
+		damage = int(round(float(damage) * COMBO_DAMAGE_MULT))
+		reach *= COMBO_REACH_MULT
+		last_attack_variant = "drunk_step"
+		_dodge_combo_window = 0.0
 	var dir: Vector2 = get_global_mouse_position() - global_position
 	if dir.length() < 1.0:
 		dir = _facing
@@ -348,7 +389,7 @@ func try_attack() -> bool:
 	_attack_dir = dir
 	_attack_cooldown = ATTACK_COOLDOWN
 	_attack_swing = ATTACK_SWING_TIME
-	attack_requested.emit(global_position, dir, get_attack_damage(), ATTACK_REACH)
+	attack_requested.emit(global_position, dir, damage, reach)
 	return true
 
 
@@ -386,6 +427,16 @@ func is_invincible() -> bool:
 	return _dodge_timer > 0.0 or _invincible_timer > 0.0
 
 
+## 是否处于霸体（M3-3）：霸体期间受击不硬直/不击退/不打断饮酒，伤害照常。
+func is_super_armor() -> bool:
+	return super_armor_timer > 0.0
+
+
+## 醉步派生剩余可用窗口（秒）；<=0 表示当前不能走派生。
+func get_dodge_combo_window() -> float:
+	return _dodge_combo_window
+
+
 ## 受击：翻滚/受击保护中免疫；扣血、写回 GameState.hero.hp、击退、闪白；死亡发 died。
 ## 受伤倍率由 RuleManager 提供（失魂 1.2，否则 1.0），世界与战斗两条路径都经此结算，只乘一次。
 func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
@@ -400,6 +451,14 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
 		multiplier = float(_rm.call("get_damage_taken_multiplier"))
 	var applied: int = int(round(float(amount) * multiplier))
 	hp = clampi(hp - applied, 0, max_hp)
+	if super_armor_timer > 0.0:
+		# 霸体：伤害照常结算，不产生硬直/击退/受击闪白，也不打断饮酒动作（M3-3）
+		GameState.hero["hp"] = hp
+		GameState.stat_changed.emit("hp", hp)
+		health_changed.emit(hp, max_hp)
+		if hp <= 0:
+			_die()
+		return
 	_invincible_timer = HIT_INVINCIBLE_TIME
 	_hit_flash = HIT_FLASH_TIME
 	_hit_stun = HIT_STUN_TIME

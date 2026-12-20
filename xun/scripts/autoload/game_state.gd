@@ -11,6 +11,7 @@ signal system_affinity_changed(value: int)
 signal hero_profile_changed
 signal wine_buffs_changed
 signal wine_slots_changed
+signal settings_changed
 
 const MAX_LEVEL := 60
 const MAX_INTOXICATION := 100.0
@@ -54,6 +55,10 @@ var statuses: Dictionary = {}    # 负面状态：如 {"poison": true}；解毒/
 const WINE_SLOT_COUNT := 4
 var wine_slots: Array = []
 
+# —— 界面设置（M3-3）——
+# intox_filter_scale：醉意滤镜强度 0–1（默认 1.0）；0 时只保留边缘提示。
+var settings: Dictionary = {"intox_filter_scale": 1.0}
+
 
 func _ready() -> void:
 	reset()
@@ -95,6 +100,7 @@ func reset() -> void:
 	burn_next_stacks = 0
 	statuses = {}
 	wine_slots = _default_wine_slots()
+	settings = {"intox_filter_scale": 1.0}
 
 
 func _process(delta: float) -> void:
@@ -161,6 +167,46 @@ func intoxication_bonuses() -> Dictionary:
 		"dead_drunk":
 			return {"attack_pct": 50.0, "speed_pct": 0.0, "crit": 20.0}
 	return {"attack_pct": 0.0, "speed_pct": 0.0, "crit": 0.0}
+
+
+## 统一档位查询入口（M3-3）：返回当前醉意档位字典（id/name/min/max）。
+func get_intox_tier() -> Dictionary:
+	return intoxication_tier()
+
+
+## 隐藏物可见等级：0 不可见；1 大醉可见部分；2 醉生可见全部（计划书 §8.4）。
+func intox_tier_level(tier_id: String = "") -> int:
+	var tid: String = tier_id if tier_id != "" else intoxication_tier_id()
+	match tid:
+		"drunk":
+			return 1
+		"dead_drunk":
+			return 2
+	return 0
+
+
+## 半醉及以上解锁醉步追斩派生（M4 技能系统的扩展入口，此处只判档位）。
+func tier_allows_combo(tier_id: String = "") -> bool:
+	var tid: String = tier_id if tier_id != "" else intoxication_tier_id()
+	return tid in ["half", "drunk", "dead_drunk"]
+
+
+## 隐藏物可见判定：obj 需含 reveal_level（1=大醉可见，2=醉生可见）。
+func is_hidden_visible(obj: Dictionary, tier_id: String = "") -> bool:
+	var reveal: int = int(obj.get("reveal_level", 1))
+	return reveal <= intox_tier_level(tier_id)
+
+
+## 醉意滤镜强度系数（0–1，默认 1.0）；非法/缺省值回落到 1.0（旧档容错）。
+func get_intox_filter_scale() -> float:
+	var v: Variant = settings.get("intox_filter_scale", 1.0)
+	var f: float = float(v) if v is int or v is float else 1.0
+	return clampf(f, 0.0, 1.0)
+
+
+func set_intox_filter_scale(value: float) -> void:
+	settings["intox_filter_scale"] = clampf(value, 0.0, 1.0)
+	settings_changed.emit(get_intox_filter_scale())
 
 
 func change_affinity(delta: int) -> void:
@@ -347,6 +393,7 @@ func to_dict() -> Dictionary:
 		"burn_next_stacks": burn_next_stacks,
 		"statuses": statuses.duplicate(true),
 		"wine_slots": wine_slots.duplicate(true),
+		"settings": settings.duplicate(true),
 	}
 
 
@@ -369,6 +416,7 @@ func from_dict(data: Dictionary) -> void:
 	var saved_status: Variant = data.get("statuses", {})
 	statuses = (saved_status as Dictionary).duplicate(true) if saved_status is Dictionary else {}
 	wine_slots = _load_wine_slots(data.get("wine_slots"))
+	settings = _load_settings(data.get("settings"))
 	hero_profile_changed.emit()
 	wine_slots_changed.emit()
 	stat_changed.emit("state_loaded", null)
@@ -391,4 +439,16 @@ func _load_wine_slots(saved: Variant) -> Array:
 			entry["count"] = maxi(0, c)
 			entry["cooldown"] = maxf(0.0, float(row.get("cooldown", 0.0)))
 		out.append(entry)
+	return out
+
+
+## 旧档缺 settings 或字段损坏时回落到默认设置（容错）。
+func _load_settings(saved: Variant) -> Dictionary:
+	var defaults := {"intox_filter_scale": 1.0}
+	if not (saved is Dictionary):
+		return defaults.duplicate(true)
+	var out: Dictionary = defaults.duplicate(true)
+	var raw: Variant = saved.get("intox_filter_scale", 1.0)
+	if raw is int or raw is float:
+		out["intox_filter_scale"] = clampf(float(raw), 0.0, 1.0)
 	return out

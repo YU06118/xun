@@ -145,6 +145,7 @@ var _npcs: Array = []          # {npc_id,name,role,pos,dialogue_id,quest_id,spea
 var _notes: Array = []         # {note_id,rule_id,title,text,description,pos}
 var _read_notes: Dictionary = {}   # note_id -> true
 var _encounters: Array = []    # {id,pos,enemies,defeated,ready_at}
+var _hidden: Array = []        # {hidden_id,name,kind,reveal_level,pos}（M3-3 隐藏物）
 var _shrine_pos: Vector2 = SHRINE_DEFAULT
 var _pool_center: Vector2 = POOL_CENTER_DEFAULT
 var _pool_radii: Vector2 = POOL_RADIUS
@@ -206,6 +207,7 @@ func _ready() -> void:
 	_load_npcs()
 	_load_notes()
 	_load_encounters()
+	_load_hidden()
 	_build_decor()
 	_build_layers()
 	_build_boundary()
@@ -527,6 +529,64 @@ func _load_encounters() -> void:
 			"defeated": false,
 			"ready_at": 0.0,
 		})
+
+
+## 隐藏物（M3-3）：先读 DataTables 的 hidden_objects 表，缺省回落本地区域默认。
+## reveal_level：1=大醉可见部分，2=醉生可见全部；可见口径见 GameState.is_hidden_visible。
+func _load_hidden() -> void:
+	_hidden.clear()
+	var rows: Array = []
+	if has_node("/root/DataTables") and DataTables.has_table("hidden_objects"):
+		rows = DataTables.get_table("hidden_objects")
+	var matched: Array = []
+	for i in range(rows.size()):
+		var row: Dictionary = rows[i]
+		if str(row.get("area_id", "")).strip_edges() == area_id:
+			matched.append(row)
+	if matched.is_empty():
+		matched = _default_hidden()
+	for i in range(matched.size()):
+		var row: Dictionary = matched[i]
+		var fallback: Vector2 = Vector2(600.0 + 260.0 * float(i), 1000.0)
+		var pos: Vector2 = _row_pos(row, fallback, 60.0)
+		var reveal: int = DataTables.to_int(row.get("reveal_level", 1), 1)
+		reveal = clampi(reveal, 1, 2)
+		_hidden.append({
+			"hidden_id": str(row.get("hidden_id", "hidden_%d" % (i + 1))),
+			"name": str(row.get("name", "隐藏之物")),
+			"kind": str(row.get("kind", "offering")),
+			"reveal_level": reveal,
+			"pos": pos,
+		})
+
+
+func _default_hidden() -> Array:
+	if area_id != "area_01":
+		return []
+	return [
+		{"hidden_id": "hidden_offering_01", "area_id": area_id, "name": "旧供果", "kind": "offering", "reveal_level": 1, "x": "420", "y": "900"},
+		{"hidden_id": "hidden_offering_02", "area_id": area_id, "name": "墙根酒渍", "kind": "wine_point", "reveal_level": 1, "x": "1760", "y": "1180"},
+		{"hidden_id": "hidden_wine_01", "area_id": area_id, "name": "井边藏酒", "kind": "wine_point", "reveal_level": 2, "x": "1080", "y": "560"},
+	]
+
+
+## 外部读取：全部隐藏物（含不可见）。
+func get_hidden_objects() -> Array:
+	return _hidden.duplicate(true)
+
+
+## 当前醉意档可见的隐藏物（大醉=部分，醉生=全部）。
+func get_visible_hidden() -> Array:
+	var out: Array = []
+	for h in _hidden:
+		if GameState.is_hidden_visible(h):
+			out.append(h)
+	return out
+
+
+## 隐藏物可见判定（测试口径）：obj.reveal_level <= 当前档位可见等级。
+func is_hidden_visible(obj: Dictionary, tier_id: String = "") -> bool:
+	return GameState.is_hidden_visible(obj, tier_id)
 
 
 func _default_npcs() -> Array:
@@ -1247,6 +1307,16 @@ func get_screen_labels() -> Array:
 			"world_pos": epos + Vector2(0.0, -102.0),
 			"size": 26,
 			"color": Color(0.60, 0.63, 0.61, 0.90) if cooling else Color(0.94, 0.64, 0.52, 1.0),
+		})
+	# 隐藏物：按醉意档可见（大醉部分、醉生全部），名称提示用暗金小字
+	for m in _hidden:
+		if not GameState.is_hidden_visible(m):
+			continue
+		out.append({
+			"text": str(m.get("name", "隐藏之物")),
+			"world_pos": (m["pos"] as Vector2) + Vector2(0.0, -64.0),
+			"size": 22,
+			"color": Color(0.86, 0.74, 0.46, 0.92),
 		})
 	return out
 

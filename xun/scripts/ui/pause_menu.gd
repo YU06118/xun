@@ -25,6 +25,8 @@ var _resume_btn: Button
 var _title_btn: Button
 var _quit_btn: Button
 var _hint: Label
+var _filter_slider: HSlider
+var _filter_label: Label
 
 
 func _ready() -> void:
@@ -112,6 +114,28 @@ func _ensure_built() -> void:
 	_quit_btn.pressed.connect(_on_quit_pressed)
 	left.add_child(_quit_btn)
 
+	# 醉意滤镜强度（M3-3）：0–100%，改后立即生效并随存档持久化
+	var filter_box := VBoxContainer.new()
+	filter_box.add_theme_constant_override("separation", 6)
+	filter_box.custom_minimum_size = Vector2(250, 0)
+	left.add_child(filter_box)
+	var filter_title := UiTheme.make_label("醉意滤镜强度", 18, Color(UiTheme.GOLD, 0.9))
+	filter_box.add_child(filter_title)
+	var filter_row := HBoxContainer.new()
+	filter_row.add_theme_constant_override("separation", 10)
+	filter_box.add_child(filter_row)
+	_filter_slider = HSlider.new()
+	_filter_slider.name = "FilterScaleSlider"
+	_filter_slider.min_value = 0.0
+	_filter_slider.max_value = 100.0
+	_filter_slider.step = 1.0
+	_filter_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	filter_row.add_child(_filter_slider)
+	_filter_label = UiTheme.make_label("100%", 18, UiTheme.MOON)
+	_filter_label.custom_minimum_size = Vector2(56, 0)
+	filter_row.add_child(_filter_label)
+	_filter_slider.value_changed.connect(_on_filter_scale_changed)
+
 	_hint = UiTheme.make_label("左键槽位：保存\n右键槽位 / Shift+左键：读取\n也可用槽位右侧「存」「读」", 16, Color(UiTheme.MIST, 0.85))
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.custom_minimum_size = Vector2(250, 0)
@@ -139,6 +163,9 @@ func _ensure_built() -> void:
 
 	# 只有按钮拦截鼠标；文字/面板不拦截
 	_ignore_mouse_except_buttons(_root)
+	# 滑条需要接收拖拽，恢复鼠标过滤
+	if _filter_slider != null:
+		_filter_slider.mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 func _ignore_mouse_except_buttons(node: Node) -> void:
@@ -197,6 +224,7 @@ func open() -> void:
 	_ensure_built()
 	_refresh_slots()
 	_refresh_status()
+	_refresh_filter()
 	_set_message("")
 	visible = true
 
@@ -214,6 +242,27 @@ func refresh() -> void:
 	_ensure_built()
 	_refresh_slots()
 	_refresh_status()
+	_refresh_filter()
+
+
+## 同步滑条与文案到 GameState 设置（读档/打开菜单时调用）。
+func _refresh_filter() -> void:
+	if _filter_slider == null:
+		return
+	var gs := get_node_or_null("/root/GameState")
+	var scale: float = 1.0
+	if gs != null and gs.has_method("get_intox_filter_scale"):
+		scale = clampf(float(gs.call("get_intox_filter_scale")), 0.0, 1.0)
+	_filter_slider.set_value_no_signal(roundf(scale * 100.0))
+	_filter_label.text = "%d%%" % int(roundf(scale * 100.0))
+
+
+func _on_filter_scale_changed(value: float) -> void:
+	var scale: float = clampf(value / 100.0, 0.0, 1.0)
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null and gs.has_method("set_intox_filter_scale"):
+		gs.call("set_intox_filter_scale", scale)
+	_filter_label.text = "%d%%" % int(roundf(scale * 100.0))
 
 
 # ============================================================ 槽位逻辑

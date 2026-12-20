@@ -11,6 +11,7 @@ uniform float vignette_strength : hint_range(0.0, 1.0) = 0.42;
 uniform float grain_strength : hint_range(0.0, 0.2) = 0.032;
 uniform float paper_strength : hint_range(0.0, 0.3) = 0.045;
 uniform float intox_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float edge_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float retribution_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float low_hp_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float soul_loss_strength : hint_range(0.0, 1.0) = 0.0;
@@ -116,6 +117,12 @@ void fragment() {
 		vec3 desat = mix(col, vec3(gray), soul_loss_strength * 0.72);
 		desat = mix(desat, vec3(gray) * vec3(0.92, 0.94, 1.05), soul_loss_strength * 0.35);
 		col = mix(col, desat, soul_loss_strength);
+	}
+
+	// ---------- 边缘提示（M3-3）：滤镜强度拉到最低时仍保留的轻微暖边/暗角，不做模糊与双影 ----------
+	if (edge_strength > 0.001) {
+		col = mix(col, col * vec3(1.04, 0.95, 0.92), edge_strength * 0.16 * edge);
+		col *= mix(vec3(1.0), vignette_tint.rgb, edge_strength * 0.30 * edge);
 	}
 
 	// ---------- 暗角（常驻，冷墨色压边） ----------

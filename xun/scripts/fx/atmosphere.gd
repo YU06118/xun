@@ -33,6 +33,16 @@ const PAPER_STRENGTH := 0.040
 const EXPOSURE := 1.0
 ## 醉意强度映射：0~100 醉意 -> 0~1（低醉意时几乎不可见，半醉以上才明显）
 const INTOX_FLOOR := 0.12
+## 五档基础滤镜强度（M3-3）：清醒 0 / 微醺 微暖 / 半醉 轻影 / 大醉 明显 / 醉生 满幅
+const TIER_BASE_INTOX: Dictionary = {
+	"sober": 0.0,
+	"tipsy": 0.18,
+	"half": 0.42,
+	"drunk": 0.68,
+	"dead_drunk": 1.0,
+}
+## 边缘提示上限：滤镜系数拉到最低（0%）时仍保留的轻微暖边/暗角强度
+const EDGE_HINT_MAX := 0.12
 ## 低血量阈值：hp/max_hp 低于 HIGH 开始泛红，低于 LOW 达到最大
 const LOW_HP_HIGH := 0.34
 const LOW_HP_LOW := 0.12
@@ -56,6 +66,10 @@ var _retrib_shown: float = 0.0
 var _low_hp_shown: float = 0.0
 var _soul_shown: float = 0.0
 var _ambient_shown: float = 0.0
+var _edge_shown: float = 0.0
+# 滤镜强度系数（0–1，读自 GameState.settings；默认 1.0）与当前档位基础强度
+var _filter_scale: float = 1.0
+var _filter_base: float = 0.0
 
 # 单例缓存（--script 下 autoload 不以全局名注册，统一用 root.get_node_or_null）
 var _gs: Node = null
@@ -117,6 +131,7 @@ func _build() -> void:
 		_material.set_shader_parameter("paper_strength", PAPER_STRENGTH)
 		_material.set_shader_parameter("exposure", EXPOSURE)
 		_material.set_shader_parameter("intox_strength", 0.0)
+		_material.set_shader_parameter("edge_strength", 0.0)
 		_material.set_shader_parameter("retribution_strength", 0.0)
 		_material.set_shader_parameter("low_hp_strength", 0.0)
 		_material.set_shader_parameter("soul_loss_strength", 0.0)
@@ -189,6 +204,9 @@ func get_state_snapshot() -> Dictionary:
 		"low_hp": _low_hp_shown,
 		"soul_loss": _soul_shown,
 		"ambient": _ambient_shown,
+		"edge": _edge_shown,
+		"filter_scale": _filter_scale,
+		"filter_base": _filter_base,
 		"raw_intoxication": _raw_intox,
 		"raw_retribution": _raw_retrib,
 		"raw_soul_loss": _raw_soul_loss,
@@ -204,6 +222,7 @@ func refresh_now() -> void:
 	_low_hp_shown = _target_low_hp()
 	_soul_shown = _target_soul()
 	_ambient_shown = _target_ambient()
+	_edge_shown = _target_edge()
 	_push_shader_values()
 	if _particles != null and _particles.has_method("set_intensity"):
 		_particles.call("set_intensity", _ambient_shown)
@@ -225,6 +244,7 @@ func _process(delta: float) -> void:
 	_low_hp_shown = _approach(_low_hp_shown, _target_low_hp(), delta, 3.2)
 	_soul_shown = _approach(_soul_shown, _target_soul(), delta, SOUL_APPROACH_SPEED)
 	_ambient_shown = _approach(_ambient_shown, _target_ambient(), delta, 3.0)
+	_edge_shown = _approach(_edge_shown, _target_edge(), delta, 2.6)
 
 	_push_shader_values()
 	if _particles != null and _particles.has_method("set_intensity"):
@@ -233,8 +253,11 @@ func _process(delta: float) -> void:
 
 func _read_singletons() -> void:
 	_raw_intox = 0.0
+	_filter_scale = 1.0
 	if _gs != null and is_instance_valid(_gs):
 		_raw_intox = clampf(float(_gs.get("intoxication")), 0.0, 100.0)
+		if _gs.has_method("get_intox_filter_scale"):
+			_filter_scale = clampf(float(_gs.call("get_intox_filter_scale")), 0.0, 1.0)
 		var hero: Variant = _gs.get("hero")
 		if hero is Dictionary:
 			var d: Dictionary = hero as Dictionary
@@ -258,11 +281,23 @@ func _mode_value(key: String) -> float:
 	return float(row.get(key, 1.0))
 
 
+func _tier_id() -> String:
+	if _gs != null and is_instance_valid(_gs) and _gs.has_method("intoxication_tier_id"):
+		return str(_gs.call("intoxication_tier_id"))
+	return "sober"
+
+
 func _target_intox() -> float:
-	# 0~100 -> 低醉意很轻，半醉以上明显；乘以模式系数（菜单/面板弱化）
-	var raw: float = _raw_intox / 100.0
-	var shaped: float = clampf(raw * 1.15 - INTOX_FLOOR, 0.0, 1.0)
-	return clampf(shaped * _mode_value("intox"), 0.0, 1.0)
+	# 档位基础强度 × 用户设置系数（0–1）× 模式系数（菜单/面板弱化）
+	var base: float = float(TIER_BASE_INTOX.get(_tier_id(), 0.0))
+	_filter_base = base
+	return clampf(base * _filter_scale * _mode_value("intox"), 0.0, 1.0)
+
+
+func _target_edge() -> float:
+	# 滤镜系数拉到最低（0%）时仍保留的边缘暖边/暗角；随档位轻量抬升，封顶 EDGE_HINT_MAX
+	var base: float = float(TIER_BASE_INTOX.get(_tier_id(), 0.0))
+	return clampf(minf(base, EDGE_HINT_MAX) * _mode_value("intox"), 0.0, 1.0)
 
 
 func _target_retrib() -> float:
@@ -311,3 +346,4 @@ func _push_shader_values() -> void:
 	_material.set_shader_parameter("retribution_strength", _retrib_shown)
 	_material.set_shader_parameter("low_hp_strength", _low_hp_shown)
 	_material.set_shader_parameter("soul_loss_strength", _soul_shown)
+	_material.set_shader_parameter("edge_strength", _edge_shown)

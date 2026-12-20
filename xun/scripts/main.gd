@@ -339,7 +339,9 @@ func _process(delta: float) -> void:
 		_cancel_drink()
 		return
 	# 战斗中受击打断：生命下降即判白喝（§8.4）；世界中不受受击打断
-	if _drink_interruptible and _player_hp(player) < _drink_hp_at_start:
+	# 霸体期间受击不打断饮酒、不白喝（M3-3）
+	var armored: bool = player.has_method("is_super_armor") and bool(player.call("is_super_armor"))
+	if _drink_interruptible and not armored and _player_hp(player) < _drink_hp_at_start:
 		_interrupt_drink()
 		return
 	_drink_timer -= delta

@@ -24,6 +24,7 @@ var _mp_text: Label
 var _intox_bar: IntoxBar
 var _intox_tier_label: Label
 var _intox_value_label: Label
+var _armor_label: Label
 var _gourd: GourdIcon
 var _intox_panel: PanelContainer = null
 var _quest_panel: PanelContainer
@@ -749,6 +750,12 @@ func _build_intox_panel() -> void:
 	_intox_tier_label.add_theme_constant_override("outline_size", 3)
 	_intox_tier_label.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.8))
 	head.add_child(_intox_tier_label)
+	# 霸体轻量提示（M3-3）：跨入大醉档的 3 秒内显示
+	_armor_label = UiTheme.make_label("霸体", 18, Color("#E8C87A"))
+	_armor_label.add_theme_font_override("font", UiTheme.font_bold())
+	UiTheme.add_outline(_armor_label, 4)
+	_armor_label.visible = false
+	head.add_child(_armor_label)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sp)
@@ -1362,6 +1369,13 @@ func _process(delta: float) -> void:
 			"dead_drunk":
 				tier_color = Color("#F07060")
 		_intox_tier_label.add_theme_color_override("font_color", tier_color)
+	# 霸体提示（M3-3）：大醉跨档 3 秒内显示，其余时间隐藏
+	var armor: bool = false
+	var pl := _current_player()
+	if pl != null and pl.has_method("is_super_armor"):
+		armor = bool(pl.call("is_super_armor"))
+	if _armor_label != null:
+		_armor_label.visible = armor
 	if active_penalty:
 		# 已爆发的失魂持续态：无倒计时，提示去土地庙消账
 		_ret_label.visible = true
@@ -1382,6 +1396,17 @@ func _process(delta: float) -> void:
 
 
 # ============================================================ 小工具
+
+## 当前玩家（战斗 / 世界）；找不到返回 null。
+func _current_player() -> Node:
+	var battle := get_node_or_null("/root/Battle")
+	if battle != null and battle.has_method("get_player"):
+		return battle.call("get_player")
+	var world := get_node_or_null("/root/World")
+	if world != null and world.has_method("get_player"):
+		return world.call("get_player")
+	return null
+
 
 func _get_row(table: String, id_value: String, id_column: String) -> Dictionary:
 	var dt := get_node_or_null("/root/DataTables")

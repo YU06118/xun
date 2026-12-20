@@ -414,33 +414,36 @@ class WineSlot extends Control:
 		elif cooling:
 			border = Color(0.42, 0.36, 0.26, 0.70)
 		draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), border, false, 1.6)
-		# 键帽编号（左上小方）
 		var f: Font = UiTheme.font_bold()
+		# 键帽编号（左上小方）
 		var key_size: float = 18.0
 		draw_rect(Rect2(4.0, 4.0, key_size, key_size), Color(0.12, 0.11, 0.10, 0.98))
 		draw_rect(Rect2(4.0, 4.0, key_size, key_size), border, false, 1.2)
 		if f != null:
 			var kt: float = f.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			draw_string(f, Vector2(4.0 + (key_size - kt) * 0.5, 17.5), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.93, 0.84, 0.64, 0.98))
-		# 酒名
+		# 酒名（单行截断，不压键帽）
 		var label: String = wine_name if not empty else "空"
+		if label.length() > 4:
+			label = label.substr(0, 4) + "…"
 		var name_color: Color = Color(0.86, 0.80, 0.68, 0.95)
 		if empty:
 			name_color = Color(0.50, 0.49, 0.46, 0.85)
 		if f != null:
-			draw_string(f, Vector2(28.0, 20.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, name_color)
-		# 数量徽章（右下）
+			draw_string(f, Vector2(28.0, 18.0), label, HORIZONTAL_ALIGNMENT_LEFT, w - 50.0, 14, name_color)
+		# 数量徽章（右上）
 		var count_text: String = "×%d" % count if count > 0 else "—"
 		if f != null:
-			var cw: float = f.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-			draw_string(f, Vector2(w - cw - 6.0, h - 8.0), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, name_color)
-		# 冷却暗幕 + 剩余秒数
+			var cw: float = f.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			draw_string(f, Vector2(w - cw - 6.0, 18.0), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, name_color)
+		# 底部行：冷却剩余秒数（压在键帽下方，不叠酒名）
 		if cooling:
-			draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), Color(0.02, 0.02, 0.02, 0.72))
 			if f != null:
-				var cd_text: String = "冷却 %.1f" % cooldown
-				var dw: float = f.get_string_size(cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-				draw_string(f, Vector2((w - dw) * 0.5, h * 0.5 + 4.0), cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.80, 0.72, 0.55, 0.95))
+				var cd_text: String = "冷却 %.1fs" % cooldown
+				draw_string(f, Vector2(28.0, 42.0), cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.80, 0.72, 0.55, 0.95))
+		elif empty:
+			if f != null:
+				draw_string(f, Vector2(28.0, 42.0), "无酒", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.46, 0.45, 0.42, 0.8))
 
 
 ## persistent=true 为已爆发的失魂持续态：石板灰蓝边框，弱脉动，无倒计时。

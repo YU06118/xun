@@ -137,6 +137,7 @@ func _connect_signals() -> void:
 # ——————————————————————————————— 状态切换 ———————————————————————————————
 
 func _enter_menu() -> void:
+	_cancel_drink()
 	_state = State.MENU
 	get_tree().paused = false
 	_fx.call("set_mode", "menu")
@@ -222,6 +223,7 @@ func _on_interact_hint_changed(text: String) -> void:
 func _on_dialogue_requested(speaker: String, lines: Array) -> void:
 	if _state != State.WORLD:
 		return
+	_cancel_drink()
 	_state = State.DIALOGUE
 	_world.call("set_world_active", false)
 	_fx.call("set_mode", "dialogue")
@@ -329,6 +331,9 @@ func try_drink_slot(slot: int) -> void:
 func _process(delta: float) -> void:
 	if not _drink_active:
 		return
+	# 暂停态兜底：进程树暂停时动作计时不走（进入暂停已在 _open_pause 取消动作）
+	if get_tree().paused:
+		return
 	var player: Node = _current_player()
 	if player == null or (player.has_method("is_dead") and bool(player.call("is_dead"))):
 		_cancel_drink()
@@ -355,10 +360,33 @@ func _finish_drink() -> void:
 	_hud.call("set_drink_action", false, "", 0.0)
 	if slot < 0 or wine_id == "":
 		return
+	# 先校验酒表行与效果类型，通过后才扣数量；校验失败不扣、不生效（P2-3）
+	var validate_err: String = _validate_wine_row(wine_id)
+	if validate_err != "":
+		_hud.call("show_toast", validate_err, 2.5)
+		return
 	# 动作结束才结算（§8.4）：扣数量，效果统一走 WineEffects.apply_wine
 	if not GameState.consume_slot(slot):
 		return
 	_settle_slot_drink(wine_id, player, slot)
+
+
+## 合法酒效果类型（与 WineEffects.apply_wine 的 match 分支一致）。
+const LEGAL_EFFECT_TYPES: Array = [
+	"heal", "mp", "heal_cleanse", "cleanse_full", "attack_pct",
+	"dodge", "cooldown", "thunder", "ghost_slayer", "burn_next",
+]
+
+
+## 校验酒表行存在且 effect_type 合法；返回空串表示通过，否则为提示文案。
+func _validate_wine_row(wine_id: String) -> String:
+	var row: Dictionary = DataTables.get_row("wines", wine_id, "wine_id")
+	if row.is_empty():
+		return "酒表里没有：%s" % wine_id
+	var effect_type: String = str(row.get("effect_type", ""))
+	if not LEGAL_EFFECT_TYPES.has(effect_type):
+		return "酒效果类型未知：%s" % effect_type
+	return ""
 
 
 func _interrupt_drink() -> void:
@@ -446,6 +474,8 @@ func _settle_slot_drink(wine_id: String, player: Node, slot: int) -> void:
 func _on_battle_requested(config: Dictionary) -> void:
 	if _state != State.WORLD:
 		return
+	# 跨状态切换：取消进行中的饮酒动作，避免旧玩家基线/输入锁残留（P1-2）
+	_cancel_drink()
 	_battle_config = config.duplicate(true)
 	_state = State.BATTLE
 	_world.call("set_world_active", false)
@@ -462,6 +492,7 @@ func _on_battle_requested(config: Dictionary) -> void:
 func _on_battle_finished(result: Dictionary) -> void:
 	if _state != State.BATTLE:
 		return
+	_cancel_drink()
 	GameState.in_battle = false
 	GameState.set_flag("battle_active_wine", "")
 	var victory: bool = bool(result.get("victory", false))
@@ -534,6 +565,8 @@ func _ensure_tracked_quest() -> void:
 func _open_pause() -> void:
 	if _state != State.WORLD:
 		return
+	# 暂停即取消饮酒动作：不扣量、不生效、不记白喝；恢复后需重新按键（P1-1）
+	_cancel_drink()
 	_state = State.PAUSE
 	_world.call("set_world_active", false)
 	_fx.call("set_mode", "pause")
@@ -636,6 +669,7 @@ func _handle_escape() -> void:
 func _open_panel() -> void:
 	if _state != State.WORLD:
 		return
+	_cancel_drink()
 	_state = State.PANEL
 	_world.call("set_world_active", false)
 	_fx.call("set_mode", "panel")

@@ -308,15 +308,20 @@ func add_wine(wine_id: String, count: int = 1) -> int:
 	return 0
 
 
-## 每帧推进槽位冷却；有变化才发信号。
+## 每帧推进槽位冷却；信号只在跨 0.1s 显示精度或到期清零时发出，避免每帧刷屏（P2-4）。
 func tick_slot_cooldowns(delta: float) -> void:
-	var changed := false
+	var notify := false
 	for slot in wine_slots:
 		var cd: float = float(slot.get("cooldown", 0.0))
-		if cd > 0.0:
-			slot["cooldown"] = maxf(0.0, cd - delta)
-			changed = true
-	if changed:
+		if cd <= 0.0:
+			continue
+		var before_tenth: int = int(floor(cd * 10.0))
+		cd = maxf(0.0, cd - delta)
+		slot["cooldown"] = cd
+		var after_tenth: int = int(floor(cd * 10.0))
+		if cd <= 0.0 or after_tenth != before_tenth:
+			notify = true
+	if notify:
 		wine_slots_changed.emit()
 
 

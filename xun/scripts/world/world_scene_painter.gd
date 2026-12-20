@@ -40,6 +40,10 @@ static func _draw_sprite(ci: CanvasItem, w, key: String, foot: Vector2, anchor_r
 static func _label(ci: CanvasItem, w, text: String, center: Vector2, font_size: int = 15, col: Color = C_LABEL, with_bg: bool = true) -> void:
 	if text == "":
 		return
+	# 高清文字层就绪后，名牌改由 WorldLabelOverlay 在屏幕空间 1:1 绘制；
+	# 这里保留原世界空间回退路径，供无 CanvasLayer 的测试/降级场景使用。
+	if w != null and bool(w.get("_screen_labels_ready")):
+		return
 	var font: Font = w._font
 	if font == null:
 		font = ThemeDB.fallback_font
@@ -342,28 +346,9 @@ static func _pool_ground(ci: CanvasItem, w) -> void:
 	var tex: Texture2D = _tex(w, "pool_edge")
 	# 外围湿泥
 	U.soft_ellipse(ci, c + Vector2(0.0, 14.0), rx + 95.0, ry + 72.0, Color(0.075, 0.065, 0.04, 0.82), 3)
-	# 水体
+	# 池底暗 underlay：水体主体（暗黄酒汤/细波/扫光高光/浑浊流动）由 PoolWater 节点上的
+	# pool_water.gdshader 表现，这里只留一层深色垫底，避免 shader 透明处透出地面。
 	U.fill_ellipse(ci, c + Vector2(0.0, 3.0), rx + 8.0, ry + 7.0, Color(0.035, 0.03, 0.025, 1.0), 40)
-	U.fill_ellipse(ci, c + Vector2(0.0, 2.0), rx, ry, Color(0.19, 0.145, 0.075, 1.0), 40)
-	U.fill_ellipse(ci, c + Vector2(0.0, 4.0), rx * 0.9, ry * 0.86, Color(0.255, 0.198, 0.1, 1.0), 36)
-	U.fill_ellipse(ci, c + Vector2(-rx * 0.14, -ry * 0.12), rx * 0.62, ry * 0.55, Color(0.34, 0.272, 0.145, 0.85), 30)
-	U.fill_ellipse(ci, c + Vector2(-rx * 0.2, -ry * 0.2), rx * 0.34, ry * 0.28, Color(0.45, 0.36, 0.2, 0.5), 24)
-	var ripple: Texture2D = _tex(w, "tile_water")
-	if ripple != null:
-		U.tex_ellipse(ci, ripple, c + Vector2(0.0, 2.0), rx * 0.97, ry * 0.94, Color(0.9, 0.76, 0.48, 0.45), 256.0, 0.18, 51, 32, Vector2(17.0, 43.0))
-	# 池底漂浮酒糟
-	for i in range(12):
-		var a: float = TAU * U.h01(i, 301)
-		var rr: float = 0.25 + 0.6 * U.h01(i, 302)
-		var p: Vector2 = c + Vector2(cos(a) * rx * rr * 0.86, sin(a) * ry * rr * 0.82 + 3.0)
-		var col: Color = Color(0.56, 0.45, 0.22, 0.5 + 0.2 * U.h01(i, 303))
-		U.fill_ellipse(ci, p, 12.0 + 14.0 * U.h01(i, 304), 4.5 + 4.0 * U.h01(i, 305), col, 12, U.hs(i, 306) * 0.4)
-	# 水面高光
-	for i in range(4):
-		var hx: float = c.x - rx * 0.5 + rx * 0.28 * float(i)
-		var hy: float = c.y - ry * 0.45 + 10.0 * float(i % 2)
-		ci.draw_line(Vector2(hx, hy), Vector2(hx + rx * 0.18, hy), Color(0.9, 0.82, 0.6, 0.18), 2.0, true)
-		ci.draw_line(Vector2(hx + 6.0, hy + 3.0), Vector2(hx + rx * 0.1, hy + 3.0), Color(0.9, 0.82, 0.6, 0.1), 1.4, true)
 	# 池沿：贴图优先，缺失走程序化回退
 	if tex != null:
 		var size: Vector2 = tex.get_size() * POOL_TEX_SCALE
@@ -780,13 +765,7 @@ static func _pool_dynamic(ci: CanvasItem, w, t: float) -> void:
 	var c: Vector2 = w._pool_center
 	var rx: float = w._water_radii.x
 	var ry: float = w._water_radii.y
-	# 水面流动高光（几条随波漂移的暖色细椭圆）
-	for i in range(4):
-		var ph: float = float(i) * 1.7
-		var ox: float = sin(t * 0.22 + ph) * rx * 0.22
-		var oy: float = cos(t * 0.17 + ph * 1.3) * ry * 0.18
-		var hp: Vector2 = c + Vector2(-rx * 0.36 + float(i) * rx * 0.24 + ox, -ry * 0.32 + float(i % 2) * ry * 0.34 + oy)
-		U.fill_ellipse(ci, hp, rx * (0.12 + 0.05 * U.h01(i, 401)), ry * 0.045, Color(0.95, 0.84, 0.56, 0.12 + 0.05 * sin(t * 0.8 + ph)), 12)
+	# 水面流动高光已由 pool_water.gdshader 的斜向扫光提供，这里不再叠程序化高光，避免视觉打架。
 	# 涟漪（椭圆环 + 高光点）
 	for i in range(w._ripples.size()):
 		var rip: Dictionary = w._ripples[i]

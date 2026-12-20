@@ -1,0 +1,39 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+  [PASS] autoload 单例全部就绪
+  [PASS] main.tscn 可加载
+  [PASS] Main 已创建 世界/战斗/全部 UI 节点
+  [PASS] 启动后处于主菜单
+  [PASS] 主菜单时世界隐藏
+  [PASS] 开始游戏后主菜单关闭
+  [PASS] 进入世界后世界可见
+  [PASS] 新游戏接取主线任务 q1_01
+  [PASS] 世界里有玩家节点
+  [PASS] 找到第一张纸条（note_1_01）
+  [PASS] 读纸条后规则 R1-01 收录进规则簿
+  [PASS] 读纸条后弹出对话
+  [PASS] 对话可推进到结束
+  [PASS] 找到 NPC 陈老栓
+  [PASS] 与 NPC 交谈弹出对话
+  [PASS] 饮浊酒后醉意上升（0.0 → 12.0）
+  [PASS] 饮酒统计 wines_drunk 已累加
+  [PASS] 饮酒后任务 q1_02 已接取或已完成
+  [PASS] 饮用村里的酒触发 R1-03 报应暗记
+  [PASS] 触发后 R1-03 收录进规则簿
+  [PASS] 土地庙上香消掉报应暗记
+  [PASS] Tab 打开系统面板
+  [PASS] 再按 Tab 关闭系统面板
+  [PASS] 靠近田埂假人遭遇点进入战斗
+  [PASS] 战斗生成了敌人（3 个）
+  [PASS] 击败全部敌人后战斗结束
+  [PASS] 战斗结束回到世界
+  [PASS] 击杀统计已累加（3）
+  [PASS] 占位 flag 检查可忽略
+  [PASS] 任务 q1_01 完成
+  [PASS] SaveManager 写入 slot_1 成功
+  [PASS] 读档恢复等级
+  [PASS] Esc 打开暂停菜单
+  [PASS] 暂停时场景树 paused=true
+  [PASS] 继续后暂停菜单关闭
+  [PASS] 继续后场景树恢复
+==== SMOKE RESULT: pass=36 fail=0 ====

@@ -119,6 +119,7 @@ func _connect_signals() -> void:
 	# 系统事件
 	QuestManager.quest_completed.connect(Callable(self, "_on_quest_completed"))
 	RuleManager.retribution_triggered.connect(Callable(self, "_on_retribution_triggered"))
+	RuleManager.retribution_cleared.connect(Callable(self, "_on_retribution_cleared"))
 
 
 # ——————————————————————————————— 状态切换 ———————————————————————————————
@@ -380,6 +381,12 @@ func _accept_second_quest() -> void:
 func _on_retribution_triggered(_penalty_id: String, text: String) -> void:
 	if _state == State.WORLD or _state == State.BATTLE:
 		_hud.call("show_system_line", "……该来的来了。报应·%s。" % str(text), 3.5)
+	_hud.call("refresh")
+
+
+func _on_retribution_cleared(_reason: String) -> void:
+	# 土地庙消账（含已爆发的失魂态）：刷新 HUD 角标；灰屏/倍率由 RuleManager 状态驱动
+	_hud.call("refresh")
 
 
 func _ensure_tracked_quest() -> void:

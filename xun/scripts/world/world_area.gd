@@ -24,6 +24,8 @@ signal enemy_killed_in_world
 # —— 绘制辅助与渲染分层 ——
 const U := preload("res://scripts/world/world_paint_util.gd")
 const S := preload("res://scripts/world/world_scene_painter.gd")
+const WORLD_LABEL_OVERLAY := preload("res://scripts/ui/world_label_overlay.gd")
+const POOL_WATER_SHADER := preload("res://assets/shaders/pool_water.gdshader")
 const FONT_CANDIDATES: Array = [
 	"C:/Windows/Fonts/STKAITI.TTF",
 	"C:/Windows/Fonts/simkai.ttf",
@@ -82,6 +84,25 @@ class WorldCanvas extends Node2D:
 				world._paint_entities_layer(self)
 			"front":
 				world._paint_front_layer(self)
+
+
+## 酒糟池水面画布：矩形节点挂 ShaderMaterial，椭圆遮罩与水体表现全部在 shader 内完成。
+## 层级位于静态池面之上、动态环境/实体层之下；角色与名牌在其上方显示。
+class PoolWaterCanvas extends Node2D:
+	var world: Node = null
+
+	## 池面矩形（节点本地坐标）：内切椭圆即水面范围，供 _draw 与测试共用。
+	func get_bounds_rect() -> Rect2:
+		if world == null:
+			return Rect2()
+		var rx: float = world._water_radii.x
+		var ry: float = world._water_radii.y
+		return Rect2(Vector2(-rx, -ry), Vector2(rx * 2.0, ry * 2.0))
+
+	func _draw() -> void:
+		if world == null:
+			return
+		draw_rect(get_bounds_rect(), Color.WHITE)
 
 
 # —— 契约常量 ——
@@ -157,6 +178,10 @@ var _layer_static: Node2D = null   # 静态场景层（烘焙成单张贴图，�
 var _layer_dynamic: Node2D = null  # 动态环境层（水面/香火/灯笼/树影光斑）
 var _layer_entities: Node2D = null # 动态物件层（排序后的 NPC/纸条/假人/高亮环，位于玩家之上）
 var _layer_front: Node2D = null    # 前景氛围层（浮尘/光柱/薄雾/树影/暗角）
+var _pool_water: Node2D = null     # 酒糟池水面（ShaderMaterial 节点，静态层之上、动态层之下）
+var _pool_water_radii_cache: Vector2 = Vector2.ZERO  # 上次同步给池面矩形的半径，变化时补 queue_redraw
+var _screen_label_layer: CanvasLayer = null  # 屏幕空间高清文字层（CanvasLayer 3）
+var _screen_labels_ready: bool = false
 var _static_tex: ImageTexture = null
 var _font_loaded: bool = false
 
@@ -190,6 +215,7 @@ func _ready() -> void:
 	if has_node("/root/RuleManager"):
 		RuleManager.enter_domain(area_id)
 	_font = _load_font()
+	_build_screen_labels()
 	_update_hint()
 	_queue_all_redraw()
 	queue_redraw()
@@ -213,6 +239,7 @@ func _process(delta: float) -> void:
 			_check_auto_encounters()
 			_update_hint()
 	# 动态层与前景层按约 30Hz 重绘；静态层不重绘。
+	_sync_pool_water()
 	_redraw_accum += delta
 	if _redraw_accum >= 0.033:
 		_redraw_accum = 0.0
@@ -931,6 +958,19 @@ func _build_layers() -> void:
 	add_child(static_layer)
 	_layer_static = static_layer
 
+	# 酒糟池水面（ShaderMaterial）：静态池面之上、动态环境层之下；实体/名牌在其上方。
+	var pool_water := PoolWaterCanvas.new()
+	pool_water.name = "PoolWater"
+	pool_water.world = self
+	pool_water.position = _pool_center
+	pool_water.z_index = -1
+	var pool_mat := ShaderMaterial.new()
+	pool_mat.shader = POOL_WATER_SHADER
+	pool_water.material = pool_mat
+	add_child(pool_water)
+	_pool_water = pool_water
+	_sync_pool_water()
+
 	var env_layer := WorldCanvas.new()
 	env_layer.name = "LayerDynamic"
 	env_layer.world = self
@@ -1016,6 +1056,29 @@ func _queue_all_redraw(include_static: bool = false) -> void:
 	for child in get_children():
 		if child is WorldCanvas and child != _layer_static:
 			(child as Node2D).queue_redraw()
+
+
+## 把池心/半径/动画时钟同步到池面 shader；节点位置与椭圆尺寸由池配置决定。
+func _sync_pool_water() -> void:
+	if _pool_water == null:
+		return
+	var mat: ShaderMaterial = _pool_water.material as ShaderMaterial
+	if mat == null:
+		return
+	# 节点位置与绘制矩形只在建层时定一次；若池心/半径后续变化，补同步并重绘矩形。
+	if _pool_water.position != _pool_center:
+		_pool_water.position = _pool_center
+	if _pool_water_radii_cache != _water_radii:
+		_pool_water_radii_cache = _water_radii
+		_pool_water.queue_redraw()
+	mat.set_shader_parameter("pool_center", _pool_center)
+	mat.set_shader_parameter("water_radii", _water_radii)
+	mat.set_shader_parameter("time", _anim_time)
+
+
+## 测试/外部读取：池面 shader 节点。
+func get_pool_water() -> Node2D:
+	return _pool_water
 
 
 func _paint_static_layer(ci: CanvasItem) -> void:
@@ -1120,6 +1183,72 @@ func _keep_player_in_bounds() -> void:
 	)
 	if clamped.distance_to(p) > 0.01:
 		_player.global_position = clamped
+
+
+# ——————————————————————————————— 屏幕空间高清文字 ———————————————————————————————
+
+func _build_screen_labels() -> void:
+	if _screen_label_layer != null and is_instance_valid(_screen_label_layer):
+		return
+	var layer: CanvasLayer = WORLD_LABEL_OVERLAY.new() as CanvasLayer
+	if layer == null:
+		return
+	layer.name = "ScreenLabels"
+	layer.set("world", self)
+	add_child(layer)
+	_screen_label_layer = layer
+	_screen_labels_ready = true
+
+
+func screen_labels_enabled() -> bool:
+	return _screen_labels_ready and _screen_label_layer != null and is_instance_valid(_screen_label_layer)
+
+
+## 供 WorldLabelOverlay 每帧读取：世界坐标 + 文案 + 字号 + 颜色。
+## 与 world_scene_painter 中 NPC/纸条/遭遇点的位置和动效保持一致；
+## 字号改为屏幕逻辑像素（不再乘相机 zoom=3），由屏幕空间 1:1 绘制保证清晰度。
+func get_screen_labels() -> Array:
+	var out: Array = []
+	var t: float = _anim_time
+	for i in range(_npcs.size()):
+		var npc: Dictionary = _npcs[i]
+		var pos: Vector2 = npc["pos"]
+		var bob: float = sin(t * 1.6 + float(i) * 1.1) * 1.4
+		out.append({
+			"text": str(npc.get("name", "村民")),
+			"world_pos": pos + Vector2(0.0, -94.0 + bob * 0.4),
+			"size": 28,
+			"color": Color(0.93, 0.90, 0.82, 1.0),
+		})
+	for j in range(_notes.size()):
+		var note: Dictionary = _notes[j]
+		var npos: Vector2 = note["pos"]
+		var read: bool = _read_notes.has(str(note.get("note_id", "")))
+		out.append({
+			"text": str(note.get("title", "告示")),
+			"world_pos": npos + Vector2(0.0, -78.0),
+			"size": 24,
+			"color": Color(0.60, 0.63, 0.63, 0.90) if read else Color(0.93, 0.90, 0.82, 1.0),
+		})
+	for k in range(_encounters.size()):
+		var enc: Dictionary = _encounters[k]
+		var epos: Vector2 = enc["pos"]
+		if bool(enc.get("defeated", false)):
+			out.append({
+				"text": "假人残骸",
+				"world_pos": epos + Vector2(0.0, 30.0),
+				"size": 24,
+				"color": Color(0.58, 0.61, 0.59, 0.92),
+			})
+			continue
+		var cooling: bool = _clock < float(enc.get("ready_at", 0.0))
+		out.append({
+			"text": "田埂假人",
+			"world_pos": epos + Vector2(0.0, -102.0),
+			"size": 26,
+			"color": Color(0.60, 0.63, 0.61, 0.90) if cooling else Color(0.94, 0.64, 0.52, 1.0),
+		})
+	return out
 
 
 # ——————————————————————————————— 交互 ———————————————————————————————

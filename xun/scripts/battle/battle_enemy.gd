@@ -416,10 +416,11 @@ func _visual_top(r: float) -> float:
 			return -r * 1.48
 
 
-func _draw_name_and_bars(r: float) -> void:
-	var font: Font = _name_font if _name_font != null else ThemeDB.fallback_font
+## 名牌布局快照：世界空间的图形层（血条/预警三角）与屏幕空间文字层（BattleLabelOverlay）
+## 共用同一份位置计算，避免高分辨率文字与血条错位。
+func get_plate_layout() -> Dictionary:
+	var r: float = body_radius
 	var top_y: float = _visual_top(r)
-	# —— 名字（书法楷体 + 描边 + 投影） ——
 	var title: String = display_name
 	if is_boss:
 		title += " · %s" % ["一阶段", "二阶段", "三阶段"][clampi(phase - 1, 0, 2)]
@@ -427,37 +428,45 @@ func _draw_name_and_bars(r: float) -> void:
 	var name_color: Color = Color("#F2D08E") if is_boss else Color("#E8E4D8")
 	if _windup_timer >= 0.0:
 		name_color = name_color.lerp(Color("#FFB454"), 0.5)
-	var name_w: float = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x
 	var bar_w: float = 150.0 if is_boss else (64.0 if kind == "elite" else 52.0)
 	var bar_h: float = 10.0 if is_boss else (6.0 if kind == "elite" else 5.0)
 	var show_bar: bool = (is_boss or _hp_bar_timer > 0.0) and max_hp > 0
-	# 血条紧贴造型顶部上方；名字在血条之上
-	# 错层：同屏多敌人时按 plate_row 逐行抬高名牌，避免名字/血条叠成一团
 	var row_shift: float = float(plate_row) * 16.0
 	var bar_pos: Vector2 = Vector2(-bar_w * 0.5, top_y - 12.0 - bar_h - row_shift)
-	var name_pos: Vector2 = Vector2(-name_w * 0.5, bar_pos.y - (9.0 if is_boss else 7.0))
+	var name_baseline_y: float = bar_pos.y - (9.0 if is_boss else 7.0)
 	if not show_bar:
-		name_pos.y = top_y - 10.0
-	# 攻击预警三角（放在名字之上，独立于造型不遮挡）
+		name_baseline_y = top_y - 10.0
+	return {
+		"is_boss": is_boss,
+		"kind": kind,
+		"title": title,
+		"name_size": name_size,
+		"name_color": name_color,
+		"name_anchor": Vector2(0.0, name_baseline_y),
+		"bar_w": bar_w,
+		"bar_h": bar_h,
+		"bar_size": Vector2(bar_w, bar_h),
+		"bar_pos": bar_pos,
+		"show_bar": show_bar,
+		"row_shift": row_shift,
+	}
+
+
+func _draw_name_and_bars(r: float) -> void:
+	# 名字、Boss 血量数字与伤害飘字已迁到 BattleLabelOverlay（屏幕空间 1:1 绘制）；
+	# 本函数只画世界空间图形：攻击预警三角与血条，位置读取同一份 get_plate_layout()。
+	var layout: Dictionary = get_plate_layout()
+	var show_bar: bool = bool(layout.get("show_bar", false))
+	var bar_w: float = float(layout.get("bar_w", 52.0))
+	var bar_h: float = float(layout.get("bar_h", 5.0))
+	var bar_pos: Vector2 = layout.get("bar_pos", Vector2.ZERO)
+	var name_anchor: Vector2 = layout.get("name_anchor", Vector2.ZERO)
+	var name_size: int = int(layout.get("name_size", 11))
+	# 攻击预警三角（放在名字之上，独立于造型不遮挡；属图形，仍随相机缩放）
 	if _windup_timer >= 0.0:
 		var pulse: float = 0.5 + 0.5 * sin(_time * 22.0 + _windup_timer * 18.0)
-		var tip := Vector2(0.0, name_pos.y - float(name_size) - 12.0 - pulse * 3.0)
+		var tip := Vector2(0.0, name_anchor.y - float(name_size) - 12.0 - pulse * 3.0)
 		EnemyPainter.draw_windup_triangle(self, tip, 0.4 + 0.6 * pulse)
-	# 投影
-	draw_string_outline(font, name_pos + Vector2(1.2, 1.6), title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, 4, Color(0.0, 0.0, 0.0, 0.45))
-	# 深色描边 + 字面
-	# 受击瞬间隐去名字（避免与伤害数字、相邻敌人名牌叠在一起），血条仍显示
-	if _hit_flash <= 0.0:
-		draw_string_outline(font, name_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, 5 if is_boss else 4, Color(0.05, 0.05, 0.06, 0.92))
-		draw_string(font, name_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, name_color)
-	# Boss 名字两侧的小装饰（酒红菱形 + 金线）
-	if is_boss:
-		var mid_y: float = name_pos.y - float(name_size) * 0.32
-		for s in [-1.0, 1.0]:
-			var dx: float = s * (name_w * 0.5 + 13.0)
-			draw_line(Vector2(dx, mid_y), Vector2(dx + s * 16.0, mid_y), Color(0.69, 0.55, 0.34, 0.8), 2.0, true)
-			var dia := Vector2(dx, mid_y)
-			draw_colored_polygon(PackedVector2Array([dia + Vector2(0.0, -3.6), dia + Vector2(3.6, 0.0), dia + Vector2(0.0, 3.6), dia + Vector2(-3.6, 0.0)]), Color("#B08D57"))
 
 	# —— 血条：黑漆底 + 金线双框 + 分层填充 + 残影 + 高光 + 刻度 ——
 	if show_bar:
@@ -500,12 +509,3 @@ func _draw_name_and_bars(r: float) -> void:
 				var cy: float = bar_pos.y + bar_h * 0.5
 				draw_colored_polygon(PackedVector2Array([Vector2(cx, cy - 5.0), Vector2(cx + 5.0, cy), Vector2(cx, cy + 5.0), Vector2(cx - 5.0, cy)]), Color("#B08D57"))
 				draw_colored_polygon(PackedVector2Array([Vector2(cx, cy - 2.4), Vector2(cx + 2.4, cy), Vector2(cx, cy + 2.4), Vector2(cx - 2.4, cy)]), Color("#8C2F32"))
-		# 数值（Boss 显示在血条右侧，避免与名字重叠）
-		if is_boss:
-			var hp_txt: String = "%d / %d" % [hp, max_hp]
-			# 改到血条左侧（右对齐），Boss 靠画面右侧时不会出屏被裁（VQ-01）
-			var hv_w: float = font.get_string_size(hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-			var hv_pos := Vector2(bar_pos.x - hv_w - 10.0, bar_pos.y + bar_h - 0.6)
-			draw_string_outline(font, hv_pos + Vector2(1.0, 1.2), hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0.0, 0.0, 0.0, 0.45))
-			draw_string_outline(font, hv_pos, hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0.03, 0.03, 0.03, 0.9))
-			draw_string(font, hv_pos, hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#E8D9B8"))

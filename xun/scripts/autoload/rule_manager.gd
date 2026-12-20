@@ -12,10 +12,19 @@ signal rule_annotation_changed(rule_id: String, mark: String)
 
 const VALID_MARKS: Array = ["unverified", "doubt", "followed", "crossed"]
 
+# R1-03「别喝别吃村里的东西」报应 P1_haunt「失魂」（计划书 R1-03 · 真）：
+# 暗记到期爆发后一次性醉意 +15（上限 100，不经酒量折算），受到伤害 +20%（1.2 倍），
+# 失魂持续到土地庙上香消账，不自动过期。
+const HAUNT_PENALTY_ID := "P1_haunt"
+const HAUNT_INTOXICATION_ADD := 15.0
+const HAUNT_DAMAGE_MULTIPLIER := 1.2
+const BASE_DAMAGE_MULTIPLIER := 1.0
+
 var collected_rules: Dictionary = {}       # rule_id -> {mark, sources, clues, violations}
 var active_rule_domain: String = ""        # 当前规则域 id（区域 id）
 var domain_rules: Array = []               # 当前规则域内生效规则（按当前区域过滤）
-var retribution: Dictionary = {}           # 当前暗记：{rule_id, penalty_id, remaining, overdue_delay}
+var retribution: Dictionary = {}            # 未爆发暗记：{rule_id, penalty_id, remaining, total, level}
+var active_retribution: Dictionary = {}    # 已爆发的失魂持续态：{rule_id, penalty_id, name, level}
 
 var _tick_accumulator: float = 0.0
 
@@ -29,6 +38,7 @@ func reset() -> void:
 	active_rule_domain = ""
 	domain_rules.clear()
 	retribution = {}
+	active_retribution = {}
 	_tick_accumulator = 0.0
 
 
@@ -155,21 +165,60 @@ func has_retribution() -> bool:
 	return not retribution.is_empty()
 
 
-## 土地庙消账（设计书 3.5.5）：清掉未爆发的暗记。
+## 是否已爆发失魂持续态。
+func has_active_penalty() -> bool:
+	return not active_retribution.is_empty()
+
+
+func get_active_penalty_id() -> String:
+	return str(active_retribution.get("penalty_id", ""))
+
+
+func get_active_penalty_name() -> String:
+	var name: String = str(active_retribution.get("name", ""))
+	return name if name != "" else get_active_penalty_id()
+
+
+## 受伤倍率：仅当已爆发报应为失魂（P1_haunt）时 1.2，否则 1.0；只在玩家受击结算处乘一次。
+func get_damage_taken_multiplier() -> float:
+	if get_active_penalty_id() == HAUNT_PENALTY_ID:
+		return HAUNT_DAMAGE_MULTIPLIER
+	return BASE_DAMAGE_MULTIPLIER
+
+
+## 土地庙消账（设计书 3.5.5）：同时清掉未爆发暗记与已爆发的失魂态。
+## 返回是否清掉了东西；有清除时发 retribution_cleared("shrine")。
 func clear_retribution_at_shrine() -> bool:
-	if retribution.is_empty():
-		return false
-	retribution = {}
-	retribution_cleared.emit("shrine")
-	return true
+	var cleared: bool = false
+	if not retribution.is_empty():
+		retribution = {}
+		cleared = true
+	if not active_retribution.is_empty():
+		active_retribution = {}
+		cleared = true
+	if cleared:
+		retribution_cleared.emit("shrine")
+	return cleared
 
 
 func _trigger_retribution() -> void:
 	if retribution.is_empty():
 		return
+	var rule_id: String = str(retribution.get("rule_id", ""))
 	var penalty_id: String = str(retribution.get("penalty_id", "P_unseen"))
+	var level: int = int(retribution.get("level", 1))
 	var penalty: Dictionary = _penalty_info(penalty_id)
 	retribution = {}
+	# 失魂（P1_haunt）：一次性醉意 +15，clamp 到 100，发 intoxication_changed；
+	# 不走 add_intoxication 的酒量折算。其余报应效果留待 M2+ 实现。
+	if penalty_id == HAUNT_PENALTY_ID:
+		GameState.set_intoxication(GameState.intoxication + HAUNT_INTOXICATION_ADD)
+	active_retribution = {
+		"rule_id": rule_id,
+		"penalty_id": penalty_id,
+		"name": str(penalty.get("name", penalty_id)),
+		"level": level,
+	}
 	retribution_triggered.emit(penalty_id, str(penalty.get("name", penalty_id)))
 
 
@@ -239,8 +288,17 @@ func get_journal_entries(domain_id: String = "") -> Array:
 
 
 func to_dict() -> Dictionary:
-	return {"collected_rules": collected_rules.duplicate(true)}
+	return {
+		"collected_rules": collected_rules.duplicate(true),
+		"retribution": retribution.duplicate(true),
+		"active_retribution": active_retribution.duplicate(true),
+	}
 
 
 func from_dict(data: Dictionary) -> void:
-	collected_rules = (data.get("collected_rules", {}) as Dictionary).duplicate(true)
+	var rules_raw: Variant = data.get("collected_rules", {})
+	collected_rules = (rules_raw as Dictionary).duplicate(true) if rules_raw is Dictionary else {}
+	var pending: Variant = data.get("retribution", {})
+	retribution = (pending as Dictionary).duplicate(true) if pending is Dictionary else {}
+	var active: Variant = data.get("active_retribution", {})
+	active_retribution = (active as Dictionary).duplicate(true) if active is Dictionary else {}

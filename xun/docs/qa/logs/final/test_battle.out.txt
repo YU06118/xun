@@ -1,0 +1,49 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+[test_battle] autoload: DataTables=true GameState=true QuestManager=true
+[test_battle] 数据表：["monsters", "bosses", "wines", "skills", "realms", "areas", "talents", "achievements", "rules", "penalties", "quests", "dialogues", "npcs", "notes"]
+[ OK ] battle.tscn 可加载
+[ OK ] battle.tscn 根为 BattleManager（具备契约方法）
+[ OK ] 初始 is_active()==false
+[ OK ] 初始隐藏自身
+[test_battle] monsters 表存在=true bosses 表存在=true
+[ OK ] 敌人 configure 初始化 HP（400）
+[ OK ] 敌人受击扣血并显示血条计时
+[ OK ] Boss 在 66%/33% 阈值切换二/三阶段（实际 [2, 3]）
+[ OK ] Boss 血量归零后死亡
+[ OK ] 清醒档醉意攻击加成为 0
+[ OK ] 半醉档醉意攻击 +18%、暴击 +10%
+[ OK ] 公式抽查：攻 120 打 防 10 同级约 111（实际 111）
+[test_battle] 真实玩家场景冒烟开始
+[ OK ] start_battle 后 is_active()==true
+[ OK ] start_battle 后可见
+[ OK ] get_player() 返回玩家节点
+[ OK ] 玩家节点为 Node2D
+[test_battle] 生成敌人数量=3（配置 ["m1_scarecrow", "m1_scarecrow", "m1_scarecrow"] boss=）
+[ OK ] 敌人数量与 config 一致
+[ OK ] 玩家具备 take_damage/is_dead 接口
+[ OK ] 玩家 attack_requested 对扇形内敌人造成伤害（400 -> 290）
+[ OK ] 全灭敌人后发出 battle_finished
+[test_battle] 胜利结算：{ "victory": true, "exp": 90, "money": 30, "enemies_killed": 3, "boss": "", "area_id": "area_01", "duration": 0.34 }
+[ OK ] 结算 victory=true
+[ OK ] result 含字段 victory
+[ OK ] result 含字段 exp
+[ OK ] result 含字段 money
+[ OK ] result 含字段 enemies_killed
+[ OK ] result 含字段 boss
+[ OK ] result 含字段 area_id
+[ OK ] result.boss/area_id 正确
+[ OK ] enemies_killed 与击杀数一致
+[ OK ] 经验已写入 GameState（exp=90）
+[ OK ] 浮生钱已写入 GameState（money=30）
+[ OK ] 结束后 is_active()==false
+[ OK ] 结束后隐藏自身
+[ OK ] Boss 战启动成功（含缺表默认值回退）
+[ OK ] Boss 单体生成
+[ OK ] Boss 标记与初始一阶段
+[ OK ] Boss 阶段阈值来自数据/默认 66/33
+[ OK ] Boss 战玩家死亡后发出 battle_finished
+[ OK ] 失败结算 victory=false
+[ OK ] 失败后 HP 恢复为 max(1, 30% max_hp)（实际 300）
+[test_battle] 检查 39 项，失败 0 项
+TEST_RESULT=PASS

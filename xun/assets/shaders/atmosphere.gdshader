@@ -13,6 +13,7 @@ uniform float paper_strength : hint_range(0.0, 0.3) = 0.045;
 uniform float intox_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float retribution_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float low_hp_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float soul_loss_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float exposure : hint_range(0.85, 1.15) = 1.0;
 
 uniform vec4 vignette_tint : source_color = vec4(0.025, 0.030, 0.040, 1.0);
@@ -106,6 +107,15 @@ void fragment() {
 		float rim_low = smoothstep(0.50, 1.12, r);
 		col += vec3(0.50, 0.05, 0.055) * rim_low * low_hp_strength * pulse_low * 0.30;
 		col = mix(col, col * vec3(1.03, 0.92, 0.91), low_hp_strength * 0.20);
+	}
+
+	// ---------- 失魂（P1_haunt）：去饱和 + 偏冷灰调，保留人物/敌人/HUD 可读 ----------
+	if (soul_loss_strength > 0.001) {
+		float gray = dot(col, vec3(0.299, 0.587, 0.114));
+		// 先压饱和度，再往冷灰偏移；明度只轻微下压，避免压成全黑
+		vec3 desat = mix(col, vec3(gray), soul_loss_strength * 0.72);
+		desat = mix(desat, vec3(gray) * vec3(0.92, 0.94, 1.05), soul_loss_strength * 0.35);
+		col = mix(col, desat, soul_loss_strength);
 	}
 
 	// ---------- 暗角（常驻，冷墨色压边） ----------

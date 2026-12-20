@@ -1,0 +1,8 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 591.86 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 3050 Laptop GPU
+
+[ OK ] main.tscn 可加载
+[ OK ] 世界节点已创建
+[ OK ] 玩家已生成
+[shot] res://docs/qa/screenshots_v3/pool_720.png  1280x720
+[bench] pool @853x480: 120 frames in 2.00s -> 60.0 fps

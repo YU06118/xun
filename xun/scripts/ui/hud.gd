@@ -375,8 +375,10 @@ class Keycap extends Control:
 
 
 ## 朱砂报应徽标：倒计时文字下方的红印底/脉冲边（自绘）。
+## persistent=true 为已爆发的失魂持续态：石板灰蓝边框，弱脉动，无倒计时。
 class RetributionBadge extends Control:
 	var time: float = 0.0
+	var persistent: bool = false
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -392,6 +394,28 @@ class RetributionBadge extends Control:
 		if w < 20.0 or h < 10.0:
 			return
 		var pulse: float = 0.5 + 0.5 * sin(time * 4.2)
+		if persistent:
+			# 失魂持续态：冷灰蓝底，弱脉动石板边
+			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.07, 0.08, 0.10, 0.78 + 0.06 * pulse))
+			draw_rect(Rect2(0.0, 0.0, w, h * 0.45), Color(0.20, 0.24, 0.28, 0.16))
+			var edge := Color(0.55, 0.60, 0.66, 0.50 + 0.25 * pulse)
+			draw_rect(Rect2(0.0, 0.0, w, 2.0), edge)
+			draw_rect(Rect2(0.0, h - 2.0, w, 2.0), edge)
+			draw_rect(Rect2(0.0, 0.0, 3.0, h), Color(edge, 0.75))
+			draw_rect(Rect2(w - 3.0, 0.0, 3.0, h), Color(edge, 0.75))
+			draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), Color(0.62, 0.68, 0.74, 0.30 + 0.22 * pulse), false, 1.2)
+			for side in [0, 1]:
+				var ox: float = 8.0 if side == 0 else w - 26.0
+				var oy: float = h * 0.5 - 9.0
+				draw_rect(Rect2(ox, oy, 18.0, 18.0), Color(0.30, 0.34, 0.38, 0.85))
+				draw_rect(Rect2(ox + 2.5, oy + 2.5, 13.0, 13.0), Color(0.82, 0.86, 0.90, 0.55), false, 1.4)
+				draw_rect(Rect2(ox + 6.5, oy + 6.5, 5.0, 5.0), Color(0.86, 0.90, 0.94, 0.65))
+			for i in range(5):
+				var t: float = float(i) / 5.0
+				draw_rect(Rect2(26.0 + t * 16.0, 0.0, 4.0, h), Color(0.40, 0.46, 0.52, 0.09 * (1.0 - t) * (0.6 + 0.4 * pulse)))
+				draw_rect(Rect2(w - 26.0 - t * 16.0 - 4.0, 0.0, 4.0, h), Color(0.40, 0.46, 0.52, 0.09 * (1.0 - t) * (0.6 + 0.4 * pulse)))
+			return
+		# 未爆发暗记：朱砂红印
 		# 墨底渐隐胶囊
 		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.09, 0.025, 0.025, 0.72 + 0.08 * pulse))
 		draw_rect(Rect2(0.0, 0.0, w, h * 0.45), Color(0.30, 0.06, 0.06, 0.18))
@@ -1115,12 +1139,14 @@ func _on_rule_violated(_rule_id: Variant = null, _penalty_id: Variant = null) ->
 
 func _on_retribution_cleared(reason: Variant = null) -> void:
 	var reason_text: String = str(reason)
-	show_toast("土地庙消账：报应暗记已消" if reason_text == "shrine" else "报应暗记已消", 2.5)
+	show_toast("土地庙消账：报应已消" if reason_text == "shrine" else "报应已消", 2.5)
+	refresh()
 
 
 func _on_retribution_triggered(_penalty_id: Variant = null, text: Variant = null) -> void:
 	var t: String = str(text) if text != null else ""
 	show_toast(("报应爆发：" + t) if t != "" else "报应爆发", 3.5)
+	refresh()
 
 
 # ============================================================ 每帧
@@ -1142,9 +1168,14 @@ func _process(delta: float) -> void:
 	var rm := get_node_or_null("/root/RuleManager")
 	var has_ret: bool = false
 	var remaining: float = 0.0
+	var active_penalty: bool = false
+	var active_name: String = ""
 	if rm != null:
 		has_ret = bool(rm.call("has_retribution"))
 		remaining = _to_float(rm.call("get_retribution_remaining"), 0.0)
+		if rm.has_method("has_active_penalty"):
+			active_penalty = bool(rm.call("has_active_penalty"))
+			active_name = str(rm.call("get_active_penalty_name"))
 	_overlay.time = _clock
 	_overlay.intoxication = intox
 	_overlay.retribution = has_ret
@@ -1176,14 +1207,23 @@ func _process(delta: float) -> void:
 			"dead_drunk":
 				tier_color = Color("#F07060")
 		_intox_tier_label.add_theme_color_override("font_color", tier_color)
-	if has_ret:
+	if active_penalty:
+		# 已爆发的失魂持续态：无倒计时，提示去土地庙消账
 		_ret_label.visible = true
 		_ret_panel.visible = true
+		_ret_panel.persistent = true
+		var title: String = active_name if active_name != "" else "失魂"
+		_ret_label.text = "%s：报应缠身，去土地庙上香消账" % title
+	elif has_ret:
+		_ret_label.visible = true
+		_ret_panel.visible = true
+		_ret_panel.persistent = false
 		var secs: int = int(ceil(maxf(remaining, 0.0)))
 		_ret_label.text = "报应暗记：%d 秒　按规矩行事，或去土地庙消账" % secs
 	else:
 		_ret_label.visible = false
 		_ret_panel.visible = false
+		_ret_panel.persistent = false
 
 
 # ============================================================ 小工具

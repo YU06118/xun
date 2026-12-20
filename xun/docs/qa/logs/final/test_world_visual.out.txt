@@ -1,0 +1,40 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+[ OK ] autoload 就绪
+[ OK ] area_01.tscn 可加载
+[ OK ] 存在静态场景层 LayerStatic
+[ OK ] 存在动态环境层 LayerDynamic
+[ OK ] 存在动态物件层 LayerEntities
+[ OK ] 存在前景氛围层 LayerFront
+[ OK ] 边界节点保留
+[ OK ] 贴图已加载：tile_dirt
+[ OK ] 贴图已加载：tile_mud
+[ OK ] 贴图已加载：tile_grass
+[ OK ] 贴图已加载：tile_moss
+[ OK ] 贴图已加载：tile_stone
+[ OK ] 贴图已加载：house_hall
+[ OK ] 贴图已加载：shrine
+[ OK ] 贴图已加载：well
+[ OK ] 贴图已加载：tree_huai
+[ OK ] 贴图已加载：pool_edge
+[ OK ] 贴图已加载：scarecrow
+[ OK ] 贴图已加载：note_scroll
+[ OK ] 已加载贴图数量 >= 12（实际 26）
+[ OK ] 名字标签字体已加载
+[ OK ] 字体为系统楷体（STKaiti）
+[ OK ] 关键坐标字段保留
+[ OK ] NPC/纸条/遭遇点数据存在
+[ OK ] 遭遇点含 pos/defeated
+[ OK ] 可交互物列表非空
+[ OK ] 玩家已生成
+[ OK ] 玩家位于出生点
+[ OK ] 靠近 NPC 时 _nearest 非空（高亮环绘制）
+[ OK ] 交互提示正常
+[ OK ] 静态点缀数据已生成
+[ OK ] 静态小物件数据已生成（>=10）
+[ OK ] 灯柱/红布条数据已生成
+[ OK ] 光柱/萤光数据已生成
+[ OK ] 贴图缺失时程序化回退绘制不崩溃
+[ OK ] 三层画布引用有效
+[test_world_visual] passed=36 failed=0
+[test_world_visual] ALL PASS

@@ -12,6 +12,7 @@ const EnemyScript = preload("res://scripts/battle/battle_enemy.gd")
 const ScenePainter = preload("res://scripts/battle/battle_scene_painter.gd")
 const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
+const BATTLE_LABEL_OVERLAY := preload("res://scripts/ui/battle_label_overlay.gd")
 
 signal battle_finished(result: Dictionary)
 
@@ -63,6 +64,7 @@ var _shake_strength: float = 0.0
 var _phase_flash: float = 0.0
 var _player_slash: Array = []    # 剑气记录 {pos, dir, age, duration, reach, crit}
 var _banner_age: float = 0.0
+var _battle_label_layer: CanvasLayer = null  # 屏幕空间高清名牌/伤害数字层
 
 
 ## 背景静态层：仅当战斗开始/区域切换时重绘一次。
@@ -118,6 +120,12 @@ func _ready() -> void:
 	_fx_layer.name = "FxLayer"
 	(_fx_layer as FxLayer).mgr = self
 	add_child(_fx_layer)
+	_battle_label_layer = BATTLE_LABEL_OVERLAY.new() as CanvasLayer
+	if _battle_label_layer != null:
+		_battle_label_layer.name = "BattleLabelLayer"
+		_battle_label_layer.set("mgr", self)
+		_battle_label_layer.visible = false
+		add_child(_battle_label_layer)
 	_build_overlay()
 	# 契约：_ready 隐藏自身，等 start_battle(config)
 	visible = false
@@ -219,6 +227,8 @@ func start_battle(config: Dictionary) -> void:
 		_active = false
 		_clear_battle()
 		visible = false
+		if _battle_label_layer != null:
+			_battle_label_layer.visible = false
 		set_process(false)
 		# 避免 Main 卡在战斗状态：延迟发一次失败结果
 		call_deferred("_emit_fallback_failure")
@@ -226,6 +236,8 @@ func start_battle(config: Dictionary) -> void:
 	_last_player_hp = DataTables.to_int(GameState.hero.get("hp", 0), 0)
 	_prepare_ambient()
 	visible = true
+	if _battle_label_layer != null:
+		_battle_label_layer.visible = true
 	set_process(true)
 	queue_redraw()
 	if _fx_layer != null:
@@ -624,9 +636,9 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		_spawn_hit_fx(hit_pos, dir, enemy.body_radius, crit, enemy.is_boss, float(enemy.defense))
 		_shake(0.16 if crit else 0.10, 4.2 if crit else 2.4)
 		if crit:
-			_spawn_float_text(enemy.global_position + Vector2(_rng.randf_range(-10.0, 10.0), -float(enemy.body_radius) - 46.0 - float(enemy.plate_row) * 12.0), "暴击 %d" % final_damage, Color("#F2C14E"), 18, 0.92, true)
+			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "暴击 %d" % final_damage, Color("#F2C14E"), 18, 0.92, true)
 		else:
-			_spawn_float_text(enemy.global_position + Vector2(_rng.randf_range(-10.0, 10.0), -float(enemy.body_radius) - 46.0 - float(enemy.plate_row) * 12.0), "%d" % final_damage, Color("#F4EFE2"), 14, 0.78, false)
+			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "%d" % final_damage, Color("#F4EFE2"), 14, 0.78, false)
 		if was_alive and enemy.dead:
 			pass
 	# 挥砍剑气（在命中结算之外也给一道出发弧光）
@@ -663,7 +675,7 @@ func _on_enemy_died(enemy) -> void:
 	_total_exp += int(enemy.exp_reward)
 	_total_money += int(enemy.drop_money)
 	_spawn_kill_fx(enemy.global_position, enemy.body_radius, enemy.is_boss)
-	_spawn_float_text(enemy.global_position + Vector2(0.0, -float(enemy.body_radius) - 46.0 - float(enemy.plate_row) * 12.0), "击杀", Color("#E8C36A"), 15, 0.95, true)
+	_spawn_float_text(_float_spawn_pos(enemy), "击杀", Color("#E8C36A"), 15, 0.95, true)
 	_shake(0.18, 4.6 if enemy.is_boss else 2.6)
 	_enemies.erase(enemy)
 	if enemy != null and is_instance_valid(enemy):
@@ -678,7 +690,7 @@ func _on_enemy_phase_changed(enemy, phase_num) -> void:
 		return
 	var phase_text: String = "二阶段" if int(phase_num) == 2 else "三阶段"
 	_show_banner("%s · %s！" % [str(enemy.display_name), phase_text])
-	_spawn_float_text(enemy.global_position + Vector2(0.0, -float(enemy.body_radius) - 32.0), phase_text, Color("#E05555"), 18, 1.3, true)
+	_spawn_float_text(_float_spawn_pos(enemy), phase_text, Color("#E05555"), 18, 1.3, true)
 	_phase_flash = 1.0
 	_shake(0.20, 5.0)
 
@@ -732,6 +744,8 @@ func _finish(victory: bool) -> void:
 		GameState.hero_profile_changed.emit()
 	_active = false
 	_clear_battle()
+	if _battle_label_layer != null:
+		_battle_label_layer.visible = false
 	set_process(false)
 	visible = false
 	queue_redraw()
@@ -775,6 +789,8 @@ func _clear_battle() -> void:
 	_shake_time = 0.0
 	_shake_strength = 0.0
 	_phase_flash = 0.0
+	if _battle_label_layer != null:
+		_battle_label_layer.visible = false
 	if _cam != null and is_instance_valid(_cam):
 		_cam.offset = Vector2.ZERO
 	_cam = null
@@ -800,6 +816,17 @@ func _show_banner(text: String) -> void:
 		_banner_ornament.visible = true
 		_banner_ornament.modulate.a = 1.0
 		_banner_ornament.queue_redraw()
+
+
+## 伤害/击杀/阶段飘字的出字点：落在名牌（name_anchor）正上方，避免压住名字与血条。
+func _float_spawn_pos(enemy, rand_x: float = 0.0) -> Vector2:
+	var y_off: float = -float(enemy.body_radius) - 58.0
+	if enemy.has_method("get_plate_layout"):
+		var layout: Dictionary = enemy.call("get_plate_layout")
+		var name_anchor: Vector2 = layout.get("name_anchor", Vector2.ZERO)
+		var name_size: int = int(layout.get("name_size", 11))
+		y_off = name_anchor.y - float(name_size) - 10.0
+	return (enemy as Node2D).to_global(Vector2(rand_x, y_off))
 
 
 func _spawn_float_text(pos: Vector2, text: String, color: Color, font_size: int = 11, duration: float = 0.75, big: bool = false) -> void:
@@ -1110,8 +1137,7 @@ func _draw_fx(ci: Node2D) -> void:
 	# 6) 阶段切换闪光（酒红薄幕）
 	if _phase_flash > 0.0:
 		ci.draw_rect(Rect2(0.0, 0.0, 1600.0, 900.0), Color(0.55, 0.16, 0.16, 0.16 * _phase_flash))
-	# 7) 伤害飘字（带描边 + 阴影 + 楷体/行楷 + 放大回弹）
-	_draw_float_texts(ci)
+	# 7) 伤害飘字由 BattleLabelLayer 在屏幕空间 1:1 高清绘制（见 scripts/ui/battle_label_overlay.gd）
 	# 8) 暗角（压边，四周深、中央透）
 	_draw_vignette(ci)
 

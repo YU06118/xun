@@ -45,6 +45,7 @@ var attack_power: int = 120
 var move_speed: float = DEFAULT_SPEED
 
 # —— 内部状态 ——
+var _rm: Node = null
 var _dead := false
 var _dodge_timer := 0.0
 var _dodge_cooldown := 0.0
@@ -98,6 +99,7 @@ func _ensure_input_actions() -> void:
 func _ready() -> void:
 	# 输入动作由 InputSetup 在代码中注册；若 Main 尚未调用则此处兜底，避免无按键映射
 	_ensure_input_actions()
+	_rm = get_node_or_null("/root/RuleManager")
 	_load_hero_sprites()
 	_load_from_hero()
 	if not GameState.hero_profile_changed.is_connected(_on_hero_profile_changed):
@@ -364,12 +366,19 @@ func is_invincible() -> bool:
 
 
 ## 受击：翻滚/受击保护中免疫；扣血、写回 GameState.hero.hp、击退、闪白；死亡发 died。
+## 受伤倍率由 RuleManager 提供（失魂 1.2，否则 1.0），世界与战斗两条路径都经此结算，只乘一次。
 func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
 	if _dead or amount <= 0:
 		return
 	if _dodge_timer > 0.0 or _invincible_timer > 0.0:
 		return
-	hp = clampi(hp - amount, 0, max_hp)
+	if _rm == null or not is_instance_valid(_rm):
+		_rm = get_node_or_null("/root/RuleManager")
+	var multiplier: float = 1.0
+	if _rm != null and _rm.has_method("get_damage_taken_multiplier"):
+		multiplier = float(_rm.call("get_damage_taken_multiplier"))
+	var applied: int = int(round(float(amount) * multiplier))
+	hp = clampi(hp - applied, 0, max_hp)
 	_invincible_timer = HIT_INVINCIBLE_TIME
 	_hit_flash = HIT_FLASH_TIME
 	_hit_stun = HIT_STUN_TIME

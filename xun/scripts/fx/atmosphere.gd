@@ -17,14 +17,14 @@ const SHADER_PATH := "res://assets/shaders/atmosphere.gdshader"
 const AMBIENT_SCRIPT_PATH := "res://scripts/fx/ambient_particles.gd"
 const LAYER := 4
 
-## 每种模式：后处理醉意系数、报应系数、低血量系数、环境粒子目标强度
+## 每种模式：后处理醉意系数、报应系数、低血量系数、失魂灰屏系数、环境粒子目标强度
 const MODE_TABLE := {
-	"menu": {"intox": 0.35, "retrib": 0.45, "low_hp": 0.0, "ambient": 0.42},
-	"world": {"intox": 1.0, "retrib": 1.0, "low_hp": 1.0, "ambient": 1.0},
-	"battle": {"intox": 1.0, "retrib": 1.0, "low_hp": 1.0, "ambient": 0.85},
-	"panel": {"intox": 0.30, "retrib": 0.55, "low_hp": 0.35, "ambient": 0.20},
-	"pause": {"intox": 0.25, "retrib": 0.45, "low_hp": 0.25, "ambient": 0.22},
-	"dialogue": {"intox": 0.55, "retrib": 0.65, "low_hp": 0.45, "ambient": 0.45},
+	"menu": {"intox": 0.35, "retrib": 0.45, "low_hp": 0.0, "soul": 0.35, "ambient": 0.42},
+	"world": {"intox": 1.0, "retrib": 1.0, "low_hp": 1.0, "soul": 1.0, "ambient": 1.0},
+	"battle": {"intox": 1.0, "retrib": 1.0, "low_hp": 1.0, "soul": 1.0, "ambient": 0.85},
+	"panel": {"intox": 0.30, "retrib": 0.55, "low_hp": 0.35, "soul": 0.55, "ambient": 0.20},
+	"pause": {"intox": 0.25, "retrib": 0.45, "low_hp": 0.25, "soul": 0.45, "ambient": 0.22},
+	"dialogue": {"intox": 0.55, "retrib": 0.65, "low_hp": 0.45, "soul": 0.65, "ambient": 0.45},
 }
 
 const VIGNETTE_STRENGTH := 0.38
@@ -37,6 +37,8 @@ const INTOX_FLOOR := 0.12
 const LOW_HP_HIGH := 0.34
 const LOW_HP_LOW := 0.12
 const LOW_HP_MAX := 0.75
+## 失魂灰屏平滑速度（比报应红边稍慢，过渡更沉）
+const SOUL_APPROACH_SPEED := 2.8
 
 var _mode: String = "menu"
 var _ambient_enabled: bool = true
@@ -52,6 +54,7 @@ var _shader_ok: bool = false
 var _intox_shown: float = 0.0
 var _retrib_shown: float = 0.0
 var _low_hp_shown: float = 0.0
+var _soul_shown: float = 0.0
 var _ambient_shown: float = 0.0
 
 # 单例缓存（--script 下 autoload 不以全局名注册，统一用 root.get_node_or_null）
@@ -61,6 +64,7 @@ var _time: float = 0.0
 ## 诊断用：最近一次读取到的原始值
 var _raw_intox: float = 0.0
 var _raw_retrib: bool = false
+var _raw_soul_loss: bool = false
 var _raw_hp_ratio: float = 1.0
 
 
@@ -115,6 +119,7 @@ func _build() -> void:
 		_material.set_shader_parameter("intox_strength", 0.0)
 		_material.set_shader_parameter("retribution_strength", 0.0)
 		_material.set_shader_parameter("low_hp_strength", 0.0)
+		_material.set_shader_parameter("soul_loss_strength", 0.0)
 	else:
 		# 着色器不可用时退化为透明空节点，不影响游戏与输入
 		_post_rect.color = Color(0, 0, 0, 0)
@@ -182,9 +187,11 @@ func get_state_snapshot() -> Dictionary:
 		"intox": _intox_shown,
 		"retribution": _retrib_shown,
 		"low_hp": _low_hp_shown,
+		"soul_loss": _soul_shown,
 		"ambient": _ambient_shown,
 		"raw_intoxication": _raw_intox,
 		"raw_retribution": _raw_retrib,
+		"raw_soul_loss": _raw_soul_loss,
 		"raw_hp_ratio": _raw_hp_ratio,
 	}
 
@@ -195,6 +202,7 @@ func refresh_now() -> void:
 	_intox_shown = _target_intox()
 	_retrib_shown = _target_retrib()
 	_low_hp_shown = _target_low_hp()
+	_soul_shown = _target_soul()
 	_ambient_shown = _target_ambient()
 	_push_shader_values()
 	if _particles != null and _particles.has_method("set_intensity"):
@@ -211,10 +219,11 @@ func _process(delta: float) -> void:
 		_rm = get_node_or_null("/root/RuleManager")
 	_read_singletons()
 
-	# 醉意跟随（稍慢，配合酒意晕开）；报应/低血量跟随更快
+	# 醉意跟随（稍慢，配合酒意晕开）；报应/低血量跟随更快；失魂灰屏过渡更沉
 	_intox_shown = _approach(_intox_shown, _target_intox(), delta, 2.6)
 	_retrib_shown = _approach(_retrib_shown, _target_retrib(), delta, 4.5)
 	_low_hp_shown = _approach(_low_hp_shown, _target_low_hp(), delta, 3.2)
+	_soul_shown = _approach(_soul_shown, _target_soul(), delta, SOUL_APPROACH_SPEED)
 	_ambient_shown = _approach(_ambient_shown, _target_ambient(), delta, 3.0)
 
 	_push_shader_values()
@@ -239,6 +248,9 @@ func _read_singletons() -> void:
 	_raw_retrib = false
 	if _rm != null and is_instance_valid(_rm) and _rm.has_method("has_retribution"):
 		_raw_retrib = bool(_rm.call("has_retribution"))
+	_raw_soul_loss = false
+	if _rm != null and is_instance_valid(_rm) and _rm.has_method("has_active_penalty"):
+		_raw_soul_loss = bool(_rm.call("has_active_penalty"))
 
 
 func _mode_value(key: String) -> float:
@@ -257,6 +269,12 @@ func _target_retrib() -> float:
 	if not _raw_retrib:
 		return 0.0
 	return clampf(_mode_value("retrib"), 0.0, 1.0)
+
+
+func _target_soul() -> float:
+	if not _raw_soul_loss:
+		return 0.0
+	return clampf(_mode_value("soul"), 0.0, 1.0)
 
 
 func _target_low_hp() -> float:
@@ -292,3 +310,4 @@ func _push_shader_values() -> void:
 	_material.set_shader_parameter("intox_strength", _intox_shown)
 	_material.set_shader_parameter("retribution_strength", _retrib_shown)
 	_material.set_shader_parameter("low_hp_strength", _low_hp_shown)
+	_material.set_shader_parameter("soul_loss_strength", _soul_shown)

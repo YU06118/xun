@@ -52,7 +52,7 @@
 | 跳跃 / 二段跳、残酿与能力解锁 | 契约 4.1 明确骨架不绑跳跃键；能力只留数据与 flag，无解锁玩法 |
 | 十种酒的完整效果、酿酒小游戏、可选的酒单 | 只有浊酒可用；`attack_pct / dodge / burn_next / cooldown / thunder / ghost_slayer / heal_cleanse` 等效果未接入；`wine_available` 信号已预留但骨架直接喝浊酒 |
 | 其余 7 区、Boss 战、残酿、支线、探索度 | 只有数据；世界只加载 `area_01`；世界内无法触发 Boss 战（战斗模块支持 Boss 生成与三阶段提示） |
-| 规则判定 | 只有 R1-03（饮酒）真正判定；R1-01 / R1-02 / R1-04 只能收录，不判定（跟村民走、夜里出门、被叫名字、第二个月亮等皆为 M5）。报应爆发只播菸劇一句提示并清暗记，**不施加失魂等实际惩罚数值** |
+| 规则判定 | 只有 R1-03（饮酒）真正判定；R1-01 / R1-02 / R1-04 只能收录，不判定（跟村民走、夜里出门、被叫名字、第二个月亮等皆为 M5）。R1-03 暗记到期爆发「失魂」：醉意 +15（上限 100，不经酒量折算）、受伤 +20%（1.2 倍，世界与战斗路径各只乘一次）、画面去饱和偏冷灰，持续到土地庙上香消账；P2–P8 其余报应效果仍是占位 |
 | 成就解锁、图鉴解锁状态 | 成就页固定显示「未达成 0 / 42」；图鉴直接列出怪物 40 + 酒 10 |
 | 卡关提示、已完成任务列表 | 无卡关提示；任务页只显示追踪中与进行中任务 |
 | 天气 / 昼夜、BGM、音效、配音、手柄、改键、点击移动 | 无（界面点击音调用的 `res://assets/audio/sfx/ui_click.wav` 不存在，静默跳过） |
@@ -171,7 +171,7 @@ python tools\validate_data.py                                           # 数据
 | 9:00 | 按 Tab → 切「规矩」页 → 点标注切换；再按 Tab 关闭 | R1-01～R1-03 卡片：原文/出处/旁证；标注变为 未验证/存疑/照做/已划掉 |
 | 9:30 | 按 Esc → 点 slot_1 的「存」→「继续游戏」；或「回到标题」→「继续」 | 存档成功；读档后回出生点（读档后生命/灵力回满，见 §7 QA-02） |
 
-可选：祠堂门板（1280,1340）与后山红布条（1640,430）还能读 R1-02、R1-04；地图共 3 处遭遇光圈，每处一场、一场 3 只，胜利后变「假人残骸」。想感受报应：喝完酒不去土地庙，等 180 秒倒计时归零，菸劇会说一句报应提示（骨架只提示，不扣数值）。
+可选：祠堂门板（1280,1340）与后山红布条（1640,430）还能读 R1-02、R1-04；地图共 3 处遭遇光圈，每处一场、一场 3 只，胜利后变「假人残骸」。想感受报应：喝完酒不去土地庙，等 180 秒倒计时归零即进入「失魂」：醉意 +15、受伤 1.2 倍、画面发灰；回土地庙上香消账后倍率与灰屏恢复。
 
 ## 7. 已知问题
 
@@ -193,7 +193,7 @@ python tools\validate_data.py                                           # 数据
 | --- | --- | --- |
 | QA-06 | 读档/回标题重进后世界状态不恢复：已击败遭遇点复活、已读纸条重置，可重复刷经验/钱（规则簿、任务进度、标注保留） | 契约未覆盖世界状态入档，属 M1 已知取舍；每处假人 90 经验/30 钱 |
 | QA-07 | `GameState.set_intoxication(value, silent)` 的 `silent` 参数无效，两分支都发信号 | 已修（v0.2）：`silent=true` 不再发信号，新增 `refresh_intoxication_ui()` 供外部强制刷新 |
-| — | 报应倒计时归零只播菸劇提示并清掉暗记，不施加失魂等实际惩罚数值 | 报应目前是表现层演示 |
+| — | 失魂（P1_haunt）已落地为真实数值：醉意 +15、受伤 1.2 倍、灰屏后处理、土地庙消账；P2–P8 报应与 R1-01/02/04 判定仍未实现 | 其余报应效果留待 M2+ |
 | — | 战斗中 Esc / Tab 不响应，无法暂停或存档，只能打完（胜/负）或关窗口 | 长战斗无法中途退出 |
 | O-1 | `test_battle.gd` 打印一条预期 warning「bosses 表缺少 Boss：m1_php，使用默认数值」 | 属回退用例，非故障；主场景/QA 走查 stderr 为空 |
 | O-2 | headless 下 `--script` 不注册 autoload 全局名；`APPDATA` 为空时打印 `user://` / shader cache 警告 | 测试脚本须用 `root.get_node_or_null("GameState")`；运行前设 `APPDATA` |
@@ -204,7 +204,7 @@ python tools\validate_data.py                                           # 数据
 ## 8. 下一步 M2 建议
 
 1. **先修 QA-01 / 02 / 03 / 04 / 05（QA 报告 §5.1 已给定位与修法）**：① 玩家写回 HP/MP 后补发 `GameState.stat_changed` 让 HUD 刷新；② `reset_world()` 不再覆写 HP/MP 与 `refill()`，改由新游戏分支显式满血，玩家按 `GameState` 同步；③ 对话结束后延迟一帧恢复玩家输入（或给恢复输入加一帧保护）；④ `set_intoxication(v, silent)` 遵守 `silent`、脱战消退按档/节流发信号，系统面板收到醉意信号只更新文本不整页重建；⑤ `main.gd:_on_quest_completed` 延后到本帧末再 `accept("q1_02")`，让 `battle_won` 先上报。同时登记/修复 QA-06（`read_notes` 与 `encounters_defeated` 入档）。
-2. **把「报应」做成真规则**：给第一区补齐 R1-01（跟村民/夜间假人）、R1-02（夜里出门/被叫名字）、R1-04（第二个月亮）的判定与 `penalty_id` 效果；先实现 P1 失魂（醉意 +15、受伤 +20%，持续到土地庙消账），让 `retribution_triggered` 真正改数值，而非只播字幕。
+2. **把「报应」做成真规则**：P1 失魂（醉意 +15、受伤 +20%，持续到土地庙消账）已在本轮落地；剩余给第一区补齐 R1-01（跟村民/夜间假人）、R1-02（夜里出门/被叫名字）、R1-04（第二个月亮）的判定，以及 P2–P8 报应的实际效果。
 3. **补完计划书 M2 剩余项**：卡关提示（菸劇按任务进度/所在阶段给一句提示）；任务页增加已完成列表；成就判定骨架（先接击杀、读规则、饮酒三个事件）；图鉴按「已见/未见解锁」显示。
 4. **去掉世界常量硬编码**：遭遇点坐标与敌人阵容目前写在 `world_area.gd` 的 `ENCOUNTER_SPOTS / ENCOUNTER_ENEMIES`，建议迁入 `data/story/` 新表；为跳跃/二段跳与残酿确定呈现方案（俯视角继续不做跳跃，还是改为能力解锁）。
 5. **为 M3 打底**：接入十种酒剩余效果与 1–4 快捷栏（补血量/酒量与 `intox_add` 已能跑）；酒糟池用现成的 `wine_available` 信号弹出可选酒单；醉意 85 档加可见变化；做酿酒小游戏原型。
@@ -238,12 +238,16 @@ python tools\validate_data.py                                           # 数据
 | 世界单测 | `tests/test_world.gd` | 86/86（新增 QA-02 preserve_vitals 两项） |
 | UI 单测 | `tests/test_ui.gd` | 48/48 |
 | 战斗单测 | `tests/test_battle.gd` | 39/39（含 1 条预期 warning） |
+| 失魂报应单测 | `tests/test_soul_loss.gd`（暗记爆发/醉意+15/受伤 1.2 倍/灰屏/消账/存取档/旧档容错 + 交叉验证补的 JSON 往返、脏档、空消账不发信号、失魂态再违规、非失魂报应倍率、领域切换） | 75/75 |
+| 失魂真实渲染验收 | `tests/verify_acceptance.gd`（opengl3 窗口，1080p 截图 + 720p 帧率） | 17/17，exit=0；`docs/qa/screenshots_v3/soul_01_active.png`、`soul_02_cleared.png` |
+| 酒糟池水体 Shader | `assets/shaders/pool_water.gdshader` + `tests/test_pool_shader.gd` | 28/28；报告 `docs/qa/pool_shader_report.md`，截图 `docs/qa/screenshots_v3/pool_*.png` |
+| 高清屏幕空间文字层 | `tests/test_screen_labels.gd` + `tests/capture_label_shots.gd` | 41/41；1080p 截图 `docs/qa/screenshots_v3/labels_01..06_*.png` |
 | 主场景启动 | `--headless --path xun --quit-after 180` | 无脚本报错 |
 | 数据校验 | `tools/validate_data.py` | 14 表 259 行，0 错误 0 警告 |
 | 渲染截图 | `docs/qa/screenshots/` | 6 张：主菜单、世界开场、纸条对话、酒糟池饮酒、系统面板规矩页、战斗场景 |
 | 画质升级验证（v0.2） | `tests/test_fx.gd` / `tests/test_world_visual.gd` / `tests/test_actor_visual.gd` | 46/46、36/36（真实渲染 37/37）、77/77，全部 exit=0 |
 | 视觉质检截图 | `docs/qa/screenshots_v2/`（720p、1080p 各 21 张） | 覆盖菜单/世界各景/对话/醉意/面板五页签/暂停/上香/战斗开场·命中·击杀/Boss；评审结论见 `docs/qa/visual_review.md` |
-| 性能 | 1280×720 opengl3 `--disable-vsync` | 世界 idle 57–60fps、战斗 idle 58–61fps（RTX 3050 Laptop） |
+| 性能 | 1280×720 opengl3 `--disable-vsync` | 世界 idle 常态 / 失魂灰屏 / 消账后各 60.0fps（120 帧 / 2.00s，`run/max_fps=60` 锁帧成立）、战斗 idle 58–61fps（RTX 3050 Laptop） |
 | QA 全链路走查（真实输入） | `tests/qa_smoke.gd`（headless + 带窗口 opengl3） | 179/179，exit=0；7 条已知问题复现（不计入 pass/fail） |
 | QA 复测问题单 | [docs/qa/qa_report.md](docs/qa/qa_report.md) | QA-01～05 中优先级、QA-06/07 低优先级；验收结论：**有条件通过**（建议先修 QA-01/02/03/04/05）；无阻断/高危 |
 | 原始日志 | `docs/qa/logs/` | 既有 5 个测试、主场景启动（headless/窗口）、QA 走查两种模式日志 |

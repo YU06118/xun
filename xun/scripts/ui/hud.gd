@@ -41,6 +41,11 @@ var _sys_label: Label
 var _sys_gourd: SysGourd
 var _ret_label: Label
 var _ret_panel: RetributionBadge
+var _slot_box: HBoxContainer
+var _slots: Array = []
+var _drink_panel: PanelContainer = null
+var _drink_label: Label
+var _drink_bar: StatBar
 var _sys_left: float = 0.0
 var _clock: float = 0.0
 
@@ -375,6 +380,69 @@ class Keycap extends Control:
 
 
 ## 朱砂报应徽标：倒计时文字下方的红印底/脉冲边（自绘）。
+## 快捷栏酒槽（1–4）：键帽编号、酒名、数量徽章；空槽/耗尽压灰；冷却中叠暗幕与剩余秒数。
+class WineSlot extends Control:
+	var key_text: String = "1"
+	var wine_id: String = ""
+	var wine_name: String = ""
+	var count: int = 0
+	var cooldown: float = 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(100, 58)
+
+	func setup(p_key: String, p_wine_id: String, p_name: String, p_count: int, p_cd: float) -> void:
+		key_text = p_key
+		wine_id = p_wine_id
+		wine_name = p_name
+		count = p_count
+		cooldown = maxf(0.0, p_cd)
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = maxf(size.x, 1.0)
+		var h: float = maxf(size.y, 1.0)
+		var empty: bool = wine_id == "" or count <= 0
+		var cooling: bool = cooldown > 0.0
+		# 槽底
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.015, 0.016, 0.018, 0.96))
+		draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), Color(0.055, 0.052, 0.048, 0.95))
+		var border: Color = Color(UiTheme.GOLD, 0.70)
+		if empty:
+			border = Color(0.34, 0.33, 0.31, 0.55)
+		elif cooling:
+			border = Color(0.42, 0.36, 0.26, 0.70)
+		draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), border, false, 1.6)
+		# 键帽编号（左上小方）
+		var f: Font = UiTheme.font_bold()
+		var key_size: float = 18.0
+		draw_rect(Rect2(4.0, 4.0, key_size, key_size), Color(0.12, 0.11, 0.10, 0.98))
+		draw_rect(Rect2(4.0, 4.0, key_size, key_size), border, false, 1.2)
+		if f != null:
+			var kt: float = f.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			draw_string(f, Vector2(4.0 + (key_size - kt) * 0.5, 17.5), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.93, 0.84, 0.64, 0.98))
+		# 酒名
+		var label: String = wine_name if not empty else "空"
+		var name_color: Color = Color(0.86, 0.80, 0.68, 0.95)
+		if empty:
+			name_color = Color(0.50, 0.49, 0.46, 0.85)
+		if f != null:
+			draw_string(f, Vector2(28.0, 20.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, name_color)
+		# 数量徽章（右下）
+		var count_text: String = "×%d" % count if count > 0 else "—"
+		if f != null:
+			var cw: float = f.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			draw_string(f, Vector2(w - cw - 6.0, h - 8.0), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, name_color)
+		# 冷却暗幕 + 剩余秒数
+		if cooling:
+			draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), Color(0.02, 0.02, 0.02, 0.72))
+			if f != null:
+				var cd_text: String = "冷却 %.1f" % cooldown
+				var dw: float = f.get_string_size(cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+				draw_string(f, Vector2((w - dw) * 0.5, h * 0.5 + 4.0), cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.80, 0.72, 0.55, 0.95))
+
+
 ## persistent=true 为已爆发的失魂持续态：石板灰蓝边框，弱脉动，无倒计时。
 class RetributionBadge extends Control:
 	var time: float = 0.0
@@ -654,9 +722,13 @@ func _build_intox_panel() -> void:
 	panel.offset_bottom = -20.0
 	_root.add_child(panel)
 
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 6)
+	panel.add_child(outer)
+
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	panel.add_child(row)
+	outer.add_child(row)
 
 	_gourd = GourdIcon.new()
 	_gourd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -686,6 +758,16 @@ func _build_intox_panel() -> void:
 	_intox_bar = IntoxBar.new()
 	_intox_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(_intox_bar)
+
+	# 快捷栏 1–4 酒槽（计划书 §5.3）
+	_slot_box = HBoxContainer.new()
+	_slot_box.add_theme_constant_override("separation", 6)
+	outer.add_child(_slot_box)
+	_slots.clear()
+	for i in range(4):
+		var slot := WineSlot.new()
+		_slot_box.add_child(slot)
+		_slots.append(slot)
 
 
 func _build_quest_panel() -> void:
@@ -1039,6 +1121,8 @@ func refresh() -> void:
 	_intox_tier_label.add_theme_color_override("font_color", tier_color)
 	# 任务追踪
 	_refresh_quest()
+	# 快捷栏酒槽
+	_refresh_slots()
 	# 边缘效果
 	_overlay.intoxication = intox
 
@@ -1085,6 +1169,73 @@ func _refresh_quest() -> void:
 		_quest_obj_box.add_child(lbl)
 
 
+## 刷新快捷栏 4 个酒槽（名称 / 数量 / 冷却剩余）。
+func _refresh_slots() -> void:
+	if _slots.is_empty():
+		return
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	for i in range(_slots.size()):
+		var wid: String = str(gs.call("slot_wine_id", i))
+		var name: String = ""
+		if wid != "":
+			name = str(_get_row("wines", wid, "wine_id").get("name", wid))
+		var count: int = int(gs.call("slot_count", i))
+		var cd: float = _to_float(gs.call("slot_cooldown", i), 0.0)
+		(_slots[i] as WineSlot).setup(str(i + 1), wid, name, count, cd)
+
+
+## 供测试读取槽位状态：[{wine_id, name, count, cooldown, on_cooldown}]
+func get_slot_states() -> Array:
+	var out: Array = []
+	for slot in _slots:
+		var s := slot as WineSlot
+		out.append({
+			"wine_id": s.wine_id,
+			"name": s.wine_name,
+			"count": s.count,
+			"cooldown": s.cooldown,
+			"on_cooldown": s.cooldown > 0.0,
+		})
+	return out
+
+
+## 喝酒动作特写浮层（§8.4：约 0.6 秒）；active=false 时隐藏。
+func set_drink_action(active: bool, wine_name: String, ratio: float) -> void:
+	_ensure_built()
+	if _drink_panel == null:
+		_drink_panel = PanelContainer.new()
+		_drink_panel.name = "DrinkActionPanel"
+		var sb := UiTheme.make_sb(Color(0.05, 0.045, 0.04, 0.92), Color(UiTheme.GOLD, 0.75), 1, 8, 18, 10)
+		_drink_panel.add_theme_stylebox_override("panel", sb)
+		_drink_panel.anchor_left = 0.5
+		_drink_panel.anchor_right = 0.5
+		_drink_panel.anchor_top = 0.5
+		_drink_panel.anchor_bottom = 0.5
+		_drink_panel.offset_left = -220.0
+		_drink_panel.offset_right = 220.0
+		_drink_panel.offset_top = -64.0
+		_drink_panel.offset_bottom = 64.0
+		_root.add_child(_drink_panel)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 8)
+		_drink_panel.add_child(v)
+		_drink_label = UiTheme.make_label("", 24, UiTheme.MOON)
+		_drink_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.add_outline(_drink_label, 3)
+		v.add_child(_drink_label)
+		_drink_bar = StatBar.new()
+		_drink_bar.fill_color = Color("#7A4A2E")
+		_drink_bar.fill_color_dark = Color("#3A1F12")
+		_drink_bar.custom_minimum_size = Vector2(0, 16)
+		v.add_child(_drink_bar)
+	_drink_panel.visible = active
+	if active:
+		_drink_label.text = "仰头饮酒 · %s" % (wine_name if wine_name != "" else "……")
+		_drink_bar.set_values(clampf(ratio, 0.0, 1.0), 1.0)
+
+
 # ============================================================ 信号
 
 func _connect_signals() -> void:
@@ -1098,6 +1249,7 @@ func _connect_signals() -> void:
 		_connect_node_signal(gs, "stat_changed", Callable(self, "_on_any_signal"))
 		_connect_node_signal(gs, "ability_unlocked", Callable(self, "_on_any_signal"))
 		_connect_node_signal(gs, "system_affinity_changed", Callable(self, "_on_any_signal"))
+		_connect_node_signal(gs, "wine_slots_changed", Callable(self, "_on_any_signal"))
 	var qm := get_node_or_null("/root/QuestManager")
 	if qm != null:
 		_connect_node_signal(qm, "quest_accepted", Callable(self, "_on_any_signal"))

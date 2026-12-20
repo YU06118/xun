@@ -24,6 +24,9 @@ const SYSTEM_LINE_FIRST_BATTLE := "手别抖。打它下巴。……哦，它全
 const SYSTEM_LINE_WINE_RULE := "……池子里的东西，你也真敢喝。规矩犯了，自己兜着，去土地庙消账。"
 const SYSTEM_LINE_DEFEAT := "……行吧。先回村口喘口气，别急着送。"
 const SYSTEM_LINE_SHRINE := "香火钱老子替你欠着。身上那点晦气，消了。"
+## 计划书 §8.4：喝酒动作约 0.6 秒特写，期间不可移动、不可再次饮酒。
+const DRINK_ACTION_TIME := 0.6
+const SLOT_KEY_ACTIONS := ["item_1", "item_2", "item_3", "item_4"]
 
 enum State { MENU, WORLD, BATTLE, DIALOGUE, PANEL, PAUSE }
 
@@ -41,6 +44,14 @@ var _battle_config: Dictionary = {}
 var _first_battle_shown: bool = false
 var _first_panel_shown: bool = false
 var _first_wine_shown: bool = false
+
+# —— 喝酒动作状态（M3-2，§8.4）——
+var _drink_active: bool = false
+var _drink_slot: int = -1
+var _drink_wine_id: String = ""
+var _drink_timer: float = 0.0
+var _drink_hp_at_start: int = 0
+var _drink_interruptible: bool = false
 
 
 func _ready() -> void:
@@ -281,6 +292,155 @@ func _on_drink_wine_requested(wine_id: String) -> void:
 			_hud.call("show_system_line", SYSTEM_LINE_WINE_RULE, 4.0)
 
 
+# ——————————————————————————————— 快捷栏 1–4 喝酒动作（M3-2）———————————————————————————————
+
+## 快捷栏饮酒入口（世界与战斗均可触发；战斗中同样走动作演出与打断判定）。
+func try_drink_slot(slot: int) -> void:
+	if _state != State.WORLD and _state != State.BATTLE:
+		return
+	if _drink_active:
+		return  # 动作期间不可再次饮酒
+	if slot < 0 or slot >= GameState.WINE_SLOT_COUNT:
+		return
+	var wine_id: String = GameState.slot_wine_id(slot)
+	if wine_id == "":
+		_hud.call("show_toast", "这个槽位是空的", 1.6)
+		return
+	if GameState.slot_count(slot) <= 0:
+		_hud.call("show_toast", "「%s」已饮尽" % _wine_name(wine_id), 1.6)
+		return
+	if GameState.slot_cooldown(slot) > 0.0:
+		_hud.call("show_toast", "「%s」还在冷却" % _wine_name(wine_id), 1.6)
+		return
+	var player: Node = _current_player()
+	if player == null:
+		return
+	_drink_active = true
+	_drink_slot = slot
+	_drink_wine_id = wine_id
+	_drink_timer = DRINK_ACTION_TIME
+	_drink_hp_at_start = _player_hp(player)
+	_drink_interruptible = GameState.in_battle
+	if player.has_method("set_input_enabled"):
+		player.set_input_enabled(false)
+	_hud.call("set_drink_action", true, _wine_name(wine_id), 1.0)
+
+
+func _process(delta: float) -> void:
+	if not _drink_active:
+		return
+	var player: Node = _current_player()
+	if player == null or (player.has_method("is_dead") and bool(player.call("is_dead"))):
+		_cancel_drink()
+		return
+	# 战斗中受击打断：生命下降即判白喝（§8.4）；世界中不受受击打断
+	if _drink_interruptible and _player_hp(player) < _drink_hp_at_start:
+		_interrupt_drink()
+		return
+	_drink_timer -= delta
+	var ratio: float = clampf(1.0 - _drink_timer / DRINK_ACTION_TIME, 0.0, 1.0)
+	_hud.call("set_drink_action", true, _wine_name(_drink_wine_id), ratio)
+	if _drink_timer <= 0.0:
+		_finish_drink()
+
+
+func _finish_drink() -> void:
+	if not _drink_active:
+		return
+	var slot := _drink_slot
+	var wine_id := _drink_wine_id
+	var player: Node = _current_player()
+	_drink_active = false
+	_restore_player_input(player)
+	_hud.call("set_drink_action", false, "", 0.0)
+	if slot < 0 or wine_id == "":
+		return
+	# 动作结束才结算（§8.4）：扣数量，效果统一走 WineEffects.apply_wine
+	if not GameState.consume_slot(slot):
+		return
+	_settle_slot_drink(wine_id, player, slot)
+
+
+func _interrupt_drink() -> void:
+	if not _drink_active:
+		return
+	var player: Node = _current_player()
+	_drink_active = false
+	_restore_player_input(player)
+	_hud.call("set_drink_action", false, "", 0.0)
+	# 白喝：酒不生效、不扣数量，记一次（§8.4）
+	GameState.bump_wasted_drink()
+	_hud.call("show_toast", "酒被打断，白喝了（%s）" % _wine_name(_drink_wine_id), 2.5)
+
+
+func _cancel_drink() -> void:
+	if not _drink_active:
+		return
+	var player: Node = _current_player()
+	_drink_active = false
+	_restore_player_input(player)
+	_hud.call("set_drink_action", false, "", 0.0)
+
+
+func _restore_player_input(player: Node) -> void:
+	if player != null and player.has_method("set_input_enabled"):
+		var alive := true
+		if player.has_method("is_dead"):
+			alive = not bool(player.call("is_dead"))
+		player.set_input_enabled(alive)
+
+
+func _current_player() -> Node:
+	if _state == State.BATTLE and _battle != null:
+		return _battle.call("get_player")
+	if _world != null:
+		return _world.call("get_player")
+	return null
+
+
+func _player_hp(player: Node) -> int:
+	if player == null:
+		return 0
+	var hp_v: Variant = player.get("hp")
+	if hp_v == null:
+		return 0
+	return int(hp_v)
+
+
+func _wine_name(wine_id: String) -> String:
+	if wine_id == "":
+		return ""
+	var row: Dictionary = DataTables.get_row("wines", wine_id, "wine_id")
+	return str(row.get("name", wine_id))
+
+
+## 饮酒结算：扣槽位数量 + WineEffects 统一结算（回复/解毒/buff/灼烧）+ 醉意 + 任务事件。
+## 动作结束后才调用；被打断时不走这里（不扣数量、不生效）。
+func _settle_slot_drink(wine_id: String, player: Node, slot: int) -> void:
+	var row: Dictionary = DataTables.get_row("wines", wine_id, "wine_id")
+	if row.is_empty():
+		_hud.call("show_toast", "酒表里没有：%s" % wine_id, 2.5)
+		return
+	var wine_name: String = str(row.get("name", wine_id))
+	var result: Dictionary = WineEffects.apply_wine(wine_id, player, 1.0)
+	if str(result.get("error", "")) != "":
+		_hud.call("show_toast", str(result["error"]), 2.5)
+		return
+	var intox_add: float = DataTables.to_number(row.get("intox_add", 0), 0.0)
+	if intox_add > 0.0:
+		GameState.add_intoxication(intox_add)
+	GameState.set_flag("battle_active_wine", wine_name)
+	GameState.stats["wines_drunk"] = int(GameState.stats.get("wines_drunk", 0)) + 1
+	GameState.stat_changed.emit("wines_drunk", GameState.stats["wines_drunk"])
+	QuestManager.report_event("wine_drunk")
+	# 槽位冷却：读 wines.csv 可选 cooldown 字段；当前表无该字段，默认 0（计划书未给逐酒冷却）
+	var cd: float = DataTables.to_number(row.get("cooldown", 0), 0.0)
+	if cd > 0.0 and slot >= 0:
+		GameState.set_slot_cooldown(slot, cd)
+	_hud.call("show_toast", "饮下「%s」：%s" % [wine_name, str(row.get("description", ""))], 3.5)
+	_hud.call("refresh")
+
+
 # ——————————————————————————————— 战斗 ———————————————————————————————
 
 func _on_battle_requested(config: Dictionary) -> void:
@@ -433,6 +593,11 @@ func _input(event: InputEvent) -> void:
 	var is_tab: bool = key_event.is_action_pressed("system_panel") or key_event.keycode == KEY_TAB or key_event.physical_keycode == KEY_TAB
 	var is_esc: bool = key_event.is_action_pressed("pause") or key_event.keycode == KEY_ESCAPE or key_event.physical_keycode == KEY_ESCAPE
 	var is_map: bool = key_event.is_action_pressed("map") or key_event.keycode == KEY_M or key_event.physical_keycode == KEY_M
+	for i in range(SLOT_KEY_ACTIONS.size()):
+		if key_event.is_action_pressed(SLOT_KEY_ACTIONS[i]):
+			try_drink_slot(i)
+			get_viewport().set_input_as_handled()
+			return
 	if is_tab:
 		_handle_tab()
 		get_viewport().set_input_as_handled()

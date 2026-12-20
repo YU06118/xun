@@ -10,6 +10,7 @@ signal ability_unlocked(ability_id: String)
 signal system_affinity_changed(value: int)
 signal hero_profile_changed
 signal wine_buffs_changed
+signal wine_slots_changed
 
 const MAX_LEVEL := 60
 const MAX_INTOXICATION := 100.0
@@ -47,6 +48,11 @@ var in_battle: bool = false  # 战斗中由 BattleManager 接管醉意衰减（�
 var wine_buffs: Array = []        # 持续酒 buff：{id, wine_id, name, effect_type, value, duration, remaining}
 var burn_next_stacks: int = 0     # 下一次普攻附带的灼烧层数（烧刀子）
 var statuses: Dictionary = {}    # 负面状态：如 {"poison": true}；解毒/忘川醪清空
+
+# —— 快捷栏 1–4（M3-2，计划书 §5.3 / §7.1 / §8.4）——
+# 每槽：{wine_id, count, cooldown}；cooldown 为剩余冷却秒数，0 表示可饮。
+const WINE_SLOT_COUNT := 4
+var wine_slots: Array = []
 
 
 func _ready() -> void:
@@ -88,6 +94,7 @@ func reset() -> void:
 	wine_buffs = []
 	burn_next_stacks = 0
 	statuses = {}
+	wine_slots = _default_wine_slots()
 
 
 func _process(delta: float) -> void:
@@ -99,6 +106,8 @@ func _process(delta: float) -> void:
 		tick_intoxication(delta)
 	# 持续酒 buff 倒计时（脱离玩家节点也照常结算，headless 单测内同样跑）
 	WineEffects.tick(delta)
+	# 快捷栏槽位冷却倒计时
+	tick_slot_cooldowns(delta)
 
 
 func tick_intoxication(delta: float) -> void:
@@ -228,6 +237,95 @@ func count_item(item_id: String) -> int:
 	return 0
 
 
+# ——————————————————————————————— 快捷栏 1–4 ———————————————————————————————
+
+## 默认槽位（计划书未给逐酒初始数量，首版取合理默认：浊酒/青梅酿/高粱烧/女儿红）。
+func _default_wine_slots() -> Array:
+	return [
+		{"wine_id": "wine_crude", "count": 3, "cooldown": 0.0},
+		{"wine_id": "wine_greenplum", "count": 2, "cooldown": 0.0},
+		{"wine_id": "wine_sorghum", "count": 2, "cooldown": 0.0},
+		{"wine_id": "wine_nverhong", "count": 1, "cooldown": 0.0},
+	]
+
+
+func get_wine_slots() -> Array:
+	return wine_slots
+
+
+func slot_wine_id(slot: int) -> String:
+	if slot < 0 or slot >= wine_slots.size():
+		return ""
+	return str(wine_slots[slot].get("wine_id", ""))
+
+
+func slot_count(slot: int) -> int:
+	if slot < 0 or slot >= wine_slots.size():
+		return 0
+	return int(wine_slots[slot].get("count", 0))
+
+
+func slot_cooldown(slot: int) -> float:
+	if slot < 0 or slot >= wine_slots.size():
+		return 0.0
+	return float(wine_slots[slot].get("cooldown", 0.0))
+
+
+func set_slot_cooldown(slot: int, seconds: float) -> void:
+	if slot < 0 or slot >= wine_slots.size():
+		return
+	wine_slots[slot]["cooldown"] = maxf(0.0, seconds)
+	wine_slots_changed.emit()
+
+
+## 扣 1 瓶；数量为 0 或槽位非法返回 false，不扣。
+func consume_slot(slot: int) -> bool:
+	if slot < 0 or slot >= wine_slots.size():
+		return false
+	var c: int = int(wine_slots[slot].get("count", 0))
+	if c <= 0:
+		return false
+	wine_slots[slot]["count"] = c - 1
+	wine_slots_changed.emit()
+	return true
+
+
+## 入酒：同酒槽位叠加；没有则填首个空槽。返回实际入槽数量（满槽返回 0）。
+func add_wine(wine_id: String, count: int = 1) -> int:
+	if wine_id == "" or count <= 0:
+		return 0
+	for slot in wine_slots:
+		if str(slot.get("wine_id", "")) == wine_id:
+			slot["count"] = int(slot.get("count", 0)) + count
+			wine_slots_changed.emit()
+			return count
+	for slot in wine_slots:
+		if int(slot.get("count", 0)) <= 0:
+			slot["wine_id"] = wine_id
+			slot["count"] = count
+			wine_slots_changed.emit()
+			return count
+	return 0
+
+
+## 每帧推进槽位冷却；有变化才发信号。
+func tick_slot_cooldowns(delta: float) -> void:
+	var changed := false
+	for slot in wine_slots:
+		var cd: float = float(slot.get("cooldown", 0.0))
+		if cd > 0.0:
+			slot["cooldown"] = maxf(0.0, cd - delta)
+			changed = true
+	if changed:
+		wine_slots_changed.emit()
+
+
+## 记一次「白喝」：战斗中饮酒被打断，酒不生效、不扣数量（计划书 §8.4）。
+func bump_wasted_drink() -> void:
+	stats["wines_wasted"] = int(stats.get("wines_wasted", 0)) + 1
+	stat_changed.emit("wines_wasted", stats["wines_wasted"])
+
+
 func to_dict() -> Dictionary:
 	return {
 		"chapter": chapter,
@@ -243,6 +341,7 @@ func to_dict() -> Dictionary:
 		"wine_buffs": wine_buffs.duplicate(true),
 		"burn_next_stacks": burn_next_stacks,
 		"statuses": statuses.duplicate(true),
+		"wine_slots": wine_slots.duplicate(true),
 	}
 
 
@@ -264,5 +363,27 @@ func from_dict(data: Dictionary) -> void:
 	burn_next_stacks = int(float(saved_burn)) if saved_burn is int or saved_burn is float else 0
 	var saved_status: Variant = data.get("statuses", {})
 	statuses = (saved_status as Dictionary).duplicate(true) if saved_status is Dictionary else {}
+	wine_slots = _load_wine_slots(data.get("wine_slots"))
 	hero_profile_changed.emit()
+	wine_slots_changed.emit()
 	stat_changed.emit("state_loaded", null)
+
+
+## 旧档缺 wine_slots 或字段损坏时回落到默认槽位（容错）。
+func _load_wine_slots(saved: Variant) -> Array:
+	var defaults := _default_wine_slots()
+	if not (saved is Array):
+		return defaults
+	var out: Array = []
+	for i in range(WINE_SLOT_COUNT):
+		var entry: Dictionary = defaults[i].duplicate(true)
+		if i < (saved as Array).size() and saved[i] is Dictionary:
+			var row: Dictionary = saved[i]
+			var wid := str(row.get("wine_id", ""))
+			if wid != "":
+				entry["wine_id"] = wid
+			var c: int = int(row.get("count", entry["count"]))
+			entry["count"] = maxi(0, c)
+			entry["cooldown"] = maxf(0.0, float(row.get("cooldown", 0.0)))
+		out.append(entry)
+	return out

@@ -1,0 +1,1127 @@
+class_name SystemPanel
+extends CanvasLayer
+## 系统面板（契约 4.4.2 / 计划书 5.3）：五页签「属性境界 / 任务 / 成就 / 图鉴 / 规矩」。
+## 半透明墨黑底，鎏金边框，内容为可滚动列表。Tab 键由 Main 调用 toggle()；open()、close()、is_open()。
+## 全部代码构建，不依赖 tscn 与外部素材。
+
+const UiTheme := preload("res://scripts/ui/ui_theme.gd")
+const TABS: Array = ["属性境界", "任务", "成就", "图鉴", "规矩"]
+const TAB_ATTR: int = 0
+const TAB_QUEST: int = 1
+const TAB_ACHIEVE: int = 2
+const TAB_CODEX: int = 3
+const TAB_RULES: int = 4
+
+const MARK_ORDER: Array = ["unverified", "doubt", "followed", "crossed"]
+const MARK_LABELS: Dictionary = {
+	"unverified": "未验证",
+	"doubt": "存疑",
+	"followed": "照做",
+	"crossed": "已划掉",
+}
+const GENDER_NAMES: Dictionary = {"male": "男", "female": "女"}
+const ORIGIN_NAMES: Dictionary = {
+	"village": "村里人家",
+	"fallen": "没落世家",
+	"orphan": "孤儿",
+	"scholar": "书香门第",
+	"awakener": "醒者的后手",
+}
+const SECT_NAMES: Dictionary = {"sword": "剑修", "wine": "酒修", "body": "体修", "occult": "旁门"}
+const ABILITY_NAMES: Dictionary = {
+	"double_jump": "二段跳",
+	"wine_sense": "酒气感知",
+	"yin_yang_eyes": "阴阳眼",
+	"bullet_time": "子弹时间",
+	"ultimate_1": "本派大招·一",
+	"ultimate_2": "本派大招·二",
+	"ultimate_3": "本派大招·三",
+	"ultimate_4": "本派大招·四",
+}
+const QUEST_TYPE_NAMES: Dictionary = {"main": "主线", "side": "支线", "bounty": "悬赏"}
+const ACHIEVE_CATEGORIES: Array = [
+	{"id": "chapter", "name": "章节"},
+	{"id": "combat", "name": "战斗"},
+	{"id": "explore", "name": "探索"},
+	{"id": "wine", "name": "酒意"},
+	{"id": "system", "name": "系统"},
+]
+const BOSS_LOCK_COLOR := Color("#E8C860")
+const WARN_COLOR := Color("#E07A6A")
+
+## 原文标签：标注为「已划掉」时在文字上画一条删除线。
+class RuleTextLabel extends Label:
+	var struck: bool = false
+
+	func _draw() -> void:
+		# Label 不暴露父类 _draw 可调用；只追加删除线，文字本体由引擎绘制。
+		if not struck:
+			return
+		var y: float = size.y * 0.5
+		draw_line(Vector2(0.0, y), Vector2(size.x, y), Color(0.91, 0.894, 0.847, 0.75), 2.5)
+
+signal tab_changed(tab_index: int)
+signal opened
+signal closed
+
+var _built: bool = false
+var _is_open: bool = false
+var _current_tab: int = 0
+var _signals_connected: bool = false
+var _rebuilding: bool = false
+var _dirty: bool = false
+var _rebuild_cooldown: float = 0.0
+
+var _root: Control
+var _panel: PanelContainer
+var _tab_buttons: Array = []
+var _scroll: ScrollContainer
+var _content: VBoxContainer
+var _ret_label: Label = null
+
+
+func _ready() -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_built()
+	_connect_signals()
+	visible = false
+
+
+# ============================================================ 构建骨架
+
+func _ensure_built() -> void:
+	if _built:
+		return
+	_built = true
+	_root = Control.new()
+	_root.name = "SystemPanelRoot"
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+
+	# 半透明墨黑遮罩
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.025, 0.025, 0.80)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(dim)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 132)
+	margin.add_theme_constant_override("margin_right", 132)
+	margin.add_theme_constant_override("margin_top", 64)
+	margin.add_theme_constant_override("margin_bottom", 64)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(margin)
+
+	_panel = PanelContainer.new()
+	_panel.name = "SystemPanelBody"
+	_panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.055, 0.06, 0.06, 0.95), Color(UiTheme.GOLD, 0.85), 2, 12, 30, 22))
+	margin.add_child(_panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	_panel.add_child(v)
+
+	# 标题行
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
+	v.add_child(head)
+	var title := UiTheme.make_label("系 统 面 板", 34, UiTheme.GOLD)
+	head.add_child(title)
+	var quote := UiTheme.make_label("菸劇：账本都在这，真假自己掂量。", 19, Color(UiTheme.MIST, 0.9))
+	quote.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quote.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(quote)
+	var close_btn := UiTheme.make_button("关闭（Esc）", 18)
+	close_btn.name = "CloseButton"
+	close_btn.custom_minimum_size = Vector2(150, 40)
+	close_btn.pressed.connect(close)
+	head.add_child(close_btn)
+
+	# 页签行
+	var tab_row := HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 10)
+	v.add_child(tab_row)
+	for i in range(TABS.size()):
+		var tb := Button.new()
+		tb.name = "Tab%d" % i
+		tb.text = str(TABS[i])
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tb.custom_minimum_size = Vector2(170, 48)
+		tb.add_theme_font_size_override("font_size", 23)
+		tb.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var f: Font = UiTheme.font()
+		if f != null:
+			tb.add_theme_font_override("font", f)
+		tb.pressed.connect(_on_tab_pressed.bind(i))
+		tab_row.add_child(tb)
+		_tab_buttons.append(tb)
+
+	var sep := ColorRect.new()
+	sep.color = Color(UiTheme.GOLD, 0.45)
+	sep.custom_minimum_size = Vector2(0, 1)
+	v.add_child(sep)
+
+	# 内容滚动区
+	_scroll = ScrollContainer.new()
+	_scroll.name = "ContentScroll"
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_scroll.custom_minimum_size = Vector2(0, 200)
+	v.add_child(_scroll)
+
+	_content = VBoxContainer.new()
+	_content.name = "Content"
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_theme_constant_override("separation", 12)
+	_scroll.add_child(_content)
+
+	# 底部提示
+	var footer := UiTheme.make_label("Tab / Esc 关闭　·　规矩页可点选标注，系统不替你判真假", 17, Color(UiTheme.MIST, 0.7))
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(footer)
+
+
+func _refresh_tab_styles() -> void:
+	for i in range(_tab_buttons.size()):
+		var tb: Button = _tab_buttons[i]
+		var selected: bool = i == _current_tab
+		if selected:
+			tb.add_theme_color_override("font_color", UiTheme.INK)
+			tb.add_theme_color_override("font_hover_color", UiTheme.INK)
+			tb.add_theme_color_override("font_pressed_color", UiTheme.INK)
+			tb.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(UiTheme.GOLD, 0.92), UiTheme.GOLD, 2, 6, 14, 8))
+			tb.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(UiTheme.GOLD, 0.92), UiTheme.GOLD, 2, 6, 14, 8))
+		else:
+			tb.add_theme_color_override("font_color", UiTheme.MOON)
+			tb.add_theme_color_override("font_hover_color", UiTheme.GOLD)
+			tb.add_theme_color_override("font_pressed_color", UiTheme.INK)
+			tb.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(0.08, 0.08, 0.08, 0.9), Color(UiTheme.GOLD, 0.35), 2, 6, 14, 8))
+			tb.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(0.17, 0.13, 0.10, 0.96), UiTheme.GOLD, 2, 6, 14, 8))
+			tb.add_theme_stylebox_override("pressed", UiTheme.make_sb(Color(UiTheme.GOLD, 0.9), UiTheme.GOLD, 2, 6, 14, 8))
+
+
+# ============================================================ 对外接口
+
+func open() -> void:
+	_ensure_built()
+	_is_open = true
+	visible = true
+	_dirty = false
+	_refresh_tab_styles()
+	_rebuild(true)
+	opened.emit()
+
+
+func close() -> void:
+	if not _is_open:
+		visible = false
+		return
+	_is_open = false
+	visible = false
+	closed.emit()
+
+
+func toggle() -> void:
+	if _is_open:
+		close()
+	else:
+		open()
+
+
+func is_open() -> bool:
+	return _is_open
+
+
+## 切换到指定页签（0..4）。
+func set_tab(tab_index: int) -> void:
+	_current_tab = clampi(tab_index, 0, TABS.size() - 1)
+	_refresh_tab_styles()
+	if _is_open:
+		_rebuild(true)
+
+
+## 强制刷新当前页内容。
+func refresh() -> void:
+	if _is_open:
+		_rebuild(false)
+
+
+# ============================================================ 信号
+
+func _connect_signals() -> void:
+	if _signals_connected:
+		return
+	_signals_connected = true
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null:
+		for sig_name in ["intoxication_changed", "hero_profile_changed", "stat_changed", "ability_unlocked", "system_affinity_changed"]:
+			_connect_node_signal(gs, str(sig_name), Callable(self, "_on_generic_signal"))
+	var qm := get_node_or_null("/root/QuestManager")
+	if qm != null:
+		for sig_name in ["quest_accepted", "quest_progress", "quest_completed", "tracked_changed"]:
+			_connect_node_signal(qm, str(sig_name), Callable(self, "_on_key_signal"))
+	var rm := get_node_or_null("/root/RuleManager")
+	if rm != null:
+		_connect_node_signal(rm, "rule_collected", Callable(self, "_on_generic_signal"))
+		_connect_node_signal(rm, "rule_violated", Callable(self, "_on_generic_signal"))
+		_connect_node_signal(rm, "retribution_started", Callable(self, "_on_generic_signal"))
+		_connect_node_signal(rm, "retribution_cleared", Callable(self, "_on_generic_signal"))
+		_connect_node_signal(rm, "retribution_triggered", Callable(self, "_on_generic_signal"))
+		_connect_node_signal(rm, "rule_annotation_changed", Callable(self, "_on_mark_changed"))
+
+
+func _connect_node_signal(node: Node, sig: String, handler: Callable) -> void:
+	if node == null or not node.has_signal(sig):
+		return
+	if not node.is_connected(sig, handler):
+		node.connect(sig, handler)
+
+
+## 通用刷新入口：带默认值可接收 0–4 个信号参数（不绑定参数，绑定会排在信号参数之后造成错位）。
+func _on_generic_signal(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null) -> void:
+	if _is_open:
+		_dirty = true
+
+
+func _on_key_signal(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null) -> void:
+	if _is_open:
+		_dirty = true
+		_rebuild_cooldown = 0.0
+
+
+func _on_mark_changed(_rule_id: Variant = null, _mark: Variant = null) -> void:
+	if _is_open and _current_tab == TAB_RULES:
+		_dirty = true
+		_rebuild_cooldown = 0.0
+
+
+func _process(delta: float) -> void:
+	# 节流重绘：GameState 醉意消退会每帧发 intoxication_changed，不能每帧重建整页节点。
+	if _is_open and _dirty and not _rebuilding:
+		_rebuild_cooldown -= delta
+		if _rebuild_cooldown <= 0.0:
+			_dirty = false
+			_rebuild(false)
+			_rebuild_cooldown = 0.25
+	elif _rebuild_cooldown > 0.0:
+		_rebuild_cooldown -= delta
+	# 规矩页顶部报应倒计时逐帧更新
+	if _is_open and _current_tab == TAB_RULES and _ret_label != null and is_instance_valid(_ret_label):
+		_update_ret_label()
+
+
+func _on_tab_pressed(tab_index: int) -> void:
+	UiTheme.play_click(self)
+	if _current_tab == tab_index:
+		return
+	_current_tab = tab_index
+	_refresh_tab_styles()
+	_rebuild(true)
+	tab_changed.emit(tab_index)
+
+
+# ============================================================ 重绘入口
+
+func _rebuild(reset_scroll: bool) -> void:
+	if not _built:
+		return
+	_rebuilding = true
+	_ret_label = null
+	for child in _content.get_children():
+		_content.remove_child(child)
+		child.queue_free()
+	_refresh_tab_styles()
+	match _current_tab:
+		TAB_ATTR:
+			_build_attr_tab()
+		TAB_QUEST:
+			_build_quest_tab()
+		TAB_ACHIEVE:
+			_build_achievement_tab()
+		TAB_CODEX:
+			_build_codex_tab()
+		TAB_RULES:
+			_build_rules_tab()
+	if reset_scroll:
+		_scroll.set_deferred("scroll_vertical", 0)
+	_rebuilding = false
+
+
+# ============================================================ 小控件
+
+func _section_title(text: String, color: Color = UiTheme.GOLD) -> Label:
+	var l := UiTheme.make_label(text, 24, color)
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 4)
+	_content.add_child(sp)
+	_content.add_child(l)
+	var line := ColorRect.new()
+	line.color = Color(color, 0.4)
+	line.custom_minimum_size = Vector2(0, 1)
+	_content.add_child(line)
+	return l
+
+
+func _body_label(text: String, size: int = 20, color: Color = UiTheme.MOON) -> Label:
+	var l := UiTheme.make_label(text, size, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_child(l)
+	return l
+
+
+func _card(border: Color = Color(UiTheme.GOLD, 0.35), bg: Color = Color(0.03, 0.03, 0.03, 0.6)) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiTheme.make_sb(bg, border, 1, 8, 18, 12))
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	panel.add_child(v)
+	return v
+
+
+func _pair_label(parent: Node, key: String, value: String) -> void:
+	var k := UiTheme.make_label(key, 19, UiTheme.MIST)
+	k.custom_minimum_size = Vector2(112, 0)
+	parent.add_child(k)
+	var val := UiTheme.make_label(value, 21, UiTheme.MOON)
+	val.custom_minimum_size = Vector2(300, 0)
+	val.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(val)
+
+
+# ============================================================ 页签：属性境界
+
+func _build_attr_tab() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var hero: Dictionary = {}
+	if gs != null:
+		var hv: Variant = gs.get("hero")
+		if hv is Dictionary:
+			hero = hv
+	var level: int = _to_int(hero.get("level", 1), 1)
+	var intox: float = 0.0
+	var intox_tier_name: String = "—"
+	var affinity_tier: String = "—"
+	var bonuses: Dictionary = {}
+	if gs != null:
+		intox = _to_float(gs.get("intoxication"), 0.0)
+		var tv: Variant = gs.call("intoxication_tier")
+		if tv is Dictionary:
+			intox_tier_name = str((tv as Dictionary).get("name", "—"))
+		affinity_tier = str(gs.call("affinity_tier"))
+		var bv: Variant = gs.call("intoxication_bonuses")
+		if bv is Dictionary:
+			bonuses = bv
+
+	_section_title("属性境界")
+
+	# 基础档案（两列键值对）
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 22)
+	grid.add_theme_constant_override("v_separation", 12)
+	_content.add_child(grid)
+
+	var name_text: String = _fmt_text(hero.get("name"))
+	var gender_code: String = str(hero.get("gender", ""))
+	var origin_code: String = str(hero.get("origin", ""))
+	var sect_code: String = str(hero.get("sect", ""))
+	var realm_text: String = _realm_name_for_level(level)
+	var hp_text: String = "%s / %s" % [_fmt_raw(hero.get("hp")), _fmt_raw(hero.get("max_hp"))]
+	var mp_text: String = "%s / %s" % [_fmt_raw(hero.get("mp")), _fmt_raw(hero.get("max_mp"))]
+	var exp_text: String = "%s / %s" % [_fmt_raw(hero.get("exp")), _fmt_raw(hero.get("exp_to_next"))]
+
+	var pairs: Array = [
+		["姓名", name_text],
+		["性别", _map_text(GENDER_NAMES, gender_code)],
+		["出身", _map_text(ORIGIN_NAMES, origin_code)],
+		["流派", _map_text(SECT_NAMES, sect_code)],
+		["境界", realm_text],
+		["等级", "Lv.%d" % level],
+		["经验", exp_text],
+		["生命", hp_text],
+		["灵力", mp_text],
+		["醉意", "%d（%s）" % [int(round(intox)), intox_tier_name]],
+		["攻击", _fmt_raw(hero.get("attack"))],
+		["防御", _fmt_raw(hero.get("defense"))],
+		["速度", _fmt_raw(hero.get("speed"))],
+		["暴击", _fmt_percent(hero.get("crit"), false)],
+		["闪避", _fmt_percent(hero.get("dodge"), false)],
+		["破甲", _fmt_percent(hero.get("armor_pen"), true)],
+		["韧性", _fmt_percent(hero.get("tenacity"), true)],
+		["吸血", _fmt_percent(hero.get("lifesteal"), true)],
+		["霸体", _fmt_raw(hero.get("super_armor"))],
+		["酒量", _fmt_raw(hero.get("wine_capacity"))],
+		["悟性", _fmt_raw(hero.get("insight"))],
+		["气运", _fmt_raw(hero.get("luck"))],
+		["魅力", _fmt_raw(hero.get("charm"))],
+		["可用属性点", _fmt_raw(hero.get("points"))],
+		["浮生钱", _fmt_raw(gs.get("currency") if gs != null else null)],
+		["系统好感", affinity_tier],
+	]
+	for i in range(0, pairs.size(), 2):
+		_pair_label(grid, str(pairs[i][0]), str(pairs[i][1]))
+		if i + 1 < pairs.size():
+			_pair_label(grid, str(pairs[i + 1][0]), str(pairs[i + 1][1]))
+		else:
+			_pair_label(grid, "", "")
+
+	# 醉意档位与加成
+	_section_title("醉意 · 当前档位", Color("#D0A070"))
+	var tier_line: String = "档位：%s　｜　醉意值：%d / 100" % [intox_tier_name, int(round(intox))]
+	_body_label(tier_line, 21, UiTheme.MOON)
+	var atk_pct: float = _to_float(bonuses.get("attack_pct", 0.0), 0.0)
+	var crit_add: float = _to_float(bonuses.get("crit", 0.0), 0.0)
+	var bonus_text: String = "当前加成：攻击 +%d%%　暴击 +%d%%" % [int(round(atk_pct)), int(round(crit_add))]
+	if is_zero_approx(atk_pct) and is_zero_approx(crit_add):
+		bonus_text = "当前加成：无（清醒）"
+	_body_label(bonus_text, 19, UiTheme.MIST)
+	_body_label("档位刻度：清醒 0–19　微醺 20–39　半醉 40–59　大醉 60–84　醉生 85–100", 17, Color(UiTheme.MIST, 0.8))
+
+	# 已解锁能力
+	_section_title("已解锁能力", UiTheme.TEAL)
+	var abilities: Array = []
+	if gs != null:
+		var av: Variant = gs.get("unlocked_abilities")
+		if av is Array:
+			abilities = av
+	if abilities.is_empty():
+		_body_label("（尚未解锁任何能力）", 20, UiTheme.MIST)
+	else:
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 10)
+		flow.add_theme_constant_override("v_separation", 8)
+		_content.add_child(flow)
+		for ab in abilities:
+			var ab_id: String = str(ab)
+			var ab_name: String = str(ABILITY_NAMES.get(ab_id, ab_id))
+			var chip := PanelContainer.new()
+			chip.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.12, 0.18, 0.19, 0.9), Color(UiTheme.TEAL, 0.8), 1, 14, 14, 6))
+			var chip_l := UiTheme.make_label(ab_name, 20, UiTheme.MOON)
+			chip.add_child(chip_l)
+			flow.add_child(chip)
+
+
+func _realm_name_for_level(level: int) -> String:
+	var dt := get_node_or_null("/root/DataTables")
+	if dt == null:
+		return "—"
+	var rows_v: Variant = dt.call("get_table", "realms")
+	if not (rows_v is Array):
+		return "—"
+	for row_v in rows_v:
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v
+		var lmin: int = _to_int(row.get("level_min", 0), 0)
+		var lmax: int = _to_int(row.get("level_max", 0), 0)
+		if lmax <= 0:
+			continue
+		if level >= lmin and level <= lmax:
+			var nm: String = str(row.get("name", "")).strip_edges()
+			return nm if nm != "" else "—"
+	return "—"
+
+
+# ============================================================ 页签：任务
+
+func _build_quest_tab() -> void:
+	var qm := get_node_or_null("/root/QuestManager")
+	_section_title("当前追踪任务")
+	var quest: Dictionary = {}
+	if qm != null:
+		var qv: Variant = qm.call("get_tracked_quest")
+		if qv is Dictionary:
+			quest = qv
+	if quest.is_empty():
+		_body_label("（暂无追踪任务——去村里和菸劇说说话，接点活儿。）", 20, UiTheme.MIST)
+	else:
+		_add_quest_card(quest, true)
+
+	# 进行中的任务
+	_section_title("进行中的任务", UiTheme.TEAL)
+	var active: Dictionary = {}
+	if qm != null:
+		var av: Variant = qm.get("active_quests")
+		if av is Dictionary:
+			active = av
+	if active.is_empty():
+		_body_label("（没有进行中的任务）", 20, UiTheme.MIST)
+	else:
+		for quest_id in active.keys():
+			var qid: String = str(quest_id)
+			var row: Dictionary = _get_row("quests", qid, "quest_id")
+			if row.is_empty():
+				continue
+			var tracked_flag: bool = qm != null and str(qm.get("tracked_quest_id")) == qid
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 12)
+			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_content.add_child(line)
+			var title_text: String = "%s　%s" % [str(row.get("title", qid)), "[追踪中]" if tracked_flag else ""]
+			var tl := UiTheme.make_label(title_text, 21, UiTheme.GOLD if tracked_flag else UiTheme.MOON)
+			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			line.add_child(tl)
+			if not tracked_flag and qm != null:
+				var track_btn := UiTheme.make_button("追踪", 18)
+				track_btn.custom_minimum_size = Vector2(96, 38)
+				track_btn.pressed.connect(_on_track_pressed.bind(qid))
+				line.add_child(track_btn)
+
+	# 已完成
+	if qm != null:
+		var cv: Variant = qm.get("completed_quests")
+		if cv is Array and not (cv as Array).is_empty():
+			_section_title("已完成", UiTheme.MIST)
+			for cid in (cv as Array):
+				var cq: String = str(cid)
+				var crow: Dictionary = _get_row("quests", cq, "quest_id")
+				var ctitle: String = str(crow.get("title", cq))
+				_body_label("✓　" + ctitle, 20, Color(UiTheme.MIST, 0.85))
+
+
+func _add_quest_card(quest: Dictionary, tracked: bool) -> void:
+	var qid: String = str(quest.get("quest_id", quest.get("id", "")))
+	var card := _card(Color(UiTheme.GOLD, 0.6), Color(0.05, 0.045, 0.04, 0.75))
+	var title_text: String = str(quest.get("title", "未命名任务"))
+	var title_l := UiTheme.make_label(title_text, 26, UiTheme.GOLD if tracked else UiTheme.MOON)
+	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(title_l)
+	var chapter: int = _to_int(quest.get("chapter", 1), 1)
+	var type_id: String = str(quest.get("type", ""))
+	var meta_text: String = "第%d章 · %s%s" % [chapter, str(QUEST_TYPE_NAMES.get(type_id, "任务")), ("　·　" + qid) if qid != "" else ""]
+	var meta_l := UiTheme.make_label(meta_text, 18, UiTheme.MIST)
+	card.add_child(meta_l)
+	var desc: String = str(quest.get("description", "")).strip_edges()
+	if desc != "":
+		var desc_l := UiTheme.make_label(desc, 20, UiTheme.MOON)
+		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(desc_l)
+	# 目标
+	var state_v: Variant = quest.get("objectives_state", {})
+	var state: Dictionary = state_v if state_v is Dictionary else {}
+	var has_obj: bool = false
+	for i in range(1, 6):
+		var event: String = str(quest.get("objective_%d_event" % i, ""))
+		var text: String = str(quest.get("objective_%d_text" % i, ""))
+		if event == "" and text == "":
+			continue
+		if not has_obj:
+			var sep := ColorRect.new()
+			sep.color = Color(UiTheme.GOLD, 0.25)
+			sep.custom_minimum_size = Vector2(0, 1)
+			card.add_child(sep)
+			has_obj = true
+		var target: int = maxi(_to_int(quest.get("objective_%d_target" % i, 1), 1), 1)
+		var current: int = _to_int(state.get("obj_%d" % i, 0), 0)
+		var done: bool = current >= target
+		if text == "":
+			text = event
+		var obj_text: String = ("✓　%s　（%d / %d）" if done else "○　%s　（%d / %d）") % [text, mini(current, target), target]
+		var obj_l := UiTheme.make_label(obj_text, 20, Color(UiTheme.MIST, 0.85) if done else UiTheme.MOON)
+		obj_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(obj_l)
+	# 奖励
+	var reward_exp: int = _to_int(quest.get("reward_exp", 0), 0)
+	var reward_money: int = _to_int(quest.get("reward_money", 0), 0)
+	var reward_text: String = str(quest.get("reward_text", "")).strip_edges()
+	var reward_line: String = "奖励："
+	if reward_exp > 0:
+		reward_line += "经验 +%d　" % reward_exp
+	if reward_money > 0:
+		reward_line += "浮生钱 +%d　" % reward_money
+	if reward_text != "":
+		reward_line += reward_text
+	if reward_line == "奖励：":
+		reward_line = "奖励：—"
+	var reward_l := UiTheme.make_label(reward_line, 19, Color("#D9C48A"))
+	reward_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(reward_l)
+
+
+func _on_track_pressed(quest_id: String) -> void:
+	UiTheme.play_click(self)
+	var qm := get_node_or_null("/root/QuestManager")
+	if qm != null:
+		qm.call("track", quest_id)
+	_rebuild(false)
+
+
+# ============================================================ 页签：成就
+
+func _build_achievement_tab() -> void:
+	var dt := get_node_or_null("/root/DataTables")
+	var rows: Array = []
+	if dt != null:
+		var rv: Variant = dt.call("get_table", "achievements")
+		if rv is Array:
+			rows = rv
+	_section_title("成就（已达成 0 / %d）" % rows.size())
+	if rows.is_empty():
+		_body_label("（暂无成就数据）", 20, UiTheme.MIST)
+		return
+	# 先按类别分桶
+	var buckets: Dictionary = {}
+	for row_v in rows:
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v
+		var cat: String = str(row.get("category", "other")).strip_edges()
+		if not buckets.has(cat):
+			buckets[cat] = []
+		buckets[cat].append(row)
+	var known_ids: Array = []
+	for cat_info in ACHIEVE_CATEGORIES:
+		known_ids.append(str(cat_info["id"]))
+	for cat_key in buckets.keys():
+		if not known_ids.has(str(cat_key)):
+			known_ids.append(str(cat_key))
+	for cat_key_v in known_ids:
+		var cat_key: String = str(cat_key_v)
+		if not buckets.has(cat_key):
+			continue
+		var cat_name: String = cat_key
+		for cat_info in ACHIEVE_CATEGORIES:
+			if str(cat_info["id"]) == cat_key:
+				cat_name = str(cat_info["name"])
+				break
+		var list: Array = buckets[cat_key]
+		_section_title("%s（%d）" % [cat_name, list.size()], UiTheme.TEAL)
+		for row_v in list:
+			var row: Dictionary = row_v
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 12)
+			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_content.add_child(line)
+			var box := Control.new()
+			box.custom_minimum_size = Vector2(26, 26)
+			box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			box.draw.connect(_draw_empty_check.bind(box))
+			line.add_child(box)
+			var v := VBoxContainer.new()
+			v.add_theme_constant_override("separation", 0)
+			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.add_child(v)
+			var name_l := UiTheme.make_label("%s　·　未达成" % str(row.get("name", "未命名成就")), 21, Color(UiTheme.MIST, 0.9))
+			name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(name_l)
+			var desc: String = str(row.get("description", "")).strip_edges()
+			var cond: String = str(row.get("condition", "")).strip_edges()
+			var sub_text: String = desc
+			if cond != "":
+				sub_text = (desc + "　条件：" + cond) if desc != "" else ("条件：" + cond)
+			if sub_text != "":
+				var sub_l := UiTheme.make_label(sub_text, 17, Color(UiTheme.MIST, 0.7))
+				sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				v.add_child(sub_l)
+
+
+func _draw_empty_check(box: Control) -> void:
+	box.draw_rect(Rect2(4.0, 4.0, 18.0, 18.0), Color(UiTheme.MIST, 0.55), false, 2.0)
+
+
+# ============================================================ 页签：图鉴
+
+func _build_codex_tab() -> void:
+	var dt := get_node_or_null("/root/DataTables")
+	var monsters: Array = []
+	var wines: Array = []
+	if dt != null:
+		var mv: Variant = dt.call("get_table", "monsters")
+		if mv is Array:
+			monsters = mv
+		var wv: Variant = dt.call("get_table", "wines")
+		if wv is Array:
+			wines = wv
+
+	_section_title("怪物图鉴（%d）" % monsters.size())
+	if monsters.is_empty():
+		_body_label("（暂无怪物数据）", 20, UiTheme.MIST)
+	else:
+		for row_v in monsters:
+			if not (row_v is Dictionary):
+				continue
+			var row: Dictionary = row_v
+			var card := _card(Color(UiTheme.TEAL, 0.35), Color(0.03, 0.035, 0.035, 0.55))
+			var head := HBoxContainer.new()
+			head.add_theme_constant_override("separation", 12)
+			card.add_child(head)
+			var name_l := UiTheme.make_label(str(row.get("name", row.get("monster_id", "无名"))), 23, UiTheme.MOON)
+			head.add_child(name_l)
+			var kind_name: String = _monster_kind_name(str(row.get("kind", "")))
+			var lv: int = _to_int(row.get("level", 0), 0)
+			var tag_l := UiTheme.make_label("%s · Lv.%d" % [kind_name, lv], 17, UiTheme.MIST)
+			tag_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tag_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			head.add_child(tag_l)
+			var desc: String = str(row.get("description", "")).strip_edges()
+			if desc != "":
+				var d := UiTheme.make_label(desc, 18, Color(UiTheme.MOON, 0.86))
+				d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				card.add_child(d)
+			var weak: String = str(row.get("weak_wine", "")).strip_edges()
+			if weak != "":
+				var weak_l := UiTheme.make_label("弱点 / 特攻酒：" + weak, 17, Color("#D9C48A"))
+				weak_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				card.add_child(weak_l)
+
+	_section_title("酒意图鉴（%d）" % wines.size())
+	if wines.is_empty():
+		_body_label("（暂无酒数据）", 20, UiTheme.MIST)
+	else:
+		for row_v in wines:
+			if not (row_v is Dictionary):
+				continue
+			var row: Dictionary = row_v
+			var card := _card(Color(UiTheme.WINE, 0.5), Color(0.04, 0.03, 0.03, 0.55))
+			var head := HBoxContainer.new()
+			head.add_theme_constant_override("separation", 12)
+			card.add_child(head)
+			var name_l := UiTheme.make_label(str(row.get("name", row.get("wine_id", "无名"))), 23, UiTheme.MOON)
+			head.add_child(name_l)
+			var price: int = _to_int(row.get("price", 0), 0)
+			var tag_text: String = "%s · %d 文" % [str(row.get("category", "酒")), price]
+			var tag_l := UiTheme.make_label(tag_text, 17, UiTheme.MIST)
+			tag_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tag_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			head.add_child(tag_l)
+			var desc: String = str(row.get("description", "")).strip_edges()
+			if desc != "":
+				var d := UiTheme.make_label(desc, 18, Color(UiTheme.MOON, 0.86))
+				d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				card.add_child(d)
+			var quote: String = str(row.get("quote", "")).strip_edges()
+			if quote != "":
+				var q := UiTheme.make_label("「" + quote + "」", 17, Color(UiTheme.MIST, 0.8))
+				q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				card.add_child(q)
+
+
+func _monster_kind_name(kind: String) -> String:
+	match kind:
+		"normal":
+			return "寻常"
+		"elite":
+			return "精英"
+		"boss":
+			return "Boss"
+	return "未知"
+
+
+# ============================================================ 页签：规矩
+
+func _build_rules_tab() -> void:
+	var rm := get_node_or_null("/root/RuleManager")
+	var entries: Array = []
+	var domain: String = ""
+	if rm != null:
+		var dv: Variant = rm.get("active_rule_domain")
+		if dv is String:
+			domain = str(dv)
+		var ev: Variant = rm.call("get_journal_entries", domain)
+		if ev is Array:
+			entries = ev
+	var domain_label: String = domain if domain != "" else "未进入任何规则域"
+
+	_section_title("本区规矩 · 已收录 %d 条" % entries.size())
+	# 报应倒计时（有暗记时逐帧刷新）
+	_ret_label = UiTheme.make_label("", 21, WARN_COLOR)
+	_ret_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_content.add_child(_ret_label)
+	_update_ret_label()
+	_body_label("规则域：%s　｜　点选卡片里的标注即可改写：未验证 / 存疑 / 照做 / 已划掉。系统不替你判真假。" % domain_label, 17, Color(UiTheme.MIST, 0.8))
+
+	if entries.is_empty():
+		_body_label("（本区还没有收录任何规矩。去读读纸条、听听菸劇怎么说。）", 20, UiTheme.MIST)
+		return
+
+	for entry_v in entries:
+		if not (entry_v is Dictionary):
+			continue
+		_add_rule_card(entry_v as Dictionary)
+
+
+func _update_ret_label() -> void:
+	if _ret_label == null or not is_instance_valid(_ret_label):
+		return
+	var rm := get_node_or_null("/root/RuleManager")
+	var has_ret: bool = false
+	var remaining: float = 0.0
+	if rm != null:
+		has_ret = bool(rm.call("has_retribution"))
+		remaining = _to_float(rm.call("get_retribution_remaining"), 0.0)
+	if has_ret:
+		var secs: int = int(ceil(maxf(remaining, 0.0)))
+		_ret_label.text = "报应暗记：约 %d 秒后爆发　—— 快去土地庙消账，或按规矩行事。" % secs
+		_ret_label.add_theme_color_override("font_color", WARN_COLOR)
+	else:
+		_ret_label.text = "报应暗记：无"
+		_ret_label.add_theme_color_override("font_color", Color(UiTheme.MIST, 0.75))
+
+
+func _add_rule_card(entry: Dictionary) -> void:
+	var rule_id: String = str(entry.get("rule_id", ""))
+	var boss_lock: bool = _to_bool(entry.get("is_boss_lock", false))
+	var hidden_clause: bool = _to_bool(entry.get("hidden_clause", false))
+	var hidden_text: String = str(entry.get("hidden_clause_text", "")).strip_edges()
+
+	var border := Color(UiTheme.GOLD, 0.35)
+	var bg := Color(0.03, 0.03, 0.03, 0.6)
+	if boss_lock:
+		border = BOSS_LOCK_COLOR
+		bg = Color(0.11, 0.095, 0.05, 0.78)
+	var card := _card(border, bg)
+
+	# 顶部：编号 / Boss 规则锁
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	card.add_child(head)
+	var id_l := UiTheme.make_label(rule_id, 17, UiTheme.MIST)
+	head.add_child(id_l)
+	if boss_lock:
+		var lock_l := UiTheme.make_label("⚑ Boss 规则锁 · 战前必读", 18, BOSS_LOCK_COLOR)
+		head.add_child(lock_l)
+	else:
+		var sp := Control.new()
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(sp)
+
+	# 原文
+	var current_mark: String = str(entry.get("mark", "unverified"))
+	if current_mark == "":
+		current_mark = "unverified"
+	var text_l := RuleTextLabel.new()
+	text_l.text = str(entry.get("text", ""))
+	text_l.struck = current_mark == "crossed"
+	text_l.add_theme_font_size_override("font_size", 25)
+	text_l.add_theme_color_override("font_color", Color(UiTheme.MOON, 0.72) if text_l.struck else UiTheme.MOON)
+	var rf: Font = UiTheme.font()
+	if rf != null:
+		text_l.add_theme_font_override("font", rf)
+	text_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(text_l)
+
+	# 出处
+	var sources: Array = []
+	var sv: Variant = entry.get("sources", [])
+	if sv is Array:
+		sources = sv
+	if sources.is_empty():
+		var raw_source: String = str(entry.get("source", "")).strip_edges()
+		if raw_source != "":
+			sources = Array(raw_source.split("；", false))
+	var src_text: String = "—"
+	if not sources.is_empty():
+		var src_parts: PackedStringArray = PackedStringArray()
+		for s in sources:
+			var st: String = str(s).strip_edges()
+			if st != "":
+				src_parts.append(st)
+		if src_parts.size() > 0:
+			src_text = "；".join(src_parts)
+	var src_l := UiTheme.make_label("出处：" + src_text, 19, Color(UiTheme.MOON, 0.85))
+	src_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(src_l)
+
+	# 旁证线索
+	var clues: Array = []
+	var cv: Variant = entry.get("clues", [])
+	if cv is Array:
+		clues = cv
+	if clues.is_empty():
+		var raw_clues: String = str(entry.get("clues", "")).strip_edges()
+		if raw_clues != "":
+			clues = Array(raw_clues.split("；", false))
+	if not clues.is_empty():
+		var clue_parts: PackedStringArray = PackedStringArray()
+		for c in clues:
+			var ct: String = str(c).strip_edges()
+			if ct != "":
+				clue_parts.append("· " + ct)
+		if clue_parts.size() > 0:
+			var clue_l := UiTheme.make_label("旁证：" + "\n".join(clue_parts), 18, Color(UiTheme.TEAL.lightened(0.25), 0.95))
+			clue_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(clue_l)
+
+	# 违反记录
+	var violations: int = _to_int(entry.get("violations", 0), 0)
+	var viol_text: String = "违反记录：%d 次" % violations
+	if violations > 0:
+		viol_text += "　（曾触发报应暗记）"
+	var viol_l := UiTheme.make_label(viol_text, 18, WARN_COLOR if violations > 0 else Color(UiTheme.MIST, 0.85))
+	card.add_child(viol_l)
+
+	# 隐藏条文
+	if hidden_clause and hidden_text != "":
+		var hidden_panel := PanelContainer.new()
+		hidden_panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.1, 0.08, 0.04, 0.85), Color(BOSS_LOCK_COLOR, 0.7), 1, 6, 14, 8))
+		card.add_child(hidden_panel)
+		var hv := VBoxContainer.new()
+		hv.add_theme_constant_override("separation", 2)
+		hidden_panel.add_child(hv)
+		var hl := UiTheme.make_label("隐藏条文", 17, BOSS_LOCK_COLOR)
+		hv.add_child(hl)
+		var ht := UiTheme.make_label(hidden_text, 21, UiTheme.MOON)
+		ht.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hv.add_child(ht)
+
+	# 玩家标注
+	var mark_row := HBoxContainer.new()
+	mark_row.add_theme_constant_override("separation", 8)
+	card.add_child(mark_row)
+	var mark_tag := UiTheme.make_label("我的标注：", 18, UiTheme.MIST)
+	mark_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mark_row.add_child(mark_tag)
+	for mark_v in MARK_ORDER:
+		var mark: String = str(mark_v)
+		var mb := _make_mark_button(str(MARK_LABELS.get(mark, mark)), mark == current_mark)
+		mb.name = "Mark_%s_%s" % [rule_id, mark]
+		mb.pressed.connect(_on_mark_pressed.bind(rule_id, mark))
+		mark_row.add_child(mb)
+
+
+func _make_mark_button(text: String, selected: bool) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.custom_minimum_size = Vector2(92, 38)
+	b.add_theme_font_size_override("font_size", 18)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var f: Font = UiTheme.font()
+	if f != null:
+		b.add_theme_font_override("font", f)
+	if selected:
+		b.add_theme_color_override("font_color", UiTheme.INK)
+		b.add_theme_color_override("font_hover_color", UiTheme.INK)
+		b.add_theme_color_override("font_pressed_color", UiTheme.INK)
+		b.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(UiTheme.GOLD, 0.92), UiTheme.GOLD, 1, 5, 10, 4))
+		b.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(UiTheme.GOLD, 0.98), UiTheme.GOLD, 1, 5, 10, 4))
+		b.add_theme_stylebox_override("pressed", UiTheme.make_sb(Color(UiTheme.GOLD, 0.85), UiTheme.GOLD, 1, 5, 10, 4))
+	else:
+		b.add_theme_color_override("font_color", UiTheme.MOON)
+		b.add_theme_color_override("font_hover_color", UiTheme.GOLD)
+		b.add_theme_color_override("font_pressed_color", UiTheme.INK)
+		b.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(0.09, 0.09, 0.09, 0.9), Color(UiTheme.GOLD, 0.3), 1, 5, 10, 4))
+		b.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(0.17, 0.13, 0.10, 0.96), UiTheme.GOLD, 1, 5, 10, 4))
+		b.add_theme_stylebox_override("pressed", UiTheme.make_sb(Color(UiTheme.GOLD, 0.9), UiTheme.GOLD, 1, 5, 10, 4))
+	return b
+
+
+func _on_mark_pressed(rule_id: String, mark: String) -> void:
+	UiTheme.play_click(self)
+	var rm := get_node_or_null("/root/RuleManager")
+	if rm == null:
+		return
+	rm.call("set_mark", rule_id, mark)
+	# rule_annotation_changed 也会触发 _dirty；这里直接重绘保证即时反馈
+	_dirty = false
+	_rebuild_cooldown = 0.25
+	_rebuild(false)
+
+
+# ============================================================ 小工具
+
+func _get_row(table: String, id_value: String, id_column: String) -> Dictionary:
+	var dt := get_node_or_null("/root/DataTables")
+	if dt == null:
+		return {}
+	var res: Variant = dt.call("get_row", table, id_value, id_column)
+	if res is Dictionary:
+		return res
+	return {}
+
+
+func _fmt_text(value: Variant) -> String:
+	if value == null:
+		return "—"
+	var text: String = str(value).strip_edges()
+	return text if text != "" else "—"
+
+
+func _fmt_raw(value: Variant) -> String:
+	if value == null:
+		return "—"
+	if value is int:
+		return str(int(value))
+	if value is float:
+		var f: float = float(value)
+		if is_equal_approx(f, round(f)):
+			return str(int(round(f)))
+		return "%.1f" % f
+	if value is String:
+		var text: String = (value as String).strip_edges()
+		return text if text != "" else "—"
+	return str(value)
+
+
+func _fmt_percent(value: Variant, is_at_most_one: bool) -> String:
+	if value == null:
+		return "—"
+	if value is String:
+		var text: String = (value as String).strip_edges()
+		if text == "":
+			return "—"
+		if text.ends_with("%"):
+			return text
+		if not text.is_valid_float():
+			return text
+		value = text.to_float()
+	if value is int or value is float:
+		var f: float = float(value)
+		if is_at_most_one and f < 1.0 and f > 0.0:
+			f *= 100.0
+		return "%d%%" % int(round(f))
+	return str(value)
+
+
+func _map_text(mapping: Dictionary, code: String) -> String:
+	if code == "":
+		return "—"
+	if mapping.has(code):
+		return str(mapping[code])
+	return code
+
+
+func _to_bool(value: Variant) -> bool:
+	if value is bool:
+		return bool(value)
+	if value is int or value is float:
+		return float(value) != 0.0
+	var text: String = str(value).strip_edges().to_lower()
+	return text == "true" or text == "1" or text == "yes" or text == "是"
+
+
+func _to_float(value: Variant, default_value: float = 0.0) -> float:
+	if value is int or value is float:
+		return float(value)
+	if value is String:
+		var text: String = (value as String).strip_edges()
+		if text.is_valid_float():
+			return text.to_float()
+	return default_value
+
+
+func _to_int(value: Variant, default_value: int = 0) -> int:
+	if value is int:
+		return int(value)
+	if value is float:
+		return int(round(float(value)))
+	if value is String:
+		var text: String = (value as String).strip_edges()
+		if text.is_valid_int():
+			return text.to_int()
+		if text.is_valid_float():
+			return int(round(text.to_float()))
+	return default_value

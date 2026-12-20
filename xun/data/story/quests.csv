@@ -1,0 +1,10 @@
+quest_id,chapter,type,title,description,objective_1_text,objective_1_event,objective_1_target,objective_2_text,objective_2_event,objective_2_target,objective_3_text,objective_3_event,objective_3_target,objective_4_text,objective_4_event,objective_4_target,reward_exp,reward_money,reward_text
+q1_01,1,main,古村醒,在荒废古村醒来，听陈老栓说起失踪的孙子，查清村中夜里的怪事。,与陈老栓交谈,talk_npc,1,读取一张村中纸条,read_note,1,击败 3 只假人,enemy_killed,3,,,,200,100,经验 200、浮生钱 100
+q1_02,1,main,酒糟池底,下到酒糟池底捞出糟魂酿，喝下残酿，再赢下一场战斗。,喝下一种酒,wine_drunk,1,赢得一场战斗,battle_won,1,,,,,,,500,200,经验 500、浮生钱 200
+q2_01,2,main,雾锁幽篁（占位）,沿前人系在竹上的布条穿过竹林，找到废弃营地与林心祭坛。,向竹婆打听进林的路,talk_npc,1,读取一张林中纸条,read_note,1,击败 3 只林中妖物,enemy_killed,3,,,,800,300,经验 800、浮生钱 300
+q3_01,3,main,泥胎睁眼（占位）,查清道观弟子失踪与神像睁眼的真相，找到后山藏经洞。,与玄诚道长交谈,talk_npc,1,读取一张观中纸条,read_note,1,击败 3 只观中妖物,enemy_killed,3,,,,2000,500,经验 2000、浮生钱 500
+q4_01,4,main,河灯照鬼（占位）,向灯婆与老渡打听渡口规矩，查明河底沉船与旧影。,与灯婆或老渡交谈,talk_npc,1,击败 3 只渡口妖物,enemy_killed,3,,,,,,,5000,800,经验 5000、浮生钱 800
+q5_01,5,main,窖底醉尸（占位）,下到酒窖底层，找到醉尸酿，进入坛林面对酒尸。,与石老黑交谈,talk_npc,1,读取一张矿道纸条,read_note,1,击败 3 只酒窖妖物,enemy_killed,3,,,,12000,1200,经验 12000、浮生钱 1200
+q6_01,6,main,将军不归（占位）,走进剑冢主墓，在鼓声中面对将军残魂。,向老铁打听剑冢旧事,talk_npc,1,击败 3 只剑冢妖物,enemy_killed,3,,,,,,,30000,2000,经验 30000、浮生钱 2000
+q7_01,7,main,妖山夜话（占位）,听妖族说出“世界在漏”的真相，登上望月台。,向槐公打听梦外之事,talk_npc,1,击败 3 只山中妖物,enemy_killed,3,,,,,,,60000,3000,经验 60000、浮生钱 3000
+q8_01,8,main,天门一目（占位）,沿登天古道走到天门前，面对上一世的自己。,读取一张天门纸条,read_note,1,击败 3 只登天妖物,enemy_killed,3,,,,,,,100000,5000,经验 100000、浮生钱 5000

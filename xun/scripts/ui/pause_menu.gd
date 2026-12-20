@@ -1,0 +1,334 @@
+class_name PauseMenu
+extends CanvasLayer
+## 暂停菜单（契约 4.4.4）：继续、存档（5 槽列表：点槽位保存/读取，右键或按住 Shift 点槽位读取）、回标题、退出游戏。
+## 信号：resume_requested、saved(slot)、loaded(slot)、quit_to_title_requested、quit_game_requested。
+## 方法：open()、close()、is_open()。
+## 说明：契约要求"点槽位保存/读取"，这里定为：左键点击槽位 = 保存到该槽；右键槽位（或 Shift+点击）= 读取该槽；
+##       槽位同时带两个显式小按钮「存 / 读」，避免误操作。
+
+const UiTheme := preload("res://scripts/ui/ui_theme.gd")
+const SLOT_COUNT: int = 5
+
+signal resume_requested
+signal saved(slot: String)
+signal loaded(slot: String)
+signal quit_to_title_requested
+signal quit_game_requested
+
+var _built: bool = false
+var _root: Control
+var _dim: ColorRect
+var _slot_rows: Array = []      # [{button, save_btn, load_btn, info_label}]
+var _status_label: Label
+var _msg_label: Label
+var _resume_btn: Button
+var _title_btn: Button
+var _quit_btn: Button
+var _hint: Label
+
+
+func _ready() -> void:
+	layer = 15
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_built()
+	visible = false
+
+
+func _ensure_built() -> void:
+	if _built:
+		return
+	_built = true
+	_root = Control.new()
+	_root.name = "PauseRoot"
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+
+	_dim = ColorRect.new()
+	_dim.color = Color(0.02, 0.02, 0.02, 0.72)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.name = "PausePanel"
+	panel.custom_minimum_size = Vector2(1020, 0)
+	panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.055, 0.055, 0.055, 0.96), Color(UiTheme.GOLD, 0.8), 2, 12, 34, 26))
+	center.add_child(panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	panel.add_child(v)
+
+	# 标题
+	var title_row := HBoxContainer.new()
+	v.add_child(title_row)
+	var title := UiTheme.make_label("暂 停", 36, UiTheme.GOLD)
+	title_row.add_child(title)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(sp)
+	_status_label = UiTheme.make_label("", 19, UiTheme.MIST)
+	_status_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title_row.add_child(_status_label)
+
+	var sep := ColorRect.new()
+	sep.color = Color(UiTheme.GOLD, 0.45)
+	sep.custom_minimum_size = Vector2(0, 1)
+	v.add_child(sep)
+
+	# 三列：左=系统按钮，右=存档槽
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 26)
+	v.add_child(cols)
+
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 12)
+	left.custom_minimum_size = Vector2(250, 0)
+	cols.add_child(left)
+
+	_resume_btn = UiTheme.make_button("继续游戏", 24)
+	_resume_btn.name = "ResumeButton"
+	_resume_btn.custom_minimum_size = Vector2(250, 56)
+	_resume_btn.add_theme_color_override("font_color", UiTheme.GOLD)
+	_resume_btn.pressed.connect(_on_resume_pressed)
+	left.add_child(_resume_btn)
+
+	_title_btn = UiTheme.make_button("回到标题", 22)
+	_title_btn.name = "TitleButton"
+	_title_btn.custom_minimum_size = Vector2(250, 50)
+	_title_btn.pressed.connect(_on_title_pressed)
+	left.add_child(_title_btn)
+
+	_quit_btn = UiTheme.make_button("退出游戏", 22)
+	_quit_btn.name = "QuitButton"
+	_quit_btn.custom_minimum_size = Vector2(250, 50)
+	_quit_btn.pressed.connect(_on_quit_pressed)
+	left.add_child(_quit_btn)
+
+	_hint = UiTheme.make_label("左键槽位：保存\n右键槽位 / Shift+左键：读取\n也可用槽位右侧「存」「读」", 16, Color(UiTheme.MIST, 0.85))
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.custom_minimum_size = Vector2(250, 0)
+	left.add_child(_hint)
+	var sp2 := Control.new()
+	sp2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(sp2)
+
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right)
+	var rhead := UiTheme.make_label("存档 · 5 个手动槽（自动存档另存）", 20, UiTheme.MOON)
+	right.add_child(rhead)
+
+	for i in range(SLOT_COUNT):
+		right.add_child(_build_slot_row(i + 1))
+
+	_msg_label = UiTheme.make_label("", 19, UiTheme.GOLD)
+	_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_msg_label.custom_minimum_size = Vector2(0, 28)
+	v.add_child(_msg_label)
+
+	# 只有按钮拦截鼠标；文字/面板不拦截
+	_ignore_mouse_except_buttons(_root)
+
+
+func _ignore_mouse_except_buttons(node: Node) -> void:
+	if node != _root and node != _dim and node is Control and not (node is Button):
+		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children():
+		_ignore_mouse_except_buttons(child)
+
+
+func _build_slot_row(slot_index: int) -> PanelContainer:
+	var slot: String = "slot_%d" % slot_index
+	var row_panel := PanelContainer.new()
+	row_panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.025, 0.025, 0.025, 0.7), Color(UiTheme.TEAL, 0.45), 1, 6, 10, 8))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row_panel.add_child(row)
+
+	var slot_btn := Button.new()
+	slot_btn.name = "Slot%d" % slot_index
+	slot_btn.focus_mode = Control.FOCUS_NONE
+	slot_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	slot_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slot_btn.custom_minimum_size = Vector2(0, 54)
+	slot_btn.add_theme_font_size_override("font_size", 19)
+	slot_btn.add_theme_color_override("font_color", UiTheme.MOON)
+	slot_btn.add_theme_color_override("font_hover_color", UiTheme.GOLD)
+	slot_btn.add_theme_color_override("font_pressed_color", UiTheme.INK)
+	slot_btn.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(0.06, 0.06, 0.06, 0.9), Color(UiTheme.GOLD, 0.3), 1, 6, 14, 8))
+	slot_btn.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(0.16, 0.13, 0.10, 0.96), UiTheme.GOLD, 1, 6, 14, 8))
+	slot_btn.add_theme_stylebox_override("pressed", UiTheme.make_sb(Color(UiTheme.GOLD, 0.9), UiTheme.GOLD, 1, 6, 14, 8))
+	slot_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var f: Font = UiTheme.font()
+	if f != null:
+		slot_btn.add_theme_font_override("font", f)
+	slot_btn.gui_input.connect(_on_slot_gui_input.bind(slot_index))
+	slot_btn.pressed.connect(_on_slot_pressed.bind(slot_index))
+	row.add_child(slot_btn)
+
+	var save_btn := UiTheme.make_button("存", 19)
+	save_btn.name = "Save%d" % slot_index
+	save_btn.custom_minimum_size = Vector2(58, 46)
+	save_btn.pressed.connect(_on_save_slot.bind(slot))
+	row.add_child(save_btn)
+
+	var load_btn := UiTheme.make_button("读", 19)
+	load_btn.name = "Load%d" % slot_index
+	load_btn.custom_minimum_size = Vector2(58, 46)
+	load_btn.pressed.connect(_on_load_slot.bind(slot))
+	row.add_child(load_btn)
+
+	_slot_rows.append({"button": slot_btn, "save_btn": save_btn, "load_btn": load_btn, "slot": slot})
+	return row_panel
+
+
+# ============================================================ 对外接口
+
+func open() -> void:
+	_ensure_built()
+	_refresh_slots()
+	_refresh_status()
+	_set_message("")
+	visible = true
+
+
+func close() -> void:
+	visible = false
+
+
+func is_open() -> bool:
+	return visible
+
+
+## 刷新槽位摘要（外部读档后可调用）。
+func refresh() -> void:
+	_ensure_built()
+	_refresh_slots()
+	_refresh_status()
+
+
+# ============================================================ 槽位逻辑
+
+func _refresh_slots() -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	for entry in _slot_rows:
+		var idx: int = int(str(entry["slot"]).replace("slot_", ""))
+		var slot: String = str(entry["slot"])
+		var has_it: bool = false
+		var info: String = "空槽"
+		if sm != null:
+			has_it = bool(sm.call("has_save", slot))
+			if has_it:
+				var sum_v: Variant = sm.call("slot_summary", slot)
+				if sum_v is Dictionary:
+					var sum: Dictionary = sum_v
+					var saved_at: String = str(sum.get("saved_at", ""))
+					var name_str: String = str(sum.get("name", ""))
+					var chapter: int = int(sum.get("chapter", 1))
+					var level: int = int(sum.get("level", 1))
+					info = "%s　第%d章 · Lv.%d%s" % [saved_at, chapter, level, ("　" + name_str) if name_str != "" else ""]
+		var btn: Button = entry["button"]
+		btn.text = "　槽位 %d　%s" % [idx, info]
+		btn.add_theme_color_override("font_color", UiTheme.MOON if has_it else Color(UiTheme.MIST, 0.75))
+		var load_btn: Button = entry["load_btn"]
+		load_btn.disabled = not has_it
+
+
+func _refresh_status() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		_status_label.text = ""
+		return
+	var hero_v: Variant = gs.get("hero")
+	var hero: Dictionary = hero_v if hero_v is Dictionary else {}
+	_status_label.text = "%s　第%d章 · Lv.%d · %d 文" % [str(hero.get("name", "—")), int(gs.get("chapter")), int(hero.get("level", 1)), int(gs.get("currency"))]
+
+
+func _set_message(text: String, color: Color = Color("#B08D57")) -> void:
+	if _msg_label == null:
+		return
+	_msg_label.text = text
+	_msg_label.add_theme_color_override("font_color", color)
+
+
+func _on_slot_gui_input(event: InputEvent, slot_index: int) -> void:
+	if not visible:
+		return
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+			_on_load_slot("slot_%d" % slot_index)
+			if _root != null:
+				_root.accept_event()
+		# Shift+左键读取交由按钮的 pressed 回调统一处理（_on_slot_pressed），避免一次点击读两次
+
+
+func _on_slot_pressed(slot_index: int) -> void:
+	# 左键点击槽位 = 保存到该槽
+	if Input.is_key_pressed(KEY_SHIFT):
+		_on_load_slot("slot_%d" % slot_index)
+		return
+	_on_save_slot("slot_%d" % slot_index)
+
+
+func _on_save_slot(slot: String) -> void:
+	UiTheme.play_click(self)
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm == null:
+		_set_message("存档系统不可用", Color("#E07A6A"))
+		return
+	var ok: bool = bool(sm.call("save_game", slot))
+	if ok:
+		_set_message("已保存到 %s" % slot)
+		_refresh_slots()
+		saved.emit(slot)
+	else:
+		_set_message("保存失败：%s" % slot, Color("#E07A6A"))
+
+
+func _on_load_slot(slot: String) -> void:
+	UiTheme.play_click(self)
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm == null:
+		_set_message("存档系统不可用", Color("#E07A6A"))
+		return
+	if not bool(sm.call("has_save", slot)):
+		_set_message("%s 是空槽，无法读取" % slot, Color("#E07A6A"))
+		return
+	var ok: bool = bool(sm.call("load_game", slot))
+	if ok:
+		_set_message("已读取 %s" % slot)
+		_refresh_slots()
+		_refresh_status()
+		loaded.emit(slot)
+	else:
+		_set_message("读取失败：%s" % slot, Color("#E07A6A"))
+
+
+func _on_resume_pressed() -> void:
+	UiTheme.play_click(self)
+	resume_requested.emit()
+
+
+func _on_title_pressed() -> void:
+	UiTheme.play_click(self)
+	quit_to_title_requested.emit()
+
+
+func _on_quit_pressed() -> void:
+	UiTheme.play_click(self)
+	quit_game_requested.emit()
+
+
+## PauseMenu 不自行处理 Esc（由 Main 统一处理）；关闭面板时清掉提示。
+func _on_visibility_changed() -> void:
+	if not visible:
+		_set_message("")

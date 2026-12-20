@@ -1,0 +1,241 @@
+extends Node
+## GameState：全局状态（设计书 12.4 / 5.6 / 6.1 / 8.4）
+## 保存：当前章节、玩家档案、已解锁能力、系统好感、醉意、背包、货币、统计。
+
+signal stat_changed(stat_name: String, value: Variant)
+signal intoxication_changed(value: float)
+signal ability_unlocked(ability_id: String)
+signal system_affinity_changed(value: int)
+signal hero_profile_changed
+
+const MAX_LEVEL := 60
+const MAX_INTOXICATION := 100.0
+
+# 醉意五档边界（设计书 8.4）
+const IN_TOX_TIERS: Array = [
+	{"id": "sober", "name": "清醒", "min": 0.0, "max": 19.999},
+	{"id": "tipsy", "name": "微醺", "min": 20.0, "max": 39.999},
+	{"id": "half", "name": "半醉", "min": 40.0, "max": 59.999},
+	{"id": "drunk", "name": "大醉", "min": 60.0, "max": 84.999},
+	{"id": "dead_drunk", "name": "醉生", "min": 85.0, "max": 100.0},
+]
+
+var chapter: int = 1
+var hero: Dictionary = {}
+var flags: Dictionary = {}
+var unlocked_abilities: Array = ["double_jump"]  # 骨架演示：默认给二段跳，便于试玩
+var system_affinity: int = 50
+var intoxication: float = 0.0
+var currency: int = 0
+var inventory: Array = []
+var stats: Dictionary = {
+	"kills": 0,
+	"deaths": 0,
+	"rules_broken": 0,
+	"chests_opened": 0,
+	"wines_drunk": 0,
+	"play_seconds": 0.0,
+}
+var world_time: float = 8.0 * 60.0 * 60.0  # 游戏内时间（秒），默认 08:00
+var flags_dirty: bool = false
+var in_battle: bool = false  # 战斗中由 BattleManager 接管醉意衰减（每 8 秒 −1）
+
+
+func _ready() -> void:
+	reset()
+
+
+func reset() -> void:
+	chapter = 1
+	hero = {
+		"name": "江余",
+		"gender": "male",
+		"origin": "village",
+		"sect": "sword",
+		"level": 1,
+		"exp": 0,
+		"exp_to_next": 100,
+		"hp": 1000,
+		"max_hp": 1000,
+		"mp": 120,
+		"max_mp": 120,
+		"attack": 120,
+		"defense": 40,
+		"crit": 5.0,
+		"dodge": 0.0,
+		"speed": 220.0,
+		"points": 10,
+	}
+	unlocked_abilities = ["double_jump"]
+	system_affinity = 50
+	intoxication = 0.0
+	currency = 0
+	inventory = []
+	stats = {
+		"kills": 0, "deaths": 0, "rules_broken": 0, "chests_opened": 0,
+		"wines_drunk": 0, "play_seconds": 0.0,
+	}
+	flags = {}
+	world_time = 8.0 * 60.0 * 60.0
+
+
+func _process(delta: float) -> void:
+	stats["play_seconds"] = float(stats.get("play_seconds", 0.0)) + delta
+	# 游戏内时间：一天 24 分钟（设计书 9.6：20–30 分钟）
+	world_time = fmod(world_time + delta * 3600.0 / 24.0, 86400.0)
+	# 醉意自然消退：脱战每 4 秒 −1（战斗中的每 8 秒 −1 由 BattleManager 处理）
+	if not in_battle:
+		tick_intoxication(delta)
+
+
+func tick_intoxication(delta: float) -> void:
+	if intoxication > 0.0:
+		var decay: float = delta / 4.0
+		set_intoxication(max(0.0, intoxication - decay), true)
+
+
+func set_intoxication(value: float, silent: bool = false) -> void:
+	var clamped: float = clampf(value, 0.0, MAX_INTOXICATION)
+	if is_equal_approx(clamped, intoxication):
+		return
+	intoxication = clamped
+	if not silent:
+		intoxication_changed.emit(intoxication)
+	else:
+		intoxication_changed.emit(intoxication)
+
+
+func add_intoxication(amount: float) -> void:
+	# 酒量降低醉意增长：每点 −0.5%，上限 50%（设计书 6.2）
+	var tolerance: float = clampf(float(hero.get("wine_capacity", 0)) * 0.005, 0.0, 0.5)
+	set_intoxication(intoxication + amount * (1.0 - tolerance))
+
+
+func intoxication_tier() -> Dictionary:
+	for tier in IN_TOX_TIERS:
+		if intoxication >= float(tier["min"]) and intoxication <= float(tier["max"]):
+			return tier
+	return IN_TOX_TIERS[0]
+
+
+func intoxication_tier_id() -> String:
+	return str(intoxication_tier()["id"])
+
+
+## 醉意加成（设计书 8.4 首版）
+func intoxication_bonuses() -> Dictionary:
+	var tier: String = intoxication_tier_id()
+	match tier:
+		"tipsy":
+			return {"attack_pct": 8.0, "speed_pct": 5.0, "crit": 0.0}
+		"half":
+			return {"attack_pct": 18.0, "speed_pct": 0.0, "crit": 10.0}
+		"drunk":
+			return {"attack_pct": 30.0, "speed_pct": 0.0, "crit": 0.0}
+		"dead_drunk":
+			return {"attack_pct": 50.0, "speed_pct": 0.0, "crit": 20.0}
+	return {"attack_pct": 0.0, "speed_pct": 0.0, "crit": 0.0}
+
+
+func change_affinity(delta: int) -> void:
+	system_affinity = clampi(system_affinity + delta, 0, 100)
+	system_affinity_changed.emit(system_affinity)
+
+
+func affinity_tier() -> String:
+	if system_affinity < 25:
+		return "生分"
+	if system_affinity < 50:
+		return "凑合"
+	if system_affinity < 80:
+		return "熟络"
+	return "交心"
+
+
+func unlock_ability(ability_id: String) -> void:
+	if not unlocked_abilities.has(ability_id):
+		unlocked_abilities.append(ability_id)
+		ability_unlocked.emit(ability_id)
+
+
+func has_ability(ability_id: String) -> bool:
+	return unlocked_abilities.has(ability_id)
+
+
+func set_flag(flag_name: String, value: Variant) -> void:
+	flags[flag_name] = value
+	flags_dirty = true
+	stat_changed.emit(flag_name, value)
+
+
+func get_flag(flag_name: String, default_value: Variant = null) -> Variant:
+	return flags.get(flag_name, default_value)
+
+
+func gain_exp(amount: int) -> void:
+	hero["exp"] = int(hero.get("exp", 0)) + amount
+	while int(hero["exp"]) >= int(hero.get("exp_to_next", 100)) and int(hero["level"]) < MAX_LEVEL:
+		hero["exp"] = int(hero["exp"]) - int(hero["exp_to_next"])
+		hero["level"] = int(hero["level"]) + 1
+		hero["points"] = int(hero.get("points", 0)) + 5
+		hero["max_hp"] = int(hero.get("max_hp", 1000)) + 200
+		hero["max_mp"] = int(hero.get("max_mp", 120)) + 10
+		hero["attack"] = int(hero.get("attack", 120)) + 12
+		hero["defense"] = int(hero.get("defense", 40)) + 5
+		hero["exp_to_next"] = int(float(hero.get("exp_to_next", 100)) * 1.25)
+		hero["hp"] = hero["max_hp"]
+		hero["mp"] = hero["max_mp"]
+		stat_changed.emit("level", hero["level"])
+	hero_profile_changed.emit()
+
+
+func add_currency(amount: int) -> void:
+	currency = max(0, currency + amount)
+	stat_changed.emit("currency", currency)
+
+
+func add_item(item_id: String, count: int = 1) -> void:
+	for entry in inventory:
+		if entry.get("id", "") == item_id:
+			entry["count"] = int(entry.get("count", 0)) + count
+			stat_changed.emit("inventory", inventory)
+			return
+	inventory.append({"id": item_id, "count": count})
+	stat_changed.emit("inventory", inventory)
+
+
+func count_item(item_id: String) -> int:
+	for entry in inventory:
+		if entry.get("id", "") == item_id:
+			return int(entry.get("count", 0))
+	return 0
+
+
+func to_dict() -> Dictionary:
+	return {
+		"chapter": chapter,
+		"hero": hero.duplicate(true),
+		"flags": flags.duplicate(true),
+		"unlocked_abilities": unlocked_abilities.duplicate(true),
+		"system_affinity": system_affinity,
+		"intoxication": intoxication,
+		"currency": currency,
+		"inventory": inventory.duplicate(true),
+		"stats": stats.duplicate(true),
+		"world_time": world_time,
+	}
+
+
+func from_dict(data: Dictionary) -> void:
+	chapter = int(data.get("chapter", 1))
+	hero = (data.get("hero", {}) as Dictionary).duplicate(true)
+	flags = (data.get("flags", {}) as Dictionary).duplicate(true)
+	unlocked_abilities = (data.get("unlocked_abilities", ["double_jump"]) as Array).duplicate(true)
+	system_affinity = int(data.get("system_affinity", 50))
+	intoxication = float(data.get("intoxication", 0.0))
+	currency = int(data.get("currency", 0))
+	inventory = (data.get("inventory", []) as Array).duplicate(true)
+	stats = (data.get("stats", {}) as Dictionary).duplicate(true)
+	world_time = float(data.get("world_time", 8.0 * 3600.0))
+	hero_profile_changed.emit()
+	stat_changed.emit("state_loaded", null)

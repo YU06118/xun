@@ -1,0 +1,18 @@
+{
+  "tables": {
+    "monsters": "res://data/numbers/monsters.csv",
+    "bosses": "res://data/numbers/bosses.csv",
+    "wines": "res://data/numbers/wines.csv",
+    "skills": "res://data/numbers/skills.csv",
+    "realms": "res://data/numbers/realms.csv",
+    "areas": "res://data/numbers/areas.csv",
+    "talents": "res://data/numbers/talents.csv",
+    "achievements": "res://data/numbers/achievements.csv",
+    "rules": "res://data/rules/rules.csv",
+    "penalties": "res://data/rules/penalties.csv",
+    "quests": "res://data/story/quests.csv",
+    "dialogues": "res://data/story/dialogues.csv",
+    "npcs": "res://data/story/npcs.csv",
+    "notes": "res://data/story/notes.csv"
+  }
+}

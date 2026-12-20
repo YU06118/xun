@@ -1,0 +1,6 @@
+npc_id,name,role,x,y,area_id,dialogue_id,quest_id,description
+npc_chen,陈老栓,村长,780,960,area_01,dlg_chen_01,q1_01,老村长，托你寻找走丢的孙子；孙子最后出现在祠堂附近
+npc_laozhou,老周,货郎,560,1260,area_01,dlg_laozhou_01,,走村串巷的货郎，卖自酿的浊酒、青梅酿、高粱烧
+npc_qingyang,青阳子,游方道人,1060,1380,area_01,dlg_qingyang_01,,云游到此的道人，教人辨认墙上纸条
+npc_baiwu,白五,外来人,1600,1220,area_01,dlg_baiwu_01,,在找一坛没被酒糟泡过的酒，知道一些村里的底细
+npc_ashou,阿寿,诡异小孩,2060,1040,area_01,dlg_ashou_01,,总在玩捉迷藏的小孩，第三次会把玩家引到枯井边

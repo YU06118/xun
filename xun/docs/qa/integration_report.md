@@ -1,0 +1,74 @@
+# 整合报告（主对话 · 第一轮）
+
+> 日期：2026-12-20 ｜ 阶段：M1 游戏骨架（v0.1 骨架版）整合与首轮验证
+
+## 1. 结论
+
+真实工程已可启动并跑通核心闭环：
+
+**主菜单 → 荒废古村探索（读纸条/与 NPC 交谈/酒糟池饮酒/土地庙消账）→ 遭遇田埂假人进入独立战斗 → 击杀结算回到世界 → 任务完成 → Tab 系统面板（五页签）→ Esc 暂停存读档 → 继续。**
+
+- 主场景 `res://scenes/main.tscn` 已在 Godot 4.8 headless 下启动，无脚本错误。
+- 集成冒烟 `tests/run_smoke.gd`：**36/36 通过**。
+- 子代理自测在主工程复跑：player **52/52**、world **84/84**、ui **48/48**、battle **39/39**，全部 exit=0。
+- 带渲染截图 6 张已验证（`docs/qa/screenshots/`）：主菜单、世界开场、纸条对话、酒糟池饮酒、系统面板规矩页、战斗场景。
+
+## 2. 主对话整合时修正的问题
+
+| # | 问题 | 位置 | 处理 |
+| --- | --- | --- | --- |
+| 1 | `INDEX_PATH` 未声明导致 DataTables 解析失败（阻塞所有 autoload） | `scripts/autoload/data_tables.gd` | 补 `const INDEX_PATH := "res://data/index.json"` |
+| 2 | 新增 `scripts/main.gd` + `scenes/main.tscn`（契约 4.5） | 新增 | 状态机 MENU/WORLD/BATTLE/DIALOGUE/PANEL/PAUSE；酒/土地庙/任务/面板/存读档接线 |
+| 3 | 战斗内醉意双倍衰减（GameState 每 4 秒 −1 + BattleManager 每 8 秒 −1） | `game_state.gd` + `battle_manager.gd` | GameState 增加 `in_battle` 标记，战斗中由 BattleManager 接管 |
+| 4 | 规则簿缺出处拆分与旁证线索（UI 显示 `旁证：·[]`） | `rule_manager.gd` | 收录时按 `；` 拆分 source 并去重；`get_journal_entries()` 合并 CSV `clues` |
+| 5 | 菸劇字幕重复前缀「菸劇 菸劇：」 | `main.gd` 系统台词 | HUD 自带「菸劇」前缀，台词去掉重复前缀 |
+| 6 | Toast 与右侧任务追踪重叠 | `scripts/ui/hud.gd` `_build_toast_box` | Toast 下移到 y=440（任务面板下方） |
+| 7 | 战斗敌人出生点离玩家过远，进场看不到敌人 | `battle_manager.gd` `_spawn_enemies` | 普通怪出生点移到玩家前方 (520~640, 450±)；Boss 移到 (900,450) |
+| 8 | Godot 把 `data/**/*.csv` 当翻译表导入（110 个 `.translation` + 大量 locale 警告） | `data/**/*.csv.import` | 写入 `importer="keep"`（附 `source_file`），不再生成 translation；`tools/build_data.py` 重建 CSV 后需补回 `.import`（见 §5） |
+
+> 事故记录与恢复：整合中一次清理 `.import` 的命令（`-Include` 与 `-LiteralPath` 混用）误删了 14 个 CSV 与 `index.json`；已用 `tools/build_data.py` 完整重建（14 表 259 行，`validate_data.py` 0 错误 0 警告），并重跑全部测试通过。
+
+## 3. 当前验证结果
+
+| 测试 | 命令（`godot` = `D:\Tools\Godot\Godot_v4.8-stable_win64_console.exe`） | 结果 |
+| --- | --- | --- |
+| 集成冒烟 | `--headless --path xun --script res://tests/run_smoke.gd` | pass=36 fail=0 |
+| 玩家单测 | `--script res://tests/test_player.gd` | passed=52 failed=0 |
+| 世界单测 | `--script res://tests/test_world.gd` | passed=84 failed=0 |
+| UI 单测 | `--script res://tests/test_ui.gd` | checks=48 failures=0 |
+| 战斗单测 | `--script res://tests/test_battle.gd` | 39/39 PASS（其中「缺 Boss 表回退默认值」用例会打印预期 warning） |
+| 主场景启动 | `--headless --path xun --quit-after 180` | 无脚本报错 |
+| 数据校验 | `python tools/validate_data.py` | 14 表 259 行，规则 32+8+1，0 错误 0 警告 |
+| 渲染截图 | `--path xun --rendering-driver opengl3 --resolution 1280x720 --script res://tests/capture_shots.gd` | 6 张已生成并人工检查 |
+
+## 4. 已知问题 / 留给 QA 与后续
+
+1. **headless 下的 `--script` 不注册 autoload 全局名**：单测须用 `root.get_node_or_null("GameState")` 访问单例（现有测试已如此）。
+2. **运行时 `user://` 警告**：当前环境 `APPDATA` 为空时 Godot 回退到 `./Godot`（工程根下），会在 `xun/Godot/` 生成用户目录与开启时打印 `Can't create shader cache folder` / `Could not open 'user://'`。设置 `APPDATA` 后正常；建议 QA 运行时显式设置 `$env:APPDATA`，不要把 `xun/Godot/` 当源码提交（已加入 .gitignore）。
+3. **天气/昼夜/大地图/技能 QER/大招 X/道具 1-4** 未接线：HUD 占位、M 键提示「大地图将在 M2 开放」，QER/X/1-4 在当前骨架中无动作（符合 M1 范围）。
+4. **选角、酿酒、钓鱼、种田、骰子、八区自由切换** 未实现（骨架仅第一区可玩，八区数据齐全）。
+5. **规则判定**：世界中已接线 R1-03（酒糟池饮酒触发报应，土地庙可消账）与 R1-01/R1-02/R1-04 的收录；其余触发条件（跟村民走、夜里出门、第二个月亮等）未做世界侧判定，属 M5 内容。
+6. **战斗酒类特攻**：`GameState.flags["battle_active_wine"]` 由 Main 在饮酒时写入，战斗结算读取；闪避/翻滚已有；技能未做。
+7. **掉落的 `drop_item` 文案**：战斗结算只累加物品，未在获胜 Toast 中列出。
+8. `test_world.gd` 部分断言依赖 world 私有字段（`_notes` 等），仅测试用，不影响游戏。
+
+## 5. QA 复现步骤（建议）
+
+在 `xun` 工程根、设置好 `$env:APPDATA` 后：
+
+1. 复跑上表全部命令，确认退出码为 0。
+2. 运行 `--headless --path xun --quit-after 300` 检查启动日志无脚本错误。
+3. 带窗口运行 `--path xun --rendering-driver opengl3 --resolution 1280x720`，人工或脚本走一遍：
+   - 主菜单「新的微醺」→ 世界；WASD/空格/左键手感；F 读村口告示；对话推进；
+   - 陈老栓 → 纸条 → 3 只假人战斗（左键打死、翻滚无敌）；
+   - 酒糟池饮酒 → 醉意上升、红边与报应倒计时 → 土地庙消账；
+   - Tab 五页签、规矩页 Mark 切换与旁证显示；
+   - Esc 暂停 → 存 slot_1 → 继续 → 修改状态 → 读档恢复。
+4. 若重建数据表（`tools/build_data.py`），确认 14 个 CSV 旁的 `.csv.import` 为 `importer="keep"` 且无 `.translation` 生成；否则 Godot 会重新按翻译表导入。
+5. 检查 `docs/qa/screenshots/` 六张截图无遮挡/重叠（Toast 已下移）。
+
+## 6. 数据与代码约定补充
+
+- `data/**/*.csv.import`：`importer="keep"` + `source_file="res://data/..."`，**属于工程必要文件**，需提交。
+- `scripts/autoload/game_state.gd` 新增 `in_battle: bool`；`BattleManager` 开战前置 true，结束置 false。
+- `RuleManager.collect_rule()` 收录时将 CSV `source` 按 `；` 拆分写入 `sources`；`get_journal_entries()` 的 `clues` = 玩家记录 + CSV `clues`（去重）。

@@ -1,0 +1,9 @@
+penalty_id,area_id,name,effect_text,duration_sec
+P1_haunt,area_01,失魂,刷出借皮客与哭丧傀，村民围过来,60
+P2_mist,area_02,迷向,地图标记消失，雾把玩家送回上一个路口，回头鬼贴身,45
+P3_substitute,area_03,替身,神像睁眼，香客变泥胎，玩家被当成“香火”围攻,60
+P4_sink,area_04,沉河,脚下漫水，移速降 30%，河水鬼从最近河灯里爬出,60
+P5_drunkkill,area_05,醉杀,醉意强行加 30，酒葫芦漏酒，小怪闻酒聚拢,60
+P6_siege,area_06,围阵,鼓响，无头骑兵合围，退路被军阵封住,60
+P7_nightmarch,area_07,山魈夜行,尾巴精群从背后追，夜里山脊的兽群全部惊动,60
+P8_collect_name,area_08,收名,规则簿随机一条被涂掉，菸劇沉默 60 秒，最强的自己出现,60

@@ -1,0 +1,15 @@
+# Godot 缓存与导出产物
+.godot/
+xun/.godot/
+build/
+xun/build/
+# Godot 在 APPDATA 为空时会回退到工程根下的 Godot/ 作为 user:// 目录，不入库
+xun/Godot/
+
+# 会话与画布运行态（可重新生成 / 属于本机）
+.dsh/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.tmp

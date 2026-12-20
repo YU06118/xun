@@ -1,0 +1,473 @@
+extends Node
+## Main：游戏总控与状态机（契约 4.5）
+## 负责创建 主菜单 / 大世界 / 战斗 / HUD / 系统面板 / 对话框 / 暂停菜单，
+## 并按状态 MENU → WORLD → BATTLE / DIALOGUE / PANEL / PAUSE 切换。
+## 模块之间只通过信号与本脚本交互，业务逻辑留在各自模块里。
+
+const WORLD_SCENE := preload("res://scenes/world/area_01.tscn")
+const BATTLE_SCENE := preload("res://scenes/battle/battle.tscn")
+const MAIN_MENU_SCRIPT := preload("res://scripts/ui/main_menu.gd")
+const HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
+const DIALOGUE_SCRIPT := preload("res://scripts/ui/dialogue_box.gd")
+const PANEL_SCRIPT := preload("res://scripts/ui/system_panel.gd")
+const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
+
+const AREA_ID := "area_01"
+const FIRST_QUEST_ID := "q1_01"
+const SECOND_QUEST_ID := "q1_02"
+const SHRINE_HINT := "土地庙·上香：生命与灵力回满，报应暗记已消，已自动存档"
+const WINE_VIOLATION_RULE := "R1-03"
+const SYSTEM_LINE_START := "喂，醒醒。老子在你酒葫芦里。先别问名字，走两步，我看看你腿还在不在。"
+const SYSTEM_LINE_FIRST_BATTLE := "手别抖。打它下巴。……哦，它全是脸。那就随便打。"
+const SYSTEM_LINE_WINE_RULE := "……池子里的东西，你也真敢喝。规矩犯了，自己兜着，去土地庙消账。"
+const SYSTEM_LINE_DEFEAT := "……行吧。先回村口喘口气，别急着送。"
+const SYSTEM_LINE_SHRINE := "香火钱老子替你欠着。身上那点晦气，消了。"
+
+enum State { MENU, WORLD, BATTLE, DIALOGUE, PANEL, PAUSE }
+
+var _state: int = State.MENU
+var _menu: CanvasLayer = null
+var _world: Node2D = null
+var _battle: Node2D = null
+var _hud: CanvasLayer = null
+var _dialogue: CanvasLayer = null
+var _panel: CanvasLayer = null
+var _pause: CanvasLayer = null
+
+var _battle_config: Dictionary = {}
+var _first_battle_shown: bool = false
+var _first_panel_shown: bool = false
+var _first_wine_shown: bool = false
+
+
+func _ready() -> void:
+	# 暂停时仍需接收 Esc 等按键，因此 Main 始终处理输入
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	InputSetup.ensure_actions()
+	GameState.reset()
+	QuestManager.reset()
+	RuleManager.reset()
+	_build_nodes()
+	_connect_signals()
+	_enter_menu()
+
+
+func _build_nodes() -> void:
+	# 大世界与战斗场景（战斗场景 _ready 时自行隐藏）
+	_world = WORLD_SCENE.instantiate() as Node2D
+	_world.name = "World"
+	add_child(_world)
+
+	_battle = BATTLE_SCENE.instantiate() as Node2D
+	_battle.name = "Battle"
+	add_child(_battle)
+
+	# UI 全部代码构建
+	_menu = MAIN_MENU_SCRIPT.new() as CanvasLayer
+	_menu.name = "MainMenu"
+	add_child(_menu)
+
+	_hud = HUD_SCRIPT.new() as CanvasLayer
+	_hud.name = "Hud"
+	add_child(_hud)
+
+	_dialogue = DIALOGUE_SCRIPT.new() as CanvasLayer
+	_dialogue.name = "DialogueBox"
+	add_child(_dialogue)
+
+	_panel = PANEL_SCRIPT.new() as CanvasLayer
+	_panel.name = "SystemPanel"
+	add_child(_panel)
+
+	_pause = PAUSE_SCRIPT.new() as CanvasLayer
+	_pause.name = "PauseMenu"
+	add_child(_pause)
+
+
+func _connect_signals() -> void:
+	# 主菜单
+	_menu.connect("start_requested", Callable(self, "_on_start_requested"))
+	_menu.connect("continue_requested", Callable(self, "_on_continue_requested"))
+	_menu.connect("quit_requested", Callable(self, "_on_quit_requested"))
+
+	# 大世界
+	_world.connect("dialogue_requested", Callable(self, "_on_dialogue_requested"))
+	_world.connect("battle_requested", Callable(self, "_on_battle_requested"))
+	_world.connect("interact_hint_changed", Callable(self, "_on_interact_hint_changed"))
+	_world.connect("shrine_used", Callable(self, "_on_shrine_used"))
+	_world.connect("drink_wine_requested", Callable(self, "_on_drink_wine_requested"))
+	_world.connect("rule_note_read", Callable(self, "_on_rule_note_read"))
+
+	# 战斗
+	_battle.connect("battle_finished", Callable(self, "_on_battle_finished"))
+
+	# UI
+	_dialogue.connect("dialogue_finished", Callable(self, "_on_dialogue_finished"))
+	_pause.connect("resume_requested", Callable(self, "_on_resume_requested"))
+	_pause.connect("saved", Callable(self, "_on_saved"))
+	_pause.connect("loaded", Callable(self, "_on_loaded"))
+	_pause.connect("quit_to_title_requested", Callable(self, "_on_quit_to_title"))
+	_pause.connect("quit_game_requested", Callable(self, "_on_quit_game"))
+
+	# 系统事件
+	QuestManager.quest_completed.connect(Callable(self, "_on_quest_completed"))
+	RuleManager.retribution_triggered.connect(Callable(self, "_on_retribution_triggered"))
+
+
+# ——————————————————————————————— 状态切换 ———————————————————————————————
+
+func _enter_menu() -> void:
+	_state = State.MENU
+	get_tree().paused = false
+	_hud.visible = false
+	_hud.set_interact_hint("")
+	_pause.close()
+	_panel.close()
+	_dialogue.hide_box()
+	_world.visible = false
+	_world.call("set_world_active", false)
+	_menu.open()
+
+
+## 进入大世界：新游戏与读档共用（reset_world 会把玩家放回出生点并重新进入规则域）。
+func _enter_world(fresh_game: bool) -> void:
+	get_tree().paused = false
+	_menu.close()
+	_hud.visible = true
+	_hud.set_interact_hint("")
+	_world.visible = true
+	_world.call("reset_world")
+	if fresh_game:
+		QuestManager.accept(FIRST_QUEST_ID)
+	_state = State.WORLD
+	_world.call("set_world_active", true)
+	_hud.call("refresh")
+
+
+func _resume_world() -> void:
+	_state = State.WORLD
+	_world.call("set_world_active", true)
+	_hud.call("refresh")
+
+
+# ——————————————————————————————— 主菜单 ———————————————————————————————
+
+func _on_start_requested() -> void:
+	if _state != State.MENU:
+		return
+	GameState.reset()
+	QuestManager.reset()
+	RuleManager.reset()
+	_first_battle_shown = false
+	_first_panel_shown = false
+	_first_wine_shown = false
+	_enter_world(true)
+	_hud.call("show_toast", "WASD 移动 · 左键 普攻 · 空格 翻滚 · F 交互 · Tab 系统面板 · Esc 暂停", 5.0)
+	_hud.call("show_system_line", SYSTEM_LINE_START, 5.0)
+
+
+func _on_continue_requested() -> void:
+	if _state != State.MENU:
+		return
+	var slot: String = SaveManager.latest_slot()
+	if slot == "" or not SaveManager.load_game(slot):
+		return
+	_ensure_tracked_quest()
+	_enter_world(false)
+	_hud.call("show_toast", "已读取存档：%s" % slot, 3.0)
+
+
+func _on_quit_requested() -> void:
+	_on_quit_game()
+
+
+func _on_quit_game() -> void:
+	get_tree().quit()
+
+
+# ——————————————————————————————— 大世界信号 ———————————————————————————————
+
+func _on_interact_hint_changed(text: String) -> void:
+	if _hud != null:
+		_hud.call("set_interact_hint", text)
+
+
+func _on_dialogue_requested(speaker: String, lines: Array) -> void:
+	if _state != State.WORLD:
+		return
+	_state = State.DIALOGUE
+	_world.call("set_world_active", false)
+	_hud.call("set_interact_hint", "")
+	_dialogue.call("show_dialogue", speaker, lines)
+
+
+func _on_dialogue_finished() -> void:
+	if _state != State.DIALOGUE:
+		return
+	_resume_world()
+
+
+func _on_rule_note_read(_rule_id: String, _title: String, _text: String) -> void:
+	# 规则收录由 RuleManager / HUD 自动提示；这里只做一次数据刷新
+	_hud.call("refresh")
+
+
+func _on_shrine_used() -> void:
+	if _state != State.WORLD:
+		return
+	SaveManager.save_game(SaveManager.AUTO_SLOT)
+	_hud.call("show_toast", SHRINE_HINT, 3.5)
+	_hud.call("show_system_line", SYSTEM_LINE_SHRINE, 3.0)
+	_hud.call("refresh")
+
+
+## 饮酒：读 wines.csv 执行效果，并触发第一区 R1-03「别喝别吃村里的东西」的报应暗记。
+func _on_drink_wine_requested(wine_id: String) -> void:
+	if _state != State.WORLD:
+		return
+	var row: Dictionary = DataTables.get_row("wines", wine_id, "wine_id")
+	if row.is_empty():
+		_hud.call("show_toast", "酒表里没有：%s" % wine_id, 2.5)
+		return
+	var wine_name: String = str(row.get("name", wine_id))
+	var effect_type: String = str(row.get("effect_type", ""))
+	var player: Node = _world.call("get_player")
+	var max_hp: int = DataTables.to_int(GameState.hero.get("max_hp", 1000), 1000)
+	var max_mp: int = DataTables.to_int(GameState.hero.get("max_mp", 120), 120)
+	var heal_pct: float = DataTables.to_number(row.get("heal_pct", 0), 0.0)
+	var mp_pct: float = DataTables.to_number(row.get("mp_pct", 0), 0.0)
+
+	if effect_type == "cleanse_full":
+		# 忘川醪：回满生命与灵力，清空醉意
+		if player != null and player.has_method("refill"):
+			player.call("refill")
+		GameState.set_intoxication(0.0)
+	else:
+		_apply_pct_restore(player, heal_pct, max_hp, "heal")
+		_apply_pct_restore(player, mp_pct, max_mp, "mp")
+
+	# 醉意（酒量属性在 GameState.add_intoxication 内自动折算）
+	var intox_add: float = DataTables.to_number(row.get("intox_add", 0), 0.0)
+	if intox_add > 0.0:
+		GameState.add_intoxication(intox_add)
+
+	# 记录本场/本轮的“酒引”：战斗里对 weak_wine 匹配的敌人伤害 +50%
+	GameState.set_flag("battle_active_wine", wine_name)
+	GameState.stats["wines_drunk"] = int(GameState.stats.get("wines_drunk", 0)) + 1
+	GameState.stat_changed.emit("wines_drunk", GameState.stats["wines_drunk"])
+	QuestManager.report_event("wine_drunk")
+
+	_hud.call("show_toast", "饮下「%s」：%s" % [wine_name, str(row.get("description", ""))], 3.5)
+	_hud.call("refresh")
+
+	# 酒糟池的酒属“村里的东西”：饮用即触发 R1-03 判定，叠上报应暗记
+	if RuleManager.report_violation(WINE_VIOLATION_RULE):
+		if not _first_wine_shown:
+			_first_wine_shown = true
+			_hud.call("show_system_line", SYSTEM_LINE_WINE_RULE, 4.0)
+
+
+func _apply_pct_restore(player: Node, pct: float, max_value: int, kind: String) -> void:
+	if pct <= 0.0:
+		return
+	var amount: int = int(round(float(max_value) * pct / 100.0))
+	if amount <= 0:
+		return
+	if player != null and player.has_method("heal") and kind == "heal":
+		player.call("heal", amount)
+	elif player != null and player.has_method("restore_mp") and kind == "mp":
+		player.call("restore_mp", amount)
+	else:
+		# 没有玩家节点时的兜底：直接写 GameState
+		var key: String = "hp" if kind == "heal" else "mp"
+		var max_key: String = "max_hp" if kind == "heal" else "max_mp"
+		var current: int = DataTables.to_int(GameState.hero.get(key, 0), 0)
+		var maximum: int = DataTables.to_int(GameState.hero.get(max_key, max_value), max_value)
+		GameState.hero[key] = clampi(current + amount, 0, maximum)
+		GameState.hero_profile_changed.emit()
+
+
+# ——————————————————————————————— 战斗 ———————————————————————————————
+
+func _on_battle_requested(config: Dictionary) -> void:
+	if _state != State.WORLD:
+		return
+	_battle_config = config.duplicate(true)
+	_state = State.BATTLE
+	_world.call("set_world_active", false)
+	_world.visible = false
+	_hud.call("set_interact_hint", "")
+	GameState.in_battle = true
+	if not _first_battle_shown:
+		_first_battle_shown = true
+		_hud.call("show_system_line", SYSTEM_LINE_FIRST_BATTLE, 4.0)
+	_battle.call("start_battle", _battle_config)
+
+
+func _on_battle_finished(result: Dictionary) -> void:
+	if _state != State.BATTLE:
+		return
+	GameState.in_battle = false
+	GameState.set_flag("battle_active_wine", "")
+	var victory: bool = bool(result.get("victory", false))
+	_world.visible = true
+	_world.call("on_battle_finished", result)
+	if victory:
+		_hud.call("show_toast", "战斗胜利：经验 +%d，浮生钱 +%d" % [
+			DataTables.to_int(result.get("exp", 0), 0),
+			DataTables.to_int(result.get("money", 0), 0),
+		], 3.5)
+	else:
+		# 失败：回世界并把玩家放回出生点（生命剩三成由 BattleManager 写回）
+		var player: Node = _world.call("get_player")
+		if player != null and player.has_method("reset_state"):
+			player.call("reset_state", _spawn_position())
+		_hud.call("show_system_line", SYSTEM_LINE_DEFEAT, 3.5)
+	_state = State.WORLD
+	_world.call("set_world_active", true)
+	_hud.call("refresh")
+	SaveManager.save_game(SaveManager.AUTO_SLOT)
+
+
+func _spawn_position() -> Vector2:
+	var row: Dictionary = DataTables.get_row("areas", AREA_ID, "area_id")
+	return Vector2(
+		DataTables.to_number(row.get("spawn_x", 700), 700.0),
+		DataTables.to_number(row.get("spawn_y", 1100), 1100.0)
+	)
+
+
+# ——————————————————————————————— 任务 / 规则事件 ———————————————————————————————
+
+func _on_quest_completed(quest_id: String) -> void:
+	var row: Dictionary = DataTables.get_row("quests", quest_id, "quest_id")
+	var title: String = str(row.get("title", quest_id))
+	_hud.call("show_toast", "任务完成：%s" % title, 3.5)
+	if quest_id == FIRST_QUEST_ID:
+		if QuestManager.accept(SECOND_QUEST_ID):
+			_hud.call("show_toast", "接到新任务：酒糟池底", 3.0)
+
+
+func _on_retribution_triggered(_penalty_id: String, text: String) -> void:
+	if _state == State.WORLD or _state == State.BATTLE:
+		_hud.call("show_system_line", "……该来的来了。报应·%s。" % str(text), 3.5)
+
+
+func _ensure_tracked_quest() -> void:
+	if QuestManager.tracked_quest_id != "":
+		return
+	for quest_id in QuestManager.active_quests.keys():
+		QuestManager.track(quest_id)
+		return
+
+
+# ——————————————————————————————— 暂停菜单 ———————————————————————————————
+
+func _open_pause() -> void:
+	if _state != State.WORLD:
+		return
+	_state = State.PAUSE
+	_world.call("set_world_active", false)
+	_hud.call("set_interact_hint", "")
+	get_tree().paused = true
+	_pause.call("open")
+
+
+func _close_pause() -> void:
+	if _state != State.PAUSE:
+		return
+	get_tree().paused = false
+	_pause.call("close")
+	_resume_world()
+
+
+func _on_resume_requested() -> void:
+	_close_pause()
+
+
+func _on_saved(slot: String) -> void:
+	_hud.call("show_toast", "已存档：%s" % slot, 2.5)
+
+
+func _on_loaded(slot: String) -> void:
+	if _state != State.PAUSE:
+		return
+	get_tree().paused = false
+	_pause.call("close")
+	# 读档后把玩家放回出生点，并按 GameState 重新同步生命/灵力
+	_world.call("reset_world")
+	_ensure_tracked_quest()
+	_state = State.WORLD
+	_world.call("set_world_active", true)
+	_hud.call("refresh")
+	_hud.call("show_toast", "已读取存档：%s" % slot, 3.0)
+
+
+func _on_quit_to_title() -> void:
+	get_tree().paused = false
+	_enter_menu()
+
+
+# ——————————————————————————————— 输入（Tab / Esc / M）———————————————————————————————
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_event := event as InputEventKey
+	if not key_event.pressed or key_event.echo:
+		return
+	var is_tab: bool = key_event.is_action_pressed("system_panel") or key_event.keycode == KEY_TAB or key_event.physical_keycode == KEY_TAB
+	var is_esc: bool = key_event.is_action_pressed("pause") or key_event.keycode == KEY_ESCAPE or key_event.physical_keycode == KEY_ESCAPE
+	var is_map: bool = key_event.is_action_pressed("map") or key_event.keycode == KEY_M or key_event.physical_keycode == KEY_M
+	if is_tab:
+		_handle_tab()
+		get_viewport().set_input_as_handled()
+	elif is_esc:
+		_handle_escape()
+		get_viewport().set_input_as_handled()
+	elif is_map:
+		if _state == State.WORLD:
+			_hud.call("show_toast", "大地图将在 M2 开放", 2.0)
+			get_viewport().set_input_as_handled()
+
+
+func _handle_tab() -> void:
+	if _state == State.WORLD:
+		_open_panel()
+	elif _state == State.PANEL:
+		_close_panel()
+
+
+func _handle_escape() -> void:
+	match _state:
+		State.WORLD:
+			_open_pause()
+		State.PANEL:
+			_close_panel()
+		State.DIALOGUE:
+			# 关闭对话（不触发 dialogue_finished，由这里恢复世界）
+			_dialogue.call("hide_box")
+			_on_dialogue_finished()
+		State.PAUSE:
+			_close_pause()
+		_:
+			pass
+
+
+func _open_panel() -> void:
+	if _state != State.WORLD:
+		return
+	_state = State.PANEL
+	_world.call("set_world_active", false)
+	_hud.call("set_interact_hint", "")
+	_panel.call("open")
+	if not _first_panel_shown:
+		_first_panel_shown = true
+		_hud.call("show_toast", "系统面板：Tab 关闭 · 底部五页签可切换", 2.5)
+
+
+func _close_panel() -> void:
+	if _state != State.PANEL:
+		return
+	_panel.call("close")
+	_resume_world()

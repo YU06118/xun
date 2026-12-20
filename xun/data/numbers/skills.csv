@@ -1,0 +1,57 @@
+skill_id,name,sect,type,multiplier,mp_cost,cooldown,level_req,ultimate_slot,required_wine,description
+sk_sword_01,挑灯,sword,active,120,10,6,1,0,,挥剑挑出一道近距离剑气
+sk_sword_02,点星,sword,active,135,12,7,2,0,,远程点刺，锁定前方单个目标
+sk_sword_03,横秋,sword,active,150,14,8,4,0,,横向斩出半月剑气，可扫到身前一片
+sk_sword_04,霜刃,sword,active,165,16,9,6,0,,凝霜于刃，命中后短暂减速
+sk_sword_05,回风,sword,active,180,18,10,8,0,,旋身回斩，击退身旁敌人
+sk_sword_06,破云,sword,active,195,20,11,10,0,,蓄力上挑，击破敌人护体
+sk_sword_07,照影,sword,active,210,22,12,13,0,,留下剑影，短暂延迟后爆开
+sk_sword_08,落雁,sword,active,225,24,13,16,0,,跃起下劈，落点小范围伤害
+sk_sword_09,孤鸿,sword,active,240,26,14,19,0,,疾退同时回身刺出一剑
+sk_sword_10,问雪,sword,active,255,28,15,22,0,,一剑化雪，前方直线多段伤害
+sk_wine_01,温酒,wine,active,110,8,5,1,0,,以酒气暖身，短暂提升自身状态
+sk_wine_02,泼酒,wine,active,125,10,6,2,0,,泼洒酒液，对前方扇形范围造成伤害
+sk_wine_03,醉步,wine,active,140,12,7,4,0,,醉意步法，快速绕到敌人侧后
+sk_wine_04,打拳,wine,active,155,14,8,6,0,,醉拳连打，对近身敌人造成多段伤害
+sk_wine_05,闻香,wine,active,170,16,9,8,0,,嗅辨酒气，标记附近隐藏的敌人
+sk_wine_06,抱坛,wine,active,185,18,10,10,0,,抱起酒坛砸向面前敌人
+sk_wine_07,吐纳,wine,active,200,20,11,13,0,,调息回气，少量回复灵力
+sk_wine_08,仰头,wine,active,215,22,12,16,0,,仰头畅饮，提升醉意并强化下一次攻击
+sk_wine_09,拍案,wine,active,230,24,13,19,0,,一掌拍地，震退周围敌人
+sk_wine_10,翻碗,wine,active,245,26,14,22,0,,掀翻酒碗，碎片向四周飞散
+sk_body_01,搬山,body,active,130,10,6,1,0,,沉肩撞出，击退前方敌人
+sk_body_02,扛鼎,body,active,145,12,7,2,0,,举鼎下砸，造成单体重伤害
+sk_body_03,铁布衫,body,active,160,14,8,4,0,,运功护体，数秒内减伤
+sk_body_04,靠山,body,active,175,16,9,6,0,,背靠发力，震开贴近的敌人
+sk_body_05,撞钟,body,active,190,18,10,8,0,,冲撞目标，使其短暂眩晕
+sk_body_06,踏地,body,active,205,20,11,10,0,,重踏地面，产生一圈冲击波
+sk_body_07,摔碑,body,active,220,22,12,13,0,,抱起敌人或重物摔向地面
+sk_body_08,熊抱,body,active,235,24,13,16,0,,擒抱前方敌人并持续造成伤害
+sk_body_09,金钟,body,active,250,26,14,19,0,,金钟罩体，获得短暂霸体
+sk_body_10,不倒,body,active,265,28,15,22,0,,压下伤势，短时间内不会倒地
+sk_occult_01,引火,occult,active,115,12,6,1,0,,掷出符火，点燃目标
+sk_occult_02,贴符,occult,active,130,14,7,2,0,,贴符定身，使目标短暂无法行动
+sk_occult_03,撒豆,occult,active,145,16,8,4,0,,撒豆成兵，召出小型帮手
+sk_occult_04,唤纸,occult,active,160,18,9,6,0,,唤出纸人吸引敌人注意
+sk_occult_05,毒瘴,occult,active,175,20,10,8,0,,释放毒瘴，对范围内敌人持续伤害
+sk_occult_06,钉魂,occult,active,190,22,11,10,0,,钉住敌人魂魄，使其无法移动
+sk_occult_07,借命,occult,active,205,24,12,13,0,,借来一线生机，回复少量生命
+sk_occult_08,走阴,occult,active,220,26,13,16,0,,踏入阴路，短距离闪到敌人身后
+sk_occult_09,五鬼,occult,active,235,28,14,19,0,,召五鬼环绕，持续攻击附近敌人
+sk_occult_10,收魂,occult,active,250,30,15,22,0,,收束阴气，对残血敌人造成重伤害
+sk_sword_u1,一剑霜寒十四州,sword,ultimate,1500,60,45,37,1,烧刀子,向前放出十四道剑芒，可穿透，首击破甲 30%
+sk_sword_u2,万剑听令,sword,ultimate,1600,75,60,46,2,竹叶青,召 12 柄飞剑环绕 8 秒，自动攻击附近敌人
+sk_sword_u3,醉里挑灯看剑,sword,ultimate,1800,90,75,55,3,醉仙酿,8 段连斩；醉意 ≥60 时追加 2 段
+sk_sword_u4,十步杀一人,sword,ultimate,2200,120,90,58,4,烧刀子,突进单体处决；血量低于 20% 的非 Boss 直接斩杀，Boss 额外受 20% 伤害
+sk_wine_u1,将进酒杯莫停,wine,ultimate,1500,60,45,37,1,醉仙酿,饮一坛砸地，醉意 +20，接下来 3 次技能不耗灵力
+sk_wine_u2,鲸吞四海,wine,ultimate,1600,75,60,46,2,女儿红,前方大范围吸引并持续伤害 4 秒
+sk_wine_u3,酒火焚天,wine,ultimate,1800,90,75,55,3,烧刀子,地面酒火 8 秒，灼烧叠层
+sk_wine_u4,醉生梦死,wine,ultimate,2200,120,90,58,4,醉仙酿,全场敌人眩晕 3 秒并受伤；Boss 改为减速 50%
+sk_body_u1,金刚不坏,body,ultimate,1500,60,45,37,1,高粱烧,5 秒内减伤 80%、霸体；结束时震退并造成范围伤害
+sk_body_u2,力拔山兮,body,ultimate,1600,75,60,46,2,女儿红,抓起前方敌人砸地，落点范围伤害
+sk_body_u3,血战十方,body,ultimate,1800,90,75,55,3,烧刀子,周围范围攻击，已损失生命越多伤害越高（最多 +30%）
+sk_body_u4,一拳开天,body,ultimate,2200,120,90,58,4,女儿红,蓄力 1 秒单体巨拳，破甲 50%
+sk_occult_u1,撒豆成兵,occult,ultimate,1500,60,45,37,1,青梅酿,召 3 个豆兵 10 秒，继承 50% 攻击
+sk_occult_u2,五雷轰顶,occult,ultimate,1600,75,60,46,2,雷音酒,5 道落雷随机打敌人，对阴邪类 +50%
+sk_occult_u3,万蛊噬天,occult,ultimate,1800,90,75,55,3,黄泉酿,全场敌人中毒 5 层，持续 8 秒
+sk_occult_u4,百鬼夜行,occult,ultimate,2200,120,90,58,4,雷音酒,召 8 只鬼影冲撞 10 秒

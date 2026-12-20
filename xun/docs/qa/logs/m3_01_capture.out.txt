@@ -1,0 +1,8 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 591.86 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 3050 Laptop GPU
+
+[m3-shot] D:/文档/游戏文件/游戏骨架/xun/docs/qa/screenshots_v3/m3_01_wine_effects.png  1920x1080
+[m3-shot] battle active=true enemies=3
+[m3-shot] burn_stacks=3
+[m3-shot] D:/文档/游戏文件/游戏骨架/xun/docs/qa/screenshots_v3/m3_01_battle_burn.png  1920x1080
+[m3-shot] DONE shots=2 elapsed=13.1s warnings=[]

@@ -2,11 +2,14 @@ extends Node
 ## GameState：全局状态（设计书 12.4 / 5.6 / 6.1 / 8.4）
 ## 保存：当前章节、玩家档案、已解锁能力、系统好感、醉意、背包、货币、统计。
 
+const WineEffects = preload("res://scripts/systems/wine_effects.gd")
+
 signal stat_changed(stat_name: String, value: Variant)
 signal intoxication_changed(value: float)
 signal ability_unlocked(ability_id: String)
 signal system_affinity_changed(value: int)
 signal hero_profile_changed
+signal wine_buffs_changed
 
 const MAX_LEVEL := 60
 const MAX_INTOXICATION := 100.0
@@ -39,6 +42,11 @@ var stats: Dictionary = {
 var world_time: float = 8.0 * 60.0 * 60.0  # 游戏内时间（秒），默认 08:00
 var flags_dirty: bool = false
 var in_battle: bool = false  # 战斗中由 BattleManager 接管醉意衰减（每 8 秒 −1）
+
+# —— 酒效状态（M3-1，详见 scripts/systems/wine_effects.gd）——
+var wine_buffs: Array = []        # 持续酒 buff：{id, wine_id, name, effect_type, value, duration, remaining}
+var burn_next_stacks: int = 0     # 下一次普攻附带的灼烧层数（烧刀子）
+var statuses: Dictionary = {}    # 负面状态：如 {"poison": true}；解毒/忘川醪清空
 
 
 func _ready() -> void:
@@ -77,6 +85,9 @@ func reset() -> void:
 	}
 	flags = {}
 	world_time = 8.0 * 60.0 * 60.0
+	wine_buffs = []
+	burn_next_stacks = 0
+	statuses = {}
 
 
 func _process(delta: float) -> void:
@@ -86,6 +97,8 @@ func _process(delta: float) -> void:
 	# 醉意自然消退：脱战每 4 秒 −1（战斗中的每 8 秒 −1 由 BattleManager 处理）
 	if not in_battle:
 		tick_intoxication(delta)
+	# 持续酒 buff 倒计时（脱离玩家节点也照常结算，headless 单测内同样跑）
+	WineEffects.tick(delta)
 
 
 func tick_intoxication(delta: float) -> void:
@@ -227,6 +240,9 @@ func to_dict() -> Dictionary:
 		"inventory": inventory.duplicate(true),
 		"stats": stats.duplicate(true),
 		"world_time": world_time,
+		"wine_buffs": wine_buffs.duplicate(true),
+		"burn_next_stacks": burn_next_stacks,
+		"statuses": statuses.duplicate(true),
 	}
 
 
@@ -241,5 +257,12 @@ func from_dict(data: Dictionary) -> void:
 	inventory = (data.get("inventory", []) as Array).duplicate(true)
 	stats = (data.get("stats", {}) as Dictionary).duplicate(true)
 	world_time = float(data.get("world_time", 8.0 * 3600.0))
+	# 旧档缺字段时容错回默认：酒 buff / 灼烧层数 / 负面状态
+	var saved_buffs: Variant = data.get("wine_buffs", [])
+	wine_buffs = (saved_buffs as Array).duplicate(true) if saved_buffs is Array else []
+	var saved_burn: Variant = data.get("burn_next_stacks", 0)
+	burn_next_stacks = int(float(saved_burn)) if saved_burn is int or saved_burn is float else 0
+	var saved_status: Variant = data.get("statuses", {})
+	statuses = (saved_status as Dictionary).duplicate(true) if saved_status is Dictionary else {}
 	hero_profile_changed.emit()
 	stat_changed.emit("state_loaded", null)

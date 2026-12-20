@@ -12,6 +12,7 @@ const EnemyScript = preload("res://scripts/battle/battle_enemy.gd")
 const ScenePainter = preload("res://scripts/battle/battle_scene_painter.gd")
 const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
+const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 const BATTLE_LABEL_OVERLAY := preload("res://scripts/ui/battle_label_overlay.gd")
 
 signal battle_finished(result: Dictionary)
@@ -42,6 +43,7 @@ var _drop_items: Array = []
 var _boss_id: String = ""
 var _area_id: String = "area_01"
 var _battle_time: float = 0.0
+var _burn_tick_timer: float = 0.0   # 灼烧 DoT 结算累计计时（0.5s 一拍）
 var _bg_color: Color = Color("#141414")
 var _ground_color: Color = Color("#2B2622")
 var _accent_color: Color = Color("#8C2F32")
@@ -202,6 +204,7 @@ func start_battle(config: Dictionary) -> void:
 	_finishing = false
 	_battle_time = 0.0
 	_time = 0.0
+	_burn_tick_timer = 0.0
 	_kills = 0
 	_total_exp = 0
 	_total_money = 0
@@ -445,6 +448,7 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 			"phase2_pct": DataTables.to_number(row.get("phase2_pct", 66.0), 66.0),
 			"phase3_pct": DataTables.to_number(row.get("phase3_pct", 33.0), 33.0),
 			"weak_wine": str(row.get("weak_wine", "")),
+			"description": str(row.get("description", "")),
 		})
 		var drop_item: String = str(row.get("drop_item", "")).strip_edges()
 		if drop_item != "":
@@ -480,6 +484,7 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 				"exp": DataTables.to_int(row2.get("exp", 0), 0),
 				"money": DataTables.to_int(row2.get("drop_money", 0), 0),
 				"weak_wine": str(row2.get("weak_wine", "")),
+				"description": str(row2.get("description", "")),
 			})
 	var count: int = datas.size()
 	if count == 0:
@@ -518,6 +523,11 @@ func _process(delta: float) -> void:
 	# 战斗中醉意每 8 秒 −1（契约 4.3；脱战消退由 GameState 处理）
 	if GameState.intoxication > 0.0:
 		GameState.set_intoxication(GameState.intoxication - BATTLE_INTOX_DECAY * delta)
+	# 灼烧 DoT：每 0.5s 结算一次（WineEffects.BURN_TICK），敌人死亡即取消灼烧
+	_burn_tick_timer += delta
+	while _burn_tick_timer >= WineEffects.BURN_TICK:
+		_burn_tick_timer -= WineEffects.BURN_TICK
+		_process_burns(WineEffects.BURN_TICK)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -588,6 +598,27 @@ func _standard_defense(level: float) -> float:
 	return BASE_DEFENSE + clampf(level - 1.0, 0.0, 59.0) * DEF_PER_LEVEL
 
 
+## 给敌人挂/刷新灼烧：层数封顶 BURN_STACKS_MAX，时长刷新为 BURN_DURATION。
+func _apply_burn(enemy, stacks: int) -> void:
+	enemy.burn_stacks = mini(WineEffects.BURN_STACKS_MAX, enemy.burn_stacks + stacks)
+	enemy.burn_time = WineEffects.BURN_DURATION
+
+
+## 灼烧 DoT 结算：每层每秒 BURN_DPS_PER_STACK，按 tick 折算；超时清层，死亡由 died 信号清理。
+func _process_burns(tick: float) -> void:
+	for enemy in _enemies.duplicate():
+		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
+			continue
+		if enemy.burn_stacks <= 0:
+			continue
+		enemy.burn_time -= tick
+		var dot: int = maxi(1, int(round(float(enemy.burn_stacks) * WineEffects.BURN_DPS_PER_STACK * tick)))
+		enemy.take_damage(dot, enemy.global_position)
+		if not enemy.dead and enemy.burn_time <= 0.0:
+			enemy.burn_stacks = 0
+			enemy.burn_time = 0.0
+
+
 ## 玩家普攻结算：扇形范围内敌人受伤（契约 4.3 / 设计书 6.7）。
 func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float) -> void:
 	if not _active or _finishing:
@@ -600,12 +631,18 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 	if reach <= 0.0:
 		reach = 90.0
 	var bonuses: Dictionary = GameState.intoxication_bonuses()
-	var attack_pct: float = float(bonuses.get("attack_pct", 0.0))
-	var extra_crit: float = float(bonuses.get("crit", 0.0))
-	var hero_crit: float = DataTables.to_number(GameState.hero.get("crit", 5.0), 5.0)
-	var crit_chance: float = clampf(hero_crit + extra_crit, 0.0, 100.0)
+	# 暴击率：优先读玩家接口（基础 hero.crit + 醉意暴击 + 酒暴击，已在 player.gd 汇总一次）；
+	# 桩玩家没有该方法时回退到 hero + 醉意口径，不重复叠加。
+	var crit_chance: float
+	if _player != null and _player.has_method("get_crit_chance"):
+		crit_chance = float(_player.get_crit_chance())
+	else:
+		var hero_crit: float = DataTables.to_number(GameState.hero.get("crit", 5.0), 5.0)
+		crit_chance = clampf(hero_crit + float(bonuses.get("crit", 0.0)), 0.0, 100.0)
 	var player_level: int = DataTables.to_int(GameState.hero.get("level", 1), 1)
 	var active_wine: String = str(GameState.get_flag("battle_active_wine", ""))
+	# 烧刀子：本次普攻一次性附带的灼烧层数（命中敌人才挂 DoT）
+	var burn_stacks: int = WineEffects.take_burn_next_stacks()
 	var hit_any: bool = false
 	for enemy in _enemies.duplicate():
 		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
@@ -619,19 +656,25 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			in_arc = dir.dot(to_e / dist) >= arc_cos
 		if not in_arc:
 			continue
-		# 普攻伤害 = 攻击 × (1 + 醉意攻击加成) × (1 − 减伤率) × 暴击倍率 × 等级压制 × 克制倍率
+		# 普攻伤害 = 攻击（已含酒/醉意加成）× (1 − 减伤率) × 等级压制 × 克制倍率 × 暴击倍率
 		var crit: bool = _rng.randf() * 100.0 < crit_chance
 		var reduce: float = clampf(float(enemy.defense) / (float(enemy.defense) + _standard_defense(float(enemy.level)) * 3.0), 0.0, 0.75)
 		var suppress: float = clampf((float(player_level) - float(enemy.level)) * 0.015, -0.3, 0.3)
-		var value: float = float(base_damage) * (1.0 + attack_pct / 100.0) * (1.0 - reduce) * (1.0 + suppress)
+		var value: float = float(base_damage) * (1.0 - reduce) * (1.0 + suppress)
 		if crit:
 			value *= CRIT_MULT
 		if active_wine != "" and enemy.weak_wine != "" and str(enemy.weak_wine) == active_wine:
 			value *= 1.5  # 酒类特攻 +50%（设计书 7.5，骨架默认无酒引时不触发）
+		# 雷音酒对阴邪 +30% / 黄泉酿对鬼 +50%（WineEffects 按敌人字段判定）
+		var slayer_mult: float = 1.0 + WineEffects.thunder_bonus_vs(enemy) + WineEffects.ghost_slayer_bonus_vs(enemy)
+		value *= slayer_mult
 		var final_damage: int = maxi(1, int(round(value)))
 		var hit_pos: Vector2 = enemy.global_position
 		var was_alive: bool = not enemy.dead
 		enemy.take_damage(final_damage, origin)
+		# 灼烧 DoT：命中存活敌人挂/刷新层数（层数上限由 WineEffects 常量约束）
+		if burn_stacks > 0 and not enemy.dead:
+			_apply_burn(enemy, burn_stacks)
 		hit_any = true
 		_spawn_hit_fx(hit_pos, dir, enemy.body_radius, crit, enemy.is_boss, float(enemy.defense))
 		_shake(0.16 if crit else 0.10, 4.2 if crit else 2.4)
@@ -789,6 +832,7 @@ func _clear_battle() -> void:
 	_shake_time = 0.0
 	_shake_strength = 0.0
 	_phase_flash = 0.0
+	_burn_tick_timer = 0.0
 	if _battle_label_layer != null:
 		_battle_label_layer.visible = false
 	if _cam != null and is_instance_valid(_cam):
@@ -1071,6 +1115,12 @@ func _draw_fx(ci: Node2D) -> void:
 		# 前摇期间 Boss 额外红色气浪（只画一圈，避免叠圈过密）
 		if bool(e.get("is_boss")):
 			HeroPainter.ellipse_line(ci, ep, er * (0.9 + 0.2 * k), er * 0.38, Color(0.95, 0.32, 0.3, 0.2 + 0.25 * k), 2.2, 32)
+		# 灼烧状态：头顶橙红火光闪烁（烧刀子 DoT 表现）
+		if int(e.get("burn_stacks")) > 0:
+			var flick: float = 0.5 + 0.5 * sin(t * 26.0 + ep.x * 0.1)
+			var flame_r: float = 9.0 + 4.0 * flick
+			HeroPainter.ellipse(ci, ep + Vector2(0.0, -float(e.body_radius) - 13.0), flame_r, flame_r * 0.6,
+				Color(0.95, 0.45, 0.18, 0.28 + 0.24 * flick), 12)
 	# 4) 玩家挥砍剑气（与角色自身弧光叠加更强的扇面）
 	for sl in _player_slash:
 		var age: float = float(sl["age"])

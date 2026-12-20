@@ -32,6 +32,9 @@ var weak_wine: String = ""
 var body_radius: float = 24.0
 var body_color: Color = Color("#7A8A6A")
 var plate_row: int = 0   # 多敌人时名字/血条错层行号（0/1/2），避免并排时互相压叠
+var description: String = ""   # 怪物描述（monsters.csv description），供酒效阵营关键字判定
+var burn_stacks: int = 0       # 灼烧层数（烧刀子 DoT）
+var burn_time: float = 0.0     # 灼烧剩余秒数，再次命中刷新
 
 var target: Node2D = null
 var bounds: Rect2 = Rect2(0, 0, 1600, 900)
@@ -77,6 +80,9 @@ func configure(data: Dictionary) -> void:
 	exp_reward = maxi(0, int(data.get("exp", 0)))
 	drop_money = maxi(0, int(data.get("money", 0)))
 	weak_wine = str(data.get("weak_wine", ""))
+	description = str(data.get("description", ""))
+	burn_stacks = 0
+	burn_time = 0.0
 	if is_boss:
 		body_radius = 44.0
 		# 阶段阈值（百分比，例如 66 / 33）

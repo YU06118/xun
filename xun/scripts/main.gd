@@ -12,6 +12,7 @@ const DIALOGUE_SCRIPT := preload("res://scripts/ui/dialogue_box.gd")
 const PANEL_SCRIPT := preload("res://scripts/ui/system_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
 const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
+const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 
 const AREA_ID := "area_01"
 const FIRST_QUEST_ID := "q1_01"
@@ -252,23 +253,14 @@ func _on_drink_wine_requested(wine_id: String) -> void:
 		_hud.call("show_toast", "酒表里没有：%s" % wine_id, 2.5)
 		return
 	var wine_name: String = str(row.get("name", wine_id))
-	var effect_type: String = str(row.get("effect_type", ""))
 	var player: Node = _world.call("get_player")
-	var max_hp: int = DataTables.to_int(GameState.hero.get("max_hp", 1000), 1000)
-	var max_mp: int = DataTables.to_int(GameState.hero.get("max_mp", 120), 120)
-	var heal_pct: float = DataTables.to_number(row.get("heal_pct", 0), 0.0)
-	var mp_pct: float = DataTables.to_number(row.get("mp_pct", 0), 0.0)
+	# 十种酒数值与 buff 统一由 WineEffects 结算（回复/解毒/持续 buff/灼烧层数）
+	var result: Dictionary = WineEffects.apply_wine(wine_id, player, 1.0)
+	if str(result.get("error", "")) != "":
+		_hud.call("show_toast", str(result["error"]), 2.5)
+		return
 
-	if effect_type == "cleanse_full":
-		# 忘川醪：回满生命与灵力，清空醉意
-		if player != null and player.has_method("refill"):
-			player.call("refill")
-		GameState.set_intoxication(0.0)
-	else:
-		_apply_pct_restore(player, heal_pct, max_hp, "heal")
-		_apply_pct_restore(player, mp_pct, max_mp, "mp")
-
-	# 醉意（酒量属性在 GameState.add_intoxication 内自动折算）
+	# 醉意（酒量属性在 GameState.add_intoxication 内自动折算；醉意增量不受品质影响）
 	var intox_add: float = DataTables.to_number(row.get("intox_add", 0), 0.0)
 	if intox_add > 0.0:
 		GameState.add_intoxication(intox_add)

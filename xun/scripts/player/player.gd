@@ -14,6 +14,7 @@ signal died
 signal attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float)
 
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
+const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 
 # —— 手感数值（契约 4.1 / 计划书 7.3）——
 const DODGE_DURATION := 0.22
@@ -145,7 +146,10 @@ func _physics_process(delta: float) -> void:
 			_spawn_dodge_dust(2)
 	elif input_dir.length() > 0.01:
 		var dir: Vector2 = input_dir.normalized()
-		velocity = dir * move_speed
+		# 移速加成 = 醉意移速% + 酒移速%（当前十种酒无移速 buff，WineEffects.speed_pct 恒 0）
+		var move_bonuses: Dictionary = GameState.intoxication_bonuses()
+		var speed_pct: float = float(move_bonuses.get("speed_pct", 0.0)) + WineEffects.speed_pct()
+		velocity = dir * move_speed * (1.0 + speed_pct / 100.0)
 		_facing = dir
 		_moving = true
 		# 行走时偶尔踢起细尘
@@ -314,8 +318,19 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 
 
 func get_attack_damage() -> int:
-	# 醉意增伤由 BattleManager 结算（契约 4.3），这里只发基础攻击
-	return maxi(0, attack_power)
+	# 攻击加成 = 醉意攻击% + 酒攻%（只在这一层乘一次，战斗管理器不重复叠加）
+	var bonuses: Dictionary = GameState.intoxication_bonuses()
+	var pct: float = float(bonuses.get("attack_pct", 0.0)) + WineEffects.attack_pct()
+	var value: float = float(attack_power) * (1.0 + pct / 100.0)
+	return maxi(0, int(round(value)))
+
+
+## 暴击率：基础 hero.crit + 醉意暴击 + 酒暴击（%），钳制 0..100。
+func get_crit_chance() -> float:
+	var bonuses: Dictionary = GameState.intoxication_bonuses()
+	var crit: float = DataTables.to_number(GameState.hero.get("crit", 5.0), 5.0)
+	crit += float(bonuses.get("crit", 0.0)) + WineEffects.crit_pct()
+	return clampf(crit, 0.0, 100.0)
 
 
 ## 普攻：朝鼠标方向发 attack_requested(origin, direction, damage, reach)。
@@ -347,8 +362,14 @@ func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 	if dir.length() < 0.01:
 		dir = Vector2.DOWN
 	_dodge_dir = dir.normalized()
-	_dodge_timer = DODGE_DURATION
-	_dodge_cooldown = DODGE_COOLDOWN
+	# 竹叶青闪避 buff 口径：翻滚冷却 ×0.8、无敌/翻滚窗口 ×1.2（WineEffects 常量，§8.2）
+	var dodge_duration: float = DODGE_DURATION
+	var dodge_cooldown: float = DODGE_COOLDOWN
+	if WineEffects.has_buff("dodge"):
+		dodge_duration *= WineEffects.DODGE_DURATION_MULT
+		dodge_cooldown *= WineEffects.DODGE_COOLDOWN_MULT
+	_dodge_timer = dodge_duration
+	_dodge_cooldown = dodge_cooldown
 	_facing = _dodge_dir
 	_hit_stun = 0.0
 	_knockback_velocity = Vector2.ZERO

@@ -32,7 +32,8 @@ var weak_wine: String = ""
 var body_radius: float = 24.0
 var body_color: Color = Color("#7A8A6A")
 var plate_row: int = 0   # 多敌人时名字/血条错层行号（0/1/2），避免并排时互相压叠
-var description: String = ""   # 怪物描述（monsters.csv description），供酒效阵营关键字判定
+var description: String = ""   # 怪物描述（monsters.csv description），供酒效阵营关键字兜底判定
+var faction: String = "none"  # 阵营（ghost/yinxie/demon/beast/human/none），优先于关键字判定
 var burn_stacks: int = 0       # 灼烧层数（烧刀子 DoT）
 var burn_time: float = 0.0     # 灼烧剩余秒数，再次命中刷新
 
@@ -81,6 +82,7 @@ func configure(data: Dictionary) -> void:
 	drop_money = maxi(0, int(data.get("money", 0)))
 	weak_wine = str(data.get("weak_wine", ""))
 	description = str(data.get("description", ""))
+	faction = str(data.get("faction", "none"))
 	burn_stacks = 0
 	burn_time = 0.0
 	if is_boss:
@@ -277,18 +279,19 @@ func _clamp_to_bounds() -> void:
 
 
 ## 受到伤害；返回实际扣除的血量。暴击/减伤由 BattleManager 计算后传入最终值。
-func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> int:
+func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, flash: bool = true) -> int:
 	if dead or not active:
 		return 0
 	var dmg: int = maxi(1, amount)
 	hp = maxi(0, hp - dmg)
 	_hp_bar_timer = 3.0
-	_hit_flash = 0.14
-	_hit_shake = 0.16
-	var away: Vector2 = global_position - from_position
-	if away.length() > 0.001:
-		var force: float = 120.0 if is_boss else 380.0
-		_knockback += away.normalized() * force
+	if flash:
+		_hit_flash = 0.14
+		_hit_shake = 0.16
+		var away: Vector2 = global_position - from_position
+		if away.length() > 0.001:
+			var force: float = 120.0 if is_boss else 380.0
+			_knockback += away.normalized() * force
 	if is_boss and hp > 0:
 		_update_phase()
 	queue_redraw()

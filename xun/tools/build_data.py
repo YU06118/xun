@@ -38,8 +38,53 @@ def write_csv(rel_path, headers, rows):
 # ---------------------------------------------------------------------------
 MONSTER_HEADERS = [
     "monster_id", "name", "area_id", "kind", "level", "hp", "attack", "defense",
-    "speed", "attack_range", "attack_cooldown", "exp", "drop_money", "weak_wine", "description",
+    "speed", "attack_range", "attack_cooldown", "exp", "drop_money", "weak_wine", "faction", "description",
 ]
+
+# 阵营映射（M3-1 交叉验证 P2-1）：ghost 鬼类（黄泉酿特攻）/ yinxie 阴邪（雷音酒特攻）/
+# demon 妖类 / beast 兽类 / human 人 / none 无阵营。后三者不接受酒特攻。
+MONSTER_FACTION = {
+    "m1_scarecrow": "none",
+    "m1_lotus": "ghost",
+    "m1_skinchanger": "yinxie",
+    "m1_crier": "ghost",
+    "m1_straw_king": "none",
+    "m2_bamboo": "demon",
+    "m2_turnback": "ghost",
+    "m2_vine": "demon",
+    "m2_redstring": "yinxie",
+    "m2_thousand": "demon",
+    "m3_clayboy": "yinxie",
+    "m3_ashbug": "beast",
+    "m3_paper": "yinxie",
+    "m3_alms": "ghost",
+    "m3_censer": "demon",
+    "m4_lantern": "ghost",
+    "m4_watermonkey": "yinxie",
+    "m4_drowned": "ghost",
+    "m4_candle": "yinxie",
+    "m4_dice": "ghost",
+    "m5_zombie": "ghost",
+    "m5_worm": "beast",
+    "m5_jarhand": "yinxie",
+    "m5_lampghost": "ghost",
+    "m5_everdrunk": "ghost",
+    "m6_brokensword": "ghost",
+    "m6_drum": "ghost",
+    "m6_guard": "human",
+    "m6_nameless": "human",
+    "m6_puppet": "ghost",
+    "m7_mandrill": "beast",
+    "m7_tail": "demon",
+    "m7_deer": "demon",
+    "m7_ridge": "yinxie",
+    "m7_crow": "beast",
+    "m8_statue": "none",
+    "m8_mirror": "yinxie",
+    "m8_faceless": "yinxie",
+    "m8_olddream": "ghost",
+    "m8_liar": "beast",
+}
 
 MONSTERS = [
     # --- 第 1 章 荒废古村（推荐 1–9 级；骨架战斗实际使用：m1_scarecrow × 3） ---
@@ -98,8 +143,19 @@ MONSTERS = [
 BOSS_HEADERS = [
     "boss_id", "name", "area_id", "level", "max_hp", "attack", "defense", "speed",
     "phase2_pct", "phase3_pct", "exp", "drop_money", "drop_item", "weak_wine",
-    "grants_residue", "rule_lock", "description",
+    "faction", "grants_residue", "rule_lock", "description",
 ]
+
+BOSS_FACTION = {
+    "boss_01_qianmian": "none",
+    "boss_02_gianthaze": "demon",
+    "boss_03_statue": "yinxie",
+    "boss_04_riverghost": "ghost",
+    "boss_05_winezombie": "ghost",
+    "boss_06_general": "ghost",
+    "boss_07_outlander": "demon",
+    "boss_08_self": "none",
+}
 
 BOSSES = [
     ["boss_01_qianmian", "千面假人", "area_01", 9, 6000, 48, 30, 90, 66, 33, 500, 200, "魂皮", "浊酒", "糟魂酿", "R1-04",
@@ -806,6 +862,20 @@ NOTES = [
 # ---------------------------------------------------------------------------
 # 表注册表（顺序即 index.json 顺序）
 # ---------------------------------------------------------------------------
+def _attach_faction(rows, headers, faction_map, id_col):
+    """按 id 把 faction 列写进每行；缺省 none。源行按去掉 faction 的表头对齐。"""
+    base_headers = [h for h in headers if h != "faction"]
+    out = []
+    for row in rows:
+        d = dict(zip(base_headers, row))
+        d["faction"] = faction_map.get(d[id_col], "none")
+        out.append(d)
+    return out
+
+
+MONSTERS = _attach_faction(MONSTERS, MONSTER_HEADERS, MONSTER_FACTION, "monster_id")
+BOSSES = _attach_faction(BOSSES, BOSS_HEADERS, BOSS_FACTION, "boss_id")
+
 TABLE_DEFS = [
     ("monsters", "numbers/monsters.csv", MONSTER_HEADERS, MONSTERS),
     ("bosses", "numbers/bosses.csv", BOSS_HEADERS, BOSSES),

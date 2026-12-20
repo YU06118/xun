@@ -281,26 +281,6 @@ func _on_drink_wine_requested(wine_id: String) -> void:
 			_hud.call("show_system_line", SYSTEM_LINE_WINE_RULE, 4.0)
 
 
-func _apply_pct_restore(player: Node, pct: float, max_value: int, kind: String) -> void:
-	if pct <= 0.0:
-		return
-	var amount: int = int(round(float(max_value) * pct / 100.0))
-	if amount <= 0:
-		return
-	if player != null and player.has_method("heal") and kind == "heal":
-		player.call("heal", amount)
-	elif player != null and player.has_method("restore_mp") and kind == "mp":
-		player.call("restore_mp", amount)
-	else:
-		# 没有玩家节点时的兜底：直接写 GameState
-		var key: String = "hp" if kind == "heal" else "mp"
-		var max_key: String = "max_hp" if kind == "heal" else "max_mp"
-		var current: int = DataTables.to_int(GameState.hero.get(key, 0), 0)
-		var maximum: int = DataTables.to_int(GameState.hero.get(max_key, max_value), max_value)
-		GameState.hero[key] = clampi(current + amount, 0, maximum)
-		GameState.hero_profile_changed.emit()
-
-
 # ——————————————————————————————— 战斗 ———————————————————————————————
 
 func _on_battle_requested(config: Dictionary) -> void:

@@ -256,23 +256,65 @@ func _battle_checks() -> void:
 	var dot_total: int = hp_after_hit - hp5
 	_check(dot_total >= 4, "1s 内灼烧 DoT 至少 4 点（每层每秒 2 点，实际 %d）" % dot_total)
 
+	# 挥空返还：未命中时预留灼烧层数不清零，下一击命中才消耗（P1-1）
+	enemy.burn_stacks = 0
+	enemy.burn_time = 0.0
+	enemy.max_hp = 9999
+	enemy.hp = 9999
+	WineEffects.apply_wine("wine_shaodaozi", p, 1.0)
+	_check(_gs.burn_next_stacks == 3, "烧刀子登记 3 层待普攻灼烧（实际 %d）" % _gs.burn_next_stacks)
+	var stacks_before: int = int(enemy.burn_stacks)
+	p.global_position = enemy.global_position + Vector2(900.0, 0.0)
+	p.emit_signal("attack_requested", p.global_position, Vector2.RIGHT, int(p.get_attack_damage()), 90.0)
+	_check(_gs.burn_next_stacks == 3, "普攻挥空返还灼烧层数（未消耗，剩余 %d）" % _gs.burn_next_stacks)
+	_check(int(enemy.burn_stacks) == stacks_before, "挥空不给敌人挂灼烧")
+	p.global_position = enemy.global_position + Vector2(-46.0, 0.0)
+	p.emit_signal("attack_requested", p.global_position, Vector2.RIGHT, int(p.get_attack_damage()), 90.0)
+	_check(_gs.burn_next_stacks == 0, "命中后消耗预留灼烧层数")
+	_check(int(enemy.burn_stacks) == stacks_before + 3, "命中敌人挂上 3 层灼烧（实际 %d 层）" % int(enemy.burn_stacks))
+
 	# 黄泉酿对鬼类特攻：换一个鬼系敌人配置校验
 	var ghost_row: Dictionary = _dt.get_row("monsters", "m2_turnback", "monster_id")
 	if not ghost_row.is_empty():
-		var ghost_env = load("res://scripts/battle/battle_enemy.gd").new()
-		ghost_env.configure({
-			"id": str(ghost_row.get("monster_id", "m2_turnback")), "name": str(ghost_row.get("name", "回头鬼")),
-			"kind": str(ghost_row.get("kind", "normal")), "level": _dt.to_int(ghost_row.get("level", 1), 1),
-			"max_hp": _dt.to_int(ghost_row.get("hp", 80), 80), "attack": _dt.to_int(ghost_row.get("attack", 14), 14),
-			"defense": _dt.to_int(ghost_row.get("defense", 0), 0), "description": str(ghost_row.get("description", "")),
-		})
+		var ghost_env = _make_env(ghost_row)
 		WineEffects.apply_wine("wine_huangquan", p, 1.0)
 		_check(is_equal_approx(WineEffects.ghost_slayer_bonus_vs(ghost_env), 0.50), "黄泉酿对鬼类敌人 +50%（战斗节点字段判定）")
 		ghost_env.free()
 
+	# P2-1：faction 列优先判定，关键字仅兜底
+	WineEffects.apply_wine("wine_leiyin", p, 1.0)
+	var guard_row: Dictionary = _dt.get_row("monsters", "m6_guard", "monster_id")
+	var monkey_row: Dictionary = _dt.get_row("monsters", "m4_watermonkey", "monster_id")
+	if not guard_row.is_empty():
+		var guard = _make_env(guard_row)
+		_check(is_equal_approx(WineEffects.thunder_bonus_vs(guard), 0.0), "兵符守卫属 human，不吃雷音阴邪特攻")
+		guard.free()
+	if not monkey_row.is_empty():
+		var monkey = _make_env(monkey_row)
+		_check(is_equal_approx(WineEffects.thunder_bonus_vs(monkey), WineEffects.THUNDER_VS_YINXIE), "水猴子属 yinxie，吃雷音特攻")
+		monkey.free()
+	WineEffects.apply_wine("wine_huangquan", p, 1.0)
+	var olddream_row: Dictionary = _dt.get_row("monsters", "m8_olddream", "monster_id")
+	if not olddream_row.is_empty():
+		var dream = _make_env(olddream_row)
+		_check(is_equal_approx(WineEffects.ghost_slayer_bonus_vs(dream), WineEffects.GHOST_SLAYER_BONUS), "旧梦残影属 ghost，吃黄泉酿特攻")
+		dream.free()
+
 	bm.queue_free()
 	await process_frame
 	_reset_state()
+
+
+func _make_env(row: Dictionary):
+	var e = load("res://scripts/battle/battle_enemy.gd").new()
+	e.configure({
+		"id": str(row.get("monster_id", "")), "name": str(row.get("name", "")),
+		"kind": str(row.get("kind", "normal")), "level": _dt.to_int(row.get("level", 1), 1),
+		"max_hp": _dt.to_int(row.get("hp", 80), 80), "attack": _dt.to_int(row.get("attack", 14), 14),
+		"defense": _dt.to_int(row.get("defense", 0), 0), "speed": _dt.to_number(row.get("speed", 90.0), 90.0),
+		"description": str(row.get("description", "")), "faction": str(row.get("faction", "none")),
+	})
+	return e
 
 
 func _finish() -> void:

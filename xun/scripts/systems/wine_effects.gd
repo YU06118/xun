@@ -21,8 +21,8 @@ const DODGE_BONUS := 0.20             # 竹叶青：闪避 +20%（§8.2）
 const DODGE_COOLDOWN_MULT := 0.8      # 闪避 buff 落地口径：翻滚冷却 ×0.8（§8.2 口径，见报告）
 const DODGE_DURATION_MULT := 1.2      # 闪避 buff 落地口径：无敌/翻滚窗口 ×1.2（§8.2 口径，见报告）
 
-# 敌人阵营关键字：monsters.csv 目前没有独立分类列，判定字段为 monster_id / name / description
-# （BattleEnemy 上对应 enemy_id / display_name / description）；后续若加 tag 列，替换下面两个判定函数即可。
+# 敌人阵营：优先读 BattleEnemy.faction（monsters.csv / bosses.csv faction 列）；
+# faction 为空或 none 时才回退到 enemy_id / name / description 关键字兜底。
 const _YINXIE_KEYWORDS: Array = ["鬼", "魂", "傀", "尸", "魅", "魄", "祟", "妖", "邪", "蛊", "灵", "符"]
 const _GHOST_KEYWORDS: Array = ["鬼", "魂", "傀", "尸", "魅", "魄", "祟", "亡灵"]
 
@@ -139,8 +139,8 @@ static func tick(delta: float) -> void:
 		if float(b["remaining"]) <= 0.0:
 			gs.wine_buffs.remove_at(i)
 			changed = true
-	if changed or not gs.wine_buffs.is_empty():
-		gs.wine_buffs_changed.emit()
+		if changed:
+			gs.wine_buffs_changed.emit()
 
 
 # ——————————————————————————————— 查询接口（全部实读 GameState） ———————————————————————————————
@@ -175,16 +175,26 @@ static func crit_pct() -> float:
 	return 0.0
 
 
-## 雷音酒特攻：敌人属阴邪类返回 0.30，否则 0.0。
+## 雷音酒特攻：敌人属阴邪类返回 0.30，否则 0.0。优先读 faction 列，关键字仅兜底。
 static func thunder_bonus_vs(enemy) -> float:
 	if not has_buff("thunder"):
+		return 0.0
+	var fac: String = _faction(enemy)
+	if fac == "yinxie":
+		return THUNDER_VS_YINXIE
+	if fac != "" and fac != "none":
 		return 0.0
 	return THUNDER_VS_YINXIE if _is_yinxie(enemy) else 0.0
 
 
-## 黄泉酿特攻：敌人属鬼类返回 0.50，否则 0.0。
+## 黄泉酿特攻：敌人属鬼类返回 0.50，否则 0.0。优先读 faction 列，关键字仅兜底。
 static func ghost_slayer_bonus_vs(enemy) -> float:
 	if not has_buff("ghost_slayer"):
+		return 0.0
+	var fac: String = _faction(enemy)
+	if fac == "ghost":
+		return GHOST_SLAYER_BONUS
+	if fac != "" and fac != "none":
 		return 0.0
 	return GHOST_SLAYER_BONUS if _is_ghost(enemy) else 0.0
 
@@ -265,6 +275,13 @@ static func _restore(player: Node, kind: String, pct: float, q: float) -> int:
 
 static func _clear_statuses() -> void:
 	_gs().statuses.clear()
+
+
+static func _faction(enemy) -> String:
+	if enemy == null:
+		return ""
+	var v: Variant = enemy.get("faction")
+	return str(v) if v != null else ""
 
 
 static func _enemy_text(enemy) -> String:

@@ -449,6 +449,7 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 			"phase3_pct": DataTables.to_number(row.get("phase3_pct", 33.0), 33.0),
 			"weak_wine": str(row.get("weak_wine", "")),
 			"description": str(row.get("description", "")),
+			"faction": str(row.get("faction", "none")),
 		})
 		var drop_item: String = str(row.get("drop_item", "")).strip_edges()
 		if drop_item != "":
@@ -485,6 +486,7 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 				"money": DataTables.to_int(row2.get("drop_money", 0), 0),
 				"weak_wine": str(row2.get("weak_wine", "")),
 				"description": str(row2.get("description", "")),
+				"faction": str(row2.get("faction", "none")),
 			})
 	var count: int = datas.size()
 	if count == 0:
@@ -613,7 +615,10 @@ func _process_burns(tick: float) -> void:
 			continue
 		enemy.burn_time -= tick
 		var dot: int = maxi(1, int(round(float(enemy.burn_stacks) * WineEffects.BURN_DPS_PER_STACK * tick)))
-		enemy.take_damage(dot, enemy.global_position)
+		# DoT 不触发受击闪白/击退，出小额灼烧伤害字（普通字号，非暴击大字）
+		enemy.take_damage(dot, enemy.global_position, false)
+		if not enemy.dead:
+			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-8.0, 8.0)), "%d" % dot, Color("#E8834A"), 12, 0.6, false)
 		if not enemy.dead and enemy.burn_time <= 0.0:
 			enemy.burn_stacks = 0
 			enemy.burn_time = 0.0
@@ -641,8 +646,8 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		crit_chance = clampf(hero_crit + float(bonuses.get("crit", 0.0)), 0.0, 100.0)
 	var player_level: int = DataTables.to_int(GameState.hero.get("level", 1), 1)
 	var active_wine: String = str(GameState.get_flag("battle_active_wine", ""))
-	# 烧刀子：本次普攻一次性附带的灼烧层数（命中敌人才挂 DoT）
-	var burn_stacks: int = WineEffects.take_burn_next_stacks()
+	# 烧刀子：本次普攻预留的灼烧层数（命中至少一个敌人才消耗，挥空写回不清零）
+	var burn_stacks: int = maxi(0, int(GameState.burn_next_stacks))
 	var hit_any: bool = false
 	for enemy in _enemies.duplicate():
 		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
@@ -684,6 +689,9 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "%d" % final_damage, Color("#F4EFE2"), 14, 0.78, false)
 		if was_alive and enemy.dead:
 			pass
+	# 命中至少一个敌人后才消耗预留灼烧；挥空则层数留在 GameState，下一击继续可用
+	if hit_any:
+		GameState.burn_next_stacks = 0
 	# 挥砍剑气（在命中结算之外也给一道出发弧光）
 	_spawn_slash_fx(origin, dir, reach, hit_any)
 

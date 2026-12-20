@@ -30,12 +30,12 @@ EXPECTED_TABLES = {
     # table: (relative path, headers, expected row count or None, required columns)
     "monsters": ("numbers/monsters.csv", [
         "monster_id", "name", "area_id", "kind", "level", "hp", "attack", "defense", "speed",
-        "attack_range", "attack_cooldown", "exp", "drop_money", "weak_wine", "description",
+        "attack_range", "attack_cooldown", "exp", "drop_money", "weak_wine", "faction", "description",
     ], 40, ["monster_id", "name", "area_id", "kind", "level", "hp", "attack", "defense", "speed"]),
     "bosses": ("numbers/bosses.csv", [
         "boss_id", "name", "area_id", "level", "max_hp", "attack", "defense", "speed",
         "phase2_pct", "phase3_pct", "exp", "drop_money", "drop_item", "weak_wine",
-        "grants_residue", "rule_lock", "description",
+        "faction", "grants_residue", "rule_lock", "description",
     ], 8, ["boss_id", "name", "area_id", "level", "max_hp", "attack", "defense", "phase2_pct", "phase3_pct"]),
     "wines": ("numbers/wines.csv", [
         "wine_id", "name", "category", "price", "heal_pct", "mp_pct", "intox_add",
@@ -104,6 +104,7 @@ WINE_EFFECTS = {"heal", "mp", "attack_pct", "burn_next", "dodge", "heal_cleanse"
                 "cooldown", "thunder", "ghost_slayer", "cleanse_full"}
 QUEST_TYPES = {"main", "side", "bounty"}
 ACH_CATEGORIES = {"chapter", "combat", "explore", "wine", "system"}
+FACTION_ENUM = {"ghost", "yinxie", "demon", "beast", "human", "none"}
 
 errors = []
 warnings = []
@@ -207,8 +208,13 @@ def main():
     for m in data.get("monsters", []):
         if m["kind"] not in MONSTER_KINDS:
             err("monsters %s kind=%s 非法" % (m["monster_id"], m["kind"]))
+        if m["faction"] not in FACTION_ENUM:
+            err("monsters %s faction=%s 非法" % (m["monster_id"], m["faction"]))
         for col in ("hp", "attack", "defense", "speed", "attack_range", "attack_cooldown", "exp", "drop_money", "level"):
             as_int(m[col], "monsters.%s.%s" % (m["monster_id"], col))
+    for b in data.get("bosses", []):
+        if b["faction"] not in FACTION_ENUM:
+            err("bosses %s faction=%s 非法" % (b["boss_id"], b["faction"]))
     for w in data.get("wines", []):
         if w["effect_type"] not in WINE_EFFECTS:
             err("wines %s effect_type=%s 不在建议枚举内" % (w["wine_id"], w["effect_type"]))

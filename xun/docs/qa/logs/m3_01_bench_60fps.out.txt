@@ -1,0 +1,5 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 591.86 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 3050 Laptop GPU
+
+[bench60] world_idle: 120 frames in 2.00s -> 60.0 fps (Engine.max_fps=60, vsync=0)
+[bench60] battle_burn: 121 frames in 2.02s -> 60.0 fps (burn_stacks=3, burn_time=4.0)

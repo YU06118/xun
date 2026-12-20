@@ -60,6 +60,14 @@ Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
 [ OK ] 普攻附带 3 层灼烧（实际 3 层）
 [ OK ] 灼烧 DoT 造成持续伤害（36 → 30）
 [ OK ] 1s 内灼烧 DoT 至少 4 点（每层每秒 2 点，实际 6）
+[ OK ] 烧刀子登记 3 层待普攻灼烧（实际 3）
+[ OK ] 普攻挥空返还灼烧层数（未消耗，剩余 3）
+[ OK ] 挥空不给敌人挂灼烧
+[ OK ] 命中后消耗预留灼烧层数
+[ OK ] 命中敌人挂上 3 层灼烧（实际 3 层）
 [ OK ] 黄泉酿对鬼类敌人 +50%（战斗节点字段判定）
-[test_wine_effects] 检查 60 项，失败 0 项
+[ OK ] 兵符守卫属 human，不吃雷音阴邪特攻
+[ OK ] 水猴子属 yinxie，吃雷音特攻
+[ OK ] 旧梦残影属 ghost，吃黄泉酿特攻
+[test_wine_effects] 检查 68 项，失败 0 项
 TEST_RESULT=PASS

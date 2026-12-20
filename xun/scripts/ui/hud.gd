@@ -25,6 +25,7 @@ var _intox_bar: IntoxBar
 var _intox_tier_label: Label
 var _intox_value_label: Label
 var _gourd: GourdIcon
+var _intox_panel: PanelContainer = null
 var _quest_panel: PanelContainer
 var _quest_title: Label
 var _quest_meta: Label
@@ -618,6 +619,7 @@ class CrestMark extends Control:
 func _build_intox_panel() -> void:
 	var panel: PanelContainer = UiTheme.make_decor_panel_container(Color(0.058, 0.055, 0.052, 0.80), Color(UiTheme.GOLD, 0.72), 14, 10)
 	panel.name = "IntoxPanel"
+	_intox_panel = panel
 	panel.anchor_left = 0.0
 	panel.anchor_right = 0.0
 	panel.anchor_top = 1.0
@@ -938,6 +940,20 @@ func set_interact_hint(text: String) -> void:
 		key_text = "左键"
 	_hint_keycap.key_text = key_text
 	_hint_keycap.queue_redraw()
+
+
+## 对话/暂停/面板等全屏 UI 打开时隐藏左下醉意条，避免被半透明底栏压住透出（VQ-02/VQ-11）。
+func set_intox_visible(shown: bool) -> void:
+	_ensure_built()
+	if _intox_panel != null and is_instance_valid(_intox_panel):
+		_intox_panel.visible = shown
+
+
+## 整块 HUD 压暗/恢复（暂停时用）。
+func set_dimmed(dimmed: bool) -> void:
+	_ensure_built()
+	if _root != null:
+		_root.modulate = Color(1.0, 1.0, 1.0, 0.25) if dimmed else Color.WHITE
 
 
 ## 菸劇字幕条（底部居中，定时自动消失）。

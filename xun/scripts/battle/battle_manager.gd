@@ -72,9 +72,14 @@ class BackdropLayer extends Node2D:
 	var bg: Color = Color("#141414")
 	var ground: Color = Color("#2B2622")
 	var accent: Color = Color("#8C2F32")
+	var baked: ImageTexture = null
 
 	func _draw() -> void:
-		ScenePainter.draw_static(self, area_id, bg, ground, accent)
+		if baked != null:
+			# 静态背景已离屏烘焙为一张贴图，避免每帧重放全部矢量绘制（VQ-05 性能）
+			draw_texture(baked, Vector2.ZERO)
+		else:
+			ScenePainter.draw_static(self, area_id, bg, ground, accent)
 
 
 ## 前景动态层：粒子、伤害数字、预警高亮、暗角。
@@ -268,6 +273,42 @@ func _refresh_backdrop() -> void:
 		bd.ground = _ground_color
 		bd.accent = _accent_color
 		bd.queue_redraw()
+		_bake_backdrop.call_deferred(bd)
+
+
+## 将战斗静态背景离屏烘焙为 1600×900 贴图（只做一次）；headless/失败时回退直接绘制。
+func _bake_backdrop(bd: BackdropLayer) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if bd == null or not is_instance_valid(bd):
+		return
+	var vp := SubViewport.new()
+	vp.size = Vector2i(int(FIELD_SIZE.x), int(FIELD_SIZE.y))
+	vp.transparent_bg = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.disable_3d = true
+	vp.gui_disable_input = true
+	var tmp := BackdropLayer.new()
+	tmp.area_id = bd.area_id
+	tmp.bg = bd.bg
+	tmp.ground = bd.ground
+	tmp.accent = bd.accent
+	vp.add_child(tmp)
+	add_child(vp)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img: Image = null
+	var vtex: Texture2D = vp.get_texture()
+	if vtex != null:
+		img = vtex.get_image()
+	vp.queue_free()
+	if img == null or img.is_empty():
+		return
+	if bd == null or not is_instance_valid(bd):
+		return
+	bd.baked = ImageTexture.create_from_image(img)
+	bd.queue_redraw()
 
 
 func _prepare_ambient() -> void:
@@ -446,6 +487,7 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 		var enemy = EnemyScript.new()
 		enemy.name = "Enemy_%d" % i
 		enemy.configure(data)
+		enemy.plate_row = i % 3
 		enemy.position = pos
 		enemy.target = _player
 		enemy.bounds = spawn_bounds
@@ -582,9 +624,9 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		_spawn_hit_fx(hit_pos, dir, enemy.body_radius, crit, enemy.is_boss, float(enemy.defense))
 		_shake(0.16 if crit else 0.10, 4.2 if crit else 2.4)
 		if crit:
-			_spawn_float_text(enemy.global_position + Vector2(_rng.randf_range(-10.0, 10.0), -float(enemy.body_radius) - 8.0), "暴击 %d" % final_damage, Color("#F2C14E"), 18, 0.92, true)
+			_spawn_float_text(enemy.global_position + Vector2(_rng.randf_range(-10.0, 10.0), -float(enemy.body_radius) - 46.0 - float(enemy.plate_row) * 12.0), "暴击 %d" % final_damage, Color("#F2C14E"), 18, 0.92, true)
 		else:
-			_spawn_float_text(enemy.global_position + Vector2(_rng.randf_range(-10.0, 10.0), -float(enemy.body_radius) - 8.0), "%d" % final_damage, Color("#F4EFE2"), 14, 0.78, false)
+			_spawn_float_text(enemy.global_position + Vector2(_rng.randf_range(-10.0, 10.0), -float(enemy.body_radius) - 46.0 - float(enemy.plate_row) * 12.0), "%d" % final_damage, Color("#F4EFE2"), 14, 0.78, false)
 		if was_alive and enemy.dead:
 			pass
 	# 挥砍剑气（在命中结算之外也给一道出发弧光）
@@ -621,7 +663,7 @@ func _on_enemy_died(enemy) -> void:
 	_total_exp += int(enemy.exp_reward)
 	_total_money += int(enemy.drop_money)
 	_spawn_kill_fx(enemy.global_position, enemy.body_radius, enemy.is_boss)
-	_spawn_float_text(enemy.global_position + Vector2(0.0, -float(enemy.body_radius) - 14.0), "击杀", Color("#E8C36A"), 15, 0.95, true)
+	_spawn_float_text(enemy.global_position + Vector2(0.0, -float(enemy.body_radius) - 46.0 - float(enemy.plate_row) * 12.0), "击杀", Color("#E8C36A"), 15, 0.95, true)
 	_shake(0.18, 4.6 if enemy.is_boss else 2.6)
 	_enemies.erase(enemy)
 	if enemy != null and is_instance_valid(enemy):

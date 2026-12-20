@@ -31,6 +31,7 @@ var phase3_pct: float = 33.0
 var weak_wine: String = ""
 var body_radius: float = 24.0
 var body_color: Color = Color("#7A8A6A")
+var plate_row: int = 0   # 多敌人时名字/血条错层行号（0/1/2），避免并排时互相压叠
 
 var target: Node2D = null
 var bounds: Rect2 = Rect2(0, 0, 1600, 900)
@@ -431,7 +432,9 @@ func _draw_name_and_bars(r: float) -> void:
 	var bar_h: float = 10.0 if is_boss else (6.0 if kind == "elite" else 5.0)
 	var show_bar: bool = (is_boss or _hp_bar_timer > 0.0) and max_hp > 0
 	# 血条紧贴造型顶部上方；名字在血条之上
-	var bar_pos: Vector2 = Vector2(-bar_w * 0.5, top_y - 12.0 - bar_h)
+	# 错层：同屏多敌人时按 plate_row 逐行抬高名牌，避免名字/血条叠成一团
+	var row_shift: float = float(plate_row) * 16.0
+	var bar_pos: Vector2 = Vector2(-bar_w * 0.5, top_y - 12.0 - bar_h - row_shift)
 	var name_pos: Vector2 = Vector2(-name_w * 0.5, bar_pos.y - (9.0 if is_boss else 7.0))
 	if not show_bar:
 		name_pos.y = top_y - 10.0
@@ -443,8 +446,10 @@ func _draw_name_and_bars(r: float) -> void:
 	# 投影
 	draw_string_outline(font, name_pos + Vector2(1.2, 1.6), title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, 4, Color(0.0, 0.0, 0.0, 0.45))
 	# 深色描边 + 字面
-	draw_string_outline(font, name_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, 5 if is_boss else 4, Color(0.05, 0.05, 0.06, 0.92))
-	draw_string(font, name_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, name_color)
+	# 受击瞬间隐去名字（避免与伤害数字、相邻敌人名牌叠在一起），血条仍显示
+	if _hit_flash <= 0.0:
+		draw_string_outline(font, name_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, 5 if is_boss else 4, Color(0.05, 0.05, 0.06, 0.92))
+		draw_string(font, name_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, name_color)
 	# Boss 名字两侧的小装饰（酒红菱形 + 金线）
 	if is_boss:
 		var mid_y: float = name_pos.y - float(name_size) * 0.32
@@ -498,7 +503,9 @@ func _draw_name_and_bars(r: float) -> void:
 		# 数值（Boss 显示在血条右侧，避免与名字重叠）
 		if is_boss:
 			var hp_txt: String = "%d / %d" % [hp, max_hp]
-			var hv_pos := Vector2(bar_pos.x + bar_w + 11.0, bar_pos.y + bar_h - 0.6)
-			draw_string_outline(font, hv_pos + Vector2(1.0, 1.2), hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, Color(0.0, 0.0, 0.0, 0.45))
-			draw_string_outline(font, hv_pos, hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, Color(0.03, 0.03, 0.03, 0.9))
-			draw_string(font, hv_pos, hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#E8D9B8"))
+			# 改到血条左侧（右对齐），Boss 靠画面右侧时不会出屏被裁（VQ-01）
+			var hv_w: float = font.get_string_size(hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var hv_pos := Vector2(bar_pos.x - hv_w - 10.0, bar_pos.y + bar_h - 0.6)
+			draw_string_outline(font, hv_pos + Vector2(1.0, 1.2), hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0.0, 0.0, 0.0, 0.45))
+			draw_string_outline(font, hv_pos, hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0.03, 0.03, 0.03, 0.9))
+			draw_string(font, hv_pos, hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#E8D9B8"))

@@ -34,6 +34,19 @@
 - HUD 自绘暗角与 FX 暗角叠加，边角略深（目视可接受）。
 - 视觉细节以 `docs/qa/visual_review.md`（视觉质检轮）为准。
 
+### 0.4 视觉质检（visual-qa）问题处理结果（lead 修复）
+| 编号 | 级别 | 问题 | 处理 |
+| --- | --- | --- | --- |
+| VQ-01 | P0 | Boss 血条右侧 HP 数值出屏被裁 | `battle_enemy.gd`：数值改到血条左侧右对齐并放大到 10 号；720p 复核 `20_boss_banner.png` 不再裁切 |
+| VQ-02 | P1 | 对话时左下醉意 HUD 被对话框压住透出 | `hud.gd` 新增 `set_intox_visible()`；`main.gd` 进入对话隐藏、回到世界恢复；复核 `06_note_dialogue.png` 左下已干净 |
+| VQ-03 | P1 | 3 只假人并排时名字/血条/伤害数字叠成一团 | `battle_enemy.gd` 新增 `plate_row` 名牌错层（每行抬高 16px）+ 受击瞬间隐去名字；`battle_manager.gd` 生成时按 `i % 3` 赋行号、伤害/击杀飘字上移并按行错开；复核 `18_battle_hit.png` 可读 |
+| VQ-04 | P1 | 任务页奖励行重复 | `system_panel.gd`：仅在 exp/money 均为 0 时用 `reward_text` 兜底；复核 `11_panel_quest.png` 只显示「经验 +200 浮生钱 +100」 |
+| VQ-05 | P1 | 战斗帧率 31–46fps | 定位到 `BackdropLayer` 每帧重放整幅矢量背景；改为 `SubViewport` 离屏烘焙 1600×900 贴图一次（headless 自动回退直接绘制）。实测：战斗 idle 从约 33fps 提升到 **58–61fps**；世界 idle 57–60fps（RTX 3050 Laptop，opengl3，1280×720，`--disable-vsync`） |
+| VQ-11 | P2 | 暂停时背景 HUD 透出 | `main.gd` 暂停/面板时 `hud.set_dimmed(true)`（整层压到 25% 透明度），恢复时还原 |
+
+未处理（登记为后续 P2）：VQ-06（720p 小字）、VQ-07（Boss 受击闪白）、VQ-08（醉意重影幅度）、VQ-09/10（世界标签与老槐树红布条密度）、VQ-12/13。
+修复后全量复跑：player 52 / world 86 / ui 48 / battle 39 / run_smoke 36 / test_fx 46 / test_world_visual 36 / test_actor_visual 77 全部通过；720p 与 1080p 全套 21 张截图已重出（`docs/qa/screenshots_v2/`）。
+
 ---
 
 ## 1. 第一轮（M1 骨架）整合报告

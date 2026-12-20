@@ -725,7 +725,8 @@ func _add_quest_card(quest: Dictionary, tracked: bool) -> void:
 		reward_line += "经验 +%d　" % reward_exp
 	if reward_money > 0:
 		reward_line += "浮生钱 +%d　" % reward_money
-	if reward_text != "":
+	# 只有数值奖励为空时才用文本兜底，避免「经验 +200　浮生钱 +100　经验 200、浮生钱 100」重复（VQ-04）
+	if reward_text != "" and reward_exp <= 0 and reward_money <= 0:
 		reward_line += reward_text
 	if reward_line == "奖励：":
 		reward_line = "奖励：—"

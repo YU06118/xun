@@ -127,6 +127,8 @@ func _enter_menu() -> void:
 	_state = State.MENU
 	get_tree().paused = false
 	_fx.call("set_mode", "menu")
+	_hud.call("set_dimmed", false)
+	_hud.call("set_intox_visible", true)
 	_hud.visible = false
 	_hud.set_interact_hint("")
 	_pause.close()
@@ -142,6 +144,8 @@ func _enter_world(fresh_game: bool) -> void:
 	get_tree().paused = false
 	_menu.close()
 	_hud.visible = true
+	_hud.call("set_dimmed", false)
+	_hud.call("set_intox_visible", true)
 	_hud.set_interact_hint("")
 	_world.visible = true
 	_world.call("reset_world")
@@ -209,6 +213,7 @@ func _on_dialogue_requested(speaker: String, lines: Array) -> void:
 	_world.call("set_world_active", false)
 	_fx.call("set_mode", "dialogue")
 	_hud.call("set_interact_hint", "")
+	_hud.call("set_intox_visible", false)
 	_dialogue.call("show_dialogue", speaker, lines)
 
 
@@ -343,6 +348,7 @@ func _on_battle_finished(result: Dictionary) -> void:
 	_state = State.WORLD
 	_world.call("set_world_active", true)
 	_fx.call("set_mode", "world")
+	_hud.call("set_intox_visible", true)
 	_hud.call("refresh")
 	SaveManager.save_game(SaveManager.AUTO_SLOT)
 
@@ -392,6 +398,7 @@ func _open_pause() -> void:
 	_state = State.PAUSE
 	_world.call("set_world_active", false)
 	_fx.call("set_mode", "pause")
+	_hud.call("set_dimmed", true)
 	_hud.call("set_interact_hint", "")
 	get_tree().paused = true
 	_pause.call("open")
@@ -402,6 +409,7 @@ func _close_pause() -> void:
 		return
 	get_tree().paused = false
 	_pause.call("close")
+	_hud.call("set_dimmed", false)
 	_resume_world()
 
 
@@ -418,6 +426,8 @@ func _on_loaded(slot: String) -> void:
 		return
 	get_tree().paused = false
 	_pause.call("close")
+	_hud.call("set_dimmed", false)
+	_hud.call("set_intox_visible", true)
 	# 读档后把玩家放回出生点，并按 GameState 重新同步生命/灵力
 	_world.call("reset_world")
 	_ensure_tracked_quest()
@@ -485,6 +495,7 @@ func _open_panel() -> void:
 	_state = State.PANEL
 	_world.call("set_world_active", false)
 	_fx.call("set_mode", "panel")
+	_hud.call("set_dimmed", true)
 	_hud.call("set_interact_hint", "")
 	_panel.call("open")
 	if not _first_panel_shown:
@@ -496,4 +507,5 @@ func _close_panel() -> void:
 	if _state != State.PANEL:
 		return
 	_panel.call("close")
+	_hud.call("set_dimmed", false)
 	_resume_world()

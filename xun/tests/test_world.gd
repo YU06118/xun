@@ -339,7 +339,13 @@ func _run() -> void:
 	_world.on_battle_finished({"victory": false, "area_id": "area_01"})
 
 	# —— 9) reset_world ——
-	_world.reset_world()
+	_gs.hero["hp"] = 500
+	_gs.hero["mp"] = 60
+	_world.reset_world(true)
+	await _frames(3)
+	_check(int(_gs.hero["hp"]) == 500 and int(player.hp) == 500, "reset_world(preserve_vitals=true) 保留存档 HP/MP（QA-02）")
+	_check(int(_gs.hero["mp"]) == 60 and int(player.mp) == 60, "reset_world(preserve_vitals=true) 保留灵力")
+	_world.reset_world(false)
 	await _frames(3)
 	_check(not bool(enc0["defeated"]), "reset_world 清除已击败遭遇点")
 	_check(_world._read_notes.is_empty(), "reset_world 清除已读纸条")

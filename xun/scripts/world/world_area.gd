@@ -6,6 +6,10 @@ extends Node2D
 ## 酒糟池 / 田埂假人遭遇点交互，全部通过信号与 Main、UI、战斗模块解耦。
 ## 数据来源：areas / npcs / notes / dialogues / wines / rules（DataTables），缺失时使用默认值并 push_warning。
 
+## 性能：2600×1800 大世界分层绘制——静态场景层（地面/建筑/池沿等）只绘制一次，
+## 动态物件层每帧重绘（约 30Hz），前景氛围层（光柱/薄雾/树影/暗角）每帧重绘；
+## 静态层贴图优先加载 assets/art/{tiles,props}/，缺失时回退到程序化精细绘制。
+
 signal dialogue_requested(speaker: String, lines: Array)
 signal battle_requested(config: Dictionary)
 signal interact_hint_changed(text: String)
@@ -16,6 +20,69 @@ signal rule_note_read(rule_id: String, title: String, text: String)
 signal enemy_killed_in_world
 
 @export var area_id: String = "area_01"
+
+# —— 绘制辅助与渲染分层 ——
+const U := preload("res://scripts/world/world_paint_util.gd")
+const S := preload("res://scripts/world/world_scene_painter.gd")
+const FONT_CANDIDATES: Array = [
+	"C:/Windows/Fonts/STKAITI.TTF",
+	"C:/Windows/Fonts/simkai.ttf",
+	"C:/Windows/Fonts/STXINGKA.TTF",
+]
+const TEX_PATHS: Dictionary = {
+	"tile_dirt": "res://assets/art/tiles/ground_dirt_a.png",
+	"tile_mud": "res://assets/art/tiles/ground_mud_a.png",
+	"tile_grass": "res://assets/art/tiles/ground_grass_a.png",
+	"tile_moss": "res://assets/art/tiles/ground_moss_a.png",
+	"tile_stone": "res://assets/art/tiles/ground_stone_a.png",
+	"tile_water": "res://assets/art/tiles/water_ripple.png",
+	"house_hall": "res://assets/art/props/house_hall.png",
+	"house_a": "res://assets/art/props/house_a.png",
+	"house_b": "res://assets/art/props/house_b.png",
+	"house_c": "res://assets/art/props/house_c.png",
+	"house_d": "res://assets/art/props/house_d.png",
+	"shrine": "res://assets/art/props/shrine.png",
+	"well": "res://assets/art/props/well.png",
+	"tree_huai": "res://assets/art/props/tree_huai.png",
+	"pool_edge": "res://assets/art/props/pool_edge.png",
+	"scarecrow": "res://assets/art/props/scarecrow.png",
+	"note_scroll": "res://assets/art/props/note_scroll.png",
+	"lantern": "res://assets/art/props/lantern.png",
+	"jar_wine": "res://assets/art/props/jar_wine.png",
+	"basket": "res://assets/art/props/basket.png",
+	"stump": "res://assets/art/props/stump.png",
+	"npc_chen": "res://assets/art/chars/npc_chen.png",
+	"npc_zhou": "res://assets/art/chars/npc_laozhou.png",
+	"npc_qingyang": "res://assets/art/chars/npc_qingyang.png",
+	"npc_baiwu": "res://assets/art/chars/npc_baiwu.png",
+	"npc_ashou": "res://assets/art/chars/npc_ashou.png",
+}
+
+
+## 单层画布：加载后只调用对应静态绘制函数（静态层烘焙为单张贴图；动态/前景层每帧重绘）。
+class WorldCanvas extends Node2D:
+	var world: Node = null
+	var mode: String = "static"
+	var baked: Texture2D = null
+
+	func _draw() -> void:
+		if world == null:
+			return
+		match mode:
+			"baked":
+				if baked != null:
+					draw_texture_rect(baked, Rect2(0.0, 0.0, world.world_width, world.world_height), false)
+				else:
+					world._paint_static_layer(self)
+			"static":
+				world._paint_static_layer(self)
+			"dynamic":
+				world._paint_dynamic_layer(self)
+			"entities":
+				world._paint_entities_layer(self)
+			"front":
+				world._paint_front_layer(self)
+
 
 # —— 契约常量 ——
 const PLAYER_SCENE_PATH := "res://scenes/player.tscn"
@@ -73,7 +140,25 @@ var _bubbles: Array = []
 var _fields: Array = []        # Rect2
 var _roads: Array = []         # Array[Vector2]
 var _houses: Array = []        # {pos,w,h,warm}
-var _grass: Array = []         # {pos,lean}
+var _grass: Array = []         # {pos,lean,h,dry,seed}
+var _pebbles: Array = []       # {pos,r,seed}
+var _leaves: Array = []        # {pos,size,ang,tone}
+var _cracks: Array = []        # {pts: PackedVector2Array, w: float}
+var _props_static: Array = []  # {kind,pos,s,seed}
+var _lamp_posts: Array = []    # {pos,phase}
+var _ribbons: Array = []       # {pos,len,phase}
+var _glow_spots: Array = []    # {pos,phase,r,speed,drift}
+var _sun_shafts: Array = []    # {pos,len,w,alpha,phase}
+var _water_radii: Vector2 = Vector2(180.0, 130.0)
+
+# —— 渲染分层 ——
+var _textures: Dictionary = {}     # key -> Texture2D（贴图缺失则该键不存在 → 程序化回退）
+var _layer_static: Node2D = null   # 静态场景层（烘焙成单张贴图，只绘制一次）
+var _layer_dynamic: Node2D = null  # 动态环境层（水面/香火/灯笼/树影光斑）
+var _layer_entities: Node2D = null # 动态物件层（排序后的 NPC/纸条/假人/高亮环，位于玩家之上）
+var _layer_front: Node2D = null    # 前景氛围层（浮尘/光柱/薄雾/树影/暗角）
+var _static_tex: ImageTexture = null
+var _font_loaded: bool = false
 
 # —— 运行时 ——
 var _player: Node2D = null
@@ -97,14 +182,16 @@ func _ready() -> void:
 	_load_notes()
 	_load_encounters()
 	_build_decor()
+	_build_layers()
 	_build_boundary()
 	_spawn_player()
 	_setup_camera()
 	_rebuild_interactables()
 	if has_node("/root/RuleManager"):
 		RuleManager.enter_domain(area_id)
-	_font = ThemeDB.fallback_font
+	_font = _load_font()
 	_update_hint()
+	_queue_all_redraw()
 	queue_redraw()
 
 
@@ -125,10 +212,14 @@ func _process(delta: float) -> void:
 		else:
 			_check_auto_encounters()
 			_update_hint()
+	# 动态层与前景层按约 30Hz 重绘；静态层不重绘。
 	_redraw_accum += delta
 	if _redraw_accum >= 0.033:
 		_redraw_accum = 0.0
-		queue_redraw()
+		if _layer_dynamic != null:
+			_layer_dynamic.queue_redraw()
+		if _layer_front != null:
+			_layer_front.queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -192,11 +283,14 @@ func on_battle_finished(result: Dictionary) -> void:
 			enc["ready_at"] = _clock + ENCOUNTER_COOLDOWN
 	_rebuild_interactables()
 	_update_hint()
+	_queue_all_redraw()
 	queue_redraw()
 
 
 ## 新游戏/读档重开时重置世界到初始：清除已读纸条、已击败遭遇点，玩家回出生点并恢复生命。
-func reset_world() -> void:
+## preserve_vitals=true 用于读档恢复：保留存档里的 HP/MP，不回满（QA-02）。
+## 新游戏时 GameState.reset() 已给满血，默认也无需回满。
+func reset_world(preserve_vitals: bool = true) -> void:
 	_read_notes.clear()
 	for i in range(_encounters.size()):
 		var enc: Dictionary = _encounters[i]
@@ -207,15 +301,15 @@ func reset_world() -> void:
 	_anim_time = 0.0
 	_nearest = {}
 	_set_hint("")
-	if has_node("/root/GameState") and not GameState.hero.is_empty():
+	if has_node("/root/GameState") and not GameState.hero.is_empty() and not preserve_vitals:
 		GameState.hero["hp"] = int(GameState.hero.get("max_hp", 1000))
 		GameState.hero["mp"] = int(GameState.hero.get("max_mp", 120))
 	if _player != null:
 		if _player.has_method("reset_state"):
-			_player.call("reset_state", _spawn_point)
+			_player.call("reset_state", _spawn_point, preserve_vitals)
 		else:
 			_player.global_position = _spawn_point
-		if _player.has_method("refill"):
+		if _player.has_method("refill") and not preserve_vitals:
 			_player.call("refill")
 		if _player.has_method("set_input_enabled"):
 			_player.call("set_input_enabled", _world_active)
@@ -225,6 +319,7 @@ func reset_world() -> void:
 		RuleManager.enter_domain(area_id)
 	_rebuild_interactables()
 	_update_hint()
+	_queue_all_redraw()
 	queue_redraw()
 
 
@@ -567,7 +662,7 @@ func _ensure_input_actions() -> void:
 func _build_decor() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261220
-	# 地面斑驳
+	# 地面斑驳（程序化回退层用色，同时保留兼容字段）
 	_patches.clear()
 	for i in range(130):
 		var px: float = rng.randf_range(60.0, world_width - 60.0)
@@ -585,14 +680,9 @@ func _build_decor() -> void:
 			col = _accent_color.darkened(0.35)
 			col.a = 0.16
 		_patches.append({"pos": Vector2(px, py), "size": size, "color": col})
-	# 枯草
-	_grass.clear()
-	for i in range(90):
-		var gp := Vector2(rng.randf_range(70.0, world_width - 70.0), rng.randf_range(70.0, world_height - 70.0))
-		_grass.append({"pos": gp, "lean": rng.randf_range(-5.0, 5.0)})
-	# 酒糟池涟漪 / 气泡
+	# 酒糟池涟漪 / 气泡（动态层）
 	_ripples.clear()
-	for i in range(6):
+	for i in range(7):
 		_ripples.append({
 			"pos": Vector2(
 				_pool_center.x + rng.randf_range(-_pool_radii.x * 0.55, _pool_radii.x * 0.55),
@@ -601,7 +691,7 @@ func _build_decor() -> void:
 			"phase": rng.randf(),
 		})
 	_bubbles.clear()
-	for i in range(10):
+	for i in range(12):
 		_bubbles.append({
 			"x": _pool_center.x + rng.randf_range(-_pool_radii.x * 0.72, _pool_radii.x * 0.72),
 			"y": _pool_center.y + rng.randf_range(-_pool_radii.y * 0.35, _pool_radii.y * 0.55),
@@ -625,12 +715,337 @@ func _build_decor() -> void:
 	_roads.append([Vector2(940.0, 1130.0), Vector2(920.0, 1380.0), Vector2(900.0, 1500.0)])
 	_roads.append([Vector2(1330.0, 820.0), Vector2(1560.0, 640.0)])
 	_roads.append([Vector2(250.0, 1240.0), Vector2(420.0, 1460.0)])
-	# 旧屋
+	# 旧屋（脚点）
 	_houses.clear()
 	_houses.append({"pos": Vector2(540.0, 700.0), "w": 200.0, "h": 112.0, "warm": true})
 	_houses.append({"pos": Vector2(1020.0, 1330.0), "w": 184.0, "h": 102.0, "warm": false})
 	_houses.append({"pos": Vector2(1560.0, 520.0), "w": 210.0, "h": 116.0, "warm": true})
 	_houses.append({"pos": Vector2(2300.0, 560.0), "w": 190.0, "h": 106.0, "warm": false})
+	_build_scatter(rng)
+	_build_props()
+	_build_lights()
+
+
+## 静态点缀：草丛/碎石/落叶/裂纹（避开交互点 60px 以上）。
+func _build_scatter(rng: RandomNumberGenerator) -> void:
+	# 交互点列表，用于避让
+	var avoid: Array = []
+	for n in _npcs:
+		avoid.append(n["pos"])
+	for n2 in _notes:
+		avoid.append(n2["pos"])
+	for e in _encounters:
+		avoid.append(e["pos"])
+	avoid.append(_shrine_pos)
+	avoid.append(_wine_pos)
+	avoid.append(_well_pos)
+	avoid.append(_tree_pos)
+	avoid.append(_hall_pos)
+	avoid.append(_spawn_point)
+	avoid.append(_pool_center)
+	var houses_pos: Array = []
+	for h in _houses:
+		houses_pos.append(h["pos"])
+	var ok := func(p: Vector2, margin: float) -> bool:
+		for a in avoid:
+			if p.distance_to(a) < margin:
+				return false
+		for a2 in houses_pos:
+			if absf(p.x - (a2 as Vector2).x) < 150.0 and p.y > (a2 as Vector2).y - 230.0 and p.y < (a2 as Vector2).y + 26.0:
+				return false
+		# 远离出生点视线中心
+		if p.distance_to(_spawn_point) < 70.0:
+			return false
+		return true
+	# 草丛
+	_grass.clear()
+	var tries: int = 0
+	while _grass.size() < 240 and tries < 2000:
+		tries += 1
+		var gp := Vector2(rng.randf_range(40.0, world_width - 40.0), rng.randf_range(40.0, world_height - 40.0))
+		# 偏好草丛周边：用确定性掩码让分布不均匀
+		var pref: float = U.h01(_grass.size() + tries * 13, 3)
+		if pref < 0.35 and gp.distance_to(Vector2(260.0, 1240.0)) > 300.0 and gp.distance_to(Vector2(1980.0, 820.0)) > 260.0 and gp.distance_to(Vector2(880.0, 920.0)) > 220.0:
+			continue
+		if not ok.call(gp, 64.0):
+			continue
+		# 池水内不长草
+		var pe: Vector2 = (gp - _pool_center) / Vector2(_water_radii.x + 46.0, _water_radii.y + 40.0)
+		if pe.length() < 1.0:
+			continue
+		_grass.append({
+			"pos": gp, "lean": rng.randf_range(-5.0, 5.0),
+			"h": rng.randf_range(7.0, 15.0), "dry": rng.randf() > 0.42, "seed": 5000 + _grass.size(),
+		})
+	# 碎石
+	_pebbles.clear()
+	tries = 0
+	while _pebbles.size() < 90 and tries < 1200:
+		tries += 1
+		var pp := Vector2(rng.randf_range(36.0, world_width - 36.0), rng.randf_range(36.0, world_height - 36.0))
+		if not ok.call(pp, 48.0):
+			continue
+		var pe2: Vector2 = (pp - _pool_center) / Vector2(_water_radii.x + 20.0, _water_radii.y + 20.0)
+		if pe2.length() < 1.0:
+			continue
+		_pebbles.append({"pos": pp, "r": rng.randf_range(2.2, 5.2), "seed": 6000 + _pebbles.size()})
+	# 落叶
+	_leaves.clear()
+	for i in range(70):
+		var lp := Vector2(rng.randf_range(40.0, world_width - 40.0), rng.randf_range(40.0, world_height - 40.0))
+		if lp.distance_to(_tree_pos) > 320.0 and U.h01(i, 31) < 0.6:
+			lp = _tree_pos + Vector2(rng.randf_range(-210.0, 210.0), rng.randf_range(-40.0, 110.0))
+		_leaves.append({"pos": lp, "size": rng.randf_range(3.2, 5.6), "ang": rng.randf_range(0.0, TAU), "tone": int(rng.randf() * 3.0) % 3})
+	# 裂纹（石板/土面上的细裂）
+	_cracks.clear()
+	for i in range(26):
+		var cp := Vector2(rng.randf_range(80.0, world_width - 80.0), rng.randf_range(80.0, world_height - 80.0))
+		if not ok.call(cp, 50.0):
+			continue
+		var pts := PackedVector2Array([cp])
+		var cur := cp
+		for k in range(4):
+			cur += Vector2(rng.randf_range(6.0, 18.0), rng.randf_range(-5.0, 5.0))
+			pts.append(cur)
+		_cracks.append({"pts": pts, "w": rng.randf_range(1.0, 1.8)})
+
+
+## 静态小物件：酒坛堆、竹篮、树桩、界石、石碑、柴垛、石磨、水缸、晾衣绳、草垛、篱笆。
+func _build_props() -> void:
+	_props_static.clear()
+	# 酒糟池边酒坛与竹篮
+	_props_static.append({"kind": "jar", "pos": _pool_center + Vector2(-_water_radii.x - 52.0, _water_radii.y + 28.0), "s": 1.0, "seed": 1})
+	_props_static.append({"kind": "jar", "pos": _pool_center + Vector2(-_water_radii.x - 40.0, _water_radii.y + 34.0), "s": 0.86, "seed": 2})
+	_props_static.append({"kind": "jar", "pos": _wine_pos + Vector2(52.0, -12.0), "s": 0.9, "seed": 3})
+	_props_static.append({"kind": "basket", "pos": _wine_pos + Vector2(-30.0, 6.0), "s": 0.8, "seed": 4})
+	_props_static.append({"kind": "basket", "pos": _tree_pos + Vector2(72.0, 18.0), "s": 0.9, "seed": 5})
+	# 祠堂前大香炉旁石灯已由绘制层处理；广场边水缸/磨盘
+	_props_static.append({"kind": "vat", "pos": Vector2(1548.0, 500.0), "s": 1.0, "seed": 6})
+	_props_static.append({"kind": "grindstone", "pos": Vector2(1136.0, 520.0), "s": 1.0, "seed": 7})
+	# 旧屋周边：柴垛、树桩、竹篮
+	_props_static.append({"kind": "firewood", "pos": Vector2(452.0, 590.0), "s": 1.0, "seed": 8})
+	_props_static.append({"kind": "stump", "pos": Vector2(1108.0, 1252.0), "s": 0.9, "seed": 9})
+	_props_static.append({"kind": "firewood", "pos": Vector2(1672.0, 600.0), "s": 1.0, "seed": 10})
+	_props_static.append({"kind": "jar", "pos": Vector2(612.0, 712.0), "s": 0.85, "seed": 11})
+	_props_static.append({"kind": "stump", "pos": Vector2(2408.0, 650.0), "s": 1.0, "seed": 12})
+	_props_static.append({"kind": "basket", "pos": Vector2(988.0, 1392.0), "s": 0.86, "seed": 13})
+	# 草丛里的石头与树桩
+	_props_static.append({"kind": "stone", "pos": Vector2(190.0, 1340.0), "s": 1.0, "seed": 14})
+	_props_static.append({"kind": "stone", "pos": Vector2(2380.0, 1060.0), "s": 1.1, "seed": 15})
+	_props_static.append({"kind": "stone", "pos": Vector2(330.0, 560.0), "s": 1.0, "seed": 16})
+	_props_static.append({"kind": "stump", "pos": Vector2(340.0, 1020.0), "s": 0.9, "seed": 17})
+	# 田埂石碑、篱笆
+	_props_static.append({"kind": "stele", "pos": Vector2(896.0, 1524.0), "s": 1.0, "seed": 18})
+	_props_static.append({"kind": "fence", "pos": Vector2(430.0, 1384.0), "s": 1.0, "seed": 19})
+	_props_static.append({"kind": "fence", "pos": Vector2(1958.0, 1466.0), "s": 1.0, "seed": 20})
+	_props_static.append({"kind": "fence", "pos": Vector2(2320.0, 1064.0), "s": 1.0, "seed": 21})
+	# 草垛（田边）
+	_props_static.append({"kind": "haystack", "pos": Vector2(2140.0, 1420.0), "s": 1.0, "seed": 22})
+	_props_static.append({"kind": "haystack", "pos": Vector2(540.0, 1468.0), "s": 0.86, "seed": 23})
+	# 晾衣绳（村口老槐树旁居民空院）
+	_props_static.append({"kind": "clothesline", "pos": Vector2(330.0, 1180.0), "s": 1.0, "seed": 24})
+	# 土地庙前水缸与石灯
+	_props_static.append({"kind": "vat", "pos": Vector2(790.0, 928.0), "s": 0.86, "seed": 25})
+	_props_static.append({"kind": "stone", "pos": Vector2(600.0, 1024.0), "s": 0.9, "seed": 26})
+
+
+## 动态光源/氛围数据：灯柱、祈愿红布条、萤光点、斜射光柱。
+func _build_lights() -> void:
+	_lamp_posts.clear()
+	_lamp_posts.append({"pos": _spawn_point + Vector2(86.0, -44.0), "phase": 0.4})
+	_lamp_posts.append({"pos": Vector2(1180.0, 1036.0), "phase": 1.6})
+	_lamp_posts.append({"pos": Vector2(1504.0, 1010.0), "phase": 2.7})
+	_lamp_posts.append({"pos": Vector2(1708.0, 864.0), "phase": 3.5})
+	_lamp_posts.append({"pos": Vector2(1010.0, 1230.0), "phase": 4.4})
+	_lamp_posts.append({"pos": Vector2(1420.0, 580.0), "phase": 5.1})
+	_ribbons.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7719
+	for i in range(9):
+		var off := Vector2(rng.randf_range(-120.0, 120.0), rng.randf_range(-226.0, -150.0))
+		_ribbons.append({"pos": _tree_pos + off, "len": rng.randf_range(22.0, 38.0), "phase": rng.randf_range(0.0, TAU)})
+	_glow_spots.clear()
+	var anchors: Array = [
+		_tree_pos + Vector2(-70.0, -30.0), _tree_pos + Vector2(60.0, -10.0), _tree_pos + Vector2(0.0, -90.0),
+		_pool_center + Vector2(-120.0, -60.0), _pool_center + Vector2(100.0, -40.0), _pool_center + Vector2(40.0, 120.0),
+		_shrine_pos + Vector2(-40.0, -70.0), _shrine_pos + Vector2(46.0, -60.0),
+		_well_pos + Vector2(-30.0, -76.0), Vector2(880.0, 1520.0), Vector2(2250.0, 1330.0), Vector2(380.0, 760.0),
+		Vector2(1800.0, 760.0), Vector2(1350.0, 500.0), Vector2(1500.0, 760.0), Vector2(640.0, 1320.0),
+	]
+	for i in range(anchors.size()):
+		_glow_spots.append({
+			"pos": anchors[i], "phase": rng.randf_range(0.0, TAU), "r": rng.randf_range(7.0, 12.0),
+			"speed": rng.randf_range(0.8, 1.8), "drift": rng.randf_range(7.0, 16.0),
+		})
+	_sun_shafts.clear()
+	_sun_shafts.append({"pos": Vector2(300.0, 690.0), "len": 210.0, "w": 22.0, "alpha": 0.075, "phase": 0.3})
+	_sun_shafts.append({"pos": Vector2(120.0, 760.0), "len": 170.0, "w": 15.0, "alpha": 0.06, "phase": 1.5})
+	_sun_shafts.append({"pos": Vector2(520.0, 640.0), "len": 190.0, "w": 18.0, "alpha": 0.065, "phase": 2.6})
+	_sun_shafts.append({"pos": Vector2(1340.0, 340.0), "len": 200.0, "w": 20.0, "alpha": 0.06, "phase": 3.4})
+	_sun_shafts.append({"pos": Vector2(170.0, 1180.0), "len": 200.0, "w": 20.0, "alpha": 0.06, "phase": 4.2})
+	_sun_shafts.append({"pos": Vector2(1100.0, 700.0), "len": 170.0, "w": 16.0, "alpha": 0.05, "phase": 5.3})
+	_water_radii = _pool_radii
+
+
+## 加载 art 代理生成的贴图（缺失键不写入 → 对应绘制走程序化精细回退）。
+func _load_textures() -> void:
+	_textures.clear()
+	for key in TEX_PATHS.keys():
+		var path: String = str(TEX_PATHS[key])
+		var res: Resource = null
+		if ResourceLoader.exists(path):
+			res = load(path)
+		elif FileAccess.file_exists(path):
+			# 未导入时直接读 PNG（headless 下也可用）
+			var img := Image.new()
+			if img.load(ProjectSettings.globalize_path(path)) == OK:
+				res = ImageTexture.create_from_image(img)
+		if res is Texture2D:
+			_textures[key] = res
+
+
+## 系统楷体（不打包字体文件；失败逐级回退）。
+func _load_font() -> Font:
+	if _font_loaded:
+		return _font if _font != null else ThemeDB.fallback_font
+	_font_loaded = true
+	for path in FONT_CANDIDATES:
+		if not FileAccess.file_exists(str(path)):
+			continue
+		var f := FontFile.new()
+		if f.load_dynamic_font(str(path)) == OK:
+			_font = f
+			return _font
+	_font = ThemeDB.fallback_font
+	return _font
+
+
+## 建立四层渲染节点：Static(静态场景，离屏烘焙成单张贴图) / Dynamic(环境动态) / Entities(排序物件+高亮) / Front(前景氛围)。
+func _build_layers() -> void:
+	_load_textures()
+	var static_layer := WorldCanvas.new()
+	static_layer.name = "LayerStatic"
+	static_layer.world = self
+	static_layer.mode = "static"   # 首帧先直接绘制；烘焙完成（约 2 帧）后切为 baked 单纹理
+	static_layer.z_index = -2
+	add_child(static_layer)
+	_layer_static = static_layer
+
+	var env_layer := WorldCanvas.new()
+	env_layer.name = "LayerDynamic"
+	env_layer.world = self
+	env_layer.mode = "dynamic"
+	env_layer.z_index = -1
+	add_child(env_layer)
+	_layer_dynamic = env_layer
+
+	var ent_layer := WorldCanvas.new()
+	ent_layer.name = "LayerEntities"
+	ent_layer.world = self
+	ent_layer.mode = "entities"
+	ent_layer.z_index = 2
+	add_child(ent_layer)
+	_layer_entities = ent_layer
+
+	var front_layer := WorldCanvas.new()
+	front_layer.name = "LayerFront"
+	front_layer.world = self
+	front_layer.mode = "front"
+	front_layer.z_index = 3
+	add_child(front_layer)
+	_layer_front = front_layer
+	rebake_static.call_deferred()
+	static_layer.queue_redraw()
+	env_layer.queue_redraw()
+	ent_layer.queue_redraw()
+	front_layer.queue_redraw()
+
+
+## 将静态场景层（地面/建筑/池沿/小物件等）离屏渲染为一张世界尺寸贴图。
+## headless 下不渲染（返回 null → 静态层继续走直接绘制路径）。
+func _bake_static_texture() -> ImageTexture:
+	if DisplayServer.get_name() == "headless":
+		return null
+	var w: int = int(ceil(world_width))
+	var h: int = int(ceil(world_height))
+	if w < 8 or h < 8:
+		return null
+	var vp := SubViewport.new()
+	vp.size = Vector2i(w, h)
+	vp.transparent_bg = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.disable_3d = true
+	vp.gui_disable_input = true
+	var canvas := WorldCanvas.new()
+	canvas.world = self
+	canvas.mode = "static"
+	vp.add_child(canvas)
+	add_child(vp)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img: Image = null
+	var vtex: Texture2D = vp.get_texture()
+	if vtex != null:
+		img = vtex.get_image()
+	vp.queue_free()
+	if img == null or img.is_empty():
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+## 重新烘焙静态层（贴图切换/回退测试时调用）；烘焙失败则保持直接绘制。
+func rebake_static() -> void:
+	var tex: ImageTexture = await _bake_static_texture()
+	if _layer_static == null:
+		return
+	var canvas := _layer_static as WorldCanvas
+	if tex != null:
+		canvas.baked = tex
+		canvas.mode = "baked"
+		_static_tex = tex
+	else:
+		canvas.baked = null
+		canvas.mode = "static"
+	canvas.queue_redraw()
+
+
+func _queue_all_redraw(include_static: bool = false) -> void:
+	if include_static and _layer_static != null:
+		_layer_static.queue_redraw()
+	for child in get_children():
+		if child is WorldCanvas and child != _layer_static:
+			(child as Node2D).queue_redraw()
+
+
+func _paint_static_layer(ci: CanvasItem) -> void:
+	if _font == null:
+		_font = _load_font()
+	S.paint_static(ci, self)
+
+
+func _paint_dynamic_layer(ci: CanvasItem) -> void:
+	if _font == null:
+		_font = _load_font()
+	S.paint_dynamic_env(ci, self)
+
+
+func _paint_entities_layer(ci: CanvasItem) -> void:
+	if _font == null:
+		_font = _load_font()
+	S.paint_entities(ci, self)
+
+
+func _paint_front_layer(ci: CanvasItem) -> void:
+	if _font == null:
+		_font = _load_font()
+	S.paint_front(ci, self)
+
+
+func _draw() -> void:
+	# 所有场景绘制已迁移到分层画布子节点；本节点自身不绘制（避免每帧重绘整张世界）。
+	pass
+
 
 
 func _build_boundary() -> void:
@@ -809,6 +1224,7 @@ func _interact_note(target: Dictionary) -> void:
 	var speaker: String = title if title != "" else "告示"
 	dialogue_requested.emit(speaker, lines)
 	rule_note_read.emit(rule_id, title, text)
+	_queue_all_redraw()
 	queue_redraw()
 
 
@@ -839,6 +1255,7 @@ func _interact_shrine() -> void:
 			GameState.hero["mp"] = int(GameState.hero.get("max_mp", 120))
 		GameState.hero_profile_changed.emit()
 	shrine_used.emit()
+	_queue_all_redraw()
 	queue_redraw()
 
 
@@ -890,502 +1307,3 @@ func _find_encounter(enc_id: String) -> Dictionary:
 	return {}
 
 
-# ——————————————————————————————— 程序化绘制 ———————————————————————————————
-
-func _draw() -> void:
-	_font = ThemeDB.fallback_font
-	_draw_ground()
-	_draw_roads()
-	_draw_fields()
-	_draw_pool()
-	_draw_buildings()
-	_draw_shrine()
-	_draw_well()
-	_draw_tree()
-	_draw_notes()
-	_draw_encounters()
-	_draw_npcs()
-	_draw_highlight()
-	_draw_border()
-
-
-func _draw_ground() -> void:
-	draw_rect(Rect2(0.0, 0.0, world_width, world_height), _bg_color)
-	var inner := Rect2(22.0, 22.0, world_width - 44.0, world_height - 44.0)
-	draw_rect(inner, _ground_color)
-	# 地砖网格（冷青灰）
-	var grid_col: Color = _ground_color.lightened(0.12)
-	grid_col.a = 0.32
-	var tile: float = 132.0
-	var x: float = tile
-	while x < world_width - 30.0:
-		draw_line(Vector2(x, 26.0), Vector2(x, world_height - 26.0), grid_col, 2.0)
-		x += tile
-	var y: float = tile
-	while y < world_height - 30.0:
-		draw_line(Vector2(26.0, y), Vector2(world_width - 26.0, y), grid_col, 2.0)
-		y += tile
-	# 地砖错缝短线
-	var seam_col: Color = _ground_color.darkened(0.18)
-	seam_col.a = 0.4
-	var row_index: int = 0
-	y = tile
-	while y < world_height - 30.0:
-		var start_x: float = tile + (tile * 0.5 if row_index % 2 == 1 else 0.0)
-		var sx: float = start_x
-		while sx < world_width - 30.0:
-			draw_line(Vector2(sx, y), Vector2(minf(sx, world_width - 26.0), y), seam_col, 1.5)
-			sx += tile
-		row_index += 1
-		y += tile
-	# 斑驳土色
-	for i in range(_patches.size()):
-		var patch: Dictionary = _patches[i]
-		var pos: Vector2 = patch["pos"]
-		var size: Vector2 = patch["size"]
-		var col: Color = patch["color"]
-		_draw_ellipse(pos, size.x * 0.5, size.y * 0.5, col)
-	# 枯草
-	var grass_col: Color = _accent_color.darkened(0.25)
-	grass_col.a = 0.55
-	for i in range(_grass.size()):
-		var g: Dictionary = _grass[i]
-		var gp: Vector2 = g["pos"]
-		var lean: float = g["lean"]
-		draw_line(gp, gp + Vector2(lean, -10.0), grass_col, 2.0)
-		draw_line(gp + Vector2(3.0, 0.0), gp + Vector2(lean + 4.0, -7.0), grass_col, 1.5)
-	# 晒谷场
-	var yard := Vector2(1150.0, 1120.0)
-	var yard_col: Color = _ground_color.lightened(0.14)
-	yard_col.a = 0.75
-	_draw_ellipse(yard, 150.0, 86.0, yard_col)
-	draw_arc(yard, 150.0, 0.0, TAU, 40, _accent_color.darkened(0.3), 3.0, true)
-	for i in range(6):
-		draw_line(yard + Vector2(-110.0 + i * 34.0, -50.0), yard + Vector2(-110.0 + i * 34.0, 50.0), _accent_color.darkened(0.45), 2.0)
-
-
-func _draw_roads() -> void:
-	var edge: Color = _ground_color.darkened(0.3)
-	var road: Color = _ground_color.lightened(0.08).lerp(_accent_color.darkened(0.2), 0.35)
-	road.a = 0.92
-	var center: Color = _accent_color.darkened(0.1)
-	center.a = 0.22
-	for i in range(_roads.size()):
-		var pts: Array = _roads[i]
-		if pts.size() < 2:
-			continue
-		var packed := PackedVector2Array()
-		for p in pts:
-			packed.append(p)
-		draw_polyline(packed, edge, 88.0, true)
-		draw_polyline(packed, road, 72.0, true)
-		draw_polyline(packed, center, 4.0, true)
-
-
-func _draw_fields() -> void:
-	var base: Color = _ground_color.lerp(_accent_color, 0.22)
-	var ridge: Color = _accent_color.darkened(0.35)
-	ridge.a = 0.65
-	for i in range(_fields.size()):
-		var rect: Rect2 = _fields[i]
-		draw_rect(rect, base)
-		draw_rect(rect, _ground_color.darkened(0.3), false, 8.0)
-		var row_y: float = rect.position.y + 26.0
-		while row_y < rect.end.y - 10.0:
-			draw_line(Vector2(rect.position.x + 10.0, row_y), Vector2(rect.end.x - 10.0, row_y), ridge, 4.0)
-			# 田埂小土垄
-			var cell_x: float = rect.position.x + 40.0
-			while cell_x < rect.end.x - 20.0:
-				draw_line(Vector2(cell_x, row_y - 4.0), Vector2(cell_x, row_y + 6.0), _ground_color.darkened(0.35), 3.0)
-				cell_x += 90.0
-			row_y += 30.0
-
-
-func _draw_pool() -> void:
-	var c: Vector2 = _pool_center
-	var rx: float = _pool_radii.x
-	var ry: float = _pool_radii.y
-	# 外圈烂泥
-	var mud: Color = _accent_color.darkened(0.55)
-	mud.a = 0.95
-	_draw_ellipse(c, rx + 28.0, ry + 24.0, mud)
-	_draw_ellipse(c, rx + 14.0, ry + 12.0, Color(0.21, 0.17, 0.11, 1.0))
-	# 酒糟池水（暗黄酒糟色）
-	_draw_ellipse(c, rx, ry, Color(0.31, 0.24, 0.13, 1.0))
-	_draw_ellipse(c + Vector2(0.0, 10.0), rx * 0.82, ry * 0.72, Color(0.23, 0.18, 0.1, 1.0))
-	# 漂浮酒糟
-	for i in range(9):
-		var ang: float = TAU * float(i) / 9.0 + 0.4
-		var dist: float = 0.55 + 0.22 * sin(float(i) * 1.7)
-		var fp: Vector2 = c + Vector2(cos(ang) * rx * dist, sin(ang) * ry * dist)
-		_draw_ellipse(fp, 18.0 + float(i % 3) * 6.0, 8.0 + float(i % 2) * 3.0, Color(0.55, 0.44, 0.22, 0.55))
-	# 涟漪
-	for i in range(_ripples.size()):
-		var rip: Dictionary = _ripples[i]
-		var phase: float = fmod(_anim_time * 0.32 + float(rip["phase"]), 1.0)
-		var radius: float = 8.0 + phase * 44.0
-		var alpha: float = (1.0 - phase) * 0.42
-		draw_arc(rip["pos"], radius, 0.0, TAU, 20, Color(0.8, 0.64, 0.34, alpha), 2.0, true)
-	# 气泡
-	for i in range(_bubbles.size()):
-		var bub: Dictionary = _bubbles[i]
-		var phase2: float = fmod(_anim_time * float(bub["speed"]) + float(bub["phase"]), 1.0)
-		var bp := Vector2(float(bub["x"]), float(bub["y"]) - phase2 * 46.0)
-		var r: float = float(bub["radius"]) * (0.6 + 0.4 * phase2)
-		draw_circle(bp, r, Color(0.78, 0.66, 0.38, 0.5 * (1.0 - phase2 * 0.5)))
-		draw_arc(bp, r + 2.0, 0.0, TAU, 12, Color(0.9, 0.8, 0.52, 0.25), 1.5, true)
-	# 池边木栈与酒坛（交互点）
-	draw_rect(Rect2(_wine_pos.x - 110.0, _wine_pos.y - 15.0, 112.0, 30.0), Color(0.3, 0.22, 0.13, 1.0))
-	for i in range(3):
-		draw_line(
-			Vector2(_wine_pos.x - 100.0 + i * 34.0, _wine_pos.y - 15.0),
-			Vector2(_wine_pos.x - 100.0 + i * 34.0, _wine_pos.y + 15.0),
-			Color(0.16, 0.12, 0.08, 1.0), 3.0
-		)
-	# 酒坛
-	var jar := _wine_pos + Vector2(34.0, -18.0)
-	_draw_ellipse(jar, 15.0, 19.0, Color(0.42, 0.3, 0.18, 1.0))
-	_draw_ellipse(jar + Vector2(0.0, -15.0), 9.0, 5.0, Color(0.52, 0.4, 0.25, 1.0))
-	draw_rect(Rect2(jar.x - 7.0, jar.y - 22.0, 14.0, 7.0), Color(0.7, 0.68, 0.6, 1.0))
-	# 酒气（缓慢上升的淡黄雾）
-	for i in range(4):
-		var t: float = fmod(_anim_time * 0.18 + float(i) * 0.25, 1.0)
-		var smoke_pos := Vector2(c.x - 60.0 + float(i) * 40.0, c.y - ry * 0.5 - t * 70.0)
-		draw_circle(smoke_pos, 10.0 + t * 14.0, Color(0.82, 0.72, 0.45, 0.07 * (1.0 - t)))
-	_draw_label("酒糟池", c + Vector2(0.0, -ry - 34.0), 18, Color(0.86, 0.76, 0.5, 1.0))
-
-
-func _draw_buildings() -> void:
-	# 祠堂（大屋）
-	_draw_house(_hall_pos, 360.0, 150.0, Color(0.2, 0.23, 0.25, 1.0), Color(0.1, 0.12, 0.14, 1.0), true, "祠堂")
-	# 两盏褪色红灯笼
-	for side in [-1.0, 1.0]:
-		var lp: Vector2 = _hall_pos + Vector2(120.0 * side, -62.0)
-		_draw_ellipse(lp, 10.0, 14.0, Color(0.45, 0.14, 0.14, 0.85))
-		draw_line(lp + Vector2(0.0, -14.0), lp + Vector2(0.0, -26.0), Color(0.18, 0.16, 0.15, 1.0), 2.0)
-	# 旧屋
-	for i in range(_houses.size()):
-		var h: Dictionary = _houses[i]
-		var wall: Color = Color(0.2, 0.25, 0.27, 1.0) if i % 2 == 0 else Color(0.23, 0.25, 0.26, 1.0)
-		_draw_house(h["pos"], float(h["w"]), float(h["h"]), wall, Color(0.1, 0.12, 0.14, 1.0), bool(h["warm"]))
-
-
-func _draw_house(foot: Vector2, w: float, h: float, wall: Color, roof: Color, warm: bool, plaque: String = "") -> void:
-	# 地面阴影
-	_draw_ellipse(foot + Vector2(0.0, 6.0), w * 0.56, 22.0, Color(0.0, 0.0, 0.0, 0.28))
-	var left: float = foot.x - w * 0.5
-	var top: float = foot.y - h
-	# 墙
-	draw_rect(Rect2(left, top, w, h), wall)
-	# 墙面水渍与裂痕
-	draw_rect(Rect2(left, top, w * 0.18, h), wall.darkened(0.16))
-	draw_line(Vector2(left + w * 0.62, top + h * 0.2), Vector2(left + w * 0.56, foot.y - 10.0), wall.darkened(0.3), 2.0)
-	draw_line(Vector2(left + w * 0.2, top + h * 0.55), Vector2(left + w * 0.3, top + h * 0.7), wall.darkened(0.25), 2.0)
-	# 屋顶（出檐 + 屋脊）
-	var roof_pts := PackedVector2Array([
-		Vector2(left - 22.0, top + 4.0),
-		Vector2(left + w * 0.2, top - h * 0.46),
-		Vector2(left + w * 0.8, top - h * 0.46),
-		Vector2(left + w + 22.0, top + 4.0),
-	])
-	draw_colored_polygon(roof_pts, roof)
-	draw_line(Vector2(left - 22.0, top + 4.0), Vector2(left + w + 22.0, top + 4.0), roof.lightened(0.18), 4.0)
-	draw_line(Vector2(left + w * 0.2, top - h * 0.46), Vector2(left + w * 0.8, top - h * 0.46), roof.lightened(0.28), 4.0)
-	# 门
-	var door_w: float = minf(44.0, w * 0.24)
-	draw_rect(Rect2(foot.x - door_w * 0.5, foot.y - h * 0.62, door_w, h * 0.62), Color(0.07, 0.07, 0.08, 1.0))
-	draw_rect(Rect2(foot.x - door_w * 0.5, foot.y - h * 0.62, door_w, h * 0.62), Color(0.34, 0.17, 0.15, 0.8), false, 3.0)
-	# 窗
-	for side in [-1.0, 1.0]:
-		var wx: float = foot.x + side * w * 0.3 - 13.0
-		var wy: float = top + h * 0.28
-		if warm:
-			# 白天有气无力的炊烟灯火：暗黄
-			draw_rect(Rect2(wx, wy, 26.0, 22.0), Color(0.6, 0.48, 0.24, 0.8))
-			draw_line(Vector2(wx + 13.0, wy), Vector2(wx + 13.0, wy + 22.0), wall.darkened(0.4), 2.0)
-		else:
-			draw_rect(Rect2(wx, wy, 26.0, 22.0), Color(0.06, 0.08, 0.09, 1.0))
-		draw_rect(Rect2(wx, wy, 26.0, 22.0), wall.darkened(0.38), false, 2.0)
-	if plaque != "":
-		_draw_label(plaque, Vector2(foot.x, top + h * 0.18), 22, Color(0.85, 0.8, 0.66, 1.0), true)
-
-
-func _draw_shrine() -> void:
-	var foot: Vector2 = _shrine_pos
-	var pulse: float = 0.5 + 0.5 * sin(_anim_time * 1.6)
-	# 香火暖光
-	draw_circle(foot + Vector2(0.0, -34.0), 96.0 + pulse * 8.0, Color(0.85, 0.62, 0.28, 0.06))
-	_draw_ellipse(foot + Vector2(0.0, -34.0), 74.0 + pulse * 5.0, 54.0 + pulse * 4.0, Color(0.8, 0.58, 0.26, 0.07))
-	_draw_ellipse(foot + Vector2(0.0, 4.0), 52.0, 16.0, Color(0.0, 0.0, 0.0, 0.3))
-	# 石台
-	draw_rect(Rect2(foot.x - 46.0, foot.y - 6.0, 92.0, 20.0), Color(0.34, 0.36, 0.36, 1.0))
-	draw_rect(Rect2(foot.x - 38.0, foot.y - 14.0, 76.0, 10.0), Color(0.28, 0.3, 0.31, 1.0))
-	# 庙身
-	draw_rect(Rect2(foot.x - 30.0, foot.y - 58.0, 60.0, 46.0), Color(0.3, 0.31, 0.3, 1.0))
-	draw_rect(Rect2(foot.x - 30.0, foot.y - 58.0, 12.0, 46.0), Color(0.22, 0.23, 0.23, 1.0))
-	# 门洞与土地公牌位
-	draw_rect(Rect2(foot.x - 11.0, foot.y - 44.0, 22.0, 32.0), Color(0.06, 0.05, 0.05, 1.0))
-	draw_rect(Rect2(foot.x - 7.0, foot.y - 40.0, 14.0, 22.0), Color(0.55, 0.38, 0.2, 0.85))
-	# 屋顶（翘檐）
-	var roof_pts := PackedVector2Array([
-		Vector2(foot.x - 62.0, foot.y - 50.0),
-		Vector2(foot.x - 50.0, foot.y - 64.0),
-		Vector2(foot.x - 26.0, foot.y - 84.0),
-		Vector2(foot.x + 26.0, foot.y - 84.0),
-		Vector2(foot.x + 50.0, foot.y - 64.0),
-		Vector2(foot.x + 62.0, foot.y - 50.0),
-	])
-	draw_colored_polygon(roof_pts, Color(0.11, 0.12, 0.13, 1.0))
-	draw_polyline(roof_pts, Color(0.42, 0.38, 0.3, 0.9), 3.0, true)
-	# 红布条
-	draw_line(Vector2(foot.x - 22.0, foot.y - 78.0), Vector2(foot.x - 24.0, foot.y - 60.0), Color(0.55, 0.16, 0.16, 0.9), 4.0)
-	draw_line(Vector2(foot.x + 22.0, foot.y - 78.0), Vector2(foot.x + 24.0, foot.y - 60.0), Color(0.55, 0.16, 0.16, 0.9), 4.0)
-	# 三炷香 + 青烟
-	for i in range(3):
-		var sx: float = foot.x - 14.0 + float(i) * 14.0
-		var sy: float = foot.y - 20.0
-		draw_line(Vector2(sx, sy), Vector2(sx, sy - 22.0), Color(0.4, 0.26, 0.16, 1.0), 2.5)
-		draw_circle(Vector2(sx, sy - 23.0), 3.0, Color(0.95, 0.55, 0.25, 0.9))
-		var t: float = fmod(_anim_time * 0.3 + float(i) * 0.27, 1.0)
-		draw_circle(Vector2(sx + sin(t * 6.0 + float(i)) * 6.0, sy - 28.0 - t * 34.0), 4.0 + t * 5.0, Color(0.8, 0.82, 0.8, 0.16 * (1.0 - t)))
-	_draw_label("土地庙", foot + Vector2(0.0, -108.0), 18, Color(0.9, 0.82, 0.66, 1.0))
-
-
-func _draw_well() -> void:
-	var c: Vector2 = _well_pos
-	_draw_ellipse(c + Vector2(0.0, 8.0), 56.0, 24.0, Color(0.0, 0.0, 0.0, 0.3))
-	_draw_ellipse(c, 50.0, 36.0, Color(0.36, 0.38, 0.38, 1.0))
-	for i in range(10):
-		var a: float = TAU * float(i) / 10.0
-		var sp: Vector2 = c + Vector2(cos(a) * 44.0, sin(a) * 30.0)
-		draw_circle(sp, 5.0, Color(0.26, 0.27, 0.27, 1.0))
-	_draw_ellipse(c + Vector2(0.0, -2.0), 32.0, 21.0, Color(0.04, 0.05, 0.06, 1.0))
-	# 断绳辘轳
-	draw_line(c + Vector2(34.0, -26.0), c + Vector2(34.0, -74.0), Color(0.3, 0.22, 0.14, 1.0), 7.0)
-	draw_line(c + Vector2(18.0, -66.0), c + Vector2(50.0, -66.0), Color(0.3, 0.22, 0.14, 1.0), 6.0)
-	draw_line(c + Vector2(34.0, -66.0), c + Vector2(38.0, -30.0), Color(0.55, 0.5, 0.38, 0.9), 2.5)
-	_draw_label("枯井", c + Vector2(0.0, -88.0), 15, Color(0.68, 0.7, 0.7, 1.0))
-
-
-func _draw_tree() -> void:
-	var foot: Vector2 = _tree_pos
-	_draw_ellipse(foot + Vector2(0.0, 8.0), 120.0, 36.0, Color(0.0, 0.0, 0.0, 0.3))
-	# 树干
-	var trunk := PackedVector2Array([
-		foot + Vector2(-34.0, 6.0), foot + Vector2(-22.0, -150.0),
-		foot + Vector2(20.0, -150.0), foot + Vector2(36.0, 6.0),
-	])
-	draw_colored_polygon(trunk, Color(0.2, 0.17, 0.14, 1.0))
-	draw_line(foot + Vector2(-8.0, -20.0), foot + Vector2(-4.0, -120.0), Color(0.1, 0.09, 0.08, 1.0), 4.0)
-	# 树冠（冷青灰绿）
-	var sway: float = sin(_anim_time * 0.7) * 5.0
-	var canopy_color := Color(0.16, 0.24, 0.23, 1.0)
-	var blobs: Array = [
-		[Vector2(-100.0, -190.0), 82.0, 58.0], [Vector2(-30.0, -236.0), 92.0, 66.0],
-		[Vector2(64.0, -214.0), 86.0, 62.0], [Vector2(104.0, -162.0), 66.0, 48.0],
-		[Vector2(-58.0, -158.0), 72.0, 48.0], [Vector2(14.0, -172.0), 92.0, 56.0],
-	]
-	for i in range(blobs.size()):
-		var b: Array = blobs[i]
-		var bp: Vector2 = foot + Vector2(float(b[0].x) + sway * (0.4 + 0.1 * float(i)), float(b[0].y))
-		_draw_ellipse(bp, float(b[1]), float(b[2]), canopy_color.lightened(0.04 * float(i % 3)))
-	for i in range(5):
-		var sp: Vector2 = foot + Vector2(-70.0 + float(i) * 36.0 + sway, -140.0 - float(i % 2) * 16.0)
-		draw_line(sp, sp + Vector2(sin(_anim_time * 1.4 + float(i)) * 8.0, 44.0), Color(0.5, 0.14, 0.14, 0.75), 4.0)
-	_draw_label("老槐树", foot + Vector2(0.0, 42.0), 15, Color(0.72, 0.78, 0.76, 1.0))
-
-
-func _draw_notes() -> void:
-	for i in range(_notes.size()):
-		var note: Dictionary = _notes[i]
-		var pos: Vector2 = note["pos"]
-		var read: bool = _read_notes.has(str(note["note_id"]))
-		var pulse: float = 0.5 + 0.5 * sin(_anim_time * 2.4 + float(i) * 1.3)
-		_draw_ellipse(pos + Vector2(0.0, 2.0), 26.0, 9.0, Color(0.0, 0.0, 0.0, 0.3))
-		if not read:
-			draw_arc(pos + Vector2(0.0, -16.0), 34.0 + pulse * 5.0, 0.0, TAU, 24, Color(0.75, 0.6, 0.32, 0.35 + 0.3 * pulse), 2.5, true)
-		var c: Vector2 = pos + Vector2(0.0, -30.0)
-		var ang: float = -0.14 + float(i % 3) * 0.1
-		var alpha: float = 0.55 if read else 1.0
-		var paper := Color(0.91, 0.89, 0.85, alpha)
-		var pts := PackedVector2Array([
-			c + Vector2(-22.0, -28.0).rotated(ang), c + Vector2(22.0, -30.0).rotated(ang),
-			c + Vector2(24.0, 26.0).rotated(ang), c + Vector2(-20.0, 28.0).rotated(ang),
-		])
-		draw_colored_polygon(pts, paper)
-		var edge := Color(0.2, 0.18, 0.15, alpha)
-		draw_line(pts[0], pts[1], edge, 2.0)
-		draw_line(pts[1], pts[2], edge, 2.0)
-		draw_line(pts[2], pts[3], edge, 2.0)
-		draw_line(pts[3], pts[0], edge, 2.0)
-		# 字迹线条
-		var ink := Color(0.16, 0.15, 0.14, alpha * 0.9)
-		for line_i in range(4):
-			var y0: float = -14.0 + float(line_i) * 9.0
-			var l: float = 30.0 if line_i < 3 else 18.0
-			draw_line(c + Vector2(-12.0, y0).rotated(ang), c + Vector2(-12.0 + l, y0).rotated(ang), ink, 2.5)
-		# 红印
-		draw_rect(Rect2(c.x + 8.0, c.y + 12.0, 9.0, 9.0), Color(0.6, 0.18, 0.16, alpha))
-		var title_col: Color = Color(0.62, 0.66, 0.66, 0.85) if read else Color(0.93, 0.9, 0.82, 1.0)
-		_draw_label(str(note["title"]), pos + Vector2(0.0, -84.0), 15, title_col)
-
-
-func _draw_encounters() -> void:
-	for i in range(_encounters.size()):
-		var enc: Dictionary = _encounters[i]
-		var pos: Vector2 = enc["pos"]
-		var defeated: bool = bool(enc.get("defeated", false))
-		var cooling: bool = _clock < float(enc.get("ready_at", 0.0))
-		if defeated:
-			_draw_ellipse(pos + Vector2(0.0, 4.0), 40.0, 12.0, Color(0.0, 0.0, 0.0, 0.3))
-			_draw_ellipse(pos + Vector2(0.0, -4.0), 30.0, 14.0, Color(0.4, 0.33, 0.2, 0.9))
-			draw_line(pos + Vector2(-30.0, -14.0), pos + Vector2(26.0, -30.0), Color(0.32, 0.26, 0.17, 1.0), 6.0)
-			draw_line(pos + Vector2(-8.0, -6.0), pos + Vector2(22.0, -44.0), Color(0.32, 0.26, 0.17, 1.0), 4.0)
-			_draw_label("假人残骸", pos + Vector2(0.0, 32.0), 14, Color(0.55, 0.58, 0.56, 0.9))
-			continue
-		var pulse: float = 0.5 + 0.5 * sin(_anim_time * 1.8 + float(i) * 1.7)
-		var ring_col := Color(0.72, 0.4, 0.3, 0.12 + 0.08 * pulse)
-		if cooling:
-			ring_col = Color(0.5, 0.52, 0.5, 0.12)
-		draw_arc(pos, ENCOUNTER_TRIGGER_RADIUS, 0.0, TAU, 32, ring_col, 3.0, true)
-		_draw_ellipse(pos + Vector2(0.0, 6.0), 34.0, 11.0, Color(0.0, 0.0, 0.0, 0.32))
-		var sway: float = sin(_anim_time * 1.1 + float(i)) * 3.0
-		# 木桩与横杆
-		draw_line(pos + Vector2(0.0, 4.0), pos + Vector2(sway, -76.0), Color(0.28, 0.2, 0.12, 1.0), 7.0)
-		draw_line(pos + Vector2(-34.0, -48.0), pos + Vector2(34.0, -48.0), Color(0.28, 0.2, 0.12, 1.0), 6.0)
-		# 稻草手臂
-		for side in [-1.0, 1.0]:
-			var arm_end: Vector2 = pos + Vector2(48.0 * side, -48.0 + 7.0 * sin(_anim_time * 2.0 + float(i) + side))
-			draw_line(pos + Vector2(34.0 * side, -48.0), arm_end, Color(0.5, 0.42, 0.22, 1.0), 7.0)
-			draw_line(arm_end, arm_end + Vector2(8.0 * side, 5.0), Color(0.42, 0.34, 0.18, 1.0), 3.0)
-			draw_line(arm_end, arm_end + Vector2(4.0 * side, 9.0), Color(0.42, 0.34, 0.18, 1.0), 3.0)
-		# 稻草身子
-		var body := PackedVector2Array([
-			pos + Vector2(-22.0, -44.0), pos + Vector2(22.0, -44.0),
-			pos + Vector2(26.0, -4.0), pos + Vector2(-26.0, -4.0),
-		])
-		draw_colored_polygon(body, Color(0.48, 0.4, 0.21, 1.0))
-		for k in range(4):
-			draw_line(pos + Vector2(-20.0 + k * 12.0, -40.0), pos + Vector2(-22.0 + k * 13.0, -6.0), Color(0.34, 0.28, 0.15, 0.8), 2.0)
-		# 麻布头
-		draw_circle(pos + Vector2(sway, -60.0), 15.0, Color(0.68, 0.6, 0.44, 1.0))
-		# 斗笠
-		var hat := PackedVector2Array([
-			pos + Vector2(-24.0 + sway, -66.0), pos + Vector2(sway, -88.0), pos + Vector2(24.0 + sway, -66.0),
-		])
-		draw_colored_polygon(hat, Color(0.36, 0.29, 0.17, 1.0))
-		# 红纸符
-		draw_rect(Rect2(pos.x - 5.0 + sway, pos.y - 66.0, 10.0, 14.0), Color(0.58, 0.17, 0.15, 0.95))
-		# 红眼
-		draw_circle(pos + Vector2(-5.0 + sway, -61.0), 2.2, Color(0.8, 0.25, 0.2, 1.0))
-		draw_circle(pos + Vector2(5.0 + sway, -61.0), 2.2, Color(0.8, 0.25, 0.2, 1.0))
-		var label_col: Color = Color(0.62, 0.64, 0.62, 0.9) if cooling else Color(0.86, 0.56, 0.48, 1.0)
-		_draw_label("田埂假人", pos + Vector2(0.0, -104.0), 15, label_col)
-
-
-func _draw_npcs() -> void:
-	var palette: Array = [
-		Color(0.26, 0.31, 0.32, 1.0), Color(0.36, 0.22, 0.2, 1.0),
-		Color(0.2, 0.25, 0.34, 1.0), Color(0.3, 0.36, 0.36, 1.0), Color(0.36, 0.3, 0.2, 1.0),
-	]
-	for i in range(_npcs.size()):
-		var npc: Dictionary = _npcs[i]
-		var pos: Vector2 = npc["pos"]
-		var bob: float = sin(_anim_time * 1.6 + float(i) * 1.1) * 1.5
-		var robe: Color = palette[i % palette.size()]
-		_draw_ellipse(pos + Vector2(0.0, 4.0), 17.0, 6.5, Color(0.0, 0.0, 0.0, 0.36))
-		# 袍身
-		var foot := Vector2(pos.x, pos.y + bob)
-		var robe_pts := PackedVector2Array([
-			foot + Vector2(-11.0, -28.0), foot + Vector2(-14.0, 4.0),
-			foot + Vector2(14.0, 4.0), foot + Vector2(11.0, -28.0),
-		])
-		draw_colored_polygon(robe_pts, robe)
-		draw_colored_polygon(PackedVector2Array([
-			foot + Vector2(-11.0, -28.0), foot + Vector2(-14.0, 4.0),
-			foot + Vector2(-3.0, 4.0), foot + Vector2(-4.0, -28.0),
-		]), robe.darkened(0.18))
-		# 腰带
-		draw_line(foot + Vector2(-13.0, -10.0), foot + Vector2(13.0, -10.0), Color(0.42, 0.2, 0.16, 0.9), 2.5)
-		# 头
-		var head := foot + Vector2(0.0, -37.0)
-		draw_circle(head, 9.0, Color(0.82, 0.74, 0.62, 1.0))
-		draw_circle(head + Vector2(0.0, -6.0), 8.6, Color(0.09, 0.09, 0.1, 1.0))
-		# 身份小配件
-		if str(npc.get("role", "")) == "老村长":
-			draw_line(head + Vector2(-4.0, 2.0), head + Vector2(-2.0, 4.0), Color(0.1, 0.1, 0.1, 1.0), 2.0)
-			draw_line(head + Vector2(4.0, 2.0), head + Vector2(2.0, 4.0), Color(0.1, 0.1, 0.1, 1.0), 2.0)
-			draw_line(head + Vector2(-4.0, 13.0), head + Vector2(0.0, 24.0), Color(0.82, 0.8, 0.74, 0.9), 3.0)
-		elif str(npc.get("role", "")) == "游方道人":
-			draw_rect(Rect2(head.x - 7.0, head.y - 17.0, 14.0, 8.0), Color(0.25, 0.34, 0.36, 1.0))
-			draw_line(foot + Vector2(16.0, 2.0), foot + Vector2(18.0, -44.0), Color(0.36, 0.3, 0.2, 1.0), 3.0)
-			draw_line(foot + Vector2(18.0, -44.0), foot + Vector2(18.0, -62.0), Color(0.72, 0.68, 0.56, 1.0), 6.0)
-		elif str(npc.get("role", "")) == "货郎":
-			var hat_pts := PackedVector2Array([
-				foot + Vector2(-20.0, -40.0), foot + Vector2(0.0, -52.0), foot + Vector2(20.0, -40.0),
-			])
-			draw_colored_polygon(hat_pts, Color(0.36, 0.3, 0.18, 1.0))
-			draw_rect(Rect2(foot.x + 15.0, foot.y - 24.0, 16.0, 18.0), Color(0.3, 0.22, 0.14, 1.0))
-		elif str(npc.get("role", "")) == "诡异小孩":
-			draw_circle(head + Vector2(-7.0, -10.0), 4.0, Color(0.09, 0.09, 0.1, 1.0))
-			draw_circle(head + Vector2(7.0, -10.0), 4.0, Color(0.09, 0.09, 0.1, 1.0))
-		else:
-			draw_line(head + Vector2(-5.0, 2.0), head + Vector2(-2.0, 2.0), Color(0.1, 0.1, 0.1, 1.0), 2.0)
-			draw_line(head + Vector2(2.0, 2.0), head + Vector2(5.0, 2.0), Color(0.1, 0.1, 0.1, 1.0), 2.0)
-		# 名字
-		_draw_label(str(npc["name"]), pos + Vector2(0.0, -66.0), 15, Color(0.93, 0.9, 0.82, 1.0))
-		# 任务提示
-		if str(npc.get("quest_id", "")) != "":
-			var qm: float = 0.5 + 0.5 * sin(_anim_time * 2.6 + float(i))
-			var qpos := pos + Vector2(0.0, -88.0)
-			var diamond := PackedVector2Array([
-				qpos + Vector2(0.0, -9.0), qpos + Vector2(6.0, 0.0),
-				qpos + Vector2(0.0, 9.0), qpos + Vector2(-6.0, 0.0),
-			])
-			draw_colored_polygon(diamond, Color(0.72, 0.56, 0.3, 0.75 + 0.25 * qm))
-			draw_circle(qpos, 2.4, Color(0.12, 0.1, 0.08, 1.0))
-
-
-func _draw_highlight() -> void:
-	if _nearest.is_empty() or not _world_active:
-		return
-	var pos: Vector2 = _nearest["pos"]
-	var pulse: float = 0.5 + 0.5 * sin(_anim_time * 4.0)
-	var ring_col: Color = _accent_color.lightened(0.15)
-	ring_col.a = 0.5 + 0.35 * pulse
-	draw_arc(pos + Vector2(0.0, -6.0), 46.0 + pulse * 4.0, 0.0, TAU, 28, ring_col, 3.0, true)
-	var badge := pos + Vector2(0.0, -92.0)
-	draw_circle(badge, 17.0, Color(0.08, 0.09, 0.09, 0.88))
-	draw_arc(badge, 17.0, 0.0, TAU, 20, _accent_color.lightened(0.2), 2.5, true)
-	if _font != null:
-		draw_string(_font, badge + Vector2(-17.0, 7.0), "F", HORIZONTAL_ALIGNMENT_CENTER, 34.0, 20, Color(0.93, 0.88, 0.72, 1.0))
-
-
-func _draw_border() -> void:
-	# 世界四周压暗，强化冷青灰氛围
-	var dark := Color(_bg_color.r * 0.5, _bg_color.g * 0.5, _bg_color.b * 0.5, 1.0)
-	draw_rect(Rect2(0.0, 0.0, world_width, 22.0), dark)
-	draw_rect(Rect2(0.0, world_height - 22.0, world_width, 22.0), dark)
-	draw_rect(Rect2(0.0, 0.0, 22.0, world_height), dark)
-	draw_rect(Rect2(world_width - 22.0, 0.0, 22.0, world_height), dark)
-
-
-func _draw_ellipse(center: Vector2, rx: float, ry: float, color: Color, points: int = 24) -> void:
-	if rx <= 0.0 or ry <= 0.0:
-		return
-	var pts := PackedVector2Array()
-	for i in range(points):
-		var a: float = TAU * float(i) / float(points)
-		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
-	draw_colored_polygon(pts, color)
-
-
-func _draw_label(text: String, center_pos: Vector2, font_size: int = 16, color: Color = Color(0.91, 0.89, 0.85, 1.0), with_bg: bool = true) -> void:
-	if _font == null or text == "":
-		return
-	var width: float = maxf(60.0, float(text.length()) * float(font_size) * 1.06 + 18.0)
-	if with_bg:
-		var bg := Color(0.04, 0.06, 0.07, 0.62)
-		draw_rect(Rect2(center_pos.x - width * 0.5, center_pos.y - float(font_size) * 0.62 - 4.0, width, float(font_size) + 10.0), bg)
-	var baseline_y: float = center_pos.y + float(font_size) * 0.36
-	draw_string(_font, Vector2(center_pos.x - width * 0.5, baseline_y), text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)

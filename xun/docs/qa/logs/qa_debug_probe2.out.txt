@@ -1,0 +1,5 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+[DBG2] hint=F 酒糟池·饮一瓢浊酒
+[DBG2] active={ "q1_01": { "state": "active", "objectives": { "obj_1": 0, "obj_2": 0, "obj_3": 0 } }, "q1_02": { "state": "active", "objectives": { "obj_1": 1, "obj_2": 0 } } } completed=[]
+[DBG2] trial 0 mark_btn=<Object#null> intox=11.9215620833333 dirty=true cooldown=0.10629933333333

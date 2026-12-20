@@ -11,6 +11,7 @@ const HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
 const DIALOGUE_SCRIPT := preload("res://scripts/ui/dialogue_box.gd")
 const PANEL_SCRIPT := preload("res://scripts/ui/system_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
+const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
 
 const AREA_ID := "area_01"
 const FIRST_QUEST_ID := "q1_01"
@@ -33,6 +34,7 @@ var _hud: CanvasLayer = null
 var _dialogue: CanvasLayer = null
 var _panel: CanvasLayer = null
 var _pause: CanvasLayer = null
+var _fx: CanvasLayer = null
 
 var _battle_config: Dictionary = {}
 var _first_battle_shown: bool = false
@@ -61,6 +63,11 @@ func _build_nodes() -> void:
 	_battle = BATTLE_SCENE.instantiate() as Node2D
 	_battle.name = "Battle"
 	add_child(_battle)
+
+	# 氛围与后处理（layer=4：世界/战斗之上、HUD(5) 之下）
+	_fx = FX_SCRIPT.new() as CanvasLayer
+	_fx.name = "Atmosphere"
+	add_child(_fx)
 
 	# UI 全部代码构建
 	_menu = MAIN_MENU_SCRIPT.new() as CanvasLayer
@@ -119,6 +126,7 @@ func _connect_signals() -> void:
 func _enter_menu() -> void:
 	_state = State.MENU
 	get_tree().paused = false
+	_fx.call("set_mode", "menu")
 	_hud.visible = false
 	_hud.set_interact_hint("")
 	_pause.close()
@@ -141,12 +149,14 @@ func _enter_world(fresh_game: bool) -> void:
 		QuestManager.accept(FIRST_QUEST_ID)
 	_state = State.WORLD
 	_world.call("set_world_active", true)
+	_fx.call("set_mode", "world")
 	_hud.call("refresh")
 
 
 func _resume_world() -> void:
 	_state = State.WORLD
 	_world.call("set_world_active", true)
+	_fx.call("set_mode", "world")
 	_hud.call("refresh")
 
 
@@ -197,6 +207,7 @@ func _on_dialogue_requested(speaker: String, lines: Array) -> void:
 		return
 	_state = State.DIALOGUE
 	_world.call("set_world_active", false)
+	_fx.call("set_mode", "dialogue")
 	_hud.call("set_interact_hint", "")
 	_dialogue.call("show_dialogue", speaker, lines)
 
@@ -204,7 +215,12 @@ func _on_dialogue_requested(speaker: String, lines: Array) -> void:
 func _on_dialogue_finished() -> void:
 	if _state != State.DIALOGUE:
 		return
-	_resume_world()
+	# 推动对话的最后一次按键（空格/F/左键）不应被同帧的玩家输入立刻消费成翻滚或普攻（QA-03）
+	_state = State.WORLD
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if _state == State.WORLD:
+		_resume_world()
 
 
 func _on_rule_note_read(_rule_id: String, _title: String, _text: String) -> void:
@@ -296,6 +312,7 @@ func _on_battle_requested(config: Dictionary) -> void:
 	_state = State.BATTLE
 	_world.call("set_world_active", false)
 	_world.visible = false
+	_fx.call("set_mode", "battle")
 	_hud.call("set_interact_hint", "")
 	GameState.in_battle = true
 	if not _first_battle_shown:
@@ -325,6 +342,7 @@ func _on_battle_finished(result: Dictionary) -> void:
 		_hud.call("show_system_line", SYSTEM_LINE_DEFEAT, 3.5)
 	_state = State.WORLD
 	_world.call("set_world_active", true)
+	_fx.call("set_mode", "world")
 	_hud.call("refresh")
 	SaveManager.save_game(SaveManager.AUTO_SLOT)
 
@@ -344,8 +362,13 @@ func _on_quest_completed(quest_id: String) -> void:
 	var title: String = str(row.get("title", quest_id))
 	_hud.call("show_toast", "任务完成：%s" % title, 3.5)
 	if quest_id == FIRST_QUEST_ID:
-		if QuestManager.accept(SECOND_QUEST_ID):
-			_hud.call("show_toast", "接到新任务：酒糟池底", 3.0)
+		# 本场战斗的 battle_won 事件会先于新任务生效不被计入（QA-05）：延后到本帧结束再接取
+		call_deferred("_accept_second_quest")
+
+
+func _accept_second_quest() -> void:
+	if QuestManager.accept(SECOND_QUEST_ID):
+		_hud.call("show_toast", "接到新任务：酒糟池底", 3.0)
 
 
 func _on_retribution_triggered(_penalty_id: String, text: String) -> void:
@@ -368,6 +391,7 @@ func _open_pause() -> void:
 		return
 	_state = State.PAUSE
 	_world.call("set_world_active", false)
+	_fx.call("set_mode", "pause")
 	_hud.call("set_interact_hint", "")
 	get_tree().paused = true
 	_pause.call("open")
@@ -399,6 +423,7 @@ func _on_loaded(slot: String) -> void:
 	_ensure_tracked_quest()
 	_state = State.WORLD
 	_world.call("set_world_active", true)
+	_fx.call("set_mode", "world")
 	_hud.call("refresh")
 	_hud.call("show_toast", "已读取存档：%s" % slot, 3.0)
 
@@ -459,6 +484,7 @@ func _open_panel() -> void:
 		return
 	_state = State.PANEL
 	_world.call("set_world_active", false)
+	_fx.call("set_mode", "panel")
 	_hud.call("set_interact_hint", "")
 	_panel.call("open")
 	if not _first_panel_shown:

@@ -1,0 +1,215 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 591.86 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 3050 Laptop GPU
+
+==== QA SMOKE START ====
+  [PASS] 6 个 autoload 单例就绪
+[QA] user:// = C:/Users/TDavid/AppData/Roaming/Godot/app_userdata/Xun/
+[QA] viewport visible_rect = [P: (0.0, 0.0), S: (1920.0, 1080.0)] window = (1280, 720)
+  [PASS] main.tscn 加载成功
+  [PASS] Main 创建 世界/战斗/5 个 UI 节点
+-- A 启动与主菜单
+  [PASS] 启动进入主菜单
+  [PASS] 主菜单时世界隐藏
+  [PASS] 主菜单时 HUD 隐藏
+  [PASS] 启动时场景树未暂停
+  [PASS] 主菜单含 新的微醺/继续/退出 三个按钮
+  [PASS] 无存档时「继续」禁用
+  [PASS] 主菜单标题含「醺」
+-- B 菜单→世界
+  [PASS] 点击「新的微醺」后主菜单关闭
+  [PASS] 进入世界后世界可见
+  [PASS] 进入世界后 HUD 可见
+  [PASS] 新游戏接取主线 q1_01
+  [PASS] 追踪任务为 q1_01
+  [PASS] 世界里有玩家节点
+  [PASS] 当前相机为世界玩家相机
+  [PASS] 新游戏玩家位于 area_01 出生点
+  [PASS] 玩家初始 HP 1000 与 GameState 一致
+  [PASS] HUD 显示初始血量 1000 / 1000
+  [PASS] HUD 显示 Lv.1
+-- C 世界移动/翻滚/攻击
+  [PASS] 按 D 向右移动（位移 80.7 px）
+  [PASS] 空格触发翻滚（无敌帧中）
+  [PASS] 翻滚产生位移（167.3 px，方向向右）
+  [PASS] 世界内左键触发出刀（进入攻击冷却）
+  [PASS] 世界内出刀不产生位移
+-- D 纸条/对话
+  [PASS] 找到纸条 note_1_01（村口告示）
+  [PASS] 靠近纸条出现交互提示（F 阅读《村口告示》）
+  [PASS] HUD 底部显示同一交互提示
+  [PASS] 按 F 读纸条后 R1-01 收录
+  [PASS] 读纸条弹出对话框
+  [PASS] 对话期间世界玩家输入禁用
+  [PASS] 对话框说话人为纸条标题（村口告示）
+  [PASS] 对话期间按 Tab 不打开系统面板
+  [ISSUE][QA-03] 空格推进结束对话后玩家立刻原地翻滚（位移 130.7 px，离开交互范围）
+  [PASS] 空格逐句推进对话直至关闭（4 次）
+  [PASS] 对话结束后恢复玩家输入
+  [PASS] q1_01「读取纸条」目标 1/1
+  [PASS] 规则簿含 R1-01 条目
+  [PASS] R1-01 出处拆分为 村口告示 + 菸劇提醒（["村口告示", "菸劇提醒"]）
+  [PASS] R1-01 带 ≥2 条旁证线索（4）
+  [PASS] R1-01 初始标注为 未验证
+  [PASS] 已读纸条可按 F 重读
+  [PASS] 重读不出重复出处（2 条）
+  [PASS] 重读时说话人仍为纸条标题
+  [PASS] 对话中按 Esc 直接关闭对话
+  [PASS] Esc 关闭对话后恢复世界输入
+  [PASS] Esc 关闭对话后回到世界状态
+-- E NPC 对话
+  [PASS] 找到 NPC 陈老栓
+  [PASS] 靠近陈老栓出现交谈提示
+  [PASS] F 与陈老栓交谈弹出对话
+  [PASS] NPC 对话说话人正确（陈老栓）
+  [PASS] 陈老栓对话可推进到结束（10 次）
+  [PASS] 陈老栓对话结束后恢复玩家输入
+  [PASS] q1_01「与陈老栓交谈」目标 1/1
+-- F 饮酒/醉意/报应
+  [PASS] 靠近酒糟池出现饮酒提示
+  [PASS] 饮浊酒后醉意上升（0.0 → 12.0）
+  [PASS] 饮酒统计 wines_drunk = 1
+  [PASS] 满血饮酒不溢出（HP 仍 1000）
+  [PASS] 饮酒触发 R1-03 收录
+  [PASS] 饮酒叠上 R1-03 报应暗记
+  [PASS] 报应倒计时约 180 秒（当前 179.9）
+  [PASS] 醉意 12 仍处于清醒档（<20）
+  [PASS] HUD 顶部显示报应倒计时（报应暗记：180 秒　按规矩行事，或去土地庙消账）
+-- G 土地庙
+  [PASS] 靠近土地庙出现上香提示
+  [PASS] 土地庙上香消掉报应暗记
+  [PASS] 上香后玩家 HP 回满（GameState 与节点一致）
+  [PASS] 上香后写入 auto 自动存档
+  [PASS] 上香写入 shrine_pos 标记
+  [PASS] 消账后 HUD 报应倒计时隐藏
+-- H 系统面板
+  [PASS] Tab 打开系统面板
+  [PASS] 面板打开时世界玩家输入禁用
+  [PASS] 五页签名称与顺序正确
+  [PASS] 存在页签按钮 Tab0（属性境界）
+  [PASS] 点击「属性境界」页签切换成功
+  [PASS] 「属性境界」页签渲染出内容（290 字）
+  [PASS] 属性页含姓名/角色名/境界
+  [PASS] 存在页签按钮 Tab1（任务）
+  [PASS] 点击「任务」页签切换成功
+  [PASS] 「任务」页签渲染出内容（166 字）
+  [PASS] 任务页显示追踪任务 古村醒
+  [PASS] 存在页签按钮 Tab2（成就）
+  [PASS] 点击「成就」页签切换成功
+  [PASS] 「成就」页签渲染出内容（1605 字）
+  [PASS] 成就页列出成就
+  [PASS] 存在页签按钮 Tab3（图鉴）
+  [PASS] 点击「图鉴」页签切换成功
+  [PASS] 「图鉴」页签渲染出内容（1910 字）
+  [PASS] 图鉴页含怪物与酒条目
+  [PASS] 存在页签按钮 Tab4（规矩）
+  [PASS] 点击「规矩」页签切换成功
+  [PASS] 「规矩」页签渲染出内容（365 字）
+  [PASS] 规矩页显示已收录的 R1-01/R1-03 原文
+  [PASS] 规矩页显示出处与旁证
+  [PASS] 规矩页显示 R1-03 违反记录 1 次
+  [PASS] 旁证不为空数组占位（无「旁证：·[]」）
+  [PASS] 规矩页存在 R1-01「存疑」标注按钮
+  [ISSUE][QA-04] 醉意>0 时系统面板规矩页 1 秒内整页重建 3 次（标注按钮实例被反复销毁重建；缺按钮帧 0）
+  [ISSUE][QA-04] 醉意>0（面板持续重建）时点击「存疑」标注按钮未生效/按钮被重建
+  [PASS] 清空醉意后规矩页标注按钮稳定存在
+  [PASS] 点击「存疑」后 R1-01 标注写入（doubt）
+  [PASS] 标注后面板重建、规矩页仍在
+  [PASS] 标注后仍处于规矩页
+  [PASS] Esc 关闭系统面板
+  [PASS] 关闭面板后恢复世界输入
+  [PASS] 按 M 弹出「大地图 M2 开放」提示
+-- I 战斗（真实输入）
+  [PASS] 走近田埂假人遭遇点自动进入战斗
+  [PASS] 战斗中世界隐藏
+  [PASS] 战斗中相机切换到战斗玩家（/root/Main/Battle/PlayerLayer/PlayerCharacter/Camera）
+  [PASS] 战斗生成 3 只敌人（3）
+  [PASS] 战斗玩家可操作
+  [PASS] 战斗中按 Tab 不打开系统面板
+  [ISSUE][QA-01] 清醒时战斗受击后 HUD 血量未刷新（GameState.hero.hp=923，HUD 文本=1000 / 1000，期望=923 / 1000）
+  [PASS] 战斗受击：玩家节点 hp 与 GameState.hero.hp 一致（923）
+  [PASS] 战斗中左键出刀不移动玩家
+  [PASS] 真实走位+左键普攻击败全部敌人，战斗结束（挥砍 11 次，5.9 秒）
+  [PASS] 真实左键普攻至少命中 3 次（4）
+  [PASS] 胜利后回到世界（世界可见）
+  [PASS] 胜利后相机回到世界玩家（/root/Main/World/PlayerCharacter/Camera）
+  [PASS] 击杀统计累加 ≥3（3）
+  [PASS] 胜利后第一遭遇点标记为已击败
+  [PASS] 任务 q1_01 古村醒完成
+  [PASS] q1_01 完成后自动接取 q1_02 酒糟池底
+[QA] 战斗后 hero: Lv.3 exp=65/156 hp=1400 currency=130
+  [PASS] 战斗结算后写入 auto 自动存档
+  [PASS] 战后世界玩家恢复操作
+-- J q1_02 酒糟池底
+  [ISSUE][QA-05] q1_02 接取时「赢得一场战斗」已被接取它的同一场战斗打成 1/1（事件顺序错位）
+  [PASS] 接取后饮用一次使「喝下一种酒」达成（q1_02 状态：已完成）
+  [PASS] 再次饮酒再次叠上报应暗记
+  [PASS] 再次上香消账
+  [PASS] 第二个遭遇点进入战斗
+  [PASS] 第二场战斗胜利并回到世界（6 次挥砍）
+  [PASS] 任务 q1_02 酒糟池底完成
+  [PASS] 任务奖励货币已入账（当前 360）
+  [PASS] 第二战后相机仍在世界玩家
+-- K 战败流程
+  [PASS] 第三个遭遇点进入战斗
+  [PASS] 玩家死亡后战斗结束
+  [PASS] 战败后回到世界
+  [PASS] 战败后 HP 恢复为 30% 上限（600）
+  [PASS] 战败回世界后玩家存活可操作
+  [PASS] 战败后玩家回到出生点附近
+  [PASS] 战败后相机回到世界玩家
+  [PASS] 死亡统计 +1
+  [PASS] 战败回世界后 HUD 显示 30% 血量（600 / 2000）
+-- L 暂停/存读档
+  [PASS] Esc 打开暂停菜单
+  [PASS] 暂停时场景树 paused=true
+  [PASS] 暂停时玩家输入禁用
+  [PASS] 暂停菜单槽位 1 含 存/读 按钮
+  [PASS] 槽位 1 为空时「读」禁用
+  [PASS] 点击「存」写入 slot_1 存档文件
+  [PASS] 存盘后仍保持暂停
+  [PASS] 存盘后槽位 1「读」可用
+  [PASS] 点击「读」恢复货币（360）
+  [PASS] 读档恢复等级（Lv.6）
+  [PASS] 读档恢复规则簿条目数（2）
+  [PASS] 读档恢复 R1-01 标注为 存疑
+  [PASS] 读档后暂停菜单关闭
+  [PASS] 读档后场景树恢复运行
+  [PASS] 读档恢复任务完成状态（q1_02 已完成）
+  [PASS] 读档后世界玩家可操作
+  [ISSUE][QA-02] 暂停读档后 HP 未保留：存档时 600/2000，读档后 2000/2000（被 reset_world 回满）
+  [ISSUE][QA-06] 读档后已击败的遭遇点复活（存档前 defeated=true，读档后 defeated=false），可重复刷经验/钱
+  [PASS] 左键点击槽位 2 写入 slot_2（无独立存按钮也可存）
+  [PASS] 右键点击槽位 2 读取存档恢复货币（360）
+  [PASS] 右键读档后暂停菜单关闭
+  [PASS] 再次 Esc 打开暂停菜单
+  [PASS] 点击「继续游戏」关闭暂停并恢复运行
+  [PASS] 继续游戏后玩家输入恢复
+-- M 回标题/继续/新游戏重置
+  [PASS] 暂停菜单存在「回到标题」
+  [PASS] 点击「回到标题」回到主菜单
+  [PASS] 回到标题后世界与 HUD 隐藏
+  [PASS] 回到标题后场景树未暂停
+  [PASS] 有存档后「继续」可用
+  [PASS] 「继续」按钮文案带存档摘要（继续　第1章 · Lv.6 · 江余）
+  [PASS] 点击「继续」读档进入世界
+  [PASS] 「继续」后等级与最新存档一致（Lv.6）
+  [PASS] 「继续」后任务完成状态保留
+  [PASS] 「继续」后玩家可操作
+  [PASS] 「继续」后相机为世界玩家
+  [PASS] 「继续」后任务状态已恢复
+  [PASS] 再次点击「新的微醺」进入新游戏
+  [PASS] 新游戏重置等级与货币
+  [PASS] 新游戏清空规则簿
+  [PASS] 新游戏重新接取 q1_01
+  [PASS] 新游戏遭遇点重置为未击败
+  [PASS] 新游戏玩家回到出生点
+  [PASS] 新游戏醉意归零（≤1）
+==== QA SMOKE RESULT: pass=179 fail=0 ====
+==== QA KNOWN ISSUES reproduced=7 not_reproduced=0 ====
+  [KNOWN-REPRODUCED] QA-03: 空格推进结束对话后玩家立刻原地翻滚（位移 130.7 px，离开交互范围）
+  [KNOWN-REPRODUCED] QA-04: 醉意>0 时系统面板规矩页 1 秒内整页重建 3 次（标注按钮实例被反复销毁重建；缺按钮帧 0）
+  [KNOWN-REPRODUCED] QA-04: 醉意>0（面板持续重建）时点击「存疑」标注按钮未生效/按钮被重建
+  [KNOWN-REPRODUCED] QA-01: 清醒时战斗受击后 HUD 血量未刷新（GameState.hero.hp=923，HUD 文本=1000 / 1000，期望=923 / 1000）
+  [KNOWN-REPRODUCED] QA-05: q1_02 接取时「赢得一场战斗」已被接取它的同一场战斗打成 1/1（事件顺序错位）
+  [KNOWN-REPRODUCED] QA-02: 暂停读档后 HP 未保留：存档时 600/2000，读档后 2000/2000（被 reset_world 回满）
+  [KNOWN-REPRODUCED] QA-06: 读档后已击败的遭遇点复活（存档前 defeated=true，读档后 defeated=false），可重复刷经验/钱

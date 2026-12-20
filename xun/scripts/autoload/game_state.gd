@@ -99,10 +99,14 @@ func set_intoxication(value: float, silent: bool = false) -> void:
 	if is_equal_approx(clamped, intoxication):
 		return
 	intoxication = clamped
+	# silent=true 用于自然消退（每帧微小变化），不发信号，由读取方按帧轮询
 	if not silent:
 		intoxication_changed.emit(intoxication)
-	else:
-		intoxication_changed.emit(intoxication)
+
+
+## 外部（饮酒/战斗结束/读档）设置醉意后强制刷新 UI 用。
+func refresh_intoxication_ui() -> void:
+	intoxication_changed.emit(intoxication)
 
 
 func add_intoxication(amount: float) -> void:

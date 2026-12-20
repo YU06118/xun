@@ -1,4 +1,42 @@
-# 整合报告（主对话 · 第一轮）
+# 整合报告（主对话）
+
+## 0. v0.2 画质升级轮（2026-12-20 晚）
+
+**用户反馈**：上一版画面「太粗制滥造」，要求「画面一定要非常精细」。
+
+### 0.1 本轮改动
+| 模块 | 内容 | 负责人 |
+| --- | --- | --- |
+| 美术素材 | 62 张程序化生成 PNG（tiles 6 / chars 22 / props 15 / ui 18 / keyart 1）+ 7 个确定性生成脚本；`docs/art/visual_style.md` + `asset_ledger.md` | art |
+| 大世界 | 4 层画布（静态 SubViewport 烘焙 2600×1800 单贴图 / 动态 / 实体 y 排序 / 前景氛围）；精细古村绘制 + 贴图优先加载 + 程序化精细回退；实测 60fps | world |
+| 角色/战斗 | 主角 4 向行走/待机/攻击精灵表自动探测；精细战斗场景（祠堂夜景、灯笼、萤火、暗角）、6 类敌人造型、攻击预警、伤害书法数字、Boss 横幅、震屏与粒子 | actors |
+| UI | 运行时加载系统行楷/楷体（不打包字体）；漆器/水墨面板、菜单关键图、金属边血条、酒葫芦醉意条、卷轴任务追踪、五页签漆器面板、卷轴对话框、暂停菜单 | ui |
+| 氛围后处理 | `XunAtmosphere`（CanvasLayer 4）：暗角/颗粒/宣纸纹/醉意重影模糊/报应红边/低血量红晕 + 浮尘萤光落叶薄雾粒子，按状态调档 | fx |
+| 合并 | `main.gd` 接入 `Atmosphere` 节点并在 7 个状态切换点调用 `set_mode` | lead |
+| QA 修复 | QA-01（受击后 HUD 血量）：player 扣血/回血同步发 `stat_changed`；QA-02（读档回满）：`reset_world(preserve_vitals := true)` 保留 HP/MP，`reset_state(pos, preserve_vitals)`；QA-03（对话结束按键被翻滚消费）：`_on_dialogue_finished` 延迟 2 帧恢复输入；QA-04/07（醉意每帧发信号触发面板整页重建）：`set_intoxication(silent)` 生效、HUD `_process` 自行同步醉意条；QA-05（q1_02 被同一场战斗提前完成）：`call_deferred` 接取第二任务 | lead |
+
+### 0.2 本轮验证
+| 测试 | 结果 |
+| --- | --- |
+| test_player | 52/52 |
+| test_world | 86/86（新增 preserve_vitals 两项断言） |
+| test_ui | 48/48 |
+| test_battle | 39/39 |
+| run_smoke | 36/36 |
+| test_fx | 46/46 |
+| test_world_visual | 36/36（headless）；真实渲染 37/37 |
+| test_actor_visual | 77/77 |
+| 主场景 headless `--quit-after 120` | 无脚本错误 |
+| 渲染截图（`tests/capture_shots.gd`，opengl3 1280×720） | 6 张已更新并人工审阅：菜单/世界/纸条对话/酒糟池/系统面板规矩页/战斗 |
+
+### 0.3 已知遗留
+- QA-06（读档后遭遇点复活、已读纸条清空）按低优先级登记，未改。
+- HUD 自绘暗角与 FX 暗角叠加，边角略深（目视可接受）。
+- 视觉细节以 `docs/qa/visual_review.md`（视觉质检轮）为准。
+
+---
+
+## 1. 第一轮（M1 骨架）整合报告
 
 > 日期：2026-12-20 ｜ 阶段：M1 游戏骨架（v0.1 骨架版）整合与首轮验证
 

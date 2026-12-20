@@ -1,0 +1,88 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+[ OK ] autoload 就绪
+[ OK ] area_01.tscn 可加载
+[ OK ] area_01 实例为 Node2D
+[ OK ] area_id 默认 area_01
+[ OK ] 世界尺寸合法（2600.0x1800.0）
+[ OK ] 世界宽度读自 areas.csv
+[ OK ] 世界高度读自 areas.csv
+[ OK ] get_player() 返回已实例化玩家
+[ OK ] 玩家节点为 player.tscn 实例
+[ OK ] 玩家位于出生点
+[ OK ] 玩家存在 Camera 子节点
+[ OK ] Camera 左上限位为 0
+[ OK ] Camera 右下限位等于世界尺寸
+[ OK ] 进入时调用 RuleManager.enter_domain(area_01)
+[ OK ] 存在边界 StaticBody2D
+[ OK ] 边界有四面墙
+[ OK ] NPC 已创建（5 位）
+[ OK ] 纸条已创建（4 张）
+[ OK ] 遭遇点已创建（3 个）
+[ OK ] NPC 陈老栓 位于地图内
+[ OK ] NPC 陈老栓 有对话台词
+[ OK ] NPC 老周 位于地图内
+[ OK ] NPC 老周 有对话台词
+[ OK ] NPC 青阳子 位于地图内
+[ OK ] NPC 青阳子 有对话台词
+[ OK ] NPC 白五 位于地图内
+[ OK ] NPC 白五 有对话台词
+[ OK ] NPC 阿寿 位于地图内
+[ OK ] NPC 阿寿 有对话台词
+[ OK ] 靠近纸条时出现交互提示
+[ OK ] interact_hint_changed 发出非空提示
+[ OK ] interact() 触发纸条
+[ OK ] 纸条收录规则 R1-01 进规则簿
+[ OK ] 纸条发 dialogue_requested
+[ OK ] 纸条发 rule_note_read
+[ OK ] 读纸条上报 read_note（任务进度 0→1）
+[ OK ] 未接任务时读纸条不崩溃
+[ OK ] 靠近 NPC 提示包含名字
+[ OK ] interact() 触发 NPC
+[ OK ] NPC 发 dialogue_requested
+[ OK ] NPC 对话有说话人与台词
+[ OK ] NPC 交谈上报 talk_npc
+[ OK ] 对话接取关联任务 q1_01
+[ OK ] 靠近土地庙提示
+[ OK ] interact() 触发土地庙
+[ OK ] 土地庙发 shrine_used
+[ OK ] 记录 shrine_pos 标记
+[ OK ] 土地庙回满 HP/MP
+[ OK ] 土地庙回满玩家 HP/MP
+[ OK ] 土地庙清除未爆报应暗记
+[ OK ] 靠近酒糟池提示
+[ OK ] interact() 触发酒糟池
+[ OK ] 发 wine_available(wine_id)
+[ OK ] 发 drink_wine_requested(wine_crude)
+[ OK ] 靠近田埂假人自动发 battle_requested
+[ OK ] 战斗配置包含 enemies/boss/area_id
+[ OK ] 遭遇敌人为 3 只田埂假人
+[ OK ] boss 为空、area_id = area_01
+[ OK ] 同一遭遇点不重复触发
+[ OK ] 冷却期间 interact 不再触发
+[ OK ] 胜利后遭遇点标记已击败
+[ OK ] 胜利后发 enemy_killed_in_world
+[ OK ] 胜利后上报 battle_won（q1_02 battle_won 进度 1）
+[ OK ] 已击败遭遇点不再触发战斗
+[ OK ] 第二遭遇点可触发战斗
+[ OK ] 失败后遭遇点保留
+[ OK ] 失败后 60s 冷却内不再触发
+[ OK ] set_world_active(false) 禁用玩家输入
+[ OK ] 停用后交互提示清空
+[ OK ] 停用后 interact_hint_changed 发出空串
+[ OK ] 停用后 interact 不触发
+[ OK ] 停用后不触发战斗
+[ OK ] set_world_active(true) 恢复玩家输入
+[ OK ] 玩家可被击倒（测试夹具）
+[ OK ] 玩家死亡时 interact 返回 false
+[ OK ] reset_world 清除已击败遭遇点
+[ OK ] reset_world 清除已读纸条
+[ OK ] reset_world 玩家回出生点
+[ OK ] reset_world 后玩家存活
+[ OK ] reset_world 恢复生命并同步
+[ OK ] reset_world 恢复输入
+[ OK ] reset_world 重新进入规则域
+[ OK ] 玩家被限制在世界范围内（左上）
+[ OK ] 玩家被限制在世界范围内（右下）
+[test_world] passed=84 failed=0
+[test_world] ALL PASS

@@ -1,0 +1,294 @@
+class_name XunAtmosphere
+extends CanvasLayer
+## 《醺》氛围与后处理总成（视觉契约 4.5）。
+##   1) 全屏 canvas_item 着色器 pass（layer 4，位于世界(2D)之上、HUD(5)之下）：
+##      暗角 / 轻颗粒 / 宣纸纹 / 醉意（酒红重影+边缘模糊+双通道错位+酒色暖调+呼吸波动）/
+##      报应暗记红边脉冲（RuleManager.has_retribution()）/ 低血量红晕（GameState.hero.hp）。
+##   2) 屏幕空间环境粒子（XunAmbientParticles）：浮尘 / 萤光 / 落叶 / 薄雾 / 斜射光。
+## 不拦截任何鼠标输入；headless 下无报错；--script 模式下通过 /root 节点名访问单例。
+##
+## 接入（由 lead 在 main.gd 中）：
+##   _fx = load("res://scripts/fx/atmosphere.gd").new()
+##   _fx.name = "Atmosphere"
+##   add_child(_fx)                     # 必须在世界/战斗之后、HUD 之前 add_child（或依赖 layer=4 排序）
+##   _fx.call("set_mode", "menu")       # 状态切换时同步（menu/world/battle/panel/pause/dialogue）
+
+const SHADER_PATH := "res://assets/shaders/atmosphere.gdshader"
+const AMBIENT_SCRIPT_PATH := "res://scripts/fx/ambient_particles.gd"
+const LAYER := 4
+
+## 每种模式：后处理醉意系数、报应系数、低血量系数、环境粒子目标强度
+const MODE_TABLE := {
+	"menu": {"intox": 0.35, "retrib": 0.45, "low_hp": 0.0, "ambient": 0.42},
+	"world": {"intox": 1.0, "retrib": 1.0, "low_hp": 1.0, "ambient": 1.0},
+	"battle": {"intox": 1.0, "retrib": 1.0, "low_hp": 1.0, "ambient": 0.85},
+	"panel": {"intox": 0.30, "retrib": 0.55, "low_hp": 0.35, "ambient": 0.20},
+	"pause": {"intox": 0.25, "retrib": 0.45, "low_hp": 0.25, "ambient": 0.22},
+	"dialogue": {"intox": 0.55, "retrib": 0.65, "low_hp": 0.45, "ambient": 0.45},
+}
+
+const VIGNETTE_STRENGTH := 0.38
+const GRAIN_STRENGTH := 0.030
+const PAPER_STRENGTH := 0.040
+const EXPOSURE := 1.0
+## 醉意强度映射：0~100 醉意 -> 0~1（低醉意时几乎不可见，半醉以上才明显）
+const INTOX_FLOOR := 0.12
+## 低血量阈值：hp/max_hp 低于 HIGH 开始泛红，低于 LOW 达到最大
+const LOW_HP_HIGH := 0.34
+const LOW_HP_LOW := 0.12
+const LOW_HP_MAX := 0.75
+
+var _mode: String = "menu"
+var _ambient_enabled: bool = true
+var _post_enabled: bool = true
+var _built: bool = false
+var _post_rect: ColorRect = null
+var _backbuffer: BackBufferCopy = null
+var _particles: Control = null
+var _material: ShaderMaterial = null
+var _shader_ok: bool = false
+
+# 平滑后的显示值
+var _intox_shown: float = 0.0
+var _retrib_shown: float = 0.0
+var _low_hp_shown: float = 0.0
+var _ambient_shown: float = 0.0
+
+# 单例缓存（--script 下 autoload 不以全局名注册，统一用 root.get_node_or_null）
+var _gs: Node = null
+var _rm: Node = null
+var _time: float = 0.0
+## 诊断用：最近一次读取到的原始值
+var _raw_intox: float = 0.0
+var _raw_retrib: bool = false
+var _raw_hp_ratio: float = 1.0
+
+
+func _init() -> void:
+	# 在构造期就确定层级，避免任何时刻读到默认 layer=1（世界之上、HUD(5) 之下）
+	layer = LAYER
+
+
+func _ready() -> void:
+	layer = LAYER
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build()
+	set_process(true)
+	# 立即应用一次当前模式，避免首帧闪回默认档
+	_apply_mode_targets(0.0)
+
+
+func _build() -> void:
+	if _built:
+		return
+	_built = true
+	_gs = get_node_or_null("/root/GameState")
+	_rm = get_node_or_null("/root/RuleManager")
+
+	# 后备缓冲：保证 hint_screen_texture 读到下层（世界/战斗）已绘制画面
+	_backbuffer = BackBufferCopy.new()
+	_backbuffer.name = "BackBuffer"
+	_backbuffer.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	add_child(_backbuffer)
+
+	_post_rect = ColorRect.new()
+	_post_rect.name = "PostRect"
+	_post_rect.color = Color(1, 1, 1, 1)
+	_post_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_post_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_post_rect.focus_mode = Control.FOCUS_NONE
+	add_child(_post_rect)
+
+	_shader_ok = false
+	if ResourceLoader.exists(SHADER_PATH):
+		var shader: Shader = load(SHADER_PATH) as Shader
+		if shader != null:
+			_material = ShaderMaterial.new()
+			_material.shader = shader
+			_post_rect.material = _material
+			_shader_ok = true
+	if _shader_ok:
+		_material.set_shader_parameter("vignette_strength", VIGNETTE_STRENGTH)
+		_material.set_shader_parameter("grain_strength", GRAIN_STRENGTH)
+		_material.set_shader_parameter("paper_strength", PAPER_STRENGTH)
+		_material.set_shader_parameter("exposure", EXPOSURE)
+		_material.set_shader_parameter("intox_strength", 0.0)
+		_material.set_shader_parameter("retribution_strength", 0.0)
+		_material.set_shader_parameter("low_hp_strength", 0.0)
+	else:
+		# 着色器不可用时退化为透明空节点，不影响游戏与输入
+		_post_rect.color = Color(0, 0, 0, 0)
+		_post_rect.visible = false
+
+	# 环境粒子（自绘；不依赖贴图）
+	_particles = null
+	if ResourceLoader.exists(AMBIENT_SCRIPT_PATH):
+		var script: Script = load(AMBIENT_SCRIPT_PATH) as Script
+		if script != null:
+			var inst: Variant = script.new()
+			if inst is Control:
+				_particles = inst as Control
+				_particles.name = "AmbientParticles"
+				_particles.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				_particles.process_mode = Node.PROCESS_MODE_ALWAYS
+				_particles.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				add_child(_particles)
+
+
+# ============================================================ 公开接口
+
+## 切换氛围模式："menu" / "world" / "battle" / "panel" / "pause"（亦接受 "dialogue"）。
+## 未知模式按 "world" 处理。重复调用同一模式为幂等。
+func set_mode(mode: String) -> void:
+	var key: String = mode.to_lower()
+	if not MODE_TABLE.has(key):
+		key = "world"
+	_mode = key
+	if _particles != null and _particles.has_method("set_mode"):
+		_particles.call("set_mode", _mode)
+	_apply_mode_targets(0.0)
+
+
+## 开关环境粒子（不影响后处理）。关闭时粒子平滑淡出。
+func set_ambient_enabled(enabled: bool) -> void:
+	_ambient_enabled = enabled
+
+
+func is_ambient_enabled() -> bool:
+	return _ambient_enabled
+
+
+func get_mode() -> String:
+	return _mode
+
+
+## 可选：整体关闭/开启后处理（调试或低配画质）。默认开启。
+func set_postprocess_enabled(enabled: bool) -> void:
+	_post_enabled = enabled
+	if _post_rect != null:
+		_post_rect.visible = enabled and _shader_ok
+
+
+func is_postprocess_enabled() -> bool:
+	return _post_enabled and _shader_ok
+
+
+## 供测试与调试读取的当前状态快照（显示值，平滑后）。
+func get_state_snapshot() -> Dictionary:
+	return {
+		"mode": _mode,
+		"ambient_enabled": _ambient_enabled,
+		"post_enabled": is_postprocess_enabled(),
+		"intox": _intox_shown,
+		"retribution": _retrib_shown,
+		"low_hp": _low_hp_shown,
+		"ambient": _ambient_shown,
+		"raw_intoxication": _raw_intox,
+		"raw_retribution": _raw_retrib,
+		"raw_hp_ratio": _raw_hp_ratio,
+	}
+
+
+## 立即读取单例并刷新显示值（测试用；正常由 _process 驱动）。
+func refresh_now() -> void:
+	_read_singletons()
+	_intox_shown = _target_intox()
+	_retrib_shown = _target_retrib()
+	_low_hp_shown = _target_low_hp()
+	_ambient_shown = _target_ambient()
+	_push_shader_values()
+	if _particles != null and _particles.has_method("set_intensity"):
+		_particles.call("set_intensity", _ambient_shown)
+
+
+# ============================================================ 逐帧驱动
+
+func _process(delta: float) -> void:
+	_time += delta
+	if _gs == null or not is_instance_valid(_gs):
+		_gs = get_node_or_null("/root/GameState")
+	if _rm == null or not is_instance_valid(_rm):
+		_rm = get_node_or_null("/root/RuleManager")
+	_read_singletons()
+
+	# 醉意跟随（稍慢，配合酒意晕开）；报应/低血量跟随更快
+	_intox_shown = _approach(_intox_shown, _target_intox(), delta, 2.6)
+	_retrib_shown = _approach(_retrib_shown, _target_retrib(), delta, 4.5)
+	_low_hp_shown = _approach(_low_hp_shown, _target_low_hp(), delta, 3.2)
+	_ambient_shown = _approach(_ambient_shown, _target_ambient(), delta, 3.0)
+
+	_push_shader_values()
+	if _particles != null and _particles.has_method("set_intensity"):
+		_particles.call("set_intensity", _ambient_shown)
+
+
+func _read_singletons() -> void:
+	_raw_intox = 0.0
+	if _gs != null and is_instance_valid(_gs):
+		_raw_intox = clampf(float(_gs.get("intoxication")), 0.0, 100.0)
+		var hero: Variant = _gs.get("hero")
+		if hero is Dictionary:
+			var d: Dictionary = hero as Dictionary
+			var max_hp: float = maxf(1.0, float(d.get("max_hp", 1.0)))
+			var hp: float = clampf(float(d.get("hp", max_hp)), 0.0, max_hp)
+			_raw_hp_ratio = hp / max_hp
+		else:
+			_raw_hp_ratio = 1.0
+	else:
+		_raw_hp_ratio = 1.0
+	_raw_retrib = false
+	if _rm != null and is_instance_valid(_rm) and _rm.has_method("has_retribution"):
+		_raw_retrib = bool(_rm.call("has_retribution"))
+
+
+func _mode_value(key: String) -> float:
+	var row: Dictionary = MODE_TABLE.get(_mode, MODE_TABLE["world"])
+	return float(row.get(key, 1.0))
+
+
+func _target_intox() -> float:
+	# 0~100 -> 低醉意很轻，半醉以上明显；乘以模式系数（菜单/面板弱化）
+	var raw: float = _raw_intox / 100.0
+	var shaped: float = clampf(raw * 1.15 - INTOX_FLOOR, 0.0, 1.0)
+	return clampf(shaped * _mode_value("intox"), 0.0, 1.0)
+
+
+func _target_retrib() -> float:
+	if not _raw_retrib:
+		return 0.0
+	return clampf(_mode_value("retrib"), 0.0, 1.0)
+
+
+func _target_low_hp() -> float:
+	if _raw_hp_ratio <= 0.0:
+		return 0.0
+	var t: float = clampf((LOW_HP_HIGH - _raw_hp_ratio) / maxf(0.001, LOW_HP_HIGH - LOW_HP_LOW), 0.0, 1.0)
+	# 平滑起步，避免阈值处突兀
+	t = t * t * (3.0 - 2.0 * t)
+	return clampf(t * LOW_HP_MAX * _mode_value("low_hp"), 0.0, 1.0)
+
+
+func _target_ambient() -> float:
+	if not _ambient_enabled:
+		return 0.0
+	return clampf(_mode_value("ambient"), 0.0, 1.0)
+
+
+func _apply_mode_targets(_delta: float) -> void:
+	# 模式切换后目标由 _process 平滑逼近；这里只把粒子脚本的当前强度同步过去，
+	# 避免同一帧内残留旧模式的粒子权重。
+	if _particles != null and _particles.has_method("set_intensity"):
+		_particles.call("set_intensity", _ambient_shown)
+
+
+func _approach(current: float, target: float, delta: float, speed: float) -> float:
+	var t: float = 1.0 - exp(-maxf(0.0, speed) * delta)
+	return lerpf(current, target, clampf(t, 0.0, 1.0))
+
+
+func _push_shader_values() -> void:
+	if _material == null or not _shader_ok:
+		return
+	_material.set_shader_parameter("intox_strength", _intox_shown)
+	_material.set_shader_parameter("retribution_strength", _retrib_shown)
+	_material.set_shader_parameter("low_hp_strength", _low_hp_shown)

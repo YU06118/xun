@@ -1,11 +1,13 @@
 class_name GameHud
 extends CanvasLayer
 ## HUD（契约 4.4.1）：左上 HP/MP 条 + 等级；左下酒葫芦醉意条（5 档刻度）+ 档位名；
-## 右侧任务追踪；底部交互提示；右上 Toast 队列；菸劇字幕条；屏幕边缘暗角 / 报应红边 / 醉意晕影。
-## 全部由代码构建，不依赖 tscn；所有 Control 的 mouse_filter 均为 IGNORE，不拦截游戏鼠标输入。
+## 右侧任务追踪（卷轴纸底）；底部交互提示（键帽）/ 菸劇字幕；右上 Toast 队列；顶部报应倒计时。
+## 屏幕边缘暗角 / 醉意晕影 / 报应红边脉动。全部代码构建，所有 Control 的 mouse_filter 均为 IGNORE。
 
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
 const TIER_TICKS: Array = [20.0, 40.0, 60.0, 85.0, 100.0]
+const TIER_NAMES: Array = ["微醺", "半醉", "大醉", "醉生"]
+const TIER_COLORS: Array = [Color("#C9A14A"), Color("#D98B55"), Color("#C9604A"), Color("#D8453C")]
 
 signal toast_shown(text: String, duration: float)
 
@@ -27,121 +29,393 @@ var _quest_panel: PanelContainer
 var _quest_title: Label
 var _quest_meta: Label
 var _quest_obj_box: VBoxContainer
+var _quest_sep: Control
 var _toast_box: VBoxContainer
 var _bottom_box: VBoxContainer
 var _hint_panel: PanelContainer
 var _hint_label: Label
+var _hint_keycap: Keycap
 var _sys_panel: PanelContainer
 var _sys_label: Label
+var _sys_gourd: SysGourd
 var _ret_label: Label
+var _ret_panel: RetributionBadge
 var _sys_left: float = 0.0
 var _clock: float = 0.0
 
 
 # ============================================================ 内绘控件
 
-## 简单比例条（HP / MP）。
+## 比例条（HP / MP）：金属包边、刻度、高光、内阴影、滞后残影。
 class StatBar extends Control:
 	var value: float = 0.0
 	var max_value: float = 1.0
 	var fill_color: Color = Color.WHITE
-	var back_color: Color = Color(0.04, 0.04, 0.04, 0.82)
+	var fill_color_dark: Color = Color(0.3, 0.05, 0.06, 1.0)
+	var back_color: Color = Color(0.05, 0.05, 0.05, 0.86)
 	var border_color: Color = Color(0.69, 0.55, 0.34, 0.6)
+	var segment_count: int = 10
+	var lag_ratio: float = 0.0
+	var show_lag: bool = true
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		custom_minimum_size = Vector2(0, 18)
+		custom_minimum_size = Vector2(0, 20)
 
 	func set_values(v: float, m: float) -> void:
 		value = v
 		max_value = maxf(m, 1.0)
 		queue_redraw()
 
+	func _process(delta: float) -> void:
+		if not visible:
+			return
+		var r: float = clampf(value / max_value, 0.0, 1.0)
+		if show_lag and lag_ratio > r + 0.001:
+			lag_ratio = maxf(r, lag_ratio - delta * 0.35)
+			queue_redraw()
+		elif lag_ratio < r or is_zero_approx(lag_ratio - r):
+			lag_ratio = r
+
 	func _draw() -> void:
 		var w: float = maxf(size.x, 1.0)
 		var h: float = maxf(size.y, 1.0)
-		draw_rect(Rect2(0.0, 0.0, w, h), back_color)
+		var r: float = 2.0
+		# 外框槽底（深色，内阴影）
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.015, 0.016, 0.018, 0.96))
+		draw_rect(Rect2(r, r, w - r * 2.0, h - r * 2.0), back_color)
+		draw_rect(Rect2(r, r, w - r * 2.0, 3.0), Color(0.0, 0.0, 0.0, 0.45))
 		var ratio: float = clampf(value / max_value, 0.0, 1.0)
+		var inner_w: float = w - r * 2.0
+		var inner_h: float = h - r * 2.0
+		# 滞后残影（受伤时金白色一瞬拖尾）
+		if show_lag and lag_ratio > ratio + 0.004:
+			var lw: float = maxf(inner_w * clampf(lag_ratio, 0.0, 1.0), 1.0)
+			draw_rect(Rect2(r + lw - 8.0 if lw > 8.0 else r, r, 8.0 if lw > 8.0 else lw, inner_h), Color(0.95, 0.82, 0.58, 0.55))
 		if ratio > 0.0:
-			var fw: float = maxf((w - 4.0) * ratio, 1.0)
-			draw_rect(Rect2(2.0, 2.0, fw, h - 4.0), fill_color)
-			draw_rect(Rect2(2.0, 2.0, fw, maxf((h - 4.0) * 0.35, 1.0)), Color(1.0, 1.0, 1.0, 0.16))
-		draw_rect(Rect2(0.0, 0.0, w, h), border_color, false, 1.5)
+			var fw: float = maxf(inner_w * ratio, 1.5)
+			var x0: float = r
+			# 主填充
+			draw_rect(Rect2(x0, r, fw, inner_h), fill_color)
+			# 下半部压暗（营造圆柱光感）
+			draw_rect(Rect2(x0, r + inner_h * 0.58, fw, inner_h * 0.42), Color(fill_color_dark.r, fill_color_dark.g, fill_color_dark.b, 0.62))
+			# 顶部高光带 + 最亮细线
+			draw_rect(Rect2(x0, r, fw, maxf(inner_h * 0.26, 1.0)), Color(1.0, 1.0, 1.0, 0.22))
+			draw_rect(Rect2(x0, r + 1.0, fw, 1.0), Color(1.0, 0.96, 0.88, 0.42))
+			# 底部反光
+			draw_rect(Rect2(x0, r + inner_h - 2.0, fw, 1.0), Color(fill_color.lightened(0.35), 0.5))
+			# 端头亮点（满格发光）
+			draw_rect(Rect2(x0 + fw - 2.0, r, 2.0, inner_h), Color(1.0, 0.95, 0.82, 0.75))
+			# 斜向流光纹理
+			for i in range(1, int(fw / 26.0) + 1):
+				var sx: float = x0 + float(i) * 26.0
+				if sx < x0 + fw - 3.0:
+					draw_line(Vector2(sx, r + 1.0), Vector2(sx - 5.0, r + inner_h - 1.0), Color(0.0, 0.0, 0.0, 0.10), 1.0)
+		# 刻度（内嵌细线）
+		if segment_count > 1:
+			for i in range(1, segment_count):
+				var tx: float = r + inner_w * float(i) / float(segment_count)
+				draw_line(Vector2(tx, r), Vector2(tx, h - r), Color(0.0, 0.0, 0.0, 0.42), 1.2)
+				draw_line(Vector2(tx + 1.0, r), Vector2(tx + 1.0, h - r), Color(1.0, 0.95, 0.86, 0.06), 1.0)
+		# 金属包边：外暗线 + 内亮线 + 四角钉
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.0, 0.85), false, 1.0)
+		draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), border_color, false, 1.6)
+		draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), Color(1.0, 0.93, 0.78, 0.16), false, 1.0)
+		draw_rect(Rect2(1.5, 1.5, w - 3.0, 1.0), Color(1.0, 0.95, 0.84, 0.35))
+		draw_circle(Vector2(5.0, 5.0), 1.6, Color(UiTheme.GOLD_BRIGHT, 0.85))
+		draw_circle(Vector2(w - 5.0, 5.0), 1.6, Color(UiTheme.GOLD_BRIGHT, 0.85))
+		draw_circle(Vector2(5.0, h - 5.0), 1.6, Color(UiTheme.GOLD_BRIGHT, 0.85))
+		draw_circle(Vector2(w - 5.0, h - 5.0), 1.6, Color(UiTheme.GOLD_BRIGHT, 0.85))
 
 
-## 醉意条：5 档刻度 20 / 40 / 60 / 85 / 100，颜色随醉意由冷青向酒红过渡。
+## 醉意条：5 档刻度 20 / 40 / 60 / 85 / 100；五段色带 + 游标 + 刻度数字；酒液随醉意由青转金再转酒红。
 class IntoxBar extends Control:
 	var value: float = 0.0
+	var shown: float = 0.0
+	var time: float = 0.0
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		custom_minimum_size = Vector2(0, 44)
 
+	func _process(delta: float) -> void:
+		time += delta
+		if absf(shown - value) > 0.05:
+			shown = lerpf(shown, value, clampf(delta * 8.0, 0.0, 1.0))
+			queue_redraw()
+		elif not is_equal_approx(shown, value):
+			shown = value
+
 	func _fill_color() -> Color:
 		var t: float = clampf(value / 100.0, 0.0, 1.0)
-		var low := Color("#5C7A80").lerp(Color("#B08D57"), clampf(t * 2.0, 0.0, 1.0))
-		return low.lerp(Color("#8C2F32"), clampf((t - 0.5) * 2.0, 0.0, 1.0))
+		var low := Color("#5C7A80").lerp(Color("#C9A14A"), clampf(t * 2.2, 0.0, 1.0))
+		return low.lerp(Color("#A8363A"), clampf((t - 0.5) * 2.1, 0.0, 1.0))
 
 	func _draw() -> void:
 		var w: float = maxf(size.x, 1.0)
-		var bar_h: float = 22.0
-		draw_rect(Rect2(0.0, 0.0, w, bar_h), Color(0.04, 0.04, 0.04, 0.82))
-		var ratio: float = clampf(value / 100.0, 0.0, 1.0)
-		if ratio > 0.0:
-			var fw: float = maxf((w - 4.0) * ratio, 1.0)
-			draw_rect(Rect2(2.0, 2.0, fw, bar_h - 4.0), _fill_color())
-			draw_rect(Rect2(2.0, 2.0, fw, 4.0), Color(1.0, 1.0, 1.0, 0.16))
-		# 档位刻度
-		for tick in TIER_TICKS:
-			var tx: float = 2.0 + (w - 4.0) * float(tick) / 100.0
-			draw_line(Vector2(tx, 0.0), Vector2(tx, bar_h), Color(0.91, 0.894, 0.847, 0.55), 1.5)
-		draw_rect(Rect2(0.0, 0.0, w, bar_h), Color(0.69, 0.55, 0.34, 0.65), false, 1.5)
-		# 刻度数字
-		var f: Font = get_theme_default_font()
+		var bar_h: float = 24.0
+		var r: float = 2.0
+		var inner_w: float = w - r * 2.0
+		# 槽底：墨漆 + 内阴影
+		draw_rect(Rect2(0.0, 0.0, w, bar_h), Color(0.012, 0.013, 0.015, 0.96))
+		draw_rect(Rect2(r, r, inner_w, bar_h - r * 2.0), Color(0.045, 0.05, 0.055, 0.92))
+		draw_rect(Rect2(r, r, inner_w, 3.0), Color(0.0, 0.0, 0.0, 0.5))
+		# 五档底色色带（极淡，标示档位）
+		var bounds: Array = [0.0, 20.0, 40.0, 60.0, 85.0, 100.0]
+		for i in range(5):
+			var xa: float = r + inner_w * float(bounds[i]) / 100.0
+			var xb: float = r + inner_w * float(bounds[i + 1]) / 100.0
+			var tc: Color = TIER_COLORS[i] if i < TIER_COLORS.size() else UiTheme.GOLD
+			draw_rect(Rect2(xa, r, xb - xa, bar_h - r * 2.0), Color(tc, 0.10 + 0.03 * float(i)))
+		# 酒液填充
+		var ratio: float = clampf(shown / 100.0, 0.0, 1.0)
+		if ratio > 0.001:
+			var fw: float = maxf(inner_w * ratio, 2.0)
+			var fill := _fill_color()
+			draw_rect(Rect2(r, r, fw, bar_h - r * 2.0), fill)
+			# 下半压暗
+			draw_rect(Rect2(r, r + (bar_h - r * 2.0) * 0.60, fw, (bar_h - r * 2.0) * 0.40), Color(fill.darkened(0.45), 0.65))
+			# 顶部高光
+			draw_rect(Rect2(r, r, fw, 4.0), Color(1.0, 1.0, 1.0, 0.20))
+			draw_rect(Rect2(r, r + 1.0, fw, 1.0), Color(1.0, 0.96, 0.86, 0.42))
+			# 酒面波动（游标左侧的小波峰）
+			var wave_x: float = r + fw
+			for k in range(3):
+				var wy: float = r + 5.0 + float(k) * 4.5
+				draw_circle(Vector2(wave_x - 5.0 - float(k) * 3.0, wy + sin(time * 2.4 + float(k)) * 0.8), 1.3, Color(1.0, 0.95, 0.82, 0.55))
+			# 游标：细竖亮点 + 顶部小菱形
+			draw_line(Vector2(wave_x - 1.0, r), Vector2(wave_x - 1.0, bar_h - r), Color(1.0, 0.95, 0.82, 0.9), 2.0)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(wave_x - 1.0, r - 4.0), Vector2(wave_x + 4.0, bar_h - 3.0),
+				Vector2(wave_x - 1.0, bar_h), Vector2(wave_x - 6.0, bar_h - 3.0),
+			]), Color(0.98, 0.88, 0.64, 0.95))
+		# 档位刻度（带金钉与小三角）
+		for tick_v in TIER_TICKS:
+			var tv: float = float(tick_v)
+			var tx: float = r + inner_w * tv / 100.0
+			draw_line(Vector2(tx, r), Vector2(tx, bar_h - r), Color(0.91, 0.894, 0.847, 0.55), 1.5)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(tx, r + 1.0), Vector2(tx - 3.0, r + 5.0), Vector2(tx, r + 9.0), Vector2(tx + 3.0, r + 5.0),
+			]), Color(0.90, 0.84, 0.70, 0.80))
+		# 金属包边
+		draw_rect(Rect2(0.0, 0.0, w, bar_h), Color(0.0, 0.0, 0.0, 0.85), false, 1.0)
+		draw_rect(Rect2(1.0, 1.0, w - 2.0, bar_h - 2.0), Color(UiTheme.GOLD, 0.72), false, 1.6)
+		draw_rect(Rect2(2.0, 2.0, w - 4.0, bar_h - 4.0), Color(1.0, 0.93, 0.78, 0.15), false, 1.0)
+		draw_rect(Rect2(1.5, 1.5, w - 3.0, 1.0), Color(1.0, 0.96, 0.86, 0.35))
+		draw_circle(Vector2(5.0, 5.0), 1.6, Color(UiTheme.GOLD_BRIGHT, 0.85))
+		draw_circle(Vector2(w - 5.0, 5.0), 1.6, Color(UiTheme.GOLD_BRIGHT, 0.85))
+		# 刻度数字（楷体）
+		var f: Font = UiTheme.font_bold()
 		if f != null:
-			for tick in TIER_TICKS:
-				var tx2: float = 2.0 + (w - 4.0) * float(tick) / 100.0
-				var label_text: String = str(int(tick))
+			for tick_v in TIER_TICKS:
+				var tv2: float = float(tick_v)
+				var tx2: float = r + inner_w * tv2 / 100.0
+				var label_text: String = str(int(tv2))
 				var tw: float = f.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 				var lx: float = clampf(tx2 - tw * 0.5, 0.0, w - tw)
-				draw_string(f, Vector2(lx, bar_h + 16.0), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.604, 0.639, 0.639, 0.95))
+				draw_string(f, Vector2(lx, bar_h + 16.0), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.68, 0.71, 0.70, 0.95))
 
 
-## 酒葫芦图标：按醉意比例在葫芦内画出酒液。
+## 酒葫芦图标：葫芦内酒液随醉意上升，金线描边、红绳系腰、木塞、高光与晃动。
 class GourdIcon extends Control:
 	var fill_ratio: float = 0.0
+	var time: float = 0.0
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		custom_minimum_size = Vector2(48, 62)
+		custom_minimum_size = Vector2(58, 74)
+
+	func _process(delta: float) -> void:
+		if visible:
+			time += delta
+			queue_redraw()
 
 	func _draw() -> void:
 		var w: float = maxf(size.x, 1.0)
 		var h: float = maxf(size.y, 1.0)
 		var cx: float = w * 0.5
-		var r_big: float = w * 0.40
-		var cy_big: float = h - r_big - 2.0
-		var r_small: float = w * 0.26
-		var cy_small: float = cy_big - r_big * 0.86 - r_small * 0.5
-		var body := Color(0.075, 0.075, 0.07, 0.95)
-		var gold := Color(0.69, 0.553, 0.341, 0.8)
-		# 葫芦身
-		draw_circle(Vector2(cx, cy_big), r_big, body)
+		var r_big: float = w * 0.375
+		var cy_big: float = h - r_big - 3.0
+		var r_small: float = w * 0.255
+		var cy_small: float = cy_big - r_big * 0.90 - r_small * 0.45
+		var body := Color(0.10, 0.105, 0.10, 0.97)
+		var body_hi := Color(0.30, 0.28, 0.22, 0.97)
+		var gold := Color(0.76, 0.61, 0.38, 0.92)
+		var gold_dim := Color(0.46, 0.36, 0.21, 0.9)
+		# 投影
+		draw_circle(Vector2(cx + 1.5, cy_big + 2.5), r_big * 1.02, Color(0.0, 0.0, 0.0, 0.45))
+		# 葫芦身（带釉面渐层）
+		for i in range(4):
+			var t: float = float(i) / 3.0
+			draw_circle(Vector2(cx, cy_big), r_big * (1.0 - t * 0.07), body.lerp(body_hi, t * 0.16))
+		# 小肚
 		draw_circle(Vector2(cx, cy_small), r_small, body)
-		draw_rect(Rect2(cx - 5.0, cy_small - r_small - 9.0, 10.0, 13.0), body)
-		# 酒液（小圆随醉意上升）
+		draw_circle(Vector2(cx - r_small * 0.18, cy_small - r_small * 0.18), r_small * 0.62, body.lerp(body_hi, 0.26))
+		# 葫芦嘴（颈）
+		draw_rect(Rect2(cx - w * 0.085, cy_small - r_small - h * 0.15, w * 0.17, h * 0.19), body)
+		draw_rect(Rect2(cx - w * 0.085, cy_small - r_small - h * 0.15, w * 0.05, h * 0.19), body_hi)
+		# 酒液（按比例填满大肚和小肚）
 		var ratio: float = clampf(fill_ratio, 0.0, 1.0)
-		if ratio > 0.01:
-			var inner_r: float = r_big * 0.62
-			var inner_cy: float = lerpf(cy_big + r_big * 0.30, cy_big - r_big * 0.30, ratio)
-			draw_circle(Vector2(cx, inner_cy), inner_r, Color(0.549, 0.184, 0.196, 0.9))
-		# 描边与塞子
-		draw_arc(Vector2(cx, cy_big), r_big, 0.0, TAU, 32, gold, 2.0)
-		draw_arc(Vector2(cx, cy_small), r_small, 0.0, TAU, 24, gold, 2.0)
-		draw_rect(Rect2(cx - 6.0, cy_small - r_small - 12.0, 12.0, 9.0), Color(0.69, 0.553, 0.341, 0.9))
+		if ratio > 0.02:
+			var sway: float = sin(time * 1.6) * 1.2 * ratio
+			# 小肚酒液
+			if ratio > 0.62:
+				var rr2: float = clampf((ratio - 0.62) / 0.38, 0.0, 1.0)
+				draw_circle(Vector2(cx + sway * 0.5, cy_small + r_small * (1.0 - rr2) * 0.6), r_small * 0.72, Color(0.62, 0.22, 0.22, 0.85))
+			# 大肚酒液：水平液面裁剪（用弧线）
+			var liq_top: float = cy_big + r_big * (1.0 - ratio * 1.62)
+			var liq_r: float = r_big * 0.78
+			if ratio > 0.42:
+				liq_top = cy_big - r_big * ((ratio - 0.42) / 0.58) * 0.55
+			var pts := PackedVector2Array()
+			var half_w: float = sqrt(maxf(liq_r * liq_r - 0.0, 1.0))
+			pts.append(Vector2(cx - liq_r * 0.96 + sway, maxf(liq_top, cy_big - liq_r * 0.8)))
+			pts.append(Vector2(cx + liq_r * 0.96 + sway, maxf(liq_top, cy_big - liq_r * 0.8)))
+			for k in range(13):
+				var a: float = float(k) / 12.0 * PI
+				pts.append(Vector2(cx + cos(a) * liq_r + sway * 0.3, cy_big + sin(a) * liq_r))
+			draw_colored_polygon(pts, Color(0.59, 0.19, 0.20, 0.88))
+			# 液面高光弧
+			var ly: float = maxf(liq_top, cy_big - liq_r * 0.8)
+			draw_line(Vector2(cx - liq_r * 0.86 + sway, ly + 1.0), Vector2(cx + liq_r * 0.86 + sway, ly + 1.0), Color(0.95, 0.72, 0.56, 0.55), 1.8)
+			draw_circle(Vector2(cx - liq_r * 0.34 + sway * 1.4, cy_big + r_big * 0.22), r_big * 0.20, Color(0.82, 0.40, 0.32, 0.30))
+			# 气泡
+			for i in range(3):
+				var by: float = cy_big + r_big * 0.5 - fposmod(time * (6.0 + float(i) * 2.0) + float(i) * 9.0, r_big * 0.9)
+				draw_circle(Vector2(cx + (float(i) - 1.0) * r_big * 0.32, by), 1.4, Color(0.95, 0.80, 0.62, 0.55))
+		# 金线描边（双线）
+		draw_arc(Vector2(cx, cy_big), r_big, 0.0, TAU, 40, gold, 2.4)
+		draw_arc(Vector2(cx, cy_big), r_big - 3.0, 0.3, 2.2, 24, Color(gold, 0.28), 1.2)
+		draw_arc(Vector2(cx, cy_small), r_small, 0.0, TAU, 30, gold, 2.2)
+		# 腰绳（红绳 + 金结）
+		var wy: float = cy_small + r_small * 0.82
+		draw_line(Vector2(cx - r_small * 0.92, wy), Vector2(cx + r_small * 0.96, wy), Color(0.66, 0.16, 0.17, 0.96), 3.2)
+		draw_line(Vector2(cx - r_small * 0.92, wy - 1.0), Vector2(cx + r_small * 0.96, wy - 1.0), Color(0.86, 0.36, 0.30, 0.55), 1.0)
+		draw_circle(Vector2(cx + r_small * 0.55, wy), 2.6, Color(0.86, 0.68, 0.38, 0.95))
+		draw_line(Vector2(cx + r_small * 0.60, wy + 2.0), Vector2(cx + r_small * 0.74, wy + 12.0), Color(0.66, 0.16, 0.17, 0.9), 2.0)
+		# 釉面高光
+		draw_arc(Vector2(cx - r_big * 0.26, cy_big - r_big * 0.24), r_big * 0.60, -2.5, -1.15, 12, Color(0.95, 0.93, 0.84, 0.36), 2.6)
+		draw_circle(Vector2(cx - r_big * 0.46, cy_big - r_big * 0.40), r_big * 0.10, Color(1.0, 0.96, 0.86, 0.5))
+		draw_arc(Vector2(cx - r_small * 0.28, cy_small - r_small * 0.26), r_small * 0.56, -2.4, -1.2, 10, Color(0.95, 0.93, 0.84, 0.30), 2.0)
+		# 木塞 + 金环
+		draw_rect(Rect2(cx - w * 0.115, cy_small - r_small - h * 0.20, w * 0.23, h * 0.085), Color(0.36, 0.25, 0.15, 0.98))
+		draw_rect(Rect2(cx - w * 0.115, cy_small - r_small - h * 0.20, w * 0.23, h * 0.025), Color(0.60, 0.45, 0.28, 0.95))
+		draw_rect(Rect2(cx - w * 0.13, cy_small - r_small - h * 0.155, w * 0.26, h * 0.03), gold_dim)
+		# 满醉时顶部酒气
+		if ratio > 0.80:
+			var t_a: float = (ratio - 0.80) / 0.20
+			for i in range(3):
+				var ph: float = time * 1.3 + float(i) * 1.8
+				var sx: float = cx + sin(ph) * 5.0
+				var sy: float = cy_small - r_small - h * 0.22 - float(i) * 3.0
+				draw_circle(Vector2(sx, sy - fposmod(time * 8.0 + float(i) * 6.0, 12.0)), 2.4 + float(i) * 0.4, Color(0.95, 0.80, 0.55, 0.20 * t_a))
 
 
-## 屏幕边缘效果：常驻暗角 + 醉意酒色晕影 / 泛色 + 报应暗记红边脉动。
+## 菸劇字幕左侧小葫芦图标（剪影 + 金线 + 酒气）。
+class SysGourd extends Control:
+	var time: float = 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(30, 38)
+
+	func _process(delta: float) -> void:
+		if visible:
+			time += delta
+			queue_redraw()
+
+	func _draw() -> void:
+		var w: float = maxf(size.x, 1.0)
+		var h: float = maxf(size.y, 1.0)
+		var cx: float = w * 0.5
+		var r_big: float = w * 0.36
+		var cy_big: float = h - r_big - 3.0
+		var r_small: float = w * 0.25
+		var cy_small: float = cy_big - r_big * 0.95 - r_small * 0.35
+		var gold := Color(0.78, 0.63, 0.40, 0.95)
+		draw_circle(Vector2(cx, cy_big), r_big, Color(0.09, 0.09, 0.085, 0.98))
+		draw_circle(Vector2(cx, cy_small), r_small, Color(0.12, 0.11, 0.10, 0.98))
+		draw_rect(Rect2(cx - 2.5, cy_small - r_small - 7.0, 5.0, 8.0), Color(0.12, 0.11, 0.10, 0.98))
+		draw_circle(Vector2(cx, cy_big + r_big * 0.2), r_big * 0.55, Color(0.55, 0.18, 0.19, 0.85))
+		draw_arc(Vector2(cx, cy_big), r_big, 0.0, TAU, 24, gold, 1.8)
+		draw_arc(Vector2(cx, cy_small), r_small, 0.0, TAU, 18, gold, 1.6)
+		draw_line(Vector2(cx - r_small * 0.9, cy_small + r_small * 0.8), Vector2(cx + r_small * 0.9, cy_small + r_small * 0.8), Color(0.66, 0.16, 0.17, 0.95), 2.0)
+		# 酒气
+		for i in range(2):
+			var ph: float = time * 1.2 + float(i) * 1.6
+			var py: float = cy_small - r_small - 10.0 - fposmod(time * 5.0 + float(i) * 4.0, 8.0)
+			draw_circle(Vector2(cx + sin(ph) * 3.0, py), 1.8, Color(0.92, 0.80, 0.58, 0.35))
+
+
+## 键帽小徽标：画一个金边框的「F」键。
+class Keycap extends Control:
+	var key_text: String = "F"
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(30, 30)
+
+	func _draw() -> void:
+		var w: float = maxf(size.x, 1.0)
+		var h: float = maxf(size.y, 1.0)
+		var s: float = minf(w, h)
+		var o := Vector2((w - s) * 0.5, (h - s) * 0.5)
+		draw_rect(Rect2(o.x, o.y + 2.0, s, s), Color(0.0, 0.0, 0.0, 0.55))
+		draw_rect(Rect2(o.x, o.y, s, s), Color(0.16, 0.14, 0.12, 0.98))
+		draw_rect(Rect2(o.x + 1.0, o.y + 1.0, s - 2.0, s * 0.42), Color(1.0, 0.93, 0.80, 0.10))
+		draw_rect(Rect2(o.x + 0.5, o.y + 0.5, s - 1.0, s - 1.0), Color(UiTheme.GOLD_BRIGHT, 0.92), false, 1.6)
+		draw_rect(Rect2(o.x + 3.0, o.y + 3.0, s - 6.0, s - 6.0), Color(UiTheme.GOLD, 0.28), false, 1.0)
+		var f: Font = UiTheme.font_bold()
+		if f != null:
+			var fs: int = int(s * 0.54)
+			var tw: float = f.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var asc: float = f.get_ascent(fs)
+			draw_string(f, Vector2(o.x + (s - tw) * 0.5, o.y + s * 0.5 + asc * 0.5 - 1.5), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.95, 0.86, 0.66, 0.98))
+
+
+## 朱砂报应徽标：倒计时文字下方的红印底/脉冲边（自绘）。
+class RetributionBadge extends Control:
+	var time: float = 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		if visible:
+			time += delta
+			queue_redraw()
+
+	func _draw() -> void:
+		var w: float = maxf(size.x, 1.0)
+		var h: float = maxf(size.y, 1.0)
+		if w < 20.0 or h < 10.0:
+			return
+		var pulse: float = 0.5 + 0.5 * sin(time * 4.2)
+		# 墨底渐隐胶囊
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.09, 0.025, 0.025, 0.72 + 0.08 * pulse))
+		draw_rect(Rect2(0.0, 0.0, w, h * 0.45), Color(0.30, 0.06, 0.06, 0.18))
+		# 上下红边脉动
+		var edge := Color(0.86, 0.28, 0.22, 0.55 + 0.40 * pulse)
+		draw_rect(Rect2(0.0, 0.0, w, 2.0), edge)
+		draw_rect(Rect2(0.0, h - 2.0, w, 2.0), edge)
+		draw_rect(Rect2(0.0, 0.0, 3.0, h), Color(edge, 0.8))
+		draw_rect(Rect2(w - 3.0, 0.0, 3.0, h), Color(edge, 0.8))
+		draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), Color(0.95, 0.55, 0.42, 0.35 + 0.3 * pulse), false, 1.2)
+		# 左右朱砂印角（小方块回纹）
+		for side in [0, 1]:
+			var ox: float = 8.0 if side == 0 else w - 26.0
+			var oy: float = h * 0.5 - 9.0
+			draw_rect(Rect2(ox, oy, 18.0, 18.0), Color(0.75, 0.20, 0.16, 0.85))
+			draw_rect(Rect2(ox + 2.5, oy + 2.5, 13.0, 13.0), Color(0.96, 0.90, 0.80, 0.55), false, 1.4)
+			draw_rect(Rect2(ox + 6.5, oy + 6.5, 5.0, 5.0), Color(0.96, 0.90, 0.80, 0.65))
+		# 两侧向内的红晕
+		for i in range(5):
+			var t: float = float(i) / 5.0
+			draw_rect(Rect2(26.0 + t * 16.0, 0.0, 4.0, h), Color(0.70, 0.15, 0.14, 0.10 * (1.0 - t) * (0.6 + 0.4 * pulse)))
+			draw_rect(Rect2(w - 26.0 - t * 16.0 - 4.0, 0.0, 4.0, h), Color(0.70, 0.15, 0.14, 0.10 * (1.0 - t) * (0.6 + 0.4 * pulse)))
+
+
+## 屏幕边缘效果：常驻暗角 + 醉意酒色晕影/泛色 + 报应暗记红边脉动。
 class Vignette extends Control:
 	var time: float = 0.0
 	var intoxication: float = 0.0
@@ -167,18 +441,28 @@ class Vignette extends Control:
 		var h: float = size.y
 		if w <= 2.0 or h <= 2.0:
 			return
-		# 常驻暗角
-		_edge(Color(0.0, 0.0, 0.0, 0.50), 0.15, 12)
+		# 常驻暗角（双层，外层更宽柔）
+		_edge(Color(0.0, 0.0, 0.0, 0.44), 0.21, 14)
+		_edge(Color(0.0, 0.0, 0.0, 0.26), 0.10, 10)
+		# 顶部与底部轻微墨晕（画面压边）
+		for i in range(5):
+			var t: float = float(i) / 5.0
+			draw_rect(Rect2(0.0, 0.0, w, h * 0.035 * (1.0 - t)), Color(0.0, 0.0, 0.0, 0.06 * (1.0 - t)))
+			draw_rect(Rect2(0.0, h - h * 0.05 * (1.0 - t), w, h * 0.05 * (1.0 - t)), Color(0.0, 0.0, 0.0, 0.07 * (1.0 - t)))
 		# 醉意高时酒色晕影（半醉及以上）
 		if intoxication >= 40.0:
 			var ratio: float = clampf((intoxication - 40.0) / 60.0, 0.0, 1.0)
-			_edge(Color(0.545, 0.184, 0.196, 0.12 + 0.20 * ratio), 0.12 + 0.10 * ratio, 14)
-			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.42, 0.20, 0.12, 0.035 + 0.05 * ratio))
-		# 报应暗记：红边脉动 + 八角轻微泛红
+			_edge(Color(0.545, 0.184, 0.196, 0.11 + 0.19 * ratio), 0.13 + 0.10 * ratio, 14)
+			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.42, 0.20, 0.12, 0.03 + 0.045 * ratio))
+			# 醉意波纹（缓慢脉动的酒色外圈）
+			var pulse: float = 0.5 + 0.5 * sin(time * 1.1)
+			_edge(Color(0.62, 0.24, 0.20, 0.05 + 0.10 * ratio * pulse), 0.07 + 0.05 * ratio, 8)
+		# 报应暗记：红边脉动
 		if retribution:
-			var pulse: float = 0.5 + 0.5 * sin(time * 4.0)
-			_edge(Color(0.62, 0.12, 0.14, 0.22 + 0.20 * pulse), 0.10, 16)
-			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.55, 0.10, 0.12, 0.04 + 0.04 * pulse))
+			var pulse2: float = 0.5 + 0.5 * sin(time * 4.0)
+			_edge(Color(0.62, 0.12, 0.14, 0.20 + 0.22 * pulse2), 0.12, 16)
+			_edge(Color(0.85, 0.22, 0.18, 0.10 + 0.14 * pulse2), 0.06, 10)
+			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.55, 0.10, 0.12, 0.035 + 0.035 * pulse2))
 
 
 # ============================================================ 生命周期
@@ -225,45 +509,67 @@ func _ignore_mouse_recursive(node: Node) -> void:
 
 
 func _build_status_panel() -> void:
-	var panel := UiTheme.make_panel(Color(0.055, 0.055, 0.055, 0.72), Color(UiTheme.GOLD, 0.38), 1, 8, 14, 10)
+	var panel: PanelContainer = UiTheme.make_decor_panel_container(Color(0.058, 0.055, 0.052, 0.80), Color(UiTheme.GOLD, 0.72), 16, 12)
 	panel.name = "StatusPanel"
 	panel.anchor_left = 0.0
 	panel.anchor_right = 0.0
 	panel.anchor_top = 0.0
 	panel.anchor_bottom = 0.0
-	panel.offset_left = 24.0
-	panel.offset_top = 20.0
-	panel.offset_right = 440.0
-	panel.offset_bottom = 20.0
+	panel.offset_left = 22.0
+	panel.offset_top = 18.0
+	panel.offset_right = 466.0
+	panel.offset_bottom = 18.0
 	_root.add_child(panel)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 5)
 	panel.add_child(v)
 
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	v.add_child(top)
-	_level_label = UiTheme.make_label("Lv.1", 26, UiTheme.GOLD)
-	UiTheme.add_outline(_level_label, 5)
-	top.add_child(_level_label)
-	_name_label = UiTheme.make_label("—", 24, UiTheme.MOON)
-	UiTheme.add_outline(_name_label, 5)
+	# 等级徽章（金底墨字）
+	var lv_chip := PanelContainer.new()
+	lv_chip.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.72, 0.58, 0.36, 0.92), Color(UiTheme.GOLD_BRIGHT, 0.9), 1, 4, 10, 1))
+	lv_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(lv_chip)
+	_level_label = UiTheme.make_label("Lv.1", 22, UiTheme.INK_DEEP)
+	_level_label.add_theme_font_override("font", UiTheme.font_bold())
+	_level_label.add_theme_color_override("font_shadow_color", Color(1.0, 0.95, 0.85, 0.22))
+	_level_label.add_theme_constant_override("shadow_offset_x", 0)
+	_level_label.add_theme_constant_override("shadow_offset_y", 1)
+	lv_chip.add_child(_level_label)
+	_name_label = UiTheme.make_title_label("—", 28, UiTheme.MOON)
+	_name_label.add_theme_constant_override("outline_size", 3)
+	_name_label.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.75))
 	top.add_child(_name_label)
+	var sp0 := Control.new()
+	sp0.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp0)
+	# 右上角小回纹
+	var crest := CrestMark.new()
+	crest.custom_minimum_size = Vector2(22, 22)
+	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(crest)
 
 	var hp_row := HBoxContainer.new()
 	hp_row.add_theme_constant_override("separation", 8)
 	v.add_child(hp_row)
-	var hp_tag := UiTheme.make_label("生命", 17, UiTheme.MIST)
+	var hp_tag := UiTheme.make_label("气血", 17, Color("#E0B6A6"))
 	hp_tag.custom_minimum_size = Vector2(40, 0)
+	hp_tag.add_theme_font_override("font", UiTheme.font_bold())
 	UiTheme.add_outline(hp_tag, 4)
 	hp_row.add_child(hp_tag)
 	_hp_bar = StatBar.new()
-	_hp_bar.fill_color = Color("#8C2F32")
+	_hp_bar.fill_color = Color("#9E3438")
+	_hp_bar.fill_color_dark = Color("#4A1418")
+	_hp_bar.border_color = Color(0.78, 0.62, 0.38, 0.85)
 	_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hp_bar.custom_minimum_size = Vector2(0, 20)
 	hp_row.add_child(_hp_bar)
 	_hp_text = UiTheme.make_label("0 / 0", 17, UiTheme.MOON)
+	_hp_text.add_theme_font_override("font", UiTheme.font_bold())
 	_hp_text.custom_minimum_size = Vector2(112, 0)
 	_hp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UiTheme.add_outline(_hp_text, 4)
@@ -272,33 +578,54 @@ func _build_status_panel() -> void:
 	var mp_row := HBoxContainer.new()
 	mp_row.add_theme_constant_override("separation", 8)
 	v.add_child(mp_row)
-	var mp_tag := UiTheme.make_label("灵力", 17, UiTheme.MIST)
+	var mp_tag := UiTheme.make_label("灵力", 17, Color("#A8C8CE"))
 	mp_tag.custom_minimum_size = Vector2(40, 0)
+	mp_tag.add_theme_font_override("font", UiTheme.font_bold())
 	UiTheme.add_outline(mp_tag, 4)
 	mp_row.add_child(mp_tag)
 	_mp_bar = StatBar.new()
-	_mp_bar.fill_color = Color("#5C7A80")
+	_mp_bar.fill_color = Color("#3F6F7C")
+	_mp_bar.fill_color_dark = Color("#1B3A44")
+	_mp_bar.border_color = Color(0.60, 0.74, 0.78, 0.85)
 	_mp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_mp_bar.custom_minimum_size = Vector2(0, 20)
 	mp_row.add_child(_mp_bar)
 	_mp_text = UiTheme.make_label("0 / 0", 17, UiTheme.MOON)
+	_mp_text.add_theme_font_override("font", UiTheme.font_bold())
 	_mp_text.custom_minimum_size = Vector2(112, 0)
 	_mp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UiTheme.add_outline(_mp_text, 4)
 	mp_row.add_child(_mp_text)
 
 
+## 状态面板右上角的小回纹徽记。
+class CrestMark extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var s: float = minf(size.x, size.y)
+		if s < 8.0:
+			return
+		var c := Color(UiTheme.GOLD, 0.72)
+		var o: Vector2 = (size - Vector2(s, s)) * 0.5
+		draw_rect(Rect2(o.x, o.y, s, s), Color(c, 0.28), false, 1.4)
+		draw_rect(Rect2(o.x + 4.0, o.y + 4.0, s - 8.0, s - 8.0), c, false, 1.4)
+		draw_rect(Rect2(o.x + s * 0.5 - 2.5, o.y + s * 0.5 - 2.5, 5.0, 5.0), c)
+
+
 func _build_intox_panel() -> void:
-	var panel := UiTheme.make_panel(Color(0.055, 0.055, 0.055, 0.72), Color(UiTheme.GOLD, 0.38), 1, 8, 14, 10)
+	var panel: PanelContainer = UiTheme.make_decor_panel_container(Color(0.058, 0.055, 0.052, 0.80), Color(UiTheme.GOLD, 0.72), 14, 10)
 	panel.name = "IntoxPanel"
 	panel.anchor_left = 0.0
 	panel.anchor_right = 0.0
 	panel.anchor_top = 1.0
 	panel.anchor_bottom = 1.0
-	panel.offset_left = 24.0
-	panel.offset_right = 440.0
-	panel.offset_top = -122.0
-	panel.offset_bottom = -22.0
+	panel.offset_left = 22.0
+	panel.offset_right = 466.0
+	panel.offset_top = -134.0
+	panel.offset_bottom = -20.0
 	_root.add_child(panel)
 
 	var row := HBoxContainer.new()
@@ -310,19 +637,23 @@ func _build_intox_panel() -> void:
 	row.add_child(_gourd)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
+	v.add_theme_constant_override("separation", 4)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(v)
 
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	_intox_tier_label = UiTheme.make_label("醉意 · 清醒", 22, UiTheme.MOON)
-	UiTheme.add_outline(_intox_tier_label, 5)
+	_intox_tier_label = UiTheme.make_title_label("醉意 · 清醒", 24, UiTheme.MOON)
+	_intox_tier_label.add_theme_constant_override("outline_size", 3)
+	_intox_tier_label.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.8))
 	head.add_child(_intox_tier_label)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sp)
 	_intox_value_label = UiTheme.make_label("0 / 100", 18, UiTheme.MIST)
+	_intox_value_label.add_theme_font_override("font", UiTheme.font_bold())
+	_intox_value_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UiTheme.add_outline(_intox_value_label, 4)
 	head.add_child(_intox_value_label)
 
@@ -332,38 +663,68 @@ func _build_intox_panel() -> void:
 
 
 func _build_quest_panel() -> void:
-	_quest_panel = UiTheme.make_panel(Color(0.055, 0.055, 0.055, 0.72), Color(UiTheme.GOLD, 0.38), 1, 8, 14, 10)
+	_quest_panel = UiTheme.make_decor_panel_container(Color(0.060, 0.056, 0.050, 0.82), Color(UiTheme.GOLD, 0.70), 18, 14)
 	_quest_panel.name = "QuestPanel"
 	_quest_panel.anchor_left = 1.0
 	_quest_panel.anchor_right = 1.0
 	_quest_panel.anchor_top = 0.0
 	_quest_panel.anchor_bottom = 0.0
-	_quest_panel.offset_left = -404.0
-	_quest_panel.offset_right = -24.0
-	_quest_panel.offset_top = 20.0
-	_quest_panel.offset_bottom = 20.0
+	_quest_panel.offset_left = -420.0
+	_quest_panel.offset_right = -22.0
+	_quest_panel.offset_top = 18.0
+	_quest_panel.offset_bottom = 18.0
 	_root.add_child(_quest_panel)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
+	v.add_theme_constant_override("separation", 5)
 	_quest_panel.add_child(v)
 
-	var header := UiTheme.make_label("任务追踪", 18, UiTheme.GOLD)
-	UiTheme.add_outline(header, 4)
-	v.add_child(header)
-
-	_quest_title = UiTheme.make_label("", 23, UiTheme.MOON)
-	_quest_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UiTheme.add_outline(_quest_title, 5)
-	v.add_child(_quest_title)
-
-	_quest_meta = UiTheme.make_label("", 17, UiTheme.MIST)
-	UiTheme.add_outline(_quest_meta, 4)
+	var header_row := HBoxContainer.new()
+	header_row.add_theme_constant_override("separation", 8)
+	v.add_child(header_row)
+	var seal := SealTiny.new()
+	seal.custom_minimum_size = Vector2(24, 24)
+	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header_row.add_child(seal)
+	var header := UiTheme.make_title_label("任务追踪", 22, UiTheme.GOLD_BRIGHT)
+	header.add_theme_constant_override("outline_size", 3)
+	header.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.7))
+	header_row.add_child(header)
+	var sp_h := Control.new()
+	sp_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_row.add_child(sp_h)
+	_quest_meta = UiTheme.make_label("", 15, Color(UiTheme.GOLD, 0.85))
+	_quest_meta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	v.add_child(_quest_meta)
+
+	_quest_sep = UiTheme.make_divider(0, Color(UiTheme.GOLD, 0.55), true)
+	_quest_sep.custom_minimum_size = Vector2(0, 10)
+	v.add_child(_quest_sep)
+
+	_quest_title = UiTheme.make_title_label("", 25, UiTheme.MOON)
+	_quest_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quest_title.add_theme_constant_override("outline_size", 3)
+	_quest_title.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.75))
+	v.add_child(_quest_title)
 
 	_quest_obj_box = VBoxContainer.new()
 	_quest_obj_box.add_theme_constant_override("separation", 3)
 	v.add_child(_quest_obj_box)
+
+
+## 任务追踪小朱砂印。
+class SealTiny extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var s: float = minf(size.x, size.y)
+		if s < 8.0:
+			return
+		var o: Vector2 = (size - Vector2(s, s)) * 0.5
+		draw_rect(Rect2(o.x, o.y, s, s), Color(0.72, 0.20, 0.17, 0.95))
+		draw_rect(Rect2(o.x + 3.0, o.y + 3.0, s - 6.0, s - 6.0), Color(0.96, 0.90, 0.80, 0.62), false, 1.3)
+		draw_rect(Rect2(o.x + s * 0.36, o.y + s * 0.36, s * 0.28, s * 0.28), Color(0.96, 0.90, 0.80, 0.72))
 
 
 func _build_toast_box() -> void:
@@ -374,11 +735,11 @@ func _build_toast_box() -> void:
 	_toast_box.anchor_top = 0.0
 	_toast_box.anchor_bottom = 0.0
 	_toast_box.offset_left = -444.0
-	_toast_box.offset_right = -24.0
-	# 放在任务追踪面板下方，避免与任务追踪重叠（M1 整合调整）
-	_toast_box.offset_top = 440.0
-	_toast_box.offset_bottom = 440.0
+	_toast_box.offset_right = -22.0
+	_toast_box.offset_top = 410.0
+	_toast_box.offset_bottom = 410.0
 	_toast_box.add_theme_constant_override("separation", 8)
+	_toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_toast_box)
 
 
@@ -389,53 +750,122 @@ func _build_bottom_box() -> void:
 	_bottom_box.anchor_right = 0.5
 	_bottom_box.anchor_top = 1.0
 	_bottom_box.anchor_bottom = 1.0
-	_bottom_box.offset_left = -520.0
-	_bottom_box.offset_right = 520.0
-	_bottom_box.offset_top = -240.0
-	_bottom_box.offset_bottom = -26.0
+	_bottom_box.offset_left = -540.0
+	_bottom_box.offset_right = 540.0
+	_bottom_box.offset_top = -250.0
+	_bottom_box.offset_bottom = -24.0
 	_bottom_box.alignment = BoxContainer.ALIGNMENT_END
 	_bottom_box.add_theme_constant_override("separation", 10)
+	_bottom_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_bottom_box)
 
-	# 菸劇字幕条
-	_sys_panel = UiTheme.make_panel(Color(0.05, 0.05, 0.05, 0.82), Color(UiTheme.GOLD, 0.55), 1, 6, 18, 10)
+	# 菸劇字幕条（左侧小葫芦 + 楷体）
+	_sys_panel = PanelContainer.new()
+	_sys_panel.name = "SystemLinePanel"
+	_sys_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sys_panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.05, 0.047, 0.043, 0.86), Color(UiTheme.GOLD, 0.62), 1, 6, 14, 8))
 	_sys_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_bottom_box.add_child(_sys_panel)
+	var sys_row := HBoxContainer.new()
+	sys_row.add_theme_constant_override("separation", 10)
+	sys_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sys_panel.add_child(sys_row)
+	_sys_gourd = SysGourd.new()
+	_sys_gourd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sys_row.add_child(_sys_gourd)
 	_sys_label = UiTheme.make_label("", 23, UiTheme.MOON)
-	_sys_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sys_panel.add_child(_sys_label)
+	_sys_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_sys_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_sys_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UiTheme.add_outline(_sys_label, 3, Color(0.03, 0.03, 0.03, 0.8))
+	sys_row.add_child(_sys_label)
+	var sys_tail := OrnamentTail.new()
+	sys_tail.custom_minimum_size = Vector2(16, 16)
+	sys_tail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sys_row.add_child(sys_tail)
 	_sys_panel.visible = false
 
-	# 交互提示
-	_hint_panel = UiTheme.make_panel(Color(0.05, 0.05, 0.05, 0.8), Color(UiTheme.TEAL, 0.7), 1, 6, 18, 8)
+	# 交互提示（宣纸底 + 键帽 + 楷体）
+	_hint_panel = PanelContainer.new()
+	_hint_panel.name = "HintPanel"
+	_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hint_sb := UiTheme.make_sb(Color(0.055, 0.052, 0.046, 0.86), Color(UiTheme.GOLD, 0.55), 1, 6, 16, 8)
+	hint_sb.border_width_top = 1
+	hint_sb.border_width_bottom = 1
+	hint_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.4)
+	hint_sb.shadow_size = 8
+	hint_sb.shadow_offset = Vector2(0, 3)
+	_hint_panel.add_theme_stylebox_override("panel", hint_sb)
 	_hint_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_bottom_box.add_child(_hint_panel)
+	var hint_row := HBoxContainer.new()
+	hint_row.add_theme_constant_override("separation", 10)
+	hint_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_panel.add_child(hint_row)
+	_hint_keycap = Keycap.new()
+	_hint_keycap.key_text = "F"
+	_hint_keycap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hint_row.add_child(_hint_keycap)
 	_hint_label = UiTheme.make_label("", 22, UiTheme.MOON)
-	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_panel.add_child(_hint_label)
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_hint_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UiTheme.add_outline(_hint_label, 3, Color(0.03, 0.03, 0.03, 0.8))
+	hint_row.add_child(_hint_label)
 	_hint_panel.visible = false
 
 
+## 字幕条右侧收尾装饰（小菱形 + 短线）。
+class OrnamentTail extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var s: float = minf(size.x, size.y)
+		if s < 6.0:
+			return
+		var c := Color(UiTheme.GOLD, 0.75)
+		var cy: float = size.y * 0.5
+		draw_colored_polygon(PackedVector2Array([Vector2(2.0, cy - 4.0), Vector2(7.0, cy), Vector2(2.0, cy + 4.0), Vector2(-3.0, cy)]), c)
+		draw_line(Vector2(9.0, cy), Vector2(size.x, cy), Color(c, 0.45), 1.2)
+
+
 func _build_ret_label() -> void:
-	_ret_label = UiTheme.make_label("", 23, Color("#E07A6A"))
+	_ret_label = UiTheme.make_label("", 22, Color("#F0B4A2"))
 	_ret_label.name = "RetributionLabel"
+	_ret_label.add_theme_font_override("font", UiTheme.font_bold())
 	_ret_label.anchor_left = 0.5
 	_ret_label.anchor_right = 0.5
 	_ret_label.anchor_top = 0.0
 	_ret_label.anchor_bottom = 0.0
-	_ret_label.offset_left = -420.0
-	_ret_label.offset_right = 420.0
-	_ret_label.offset_top = 16.0
-	_ret_label.offset_bottom = 52.0
+	_ret_label.offset_left = -400.0
+	_ret_label.offset_right = 400.0
+	_ret_label.offset_top = 18.0
+	_ret_label.offset_bottom = 54.0
 	_ret_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UiTheme.add_outline(_ret_label, 6)
-	_ret_label.visible = false
+	_ret_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ret_label.add_theme_color_override("font_shadow_color", Color(0.25, 0.0, 0.0, 0.8))
+	_ret_label.add_theme_constant_override("shadow_offset_x", 0)
+	_ret_label.add_theme_constant_override("shadow_offset_y", 2)
+	UiTheme.add_outline(_ret_label, 5, Color(0.16, 0.02, 0.02, 0.92))
+	_ret_panel = RetributionBadge.new()
+	_ret_panel.name = "RetributionBadge"
+	_ret_panel.anchor_left = 0.5
+	_ret_panel.anchor_right = 0.5
+	_ret_panel.anchor_top = 0.0
+	_ret_panel.anchor_bottom = 0.0
+	_ret_panel.offset_left = -430.0
+	_ret_panel.offset_right = 430.0
+	_ret_panel.offset_top = 16.0
+	_ret_panel.offset_bottom = 58.0
+	_ret_panel.visible = false
+	_root.add_child(_ret_panel)
 	_root.add_child(_ret_label)
+	_ret_label.visible = false
 
 
 # ============================================================ 对外方法
 
-## 右上角 Toast（排队，最多同时 5 条）。
+## 右上角 Toast（排队，最多同时 5 条）：墨色底 + 金线 + 淡入淡出。
 func show_toast(text: String, duration: float = 2.5) -> void:
 	_ensure_built()
 	if text.strip_edges() == "" or not is_inside_tree():
@@ -446,25 +876,68 @@ func show_toast(text: String, duration: float = 2.5) -> void:
 		oldest.queue_free()
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.055, 0.055, 0.055, 0.9), Color(UiTheme.GOLD, 0.6), 1, 6, 14, 8))
+	var sb := UiTheme.make_sb(Color(0.052, 0.050, 0.046, 0.92), Color(UiTheme.GOLD, 0.68), 1, 6, 16, 9)
+	sb.border_width_left = 3
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(0, 3)
+	panel.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(row)
+	var mark := ToastMark.new()
+	mark.custom_minimum_size = Vector2(8, 8)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(mark)
 	var lbl := UiTheme.make_label(text, 20, UiTheme.MOON)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.custom_minimum_size = Vector2(360, 0)
-	panel.add_child(lbl)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.custom_minimum_size = Vector2(340, 0)
+	row.add_child(lbl)
 	panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	panel.position.x = 18.0
 	_toast_box.add_child(panel)
 	var tw := create_tween()
+	tw.set_parallel(true)
 	tw.tween_property(panel, "modulate:a", 1.0, 0.15)
+	tw.tween_property(panel, "position:x", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(false)
 	tw.tween_interval(maxf(duration, 0.2))
 	tw.tween_property(panel, "modulate:a", 0.0, 0.35)
 	tw.tween_callback(panel.queue_free)
+
+
+## Toast 左侧酒红小菱形标记。
+class ToastMark extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+
+	func _draw() -> void:
+		var c := Color(UiTheme.WINE_BRIGHT, 0.95)
+		var s: float = minf(size.x, size.y)
+		if s < 4.0:
+			return
+		var cy: float = size.y * 0.5
+		draw_colored_polygon(PackedVector2Array([Vector2(0.0, cy - 3.5), Vector2(3.5, cy), Vector2(0.0, cy + 3.5), Vector2(-3.5, cy)]), c)
+		draw_circle(Vector2(0.0, cy), 1.2, Color(1.0, 0.85, 0.75, 0.9))
 
 
 ## 底部交互提示；空串 = 隐藏。
 func set_interact_hint(text: String) -> void:
 	_ensure_built()
 	_hint_label.text = text
-	_hint_panel.visible = text.strip_edges() != ""
+	var show_it: bool = text.strip_edges() != ""
+	_hint_panel.visible = show_it
+	# 若提示不是「按 F」类，也可显示 F 键帽（默认按键为 F）；含其它键名时同步键帽文字
+	var key_text: String = "F"
+	if text.contains("空格"):
+		key_text = "空格"
+	elif text.contains("左键"):
+		key_text = "左键"
+	_hint_keycap.key_text = key_text
+	_hint_keycap.queue_redraw()
 
 
 ## 菸劇字幕条（底部居中，定时自动消失）。
@@ -472,6 +945,9 @@ func show_system_line(text: String, duration: float = 3.0) -> void:
 	_ensure_built()
 	_sys_label.text = "菸劇　" + text
 	_sys_panel.visible = true
+	_sys_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var tw := create_tween()
+	tw.tween_property(_sys_panel, "modulate:a", 1.0, 0.18)
 	_sys_left = maxf(duration, 0.2)
 
 
@@ -513,13 +989,13 @@ func refresh() -> void:
 	var tier_color := UiTheme.MOON
 	match tier_id:
 		"tipsy":
-			tier_color = Color("#D9C48A")
+			tier_color = Color("#E2CE94")
 		"half":
-			tier_color = Color("#D9A066")
+			tier_color = Color("#E2AA6E")
 		"drunk":
-			tier_color = Color("#D07A5E")
+			tier_color = Color("#E08A66")
 		"dead_drunk":
-			tier_color = Color("#E0605A")
+			tier_color = Color("#F07060")
 	_intox_tier_label.add_theme_color_override("font_color", tier_color)
 	# 任务追踪
 	_refresh_quest()
@@ -543,7 +1019,9 @@ func _refresh_quest() -> void:
 		_quest_title.text = "（暂无追踪任务）"
 		_quest_title.add_theme_color_override("font_color", UiTheme.MIST)
 		_quest_meta.text = ""
+		_quest_sep.visible = false
 		return
+	_quest_sep.visible = true
 	_quest_title.add_theme_color_override("font_color", UiTheme.MOON)
 	_quest_title.text = str(quest.get("title", "未命名任务"))
 	var chapter: int = _to_int(quest.get("chapter", 1), 1)
@@ -601,7 +1079,7 @@ func _connect_node_signal(node: Node, sig: String, handler: Callable) -> void:
 		node.connect(sig, handler)
 
 
-## 通用刷新入口：带默认值，可接收 0–4 个信号参数（不绑定参数，绑定会排在信号参数之后造成错位）。
+## 通用刷新入口：带默认值，可接收 0–4 个信号参数。
 func _on_any_signal(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null) -> void:
 	refresh()
 
@@ -655,12 +1133,41 @@ func _process(delta: float) -> void:
 	_overlay.intoxication = intox
 	_overlay.retribution = has_ret
 	_overlay.queue_redraw()
+	# 醉意自然消退不发信号（避免每帧重建面板），HUD 每帧直接同步醉意条与数值
+	if _intox_bar != null and is_instance_valid(_intox_bar):
+		if not is_equal_approx(float(_intox_bar.value), intox):
+			_intox_bar.value = intox
+			_intox_bar.queue_redraw()
+		var tier_id: String = "sober"
+		var tier_name: String = "清醒"
+		if gs != null:
+			var tv: Variant = gs.call("intoxication_tier")
+			if tv is Dictionary:
+				tier_name = str((tv as Dictionary).get("name", tier_name))
+				tier_id = str((tv as Dictionary).get("id", tier_id))
+		_intox_tier_label.text = "醉意 · %s" % tier_name
+		_intox_value_label.text = "%d / 100" % int(round(intox))
+		_gourd.fill_ratio = clampf(intox / 100.0, 0.0, 1.0)
+		_gourd.queue_redraw()
+		var tier_color := UiTheme.MOON
+		match tier_id:
+			"tipsy":
+				tier_color = Color("#E2CE94")
+			"half":
+				tier_color = Color("#E2AA6E")
+			"drunk":
+				tier_color = Color("#E08A66")
+			"dead_drunk":
+				tier_color = Color("#F07060")
+		_intox_tier_label.add_theme_color_override("font_color", tier_color)
 	if has_ret:
 		_ret_label.visible = true
+		_ret_panel.visible = true
 		var secs: int = int(ceil(maxf(remaining, 0.0)))
 		_ret_label.text = "报应暗记：%d 秒　按规矩行事，或去土地庙消账" % secs
 	else:
 		_ret_label.visible = false
+		_ret_panel.visible = false
 
 
 # ============================================================ 小工具

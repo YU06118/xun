@@ -4,9 +4,14 @@ extends Node2D
 ## 流程：_ready 隐藏自身 → Main 调 start_battle(config) → 生成战斗玩家与敌人 →
 ## 玩家 attack_requested 结算伤害（醉意加成/防御减伤/暴击/等级压制/酒类特攻）→
 ## 全灭敌人胜利 / 玩家死亡失败 → battle_finished(result) → 隐藏自身等待下一次。
-## 场地：1600×900 逻辑像素，程序化绘制（取 area 配色，缺省用暗色水墨调）。
+## 场地：1600×900 逻辑像素，按区域配色用 battle_scene_painter.gd 绘制精细夜景古村祠堂前
+## （星空月轮、远山屋脊剪影、陈氏宗祠、灯笼暖光、透视石板庭院、酒坛水洼落叶、暗角），
+## 叠加萤火/尘埃、挥砍弧光、命中剑气、击杀纸屑、攻击预警与带描边楷体伤害数字。
 
 const EnemyScript = preload("res://scripts/battle/battle_enemy.gd")
+const ScenePainter = preload("res://scripts/battle/battle_scene_painter.gd")
+const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
+const HeroPainter = preload("res://scripts/player/hero_painter.gd")
 
 signal battle_finished(result: Dictionary)
 
@@ -26,6 +31,8 @@ var _enemies: Array = []
 var _player: Node = null
 var _player_layer: Node2D = null
 var _enemy_layer: Node2D = null
+var _fx_layer: Node2D = null
+var _backdrop: Node2D = null
 var _fx: Array = []              # 伤害飘字：{pos, text, color, age, duration, size, drift}
 var _kills: int = 0
 var _total_exp: int = 0
@@ -38,20 +45,74 @@ var _bg_color: Color = Color("#141414")
 var _ground_color: Color = Color("#2B2622")
 var _accent_color: Color = Color("#8C2F32")
 var _banner_label: Label = null
+var _banner_ornament: Control = null
 var _banner_timer: float = 0.0
 var _banner_duration: float = 2.4
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _last_player_hp: int = -1
 
+# —— 表现层内部状态 ——
+var _time: float = 0.0
+var _title_font: Font = null
+var _body_font: Font = null
+var _sparks: Array = []          # 命中/击杀/挥砍粒子
+var _ambient: Array = []         # 萤火/尘埃
+var _cam: Camera2D = null
+var _shake_time: float = 0.0
+var _shake_strength: float = 0.0
+var _phase_flash: float = 0.0
+var _player_slash: Array = []    # 剑气记录 {pos, dir, age, duration, reach, crit}
+var _banner_age: float = 0.0
+
+
+## 背景静态层：仅当战斗开始/区域切换时重绘一次。
+class BackdropLayer extends Node2D:
+	var mgr: Node = null
+	var area_id: String = "area_01"
+	var bg: Color = Color("#141414")
+	var ground: Color = Color("#2B2622")
+	var accent: Color = Color("#8C2F32")
+
+	func _draw() -> void:
+		ScenePainter.draw_static(self, area_id, bg, ground, accent)
+
+
+## 前景动态层：粒子、伤害数字、预警高亮、暗角。
+class FxLayer extends Node2D:
+	var mgr: Node = null
+
+	func _draw() -> void:
+		if mgr != null and is_instance_valid(mgr):
+			mgr._draw_fx(self)
+
+
+## Boss 横幅装饰：两侧墨带、金线、菱形纹与印章。
+class BannerOrnament extends Control:
+	var mgr: Node = null
+
+	func _draw() -> void:
+		if mgr != null and is_instance_valid(mgr):
+			mgr._draw_banner_ornament(self)
+
 
 func _ready() -> void:
 	_rng.randomize()
+	_title_font = HeroPainter.get_title_font()
+	_body_font = HeroPainter.get_kai_font()
+	_backdrop = BackdropLayer.new()
+	_backdrop.name = "Backdrop"
+	(_backdrop as BackdropLayer).mgr = self
+	add_child(_backdrop)
 	_player_layer = Node2D.new()
 	_player_layer.name = "PlayerLayer"
 	add_child(_player_layer)
 	_enemy_layer = Node2D.new()
 	_enemy_layer.name = "EnemyLayer"
 	add_child(_enemy_layer)
+	_fx_layer = FxLayer.new()
+	_fx_layer.name = "FxLayer"
+	(_fx_layer as FxLayer).mgr = self
+	add_child(_fx_layer)
 	_build_overlay()
 	# 契约：_ready 隐藏自身，等 start_battle(config)
 	visible = false
@@ -63,21 +124,42 @@ func _build_overlay() -> void:
 	layer.name = "BattleOverlay"
 	layer.layer = 6
 	add_child(layer)
+	# 横幅装饰（墨带 + 金线 + 菱形纹 + 朱印）
+	_banner_ornament = BannerOrnament.new()
+	_banner_ornament.name = "BannerOrnament"
+	_banner_ornament.anchor_left = 0.0
+	_banner_ornament.anchor_right = 1.0
+	_banner_ornament.anchor_top = 0.0
+	_banner_ornament.anchor_bottom = 0.0
+	_banner_ornament.offset_left = 0.0
+	_banner_ornament.offset_right = 0.0
+	_banner_ornament.offset_top = 30.0
+	_banner_ornament.offset_bottom = 158.0
+	_banner_ornament.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(_banner_ornament as BannerOrnament).mgr = self
+	_banner_ornament.modulate.a = 0.0
+	_banner_ornament.visible = false
+	layer.add_child(_banner_ornament)
 	_banner_label = Label.new()
 	_banner_label.name = "Banner"
 	_banner_label.anchor_left = 0.0
 	_banner_label.anchor_right = 1.0
 	_banner_label.anchor_top = 0.0
 	_banner_label.anchor_bottom = 0.0
-	_banner_label.offset_top = 54.0
-	_banner_label.offset_bottom = 124.0
+	_banner_label.offset_top = 58.0
+	_banner_label.offset_bottom = 132.0
 	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner_label.add_theme_font_size_override("font_size", 38)
-	_banner_label.add_theme_color_override("font_color", Color("#E8E4D8"))
-	_banner_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.05, 0.95))
-	_banner_label.add_theme_constant_override("outline_size", 10)
+	_banner_label.add_theme_font_override("font", _title_font if _title_font != null else ThemeDB.fallback_font)
+	_banner_label.add_theme_font_size_override("font_size", 44)
+	_banner_label.add_theme_color_override("font_color", Color("#F0D9A4"))
+	_banner_label.add_theme_color_override("font_shadow_color", Color(0.05, 0.02, 0.02, 0.85))
+	_banner_label.add_theme_constant_override("shadow_offset_x", 3)
+	_banner_label.add_theme_constant_override("shadow_offset_y", 4)
+	_banner_label.add_theme_constant_override("shadow_outline_size", 8)
+	_banner_label.add_theme_color_override("font_outline_color", Color(0.10, 0.04, 0.04, 0.96))
+	_banner_label.add_theme_constant_override("outline_size", 12)
 	_banner_label.modulate.a = 0.0
 	_banner_label.visible = false
 	layer.add_child(_banner_label)
@@ -106,11 +188,14 @@ func start_battle(config: Dictionary) -> void:
 	_active = true
 	_finishing = false
 	_battle_time = 0.0
+	_time = 0.0
 	_kills = 0
 	_total_exp = 0
 	_total_money = 0
 	_drop_items = []
 	_fx.clear()
+	_sparks.clear()
+	_player_slash.clear()
 	_last_player_hp = -1
 	_boss_id = str(config.get("boss", "")).strip_edges()
 	_area_id = str(config.get("area_id", "area_01")).strip_edges()
@@ -121,6 +206,7 @@ func start_battle(config: Dictionary) -> void:
 	if raw_enemies is Array:
 		enemies_cfg = raw_enemies
 	_apply_area_theme(_area_id)
+	_refresh_backdrop()
 	_spawn_player()
 	_spawn_enemies(enemies_cfg, _boss_id)
 	if _player == null or _enemies.is_empty():
@@ -133,9 +219,12 @@ func start_battle(config: Dictionary) -> void:
 		call_deferred("_emit_fallback_failure")
 		return
 	_last_player_hp = DataTables.to_int(GameState.hero.get("hp", 0), 0)
+	_prepare_ambient()
 	visible = true
 	set_process(true)
 	queue_redraw()
+	if _fx_layer != null:
+		_fx_layer.queue_redraw()
 	if _boss_id != "":
 		var boss_name: String = str(_enemies[0].display_name)
 		_show_banner("强敌挡路 · %s" % boss_name)
@@ -169,6 +258,54 @@ func _parse_color(text: String, fallback: Color) -> Color:
 	if t == "" or not Color.html_is_valid(t):
 		return fallback
 	return Color.html(t)
+
+
+func _refresh_backdrop() -> void:
+	if _backdrop != null and _backdrop is BackdropLayer:
+		var bd: BackdropLayer = _backdrop as BackdropLayer
+		bd.area_id = _area_id
+		bd.bg = _bg_color
+		bd.ground = _ground_color
+		bd.accent = _accent_color
+		bd.queue_redraw()
+
+
+func _prepare_ambient() -> void:
+	_ambient.clear()
+	var prng := RandomNumberGenerator.new()
+	prng.seed = 4207 + (abs(_area_id.hash()) % 131)
+	# 萤火（贴近灯笼与树影/草丛，缓慢游走）
+	for i in 26:
+		var zone: int = i % 3
+		var base := Vector2(prng.randf_range(60.0, 1540.0), prng.randf_range(300.0, 860.0))
+		if zone == 0:
+			base = Vector2(prng.randf_range(230.0, 520.0), prng.randf_range(300.0, 420.0))
+		elif zone == 1:
+			base = Vector2(prng.randf_range(1120.0, 1400.0), prng.randf_range(300.0, 420.0))
+		_ambient.append({
+			"kind": "firefly", "base": base,
+			"phase": prng.randf_range(0.0, TAU), "speed": prng.randf_range(0.25, 0.6),
+			"amp": prng.randf_range(14.0, 46.0), "size": prng.randf_range(1.4, 2.8),
+			"warm": prng.randf() < 0.7,
+		})
+	# 浮尘/光点（全屏缓慢上浮/飘动，远处的偏小偏淡）
+	for i in 40:
+		_ambient.append({
+			"kind": "dust",
+			"base": Vector2(prng.randf_range(20.0, 1580.0), prng.randf_range(180.0, 880.0)),
+			"phase": prng.randf_range(0.0, TAU), "speed": prng.randf_range(0.15, 0.45),
+			"amp": prng.randf_range(6.0, 22.0), "size": prng.randf_range(0.8, 2.0),
+			"warm": prng.randf() < 0.5,
+		})
+	# 偶发飘落的枯叶（沿斜向慢飘）
+	for i in 7:
+		_ambient.append({
+			"kind": "leaf",
+			"base": Vector2(prng.randf_range(100.0, 1500.0), prng.randf_range(40.0, 380.0)),
+			"phase": prng.randf_range(0.0, TAU), "speed": prng.randf_range(0.55, 0.95),
+			"amp": prng.randf_range(16.0, 34.0), "size": prng.randf_range(2.6, 4.6),
+			"warm": prng.randf() < 0.45,
+		})
 
 
 func _spawn_player() -> void:
@@ -216,7 +353,9 @@ func _setup_camera(p: Node) -> void:
 	cam.zoom = Vector2(2.2, 2.2)
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 8.0
+	cam.offset = Vector2.ZERO
 	cam.make_current()
+	_cam = cam
 
 
 func _enemy_bounds() -> Rect2:
@@ -321,6 +460,7 @@ func _process(delta: float) -> void:
 	if not _active:
 		return
 	_battle_time += delta
+	_time += delta
 	# 战斗中醉意每 8 秒 −1（契约 4.3；脱战消退由 GameState 处理）
 	if GameState.intoxication > 0.0:
 		GameState.set_intoxication(GameState.intoxication - BATTLE_INTOX_DECAY * delta)
@@ -331,14 +471,51 @@ func _process(delta: float) -> void:
 			item["age"] = float(item["age"]) + delta
 			if float(item["age"]) >= float(item["duration"]):
 				_fx.remove_at(i)
-		queue_redraw()
+	# 粒子与剑气寿命
+	if not _sparks.is_empty():
+		for i in range(_sparks.size() - 1, -1, -1):
+			var s: Dictionary = _sparks[i]
+			s["age"] = float(s["age"]) + delta
+			if float(s["age"]) >= float(s["life"]):
+				_sparks.remove_at(i)
+				continue
+			if s.has("vel"):
+				s["vel"] = (s["vel"] as Vector2) * (1.0 - 2.4 * delta)
+				s["pos"] = (s["pos"] as Vector2) + (s["vel"] as Vector2) * delta
+			if s.has("gravity"):
+				s["vel"] = (s["vel"] as Vector2) + Vector2(0.0, float(s["gravity"])) * delta
+	if not _player_slash.is_empty():
+		for i in range(_player_slash.size() - 1, -1, -1):
+			var sl: Dictionary = _player_slash[i]
+			sl["age"] = float(sl["age"]) + delta
+			if float(sl["age"]) >= float(sl["duration"]):
+				_player_slash.remove_at(i)
 	# 横幅淡出
 	if _banner_timer > 0.0:
 		_banner_timer -= delta
+		_banner_age += delta
+		var ba: float = clampf(_banner_timer / 0.5, 0.0, 1.0)
 		if _banner_label != null:
-			_banner_label.modulate.a = clampf(_banner_timer / 0.5, 0.0, 1.0)
+			_banner_label.modulate.a = ba
 			if _banner_timer <= 0.0:
 				_banner_label.visible = false
+		if _banner_ornament != null:
+			_banner_ornament.modulate.a = ba
+			if _banner_timer <= 0.0:
+				_banner_ornament.visible = false
+			else:
+				_banner_ornament.queue_redraw()
+	# 阶段闪光衰减
+	if _phase_flash > 0.0:
+		_phase_flash = maxf(0.0, _phase_flash - delta * 1.8)
+	# 镜头微震（受击/暴击/击杀/Boss 阶段切换）
+	if _shake_time > 0.0:
+		_shake_time = maxf(0.0, _shake_time - delta)
+		if _cam != null and is_instance_valid(_cam):
+			var k: float = _shake_time / 0.16
+			_cam.offset = Vector2(sin(_time * 91.0), cos(_time * 73.0)) * _shake_strength * clampf(k, 0.0, 1.0)
+		if _shake_time <= 0.0 and _cam != null and is_instance_valid(_cam):
+			_cam.offset = Vector2.ZERO
 	# 把玩家限制在场内
 	if _player != null and is_instance_valid(_player) and _player is Node2D:
 		var pn: Node2D = _player as Node2D
@@ -348,6 +525,9 @@ func _process(delta: float) -> void:
 	if _player != null and is_instance_valid(_player) and _player.has_method("is_dead"):
 		if bool(_player.is_dead()) and not _finishing:
 			_finish(false)
+	# 动态前景重绘
+	if _fx_layer != null and is_instance_valid(_fx_layer):
+		_fx_layer.queue_redraw()
 
 
 func _standard_defense(level: float) -> float:
@@ -372,6 +552,7 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 	var crit_chance: float = clampf(hero_crit + extra_crit, 0.0, 100.0)
 	var player_level: int = DataTables.to_int(GameState.hero.get("level", 1), 1)
 	var active_wine: String = str(GameState.get_flag("battle_active_wine", ""))
+	var hit_any: bool = false
 	for enemy in _enemies.duplicate():
 		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
 			continue
@@ -394,11 +575,20 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		if active_wine != "" and enemy.weak_wine != "" and str(enemy.weak_wine) == active_wine:
 			value *= 1.5  # 酒类特攻 +50%（设计书 7.5，骨架默认无酒引时不触发）
 		var final_damage: int = maxi(1, int(round(value)))
+		var hit_pos: Vector2 = enemy.global_position
+		var was_alive: bool = not enemy.dead
 		enemy.take_damage(final_damage, origin)
+		hit_any = true
+		_spawn_hit_fx(hit_pos, dir, enemy.body_radius, crit, enemy.is_boss, float(enemy.defense))
+		_shake(0.16 if crit else 0.10, 4.2 if crit else 2.4)
 		if crit:
-			_spawn_float_text(enemy.global_position + Vector2(_rng.randf_range(-10.0, 10.0), -float(enemy.body_radius) - 8.0), "暴击 %d" % final_damage, Color("#F2C14E"), 14)
+			_spawn_float_text(enemy.global_position + Vector2(_rng.randf_range(-10.0, 10.0), -float(enemy.body_radius) - 8.0), "暴击 %d" % final_damage, Color("#F2C14E"), 18, 0.92, true)
 		else:
-			_spawn_float_text(enemy.global_position + Vector2(_rng.randf_range(-10.0, 10.0), -float(enemy.body_radius) - 8.0), "%d" % final_damage, Color("#F4EFE2"), 11)
+			_spawn_float_text(enemy.global_position + Vector2(_rng.randf_range(-10.0, 10.0), -float(enemy.body_radius) - 8.0), "%d" % final_damage, Color("#F4EFE2"), 14, 0.78, false)
+		if was_alive and enemy.dead:
+			pass
+	# 挥砍剑气（在命中结算之外也给一道出发弧光）
+	_spawn_slash_fx(origin, dir, reach, hit_any)
 
 
 func _on_enemy_attack_landed(enemy) -> void:
@@ -419,6 +609,9 @@ func _on_enemy_attack_landed(enemy) -> void:
 	var dmg: int = maxi(1, int(round(float(enemy.attack) * (1.0 - reduce) * (1.0 + suppress))))
 	if _player.has_method("take_damage"):
 		_player.take_damage(dmg, enemy.global_position)
+	# 敌方攻击命中玩家：落点冲击 + 轻震
+	_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, true)
+	_shake(0.12, 3.4)
 
 
 func _on_enemy_died(enemy) -> void:
@@ -427,7 +620,9 @@ func _on_enemy_died(enemy) -> void:
 	_kills += 1
 	_total_exp += int(enemy.exp_reward)
 	_total_money += int(enemy.drop_money)
-	_spawn_float_text(enemy.global_position + Vector2(0.0, -float(enemy.body_radius) - 14.0), "击杀", Color("#D9A441"), 12, 0.9)
+	_spawn_kill_fx(enemy.global_position, enemy.body_radius, enemy.is_boss)
+	_spawn_float_text(enemy.global_position + Vector2(0.0, -float(enemy.body_radius) - 14.0), "击杀", Color("#E8C36A"), 15, 0.95, true)
+	_shake(0.18, 4.6 if enemy.is_boss else 2.6)
 	_enemies.erase(enemy)
 	if enemy != null and is_instance_valid(enemy):
 		enemy.active = false
@@ -441,7 +636,9 @@ func _on_enemy_phase_changed(enemy, phase_num) -> void:
 		return
 	var phase_text: String = "二阶段" if int(phase_num) == 2 else "三阶段"
 	_show_banner("%s · %s！" % [str(enemy.display_name), phase_text])
-	_spawn_float_text(enemy.global_position + Vector2(0.0, -float(enemy.body_radius) - 32.0), phase_text, Color("#E05555"), 14, 1.3)
+	_spawn_float_text(enemy.global_position + Vector2(0.0, -float(enemy.body_radius) - 32.0), phase_text, Color("#E05555"), 18, 1.3, true)
+	_phase_flash = 1.0
+	_shake(0.20, 5.0)
 
 
 func _on_player_health_changed(hp: int, _max_hp: int) -> void:
@@ -449,7 +646,7 @@ func _on_player_health_changed(hp: int, _max_hp: int) -> void:
 		return
 	if _last_player_hp >= 0 and hp < _last_player_hp and _player != null and is_instance_valid(_player) and _player is Node2D:
 		var lost: int = _last_player_hp - hp
-		_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -32.0), "-%d" % lost, Color("#FF6B6B"), 11)
+		_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -32.0), "-%d" % lost, Color("#FF6B6B"), 14, 0.85, false)
 	_last_player_hp = hp
 
 
@@ -526,14 +723,27 @@ func _clear_battle() -> void:
 				(c as Node2D).visible = false
 			c.queue_free()
 	_fx.clear()
+	_sparks.clear()
+	_player_slash.clear()
 	_kills = 0
 	_total_exp = 0
 	_total_money = 0
 	_drop_items = []
 	_banner_timer = 0.0
+	_shake_time = 0.0
+	_shake_strength = 0.0
+	_phase_flash = 0.0
+	if _cam != null and is_instance_valid(_cam):
+		_cam.offset = Vector2.ZERO
+	_cam = null
 	if _banner_label != null:
 		_banner_label.visible = false
 		_banner_label.modulate.a = 0.0
+	if _banner_ornament != null:
+		_banner_ornament.visible = false
+		_banner_ornament.modulate.a = 0.0
+	if _fx_layer != null:
+		_fx_layer.queue_redraw()
 
 
 func _show_banner(text: String) -> void:
@@ -543,9 +753,14 @@ func _show_banner(text: String) -> void:
 	_banner_label.visible = true
 	_banner_label.modulate.a = 1.0
 	_banner_timer = _banner_duration
+	_banner_age = 0.0
+	if _banner_ornament != null:
+		_banner_ornament.visible = true
+		_banner_ornament.modulate.a = 1.0
+		_banner_ornament.queue_redraw()
 
 
-func _spawn_float_text(pos: Vector2, text: String, color: Color, font_size: int = 11, duration: float = 0.75) -> void:
+func _spawn_float_text(pos: Vector2, text: String, color: Color, font_size: int = 11, duration: float = 0.75, big: bool = false) -> void:
 	if _fx.size() >= 48:
 		_fx.pop_front()
 	_fx.append({
@@ -555,57 +770,376 @@ func _spawn_float_text(pos: Vector2, text: String, color: Color, font_size: int 
 		"age": 0.0,
 		"duration": duration,
 		"size": font_size,
-		"drift": Vector2(_rng.randf_range(-14.0, 14.0), -42.0),
+		"drift": Vector2(_rng.randf_range(-14.0, 14.0), -46.0),
+		"big": big,
 	})
 	queue_redraw()
 
 
-func _draw() -> void:
+func _shake(duration: float, strength: float) -> void:
+	_shake_time = maxf(_shake_time, duration)
+	_shake_strength = maxf(_shake_strength, strength)
+
+
+# ————————————————————————————— 战斗特效生成 —————————————————————————————
+
+func _spawn_slash_fx(origin: Vector2, dir: Vector2, reach: float, hit_any: bool) -> void:
+	if _player_slash.size() >= 8:
+		_player_slash.pop_front()
+	_player_slash.append({"pos": origin, "dir": dir, "age": 0.0, "duration": 0.24, "reach": reach, "hit": hit_any})
+	# 剑气细屑
+	for i in 7:
+		var a: float = dir.angle() + _rng.randf_range(-1.0, 1.0)
+		var sp: float = _rng.randf_range(60.0, 200.0)
+		_sparks.append({
+			"kind": "spark", "pos": origin + Vector2(cos(a), sin(a)) * reach * _rng.randf_range(0.5, 0.95),
+			"vel": Vector2(cos(a), sin(a)) * sp + Vector2(0.0, -20.0),
+			"age": 0.0, "life": _rng.randf_range(0.16, 0.34),
+			"size": _rng.randf_range(1.0, 2.4), "color": Color(1.0, 0.92, 0.78, 0.9),
+		})
+
+
+func _spawn_hit_fx(pos: Vector2, dir: Vector2, radius: float, crit: bool, boss: bool, defense: float) -> void:
+	# 命中弧光（白色月牙，沿挥砍方向的切向）
+	if _sparks.size() > 160:
+		_sparks = _sparks.slice(_sparks.size() - 120)
+	var perp := Vector2(-dir.y, dir.x)
+	var base_ang: float = dir.angle()
+	_sparks.append({
+		"kind": "crescent", "pos": pos, "age": 0.0, "life": 0.20 if not crit else 0.26,
+		"angle": base_ang, "radius": radius + 10.0, "crit": crit,
+	})
+	# 火星/血墨/纸屑
+	var count: int = 9 if not crit else 15
+	if defense >= 20.0:
+		# 高防（假人/稻草/傀儡）：偏稻草碎屑与尘土
+		for i in count:
+			var a: float = _rng.randf_range(0.0, TAU)
+			var sp: float = _rng.randf_range(50.0, 190.0) * (1.25 if crit else 1.0)
+			_sparks.append({
+				"kind": "shard", "pos": pos + Vector2(_rng.randf_range(-radius * 0.5, radius * 0.5), _rng.randf_range(-radius * 0.7, radius * 0.4)),
+				"vel": Vector2(cos(a), sin(a) * 0.8 - 0.35) * sp,
+				"age": 0.0, "life": _rng.randf_range(0.28, 0.62),
+				"size": _rng.randf_range(1.6, 3.4), "gravity": 150.0,
+				"color": Color(0.82, 0.7, 0.42, 0.95) if i % 3 != 0 else Color(0.55, 0.45, 0.28, 0.9),
+				"rot": _rng.randf_range(0.0, TAU),
+			})
+	else:
+		for i in count:
+			var a2: float = _rng.randf_range(0.0, TAU)
+			var sp2: float = _rng.randf_range(70.0, 240.0) * (1.3 if crit else 1.0)
+			_sparks.append({
+				"kind": "spark", "pos": pos + Vector2(_rng.randf_range(-radius * 0.4, radius * 0.4), _rng.randf_range(-radius * 0.6, radius * 0.3)),
+				"vel": Vector2(cos(a2), sin(a2) * 0.85 - 0.4) * sp2,
+				"age": 0.0, "life": _rng.randf_range(0.2, 0.46),
+				"size": _rng.randf_range(1.2, 2.8) * (1.2 if crit else 1.0),
+				"color": Color(1.0, 0.88, 0.62, 0.95) if not crit else Color(1.0, 0.78, 0.4, 1.0),
+			})
+	# 受击闪光（中心白点）
+	_sparks.append({"kind": "flash", "pos": pos, "age": 0.0, "life": 0.14 if not crit else 0.2,
+		"size": (radius + 8.0) * (1.15 if crit else 0.85), "color": Color(1.0, 0.97, 0.88, 0.85)})
+	if boss and defense >= 20.0:
+		pass
+
+
+func _spawn_impact_fx(pos: Vector2, radius: float, from_enemy: bool) -> void:
+	if not from_enemy:
+		return
+	_sparks.append({"kind": "flash", "pos": pos, "age": 0.0, "life": 0.16, "size": radius + 14.0, "color": Color(1.0, 0.5, 0.42, 0.7)})
+	for i in 6:
+		var a: float = _rng.randf_range(0.0, TAU)
+		_sparks.append({
+			"kind": "spark", "pos": pos,
+			"vel": Vector2(cos(a), sin(a) * 0.7 - 0.2) * _rng.randf_range(60.0, 170.0),
+			"age": 0.0, "life": _rng.randf_range(0.18, 0.38),
+			"size": _rng.randf_range(1.2, 2.4), "color": Color(0.9, 0.36, 0.32, 0.9),
+		})
+
+
+func _spawn_kill_fx(pos: Vector2, radius: float, boss: bool) -> void:
+	# 击杀：水墨烟雾团 + 纸屑/稻草飞散 + 余烬
+	var n_smoke: int = 8 if not boss else 18
+	for i in n_smoke:
+		var a: float = _rng.randf_range(0.0, TAU)
+		var dist: float = _rng.randf_range(0.0, radius * 0.9)
+		_sparks.append({
+			"kind": "smoke", "pos": pos + Vector2(cos(a), sin(a) * 0.6) * dist,
+			"vel": Vector2(cos(a), -absf(sin(a)) * 0.6 - 0.15) * _rng.randf_range(16.0, 46.0),
+			"age": 0.0, "life": _rng.randf_range(0.5, 0.95),
+			"size": _rng.randf_range(radius * 0.28, radius * 0.62), "color": Color(0.16, 0.17, 0.17, 0.55),
+		})
+	var n_paper: int = 12 if not boss else 34
+	for i in n_paper:
+		var b: float = _rng.randf_range(0.0, TAU)
+		var sp: float = _rng.randf_range(70.0, 260.0) * (1.35 if boss else 1.0)
+		var col: Color = Color(0.88, 0.82, 0.68, 0.95)
+		if i % 5 == 0:
+			col = Color(0.62, 0.2, 0.2, 0.95)   # 朱砂纸
+		elif i % 3 == 0:
+			col = Color(0.76, 0.64, 0.38, 0.95)  # 稻草
+		_sparks.append({
+			"kind": "shard", "pos": pos + Vector2(_rng.randf_range(-radius * 0.5, radius * 0.5), _rng.randf_range(-radius * 0.6, radius * 0.2)),
+			"vel": Vector2(cos(b), sin(b) * 0.8 - 0.55) * sp,
+			"age": 0.0, "life": _rng.randf_range(0.5, 1.05),
+			"size": _rng.randf_range(2.0, 4.6) * (1.3 if boss else 1.0), "gravity": 210.0,
+			"color": col, "rot": _rng.randf_range(0.0, TAU), "spin": _rng.randf_range(-6.0, 6.0),
+		})
+	for i in (5 if not boss else 14):
+		var e: float = _rng.randf_range(0.0, TAU)
+		_sparks.append({
+			"kind": "spark", "pos": pos + Vector2(_rng.randf_range(-radius * 0.4, radius * 0.4), _rng.randf_range(-radius * 0.5, 0.0)),
+			"vel": Vector2(cos(e), -absf(sin(e)) - 0.4) * _rng.randf_range(40.0, 120.0),
+			"age": 0.0, "life": _rng.randf_range(0.35, 0.8),
+			"size": _rng.randf_range(1.4, 2.6), "color": Color(0.95, 0.72, 0.36, 0.95),
+		})
+	_sparks.append({"kind": "flash", "pos": pos, "age": 0.0, "life": 0.22, "size": radius * 1.5, "color": Color(1.0, 0.92, 0.76, 0.65)})
+
+
+# ————————————————————————————— 绘制：横幅装饰 —————————————————————————————
+
+func _draw_banner_ornament(ctrl: Control) -> void:
+	if _banner_label == null or _banner_ornament == null:
+		return
+	var size: Vector2 = ctrl.size
+	if size.x <= 1.0 or size.y <= 1.0:
+		return
+	var cx: float = size.x * 0.5
+	var cy: float = size.y * 0.52
+	var appear: float = clampf(_banner_age / 0.25, 0.0, 1.0)
+	var band_w: float = minf(size.x * 0.62, 760.0) * (0.6 + 0.4 * ease(appear, 0.4))
+	# 墨色横幅底（中间浓两端淡的叠层）
+	for i in 7:
+		var f: float = float(i) / 6.0
+		var w: float = band_w * (1.0 - f * 0.55)
+		var h: float = 54.0 * (1.0 - f * 0.5)
+		var a: float = 0.16 + f * 0.12
+		ctrl.draw_rect(Rect2(cx - w * 0.5, cy - h * 0.5, w, h), Color(0.05, 0.035, 0.035, a))
+	# 上下鎏金细线（中间亮、两端暗）
+	for s in [-1.0, 1.0]:
+		var yy: float = cy + s * 33.0
+		ctrl.draw_line(Vector2(cx - band_w * 0.46, yy), Vector2(cx + band_w * 0.46, yy), Color(0.69, 0.55, 0.34, 0.85), 1.8, true)
+		ctrl.draw_line(Vector2(cx - band_w * 0.3, yy + s * 3.0), Vector2(cx + band_w * 0.3, yy + s * 3.0), Color(0.69, 0.55, 0.34, 0.35), 1.0, true)
+	# 两端菱形纹与朱砂印
+	for s2 in [-1.0, 1.0]:
+		var ex: float = cx + s2 * band_w * 0.46
+		for k in 2:
+			var dx: float = ex + s2 * (14.0 + float(k) * 16.0)
+			var ds: float = 5.4 - float(k) * 1.6
+			var pts := PackedVector2Array([Vector2(dx, cy - ds), Vector2(dx + ds, cy), Vector2(dx, cy + ds), Vector2(dx - ds, cy)])
+			ctrl.draw_colored_polygon(pts, Color(0.69, 0.55, 0.34, 0.9 - float(k) * 0.3))
+		# 朱砂小印（方章）
+		var seal_x: float = cx + s2 * (band_w * 0.5 - 12.0)
+		ctrl.draw_rect(Rect2(seal_x - 9.0, cy - 9.0, 18.0, 18.0), Color(0.55, 0.15, 0.16, 0.88))
+		ctrl.draw_rect(Rect2(seal_x - 9.0, cy - 9.0, 18.0, 18.0), Color(0.78, 0.32, 0.3, 0.8), false, 1.2)
+		ctrl.draw_line(Vector2(seal_x - 4.0, cy - 3.0), Vector2(seal_x + 4.0, cy + 3.0), Color(0.9, 0.8, 0.68, 0.85), 1.6, true)
+		ctrl.draw_line(Vector2(seal_x + 4.0, cy - 3.0), Vector2(seal_x - 4.0, cy + 3.0), Color(0.9, 0.8, 0.68, 0.85), 1.6, true)
+	# 顶部飘动的酒红细带
+	for i in 10:
+		var f2: float = float(i) / 9.0
+		var wx: float = cx + (f2 - 0.5) * band_w * 0.86
+		ctrl.draw_circle(Vector2(wx, cy - 36.0 - sin(f2 * PI) * 3.0), 1.3, Color(0.55, 0.18, 0.19, 0.6))
+
+
+# ————————————————————————————— 绘制：前景动态层 —————————————————————————————
+
+func _draw_fx(ci: Node2D) -> void:
 	if not _active:
 		return
-	var r: Rect2 = _field_rect
-	var font: Font = ThemeDB.fallback_font
-	# 底色与外框
-	draw_rect(r.grow(40.0), _bg_color.darkened(0.3))
-	draw_rect(r, _bg_color.lerp(_ground_color, 0.35))
-	var inner: Rect2 = r.grow(-18.0)
-	draw_rect(inner, _ground_color.darkened(0.12))
-	# 地砖网格
-	var step: float = 80.0
-	var grid_col := Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.10)
-	var gx: float = inner.position.x
-	while gx <= inner.end.x:
-		draw_line(Vector2(gx, inner.position.y), Vector2(gx, inner.end.y), grid_col, 1.5)
-		gx += step
-	var gy: float = inner.position.y
-	while gy <= inner.end.y:
-		draw_line(Vector2(inner.position.x, gy), Vector2(inner.end.x, gy), grid_col, 1.5)
-		gy += step
-	# 中央演武纹样（同心圆 + 十字，水墨感）
-	var center: Vector2 = r.get_center()
-	var ring_col := Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.24)
-	draw_arc(center, 190.0, 0.0, TAU, 64, ring_col, 5.0)
-	draw_arc(center, 130.0, 0.0, TAU, 64, ring_col, 2.5)
-	draw_line(center + Vector2(-230.0, 0.0), center + Vector2(230.0, 0.0), ring_col, 2.0)
-	draw_line(center + Vector2(0.0, -230.0), center + Vector2(0.0, 230.0), ring_col, 2.0)
-	# 四角酒坛（纯装饰）
-	for corner in [inner.position + Vector2(34.0, 34.0), Vector2(inner.end.x - 34.0, inner.position.y + 34.0), inner.end - Vector2(34.0, 34.0), Vector2(inner.position.x + 34.0, inner.end.y - 34.0)]:
-		draw_circle(corner, 16.0, _ground_color.lightened(0.18))
-		draw_arc(corner, 16.0, 0.0, TAU, 24, Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.55), 3.0)
-	# 边框
-	draw_rect(inner, Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.6), false, 4.0)
-	draw_rect(r, _bg_color.lightened(0.1), false, 10.0)
-	# 伤害飘字
+	var t: float = _time
+	var warm: Color = Color("#E0A458").lerp(_accent_color if _accent_color.get_luminance() > 0.2 else Color("#E0A458"), 0.3)
+	# 1) 灯笼与门内暖光呼吸（叠加在静态光池上）
+	var pulse: float = 0.86 + 0.14 * sin(t * 2.2)
+	for lp in [Vector2(372.0, 350.0), Vector2(1302.0, 346.0), Vector2(800.0, 304.0)]:
+		HeroPainter.ellipse(ci, lp, 170.0, 78.0, Color(warm.r, warm.g, warm.b, 0.055 * pulse), 28)
+		HeroPainter.ellipse(ci, lp, 96.0, 44.0, Color(warm.r, warm.g, warm.b, 0.06 * pulse), 24)
+	# 2) 环境：萤火、浮尘、落叶
+	for a in _ambient:
+		var kind: String = str(a["kind"])
+		var base: Vector2 = a["base"]
+		var ph: float = float(a["phase"])
+		var speed: float = float(a["speed"])
+		var amp: float = float(a["amp"])
+		var sz: float = float(a["size"])
+		var is_warm: bool = bool(a["warm"])
+		if kind == "firefly":
+			var p := base + Vector2(sin(t * speed * 1.7 + ph) * amp, cos(t * speed * 1.1 + ph * 1.3) * amp * 0.5)
+			var tw: float = 0.35 + 0.65 * (0.5 + 0.5 * sin(t * 2.4 * speed * 2.0 + ph * 2.0))
+			var c: Color = Color(0.95, 0.82, 0.42) if is_warm else Color(0.72, 0.9, 0.68)
+			HeroPainter.ellipse(ci, p, sz * 4.2, sz * 4.2, Color(c.r, c.g, c.b, 0.10 * tw), 12)
+			HeroPainter.ellipse(ci, p, sz * 2.0, sz * 2.0, Color(c.r, c.g, c.b, 0.22 * tw), 10)
+			ci.draw_circle(p, sz, Color(c.r, c.g, c.b, 0.85 * tw))
+		elif kind == "dust":
+			var p2 := base + Vector2(sin(t * speed * 0.9 + ph) * amp, cos(t * speed * 0.6 + ph) * amp * 0.7 - fmod(t * speed * 12.0 + ph * 10.0, 24.0))
+			var c2: Color = Color(0.95, 0.86, 0.66) if is_warm else Color(0.78, 0.86, 0.86)
+			var a2: float = 0.16 + 0.2 * (0.5 + 0.5 * sin(t * 1.3 + ph))
+			ci.draw_circle(p2, sz, Color(c2.r, c2.g, c2.b, a2))
+		else:
+			# 飘落枯叶
+			var fall: float = fmod(t * speed * 46.0 + ph * 30.0, 900.0)
+			var p3 := Vector2(base.x + sin(t * speed * 2.0 + ph) * amp + fall * 0.25, base.y + fall)
+			var c3: Color = Color(0.60, 0.46, 0.24) if is_warm else Color(0.50, 0.24, 0.22)
+			var rot: float = t * speed * 2.2 + ph
+			ci.draw_set_transform(p3, rot, Vector2(1.0, 0.5))
+			HeroPainter.ellipse(ci, Vector2.ZERO, sz * 1.6, sz * 0.8, Color(c3.r, c3.g, c3.b, 0.82), 8)
+			ci.draw_line(Vector2(-sz, 0.0), Vector2(sz, 0.0), Color(0.1, 0.07, 0.04, 0.4), 0.9, true)
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# 3) 敌人攻击预警高亮（地面扇形/圆形范围 + 收缩落点圈）
+	for e in _enemies:
+		if e == null or not is_instance_valid(e) or e.dead or not e.active:
+			continue
+		var wt: float = float(e.get("_windup_timer"))
+		if wt < 0.0:
+			continue
+		var ep: Vector2 = e.global_position
+		var er: float = float(e.attack_range)
+		var k: float = 1.0 - clampf(wt / 0.28, 0.0, 1.0)
+		# 攻击范围（椭圆透视）
+		HeroPainter.ellipse(ci, ep, er, er * 0.42, Color(0.9, 0.36, 0.28, 0.07 + 0.09 * k), 34)
+		HeroPainter.ellipse_line(ci, ep, er, er * 0.42, Color(0.98, 0.66, 0.34, 0.35 + 0.4 * k), 2.0, 38)
+		# 收缩圈（提示落点时机）
+		var cr: float = er * (1.5 - 0.7 * k)
+		HeroPainter.ellipse_line(ci, ep, cr, cr * 0.42, Color(1.0, 0.84, 0.52, 0.25 + 0.5 * k), 2.6, 36)
+		# 前摇期间 Boss 额外红色气浪（只画一圈，避免叠圈过密）
+		if bool(e.get("is_boss")):
+			HeroPainter.ellipse_line(ci, ep, er * (0.9 + 0.2 * k), er * 0.38, Color(0.95, 0.32, 0.3, 0.2 + 0.25 * k), 2.2, 32)
+	# 4) 玩家挥砍剑气（与角色自身弧光叠加更强的扇面）
+	for sl in _player_slash:
+		var age: float = float(sl["age"])
+		var dur: float = maxf(0.001, float(sl["duration"]))
+		var pr: float = clampf(age / dur, 0.0, 1.0)
+		var origin: Vector2 = sl["pos"]
+		var sdir: Vector2 = sl["dir"]
+		var reach: float = float(sl["reach"])
+		var fade: float = pow(1.0 - pr, 1.5)
+		var base_ang: float = sdir.angle()
+		var half: float = deg_to_rad(58.0)
+		var sweep: float = clampf(pr * 1.4, 0.0, 1.0)
+		var a0: float = base_ang - half
+		var a1: float = a0 + 2.0 * half * sweep
+		# 外缘月白弧 + 内缘酒红弧
+		ci.draw_arc(origin, reach * (0.92 + 0.06 * pr), a0 + 0.35, a1, 18, Color(1.0, 0.97, 0.9, 0.62 * fade), 4.0, true)
+		ci.draw_arc(origin, reach * 0.8, a0 + 0.5, a1 - 0.08, 16, Color(0.86, 0.42, 0.36, 0.5 * fade), 5.0, true)
+		ci.draw_arc(origin, reach * 0.66, a0 + 0.6, a1 - 0.16, 14, Color(0.95, 0.88, 0.76, 0.34 * fade), 2.0, true)
+	# 5) 粒子特效（击杀烟雾、纸屑、火星、命中弧光/闪光）
+	for sp in _sparks:
+		var sage: float = float(sp["age"])
+		var slife: float = maxf(0.001, float(sp["life"]))
+		var k2: float = clampf(sage / slife, 0.0, 1.0)
+		var spos: Vector2 = sp["pos"]
+		var col: Color = sp.get("color", Color(1.0, 0.97, 0.9, 0.9))
+		var sz2: float = float(sp.get("size", 2.0))
+		match str(sp["kind"]):
+			"crescent":
+				# 命中白色月牙（切向弧光，快速显出后淡去）
+				var ang: float = float(sp["angle"])
+				var rad: float = float(sp["radius"]) * (0.86 + 0.3 * k2)
+				var is_crit: bool = bool(sp.get("crit", false))
+				var arc_half: float = deg_to_rad(64.0)
+				var center_ang: float = ang
+				ci.draw_arc(spos, rad, center_ang - arc_half, center_ang + arc_half, 16, Color(1.0, 0.98, 0.92, 0.92 * (1.0 - k2)), 6.0 if is_crit else 4.4, true)
+				ci.draw_arc(spos, rad * 0.82, center_ang - arc_half * 0.8, center_ang + arc_half * 0.8, 14, Color(1.0, 0.86, 0.6, 0.55 * (1.0 - k2)), 2.6, true)
+				if is_crit:
+					ci.draw_arc(spos, rad * 1.12, center_ang - arc_half * 0.7, center_ang + arc_half * 0.7, 14, Color(0.95, 0.66, 0.34, 0.5 * (1.0 - k2)), 2.0, true)
+			"flash":
+				var fr: float = sz2 * (0.55 + 0.9 * k2)
+				HeroPainter.ellipse(ci, spos, fr, fr * 0.92, Color(col.r, col.g, col.b, col.a * 0.25 * (1.0 - k2)), 22)
+				HeroPainter.ellipse(ci, spos, fr * 0.55, fr * 0.5, Color(1.0, 0.98, 0.92, 0.55 * (1.0 - k2)), 18)
+				# 十字星芒
+				for d in [Vector2(1, 0), Vector2(0, 1)]:
+					var dv: Vector2 = d
+					ci.draw_line(spos - dv * fr * 0.9, spos + dv * fr * 0.9, Color(1.0, 0.96, 0.86, 0.5 * (1.0 - k2)), 1.8, true)
+			"smoke":
+				var sr: float = sz2 * (0.7 + 1.5 * k2)
+				HeroPainter.ellipse(ci, spos, sr, sr * 0.74, Color(col.r, col.g, col.b, col.a * (1.0 - k2) * 0.8), 16)
+				HeroPainter.ellipse(ci, spos + Vector2(-sr * 0.2, -sr * 0.2), sr * 0.52, sr * 0.4, Color(col.r + 0.08, col.g + 0.08, col.b + 0.08, col.a * (1.0 - k2) * 0.6), 12)
+			"shard":
+				var rot2: float = float(sp.get("rot", 0.0)) + float(sp.get("spin", 0.0)) * sage
+				ci.draw_set_transform(spos, rot2, Vector2(1.0, 0.7))
+				ci.draw_rect(Rect2(-sz2, -sz2 * 0.55, sz2 * 2.0, sz2 * 1.1), Color(col.r, col.g, col.b, col.a * (1.0 - k2 * k2)))
+				ci.draw_rect(Rect2(-sz2, -sz2 * 0.55, sz2 * 2.0, sz2 * 1.1), Color(0.0, 0.0, 0.0, 0.25 * (1.0 - k2)), false, 0.8)
+				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"spark":
+				var fade2: float = 1.0 - k2
+				HeroPainter.ellipse(ci, spos, sz2 * 2.4, sz2 * 2.4, Color(col.r, col.g, col.b, 0.16 * fade2), 8)
+				ci.draw_circle(spos, sz2 * (0.6 + 0.6 * fade2), Color(col.r, col.g, col.b, col.a * fade2))
+				var vel: Vector2 = sp.get("vel", Vector2.ZERO)
+				if vel.length() > 1.0:
+					ci.draw_line(spos, spos - vel * 0.028, Color(col.r, col.g, col.b, 0.45 * fade2), 1.4, true)
+	# 6) 阶段切换闪光（酒红薄幕）
+	if _phase_flash > 0.0:
+		ci.draw_rect(Rect2(0.0, 0.0, 1600.0, 900.0), Color(0.55, 0.16, 0.16, 0.16 * _phase_flash))
+	# 7) 伤害飘字（带描边 + 阴影 + 楷体/行楷 + 放大回弹）
+	_draw_float_texts(ci)
+	# 8) 暗角（压边，四周深、中央透）
+	_draw_vignette(ci)
+
+
+func _draw_float_texts(ci: Node2D) -> void:
 	for item in _fx:
 		var age: float = float(item["age"])
 		var dur: float = maxf(0.001, float(item["duration"]))
 		var t: float = clampf(age / dur, 0.0, 1.0)
-		var p: Vector2 = (item["pos"] as Vector2) + (item["drift"] as Vector2) * t
+		var p: Vector2 = item["pos"]
+		var drift: Vector2 = item["drift"]
+		# 先快后缓上浮
+		var ease_t: float = 1.0 - pow(1.0 - t, 2.4)
+		p += drift * ease_t
 		var col: Color = item["color"]
-		var alpha: float = 1.0 if t < 0.65 else clampf(1.0 - (t - 0.65) / 0.35, 0.0, 1.0)
+		var alpha: float = 1.0 if t < 0.62 else clampf(1.0 - (t - 0.62) / 0.38, 0.0, 1.0)
+		var big: bool = bool(item.get("big", false))
 		var fs: int = int(item["size"])
 		var txt: String = str(item["text"])
-		var tw: float = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var pos2: Vector2 = p + Vector2(-tw * 0.5, 0.0)
-		draw_string_outline(font, pos2, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0.04, 0.04, 0.04, alpha))
-		draw_string(font, pos2, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col.r, col.g, col.b, alpha))
+		var font: Font = _title_font if big and _title_font != null else (_body_font if _body_font != null else ThemeDB.fallback_font)
+		# 出现瞬间放大回弹（暴击/大数字更明显）
+		var pop: float = 1.0
+		if age < 0.14:
+			pop = 1.0 + (0.24 if big else 0.14) * (1.0 - age / 0.14)
+		var draw_fs: int = maxi(8, int(round(float(fs) * pop)))
+		var tw: float = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, draw_fs).x
+		var pos2: Vector2 = Vector2(p.x - tw * 0.5, p.y)
+		# 深色投影（右下偏移）
+		ci.draw_string_outline(font, pos2 + Vector2(1.6, 2.2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, draw_fs, 3, Color(0.0, 0.0, 0.0, 0.5 * alpha))
+		# 墨黑描边
+		ci.draw_string_outline(font, pos2, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, draw_fs, 6 if big else 4, Color(0.04, 0.035, 0.035, 0.96 * alpha))
+		# 字面（朱红/鎏金/月白）
+		ci.draw_string(font, pos2, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, draw_fs, Color(col.r, col.g, col.b, alpha))
+		# 暴击/大字的金色底光
+		if big and alpha > 0.2:
+			ci.draw_line(Vector2(p.x - tw * 0.42, p.y + 4.0), Vector2(p.x + tw * 0.42, p.y + 4.0), Color(col.r, col.g, col.b, 0.35 * alpha), 2.0, true)
+
+
+func _draw_vignette(ci: Node2D) -> void:
+	var w: float = 1600.0
+	var h: float = 900.0
+	var col := Color(0.015, 0.02, 0.022)
+	var bands: int = 10
+	var depth: float = 150.0
+	for i in bands:
+		var k: float = float(i) / float(bands)
+		var a: float = 0.035 + k * 0.085
+		var inset: float = depth * (1.0 - float(i + 1) / float(bands))
+		var bw: float = depth / float(bands)
+		ci.draw_rect(Rect2(0.0, 0.0, w, bw), Color(col.r, col.g, col.b, a * 0.9))
+		ci.draw_rect(Rect2(0.0, h - bw, w, bw), Color(col.r, col.g, col.b, a))
+		ci.draw_rect(Rect2(0.0, 0.0, bw, h), Color(col.r, col.g, col.b, a))
+		ci.draw_rect(Rect2(w - bw, 0.0, bw, h), Color(col.r, col.g, col.b, a))
+	# 四角更深的暗角（三角叠层）
+	for corner in [[0.0, 0.0, 1.0, 1.0], [w, 0.0, -1.0, 1.0], [0.0, h, 1.0, -1.0], [w, h, -1.0, -1.0]]:
+		var cx: float = float(corner[0])
+		var cy: float = float(corner[1])
+		var sx: float = float(corner[2])
+		var sy: float = float(corner[3])
+		for i in 5:
+			var s: float = 1.0 - float(i) * 0.17
+			var rw: float = 340.0 * s
+			var rh: float = 260.0 * s
+			var pts := PackedVector2Array([Vector2(cx, cy), Vector2(cx + sx * rw, cy), Vector2(cx, cy + sy * rh)])
+			ci.draw_colored_polygon(pts, Color(col.r, col.g, col.b, 0.045 + float(i) * 0.022))
+	# 底部酒红薄晕（烘托气氛）
+	ci.draw_rect(Rect2(0.0, h - 36.0, w, 36.0), Color(0.30, 0.10, 0.10, 0.10))
+
+
+# ————————————————————————————— 保留 _draw（背景由 Backdrop 子层负责，这里不绘制） —————————————————————————————
+
+func _draw() -> void:
+	pass

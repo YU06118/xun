@@ -1,8 +1,8 @@
 class_name SystemPanel
 extends CanvasLayer
 ## 系统面板（契约 4.4.2 / 计划书 5.3）：五页签「属性境界 / 任务 / 成就 / 图鉴 / 规矩」。
-## 半透明墨黑底，鎏金边框，内容为可滚动列表。Tab 键由 Main 调用 toggle()；open()、close()、is_open()。
-## 全部代码构建，不依赖 tscn 与外部素材。
+## 漆器大面板（双线金框 + 四角回纹 + 渐变暗影）、页签带金底水墨切换、卡片纸纹底与语义色边框、属性页数值条。
+## Tab 键由 Main 调用 toggle()；open()、close()、is_open()。全部代码构建，不依赖 tscn。
 
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
 const TABS: Array = ["属性境界", "任务", "成就", "图鉴", "规矩"]
@@ -100,12 +100,16 @@ func _ensure_built() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_root)
 
-	# 半透明墨黑遮罩
+	# 半透明墨黑遮罩 + 暗角压边
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.025, 0.025, 0.80)
+	dim.color = Color(0.02, 0.025, 0.026, 0.78)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(dim)
+	var shade := PanelShade.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(shade)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -116,9 +120,8 @@ func _ensure_built() -> void:
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(margin)
 
-	_panel = PanelContainer.new()
+	_panel = UiTheme.make_decor_panel_container(Color(0.062, 0.058, 0.055, 0.96), Color(UiTheme.GOLD, 0.86), 34, 26)
 	_panel.name = "SystemPanelBody"
-	_panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.055, 0.06, 0.06, 0.95), Color(UiTheme.GOLD, 0.85), 2, 12, 30, 22))
 	margin.add_child(_panel)
 
 	var v := VBoxContainer.new()
@@ -129,9 +132,11 @@ func _ensure_built() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 16)
 	v.add_child(head)
-	var title := UiTheme.make_label("系 统 面 板", 34, UiTheme.GOLD)
+	var title := UiTheme.make_title_label("系 统 面 板", 40, UiTheme.GOLD_BRIGHT)
+	title.add_theme_constant_override("outline_size", 4)
+	title.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.85))
 	head.add_child(title)
-	var quote := UiTheme.make_label("菸劇：账本都在这，真假自己掂量。", 19, Color(UiTheme.MIST, 0.9))
+	var quote := UiTheme.make_label("菸劇：账本都在这，真假自己掂量。", 19, Color(UiTheme.MIST, 0.92))
 	quote.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quote.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(quote)
@@ -142,6 +147,10 @@ func _ensure_built() -> void:
 	head.add_child(close_btn)
 
 	# 页签行
+	var tab_div := UiTheme.make_divider(0, Color(UiTheme.GOLD, 0.5), true)
+	tab_div.custom_minimum_size = Vector2(0, 10)
+	v.add_child(tab_div)
+
 	var tab_row := HBoxContainer.new()
 	tab_row.add_theme_constant_override("separation", 10)
 	v.add_child(tab_row)
@@ -149,21 +158,15 @@ func _ensure_built() -> void:
 		var tb := Button.new()
 		tb.name = "Tab%d" % i
 		tb.text = str(TABS[i])
-		tb.focus_mode = Control.FOCUS_NONE
-		tb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		tb.custom_minimum_size = Vector2(170, 48)
-		tb.add_theme_font_size_override("font_size", 23)
-		tb.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		var f: Font = UiTheme.font()
-		if f != null:
-			tb.add_theme_font_override("font", f)
+		UiTheme.style_button(tb, 24, false, 50.0)
+		tb.custom_minimum_size = Vector2(176, 50)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.pressed.connect(_on_tab_pressed.bind(i))
 		tab_row.add_child(tb)
 		_tab_buttons.append(tb)
 
-	var sep := ColorRect.new()
-	sep.color = Color(UiTheme.GOLD, 0.45)
-	sep.custom_minimum_size = Vector2(0, 1)
+	var sep := UiTheme.make_divider(0, Color(UiTheme.GOLD, 0.55), true)
+	sep.custom_minimum_size = Vector2(0, 12)
 	v.add_child(sep)
 
 	# 内容滚动区
@@ -183,28 +186,60 @@ func _ensure_built() -> void:
 	_scroll.add_child(_content)
 
 	# 底部提示
-	var footer := UiTheme.make_label("Tab / Esc 关闭　·　规矩页可点选标注，系统不替你判真假", 17, Color(UiTheme.MIST, 0.7))
+	var footer := UiTheme.make_label("Tab / Esc 关闭　·　规矩页可点选标注，系统不替你判真假", 16, Color(UiTheme.MIST, 0.72))
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(footer)
+
+
+## 面板后方的暗角/墨晕压边层（纯自绘）。
+class PanelShade extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 8.0 or h < 8.0:
+			return
+		for i in range(10):
+			var t: float = float(i) / 10.0
+			var band: float = minf(w, h) * 0.03
+			var a: float = 0.30 * (1.0 - t) * (1.0 - t)
+			draw_rect(Rect2(i * band, i * band, w - 2.0 * i * band, h - 2.0 * i * band), Color(0.0, 0.0, 0.0, a), false, band + 1.0)
+		# 顶部与底部细金线，呼应漆器边框
+		draw_rect(Rect2(0.0, 0.0, w, 2.0), Color(0.45, 0.36, 0.22, 0.35))
+		draw_rect(Rect2(0.0, h - 2.0, w, 2.0), Color(0.45, 0.36, 0.22, 0.35))
 
 
 func _refresh_tab_styles() -> void:
 	for i in range(_tab_buttons.size()):
 		var tb: Button = _tab_buttons[i]
 		var selected: bool = i == _current_tab
+		UiTheme.style_button(tb, 24, selected, 50.0)
 		if selected:
-			tb.add_theme_color_override("font_color", UiTheme.INK)
-			tb.add_theme_color_override("font_hover_color", UiTheme.INK)
-			tb.add_theme_color_override("font_pressed_color", UiTheme.INK)
-			tb.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(UiTheme.GOLD, 0.92), UiTheme.GOLD, 2, 6, 14, 8))
-			tb.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(UiTheme.GOLD, 0.92), UiTheme.GOLD, 2, 6, 14, 8))
+			tb.add_theme_color_override("font_color", UiTheme.INK_DEEP)
+			tb.add_theme_color_override("font_hover_color", UiTheme.INK_DEEP)
+			tb.add_theme_color_override("font_pressed_color", UiTheme.INK_DEEP)
+			tb.add_theme_color_override("font_outline_color", Color(1.0, 0.94, 0.82, 0.35))
+			var sel_n := UiTheme.make_sb(Color(0.80, 0.65, 0.40, 0.96), UiTheme.GOLD_BRIGHT, 2, 6, 14, 8)
+			sel_n.border_width_top = 3
+			sel_n.border_width_bottom = 2
+			sel_n.shadow_color = Color(0.85, 0.68, 0.40, 0.30)
+			sel_n.shadow_size = 8
+			sel_n.shadow_offset = Vector2(0, 0)
+			tb.add_theme_stylebox_override("normal", sel_n)
+			tb.add_theme_stylebox_override("hover", sel_n)
+			tb.add_theme_stylebox_override("pressed", sel_n)
+			tb.add_theme_stylebox_override("disabled", sel_n)
 		else:
 			tb.add_theme_color_override("font_color", UiTheme.MOON)
-			tb.add_theme_color_override("font_hover_color", UiTheme.GOLD)
-			tb.add_theme_color_override("font_pressed_color", UiTheme.INK)
-			tb.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(0.08, 0.08, 0.08, 0.9), Color(UiTheme.GOLD, 0.35), 2, 6, 14, 8))
+			tb.add_theme_color_override("font_hover_color", UiTheme.GOLD_BRIGHT)
+			tb.add_theme_color_override("font_pressed_color", UiTheme.INK_DEEP)
+			var ns := UiTheme.make_sb(Color(0.075, 0.072, 0.068, 0.90), Color(UiTheme.GOLD, 0.38), 2, 6, 14, 8)
+			ns.border_width_bottom = 2
+			tb.add_theme_stylebox_override("normal", ns)
 			tb.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(0.17, 0.13, 0.10, 0.96), UiTheme.GOLD, 2, 6, 14, 8))
-			tb.add_theme_stylebox_override("pressed", UiTheme.make_sb(Color(UiTheme.GOLD, 0.9), UiTheme.GOLD, 2, 6, 14, 8))
+			tb.add_theme_stylebox_override("pressed", UiTheme.make_sb(Color(UiTheme.GOLD, 0.9), UiTheme.GOLD_BRIGHT, 2, 6, 14, 8))
 
 
 # ============================================================ 对外接口
@@ -357,14 +392,15 @@ func _rebuild(reset_scroll: bool) -> void:
 # ============================================================ 小控件
 
 func _section_title(text: String, color: Color = UiTheme.GOLD) -> Label:
-	var l := UiTheme.make_label(text, 24, color)
+	var l := UiTheme.make_title_label(text, 28, color)
+	l.add_theme_constant_override("outline_size", 3)
+	l.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.8))
 	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 4)
+	sp.custom_minimum_size = Vector2(0, 2)
 	_content.add_child(sp)
 	_content.add_child(l)
-	var line := ColorRect.new()
-	line.color = Color(color, 0.4)
-	line.custom_minimum_size = Vector2(0, 1)
+	var line := UiTheme.make_divider(0, Color(color, 0.62), true)
+	line.custom_minimum_size = Vector2(0, 12)
 	_content.add_child(line)
 	return l
 
@@ -378,22 +414,17 @@ func _body_label(text: String, size: int = 20, color: Color = UiTheme.MOON) -> L
 
 
 func _card(border: Color = Color(UiTheme.GOLD, 0.35), bg: Color = Color(0.03, 0.03, 0.03, 0.6)) -> VBoxContainer:
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiTheme.make_sb(bg, border, 1, 8, 18, 12))
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content.add_child(panel)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	panel.add_child(v)
+	var v: VBoxContainer = UiTheme.make_card(_content, border, bg, 20, 14)
 	return v
 
 
 func _pair_label(parent: Node, key: String, value: String) -> void:
 	var k := UiTheme.make_label(key, 19, UiTheme.MIST)
-	k.custom_minimum_size = Vector2(112, 0)
+	k.custom_minimum_size = Vector2(104, 0)
 	parent.add_child(k)
 	var val := UiTheme.make_label(value, 21, UiTheme.MOON)
-	val.custom_minimum_size = Vector2(300, 0)
+	val.add_theme_font_override("font", UiTheme.font_bold())
+	val.custom_minimum_size = Vector2(250, 0)
 	val.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(val)
 
@@ -424,12 +455,13 @@ func _build_attr_tab() -> void:
 
 	_section_title("属性境界")
 
-	# 基础档案（两列键值对）
+	# 基础档案（漆器卡片内两列键值对）
+	var info_card := _card(Color(UiTheme.GOLD, 0.40), Color(0.045, 0.043, 0.040, 0.72))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 22)
-	grid.add_theme_constant_override("v_separation", 12)
-	_content.add_child(grid)
+	grid.add_theme_constant_override("v_separation", 10)
+	info_card.add_child(grid)
 
 	var name_text: String = _fmt_text(hero.get("name"))
 	var gender_code: String = str(hero.get("gender", ""))
@@ -477,15 +509,29 @@ func _build_attr_tab() -> void:
 
 	# 醉意档位与加成
 	_section_title("醉意 · 当前档位", Color("#D0A070"))
+	var tier_card := _card(Color(UiTheme.WINE, 0.55), Color(0.06, 0.04, 0.04, 0.72))
+	var tier_bar := TierMeter.new()
+	tier_bar.value = clampf(intox, 0.0, 100.0)
+	tier_bar.custom_minimum_size = Vector2(0, 30)
+	tier_card.add_child(tier_bar)
 	var tier_line: String = "档位：%s　｜　醉意值：%d / 100" % [intox_tier_name, int(round(intox))]
-	_body_label(tier_line, 21, UiTheme.MOON)
+	var tl := UiTheme.make_label(tier_line, 21, UiTheme.MOON)
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tier_card.add_child(tl)
 	var atk_pct: float = _to_float(bonuses.get("attack_pct", 0.0), 0.0)
 	var crit_add: float = _to_float(bonuses.get("crit", 0.0), 0.0)
 	var bonus_text: String = "当前加成：攻击 +%d%%　暴击 +%d%%" % [int(round(atk_pct)), int(round(crit_add))]
 	if is_zero_approx(atk_pct) and is_zero_approx(crit_add):
 		bonus_text = "当前加成：无（清醒）"
-	_body_label(bonus_text, 19, UiTheme.MIST)
-	_body_label("档位刻度：清醒 0–19　微醺 20–39　半醉 40–59　大醉 60–84　醉生 85–100", 17, Color(UiTheme.MIST, 0.8))
+	var bl := UiTheme.make_label(bonus_text, 19, UiTheme.MIST)
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tier_card.add_child(bl)
+	var tkl := UiTheme.make_label("档位刻度：清醒 0–19　微醺 20–39　半醉 40–59　大醉 60–84　醉生 85–100", 16, Color(UiTheme.MIST, 0.8))
+	tkl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tkl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tier_card.add_child(tkl)
 
 	# 已解锁能力
 	_section_title("已解锁能力", UiTheme.TEAL)
@@ -505,10 +551,48 @@ func _build_attr_tab() -> void:
 			var ab_id: String = str(ab)
 			var ab_name: String = str(ABILITY_NAMES.get(ab_id, ab_id))
 			var chip := PanelContainer.new()
-			chip.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.12, 0.18, 0.19, 0.9), Color(UiTheme.TEAL, 0.8), 1, 14, 14, 6))
+			var chip_sb := UiTheme.make_sb(Color(0.10, 0.16, 0.17, 0.92), Color(UiTheme.TEAL, 0.85), 1, 14, 16, 6)
+			chip_sb.border_width_bottom = 2
+			chip.add_theme_stylebox_override("panel", chip_sb)
 			var chip_l := UiTheme.make_label(ab_name, 20, UiTheme.MOON)
 			chip.add_child(chip_l)
 			flow.add_child(chip)
+
+
+## 属性页醉意档位刻度条（五段色带 + 游标）。
+class TierMeter extends Control:
+	var value: float = 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(0, 30)
+
+	func _draw() -> void:
+		var w: float = maxf(size.x, 1.0)
+		var bar_h: float = 14.0
+		var bounds: Array = [0.0, 20.0, 40.0, 60.0, 85.0, 100.0]
+		var cols: Array = [Color("#5C7A80"), Color("#8FA37A"), Color("#C9A14A"), Color("#C97A48"), Color("#A8363A")]
+		for i in range(5):
+			var xa: float = w * float(bounds[i]) / 100.0
+			var xb: float = w * float(bounds[i + 1]) / 100.0 - 2.0
+			var c: Color = cols[i]
+			draw_rect(Rect2(xa, 4.0, maxf(xb - xa, 1.0), bar_h), Color(c, 0.88))
+			draw_rect(Rect2(xa + 1.0, 5.0, maxf(xb - xa - 2.0, 1.0), 3.0), Color(1.0, 1.0, 1.0, 0.18))
+		draw_rect(Rect2(0.0, 4.0, w, bar_h), Color(UiTheme.GOLD, 0.55), false, 1.0)
+		# 游标
+		var x: float = w * clampf(value / 100.0, 0.0, 1.0)
+		draw_line(Vector2(x, 0.0), Vector2(x, bar_h + 8.0), Color(0.98, 0.94, 0.84, 0.95), 2.4)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(x, 0.0), Vector2(x + 5.0, 5.0), Vector2(x, 10.0), Vector2(x - 5.0, 5.0),
+		]), Color(0.96, 0.86, 0.62, 0.98))
+		# 刻度数字
+		var f: Font = UiTheme.font_bold()
+		if f != null:
+			for tv in [0, 20, 40, 60, 85, 100]:
+				var s: String = str(tv)
+				var tw: float = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+				var lx: float = clampf(w * float(tv) / 100.0 - tw * 0.5, 0.0, w - tw)
+				draw_string(f, Vector2(lx, bar_h + 22.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.66, 0.69, 0.69, 0.95))
 
 
 func _realm_name_for_level(level: int) -> String:
@@ -594,7 +678,9 @@ func _add_quest_card(quest: Dictionary, tracked: bool) -> void:
 	var qid: String = str(quest.get("quest_id", quest.get("id", "")))
 	var card := _card(Color(UiTheme.GOLD, 0.6), Color(0.05, 0.045, 0.04, 0.75))
 	var title_text: String = str(quest.get("title", "未命名任务"))
-	var title_l := UiTheme.make_label(title_text, 26, UiTheme.GOLD if tracked else UiTheme.MOON)
+	var title_l := UiTheme.make_title_label(title_text, 30, UiTheme.GOLD_BRIGHT if tracked else UiTheme.MOON)
+	title_l.add_theme_constant_override("outline_size", 3)
+	title_l.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.8))
 	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	card.add_child(title_l)
 	var chapter: int = _to_int(quest.get("chapter", 1), 1)
@@ -617,9 +703,8 @@ func _add_quest_card(quest: Dictionary, tracked: bool) -> void:
 		if event == "" and text == "":
 			continue
 		if not has_obj:
-			var sep := ColorRect.new()
-			sep.color = Color(UiTheme.GOLD, 0.25)
-			sep.custom_minimum_size = Vector2(0, 1)
+			var sep := UiTheme.make_divider(0, Color(UiTheme.GOLD, 0.45), false)
+			sep.custom_minimum_size = Vector2(0, 6)
 			card.add_child(sep)
 			has_obj = true
 		var target: int = maxi(_to_int(quest.get("objective_%d_target" % i, 1), 1), 1)
@@ -910,6 +995,7 @@ func _add_rule_card(entry: Dictionary) -> void:
 		text_l.add_theme_font_override("font", rf)
 	text_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_l.add_theme_constant_override("line_spacing", 6)
 	card.add_child(text_l)
 
 	# 出处
@@ -965,7 +1051,9 @@ func _add_rule_card(entry: Dictionary) -> void:
 	# 隐藏条文
 	if hidden_clause and hidden_text != "":
 		var hidden_panel := PanelContainer.new()
-		hidden_panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.1, 0.08, 0.04, 0.85), Color(BOSS_LOCK_COLOR, 0.7), 1, 6, 14, 8))
+		var hsb := UiTheme.make_sb(Color(0.10, 0.08, 0.045, 0.88), Color(BOSS_LOCK_COLOR, 0.75), 1, 6, 14, 8)
+		hsb.border_width_left = 3
+		hidden_panel.add_theme_stylebox_override("panel", hsb)
 		card.add_child(hidden_panel)
 		var hv := VBoxContainer.new()
 		hv.add_theme_constant_override("separation", 2)
@@ -994,28 +1082,23 @@ func _add_rule_card(entry: Dictionary) -> void:
 func _make_mark_button(text: String, selected: bool) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UiTheme.style_button(b, 18, selected, 38.0)
 	b.custom_minimum_size = Vector2(92, 38)
-	b.add_theme_font_size_override("font_size", 18)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var f: Font = UiTheme.font()
-	if f != null:
-		b.add_theme_font_override("font", f)
 	if selected:
-		b.add_theme_color_override("font_color", UiTheme.INK)
-		b.add_theme_color_override("font_hover_color", UiTheme.INK)
-		b.add_theme_color_override("font_pressed_color", UiTheme.INK)
-		b.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(UiTheme.GOLD, 0.92), UiTheme.GOLD, 1, 5, 10, 4))
-		b.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(UiTheme.GOLD, 0.98), UiTheme.GOLD, 1, 5, 10, 4))
-		b.add_theme_stylebox_override("pressed", UiTheme.make_sb(Color(UiTheme.GOLD, 0.85), UiTheme.GOLD, 1, 5, 10, 4))
+		b.add_theme_color_override("font_color", UiTheme.INK_DEEP)
+		b.add_theme_color_override("font_hover_color", UiTheme.INK_DEEP)
+		b.add_theme_color_override("font_pressed_color", UiTheme.INK_DEEP)
+		b.add_theme_color_override("font_outline_color", Color(1.0, 0.94, 0.82, 0.35))
+		var s := UiTheme.make_sb(Color(0.80, 0.65, 0.40, 0.96), UiTheme.GOLD_BRIGHT, 1, 5, 10, 4)
+		s.shadow_color = Color(0.85, 0.68, 0.40, 0.28)
+		s.shadow_size = 6
+		b.add_theme_stylebox_override("normal", s)
+		b.add_theme_stylebox_override("hover", s)
+		b.add_theme_stylebox_override("pressed", s)
 	else:
 		b.add_theme_color_override("font_color", UiTheme.MOON)
-		b.add_theme_color_override("font_hover_color", UiTheme.GOLD)
-		b.add_theme_color_override("font_pressed_color", UiTheme.INK)
-		b.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(0.09, 0.09, 0.09, 0.9), Color(UiTheme.GOLD, 0.3), 1, 5, 10, 4))
-		b.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(0.17, 0.13, 0.10, 0.96), UiTheme.GOLD, 1, 5, 10, 4))
-		b.add_theme_stylebox_override("pressed", UiTheme.make_sb(Color(UiTheme.GOLD, 0.9), UiTheme.GOLD, 1, 5, 10, 4))
+		b.add_theme_color_override("font_hover_color", UiTheme.GOLD_BRIGHT)
+		b.add_theme_color_override("font_pressed_color", UiTheme.INK_DEEP)
 	return b
 
 

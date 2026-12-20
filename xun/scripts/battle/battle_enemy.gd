@@ -1,11 +1,15 @@
 class_name BattleEnemy
 extends Node2D
-## 战斗敌人节点（契约 4.3）：直线追击 + 间隔攻击 + 受击/血条/阶段，全部程序化绘制。
+## 战斗敌人节点（契约 4.3）：直线追击 + 间隔攻击 + 受击/血条/阶段。
+## 美术：优先加载 assets/art/chars/enemy_*.png（单帧或 4×4 精灵表），
+## 缺失时由 battle_enemy_painter.gd 精细程序化绘制（田埂假人/稻草大王/藕鬼/借皮客/哭丧傀/Boss 各具辨识度）。
 ## 说明：不依赖物理碰撞；由 BattleManager 创建、配置并连接信号。
 
 signal died(enemy)
 signal attack_landed(enemy)
 signal phase_changed(enemy, phase)
+
+const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
 
 var enemy_id: String = ""
 var display_name: String = "敌人"
@@ -42,6 +46,16 @@ var _knockback: Vector2 = Vector2.ZERO
 var _walk_phase: float = 0.0
 var _facing: float = -1.0
 
+# —— 美术内部状态 ——
+var _art_key: String = "default"
+var _sprite_tex: Texture2D = null
+var _sprite_cells: Dictionary = {}      # {cell: Vector2, cols: int, rows: int, sheet: bool}
+var _time: float = 0.0
+var _walking: bool = false
+var _hp_lag: float = 100.0               # 血条延迟残影（受击后缓降）
+var _hit_shake: float = 0.0
+var _name_font: Font = null
+
 
 func configure(data: Dictionary) -> void:
 	enemy_id = str(data.get("id", ""))
@@ -77,10 +91,18 @@ func configure(data: Dictionary) -> void:
 	phase = 1
 	dead = false
 	active = true
+	_hp_lag = float(hp)
+	_hit_shake = 0.0
+	_time = 0.0
+	_art_key = _resolve_art_key()
+	_load_sprite()
+	_name_font = _load_kai_font()
 
 
 func _pick_color() -> Color:
 	var key: String = enemy_id.to_lower()
+	if key.contains("straw_king"):
+		return Color("#A0522D")      # 稻草大王：赭红
 	if key.contains("scarecrow"):
 		return Color("#B89B6A")      # 田埂假人：稻草黄
 	if key.contains("lotus"):
@@ -89,8 +111,6 @@ func _pick_color() -> Color:
 		return Color("#7A5C8A")      # 借皮客：紫
 	if key.contains("crier"):
 		return Color("#8A8A8A")      # 哭丧傀：灰白
-	if key.contains("straw_king"):
-		return Color("#A0522D")      # 稻草大王：赭红
 	if is_boss:
 		return Color("#8C2F32")      # Boss：酒红
 	if kind == "elite":
@@ -98,8 +118,97 @@ func _pick_color() -> Color:
 	return Color("#7A8A6A")
 
 
+## 识别敌人造型类别（决定程序化绘制分支与贴图文件名）。
+func _resolve_art_key() -> String:
+	var key: String = (enemy_id + " " + display_name).to_lower()
+	if is_boss or kind == "boss":
+		return "boss"
+	if key.contains("straw_king") or key.contains("strawking") or key.contains("稻草大王"):
+		return "straw_king"
+	if key.contains("scarecrow") or key.contains("假人"):
+		return "scarecrow"
+	if key.contains("lotus") or key.contains("藕"):
+		return "lotus"
+	if key.contains("skinchanger") or key.contains("skin") or key.contains("借皮"):
+		return "skinchanger"
+	if key.contains("crier") or key.contains("哭丧"):
+		return "crier"
+	if kind == "elite":
+		return "elite"
+	return "default"
+
+
+func _load_kai_font() -> Font:
+	for p in ["C:/Windows/Fonts/STKAITI.TTF", "C:/Windows/Fonts/simkai.ttf", "C:/Windows/Fonts/STXINGKA.TTF"]:
+		if FileAccess.file_exists(p):
+			var f := FontFile.new()
+			if f.load_dynamic_font(p) == OK:
+				return f
+	return ThemeDB.fallback_font
+
+
+func _load_sprite() -> void:
+	_sprite_tex = null
+	_sprite_cells = {}
+	var candidates: Array = []
+	match _art_key:
+		"scarecrow":
+			candidates = ["enemy_scarecrow_sheet.png", "enemy_scarecrow.png"]
+		"straw_king":
+			candidates = ["enemy_strawking_sheet.png", "enemy_straw_king_sheet.png", "enemy_strawking.png", "enemy_straw_king.png"]
+		"lotus":
+			candidates = ["enemy_lotus_sheet.png", "enemy_lotus.png"]
+		"skinchanger":
+			candidates = ["enemy_skinchanger_sheet.png", "enemy_skinchanger.png"]
+		"crier":
+			candidates = ["enemy_crier_sheet.png", "enemy_crier.png"]
+		"boss":
+			candidates = ["enemy_boss_%s_sheet.png" % enemy_id.to_lower(), "enemy_boss_%s.png" % enemy_id.to_lower(),
+				"enemy_boss_sheet.png", "enemy_boss.png"]
+	for c in candidates:
+		var tex: Texture2D = _load_texture_safe("res://assets/art/chars/%s" % str(c))
+		if tex != null:
+			_sprite_tex = tex
+			var w: float = float(tex.get_width())
+			var h: float = float(tex.get_height())
+			var sheet: bool = str(c).ends_with("_sheet.png")
+			if not sheet and absf(w - h) <= maxf(2.0, w * 0.02) and w >= 192.0:
+				# 方形大图按 4×4 精灵表处理
+				sheet = true
+			if sheet:
+				var cols: int = 4
+				var rows: int = 4
+				_sprite_cells = {"cell": Vector2(w / float(cols), h / float(rows)), "cols": cols, "rows": rows, "sheet": true}
+			else:
+				_sprite_cells = {"cell": Vector2(w, h), "cols": 1, "rows": 1, "sheet": false}
+			break
+
+
+func _load_texture_safe(path: String) -> Texture2D:
+	if ResourceLoader.exists(path):
+		var res: Resource = load(path)
+		if res is Texture2D:
+			return res as Texture2D
+	var abs_path: String = ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(abs_path):
+		var img := Image.new()
+		if img.load(abs_path) == OK:
+			return ImageTexture.create_from_image(img)
+	return null
+
+
 func _process(delta: float) -> void:
+	_time += delta
+	_walking = false
+	if _hit_shake > 0.0:
+		_hit_shake = maxf(0.0, _hit_shake - delta)
+	# 血条残影缓降（受击后白色残影条慢慢追上）
+	if _hp_lag > float(hp):
+		_hp_lag = move_toward(_hp_lag, float(hp), maxf(1.0, float(max_hp)) * 0.9 * delta)
+	else:
+		_hp_lag = float(hp)
 	if not active or dead:
+		queue_redraw()
 		return
 	_attack_timer = maxf(0.0, _attack_timer - delta)
 	if _hit_flash > 0.0:
@@ -133,6 +242,7 @@ func _process(delta: float) -> void:
 		var dir: Vector2 = to_target / maxf(dist, 0.001)
 		position += dir * speed * delta
 		_walk_phase += delta * 8.0
+		_walking = true
 		_clamp_to_bounds()
 		to_target = target.global_position - global_position
 		dist = to_target.length()
@@ -167,6 +277,7 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> int:
 	hp = maxi(0, hp - dmg)
 	_hp_bar_timer = 3.0
 	_hit_flash = 0.14
+	_hit_shake = 0.16
 	var away: Vector2 = global_position - from_position
 	if away.length() > 0.001:
 		var force: float = 120.0 if is_boss else 380.0
@@ -194,63 +305,200 @@ func _update_phase() -> void:
 			break
 
 
+# ——————————————————————————————— 绘制 ———————————————————————————————
+
+func _sprite_frame_index() -> int:
+	var cols: int = int(_sprite_cells.get("cols", 1))
+	var rows: int = int(_sprite_cells.get("rows", 1))
+	if cols <= 1 or rows <= 1:
+		return 0
+	# 4×4 通用排布：0 行待机、1 行行走、2 行攻击、3 行受击
+	var base_row: int = 0
+	if _windup_timer >= 0.0 or _attack_anim > 0.0:
+		base_row = 2
+	elif _hit_flash > 0.0:
+		base_row = 3
+	elif _walking:
+		base_row = 1
+	var col: int = 0
+	if base_row == 1:
+		col = int(_walk_phase * 1.2) % cols
+	elif base_row == 2:
+		col = clampi(int((1.0 - clampf(_attack_anim / 0.4, 0.0, 1.0)) * float(cols)), 0, cols - 1)
+	elif base_row == 3:
+		col = 0
+	return base_row * cols + col
+
+
+func _draw_sprite(foot: Vector2, flash: float, bob: float) -> void:
+	if _sprite_tex == null or _sprite_cells.is_empty():
+		return
+	var cols: int = int(_sprite_cells.get("cols", 1))
+	var rows: int = int(_sprite_cells.get("rows", 1))
+	var cell: Vector2 = _sprite_cells.get("cell", Vector2(_sprite_tex.get_width(), _sprite_tex.get_height()))
+	var frame: int = _sprite_frame_index()
+	var col: int = frame % cols
+	var row: int = (frame / cols) % rows
+	var src := Rect2(Vector2(float(col) * cell.x, float(row) * cell.y), cell)
+	# 目标高度：普通怪约 body_radius*4.2，精英/Boss 更大
+	var target_h: float = body_radius * (3.5 if is_boss else (4.4 if kind == "elite" else 4.2))
+	var target_w: float = target_h * (cell.x / maxf(1.0, cell.y))
+	var dst := Rect2(foot + Vector2(-target_w * 0.5, -target_h + body_radius * 0.92 - bob), Vector2(target_w, target_h))
+	var tint := Color.WHITE
+	if flash > 0.0:
+		tint = Color.WHITE.lerp(Color(1.9, 1.75, 1.65), clampf(flash / 0.14, 0.0, 1.0))
+	draw_texture_rect_region(_sprite_tex, dst, src, tint)
+
+
 func _draw() -> void:
-	var font: Font = ThemeDB.fallback_font
-	var r: float = body_radius
-	# 脚下阴影
-	draw_set_transform(Vector2(0.0, r * 0.95), 0.0, Vector2(1.0, 0.4))
-	draw_circle(Vector2.ZERO, r * 1.05, Color(0.0, 0.0, 0.0, 0.45))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if dead:
 		return
-	var base: Color = body_color
+	var r: float = body_radius
+	var flash_k: float = 0.0
 	if _hit_flash > 0.0:
-		base = base.lerp(Color(1.0, 1.0, 1.0), 0.78)
-	match kind:
-		"boss":
-			draw_circle(Vector2.ZERO, r, Color("#2A1416"))
-			draw_circle(Vector2.ZERO, r * 0.92, base)
-			draw_arc(Vector2.ZERO, r + 5.0, 0.0, TAU, 48, Color("#B08D57"), 4.0)
-			var horn_l := PackedVector2Array([Vector2(-r * 0.55, -r * 0.72), Vector2(-r * 0.88, -r * 1.45), Vector2(-r * 0.2, -r * 1.05)])
-			draw_colored_polygon(horn_l, Color("#B08D57"))
-			var horn_r := PackedVector2Array([Vector2(r * 0.55, -r * 0.72), Vector2(r * 0.88, -r * 1.45), Vector2(r * 0.2, -r * 1.05)])
-			draw_colored_polygon(horn_r, Color("#B08D57"))
-		"elite":
-			draw_circle(Vector2.ZERO, r, base.darkened(0.28))
-			draw_circle(Vector2.ZERO, r * 0.82, base)
-			var crown := PackedVector2Array([
-				Vector2(-r * 0.72, -r * 0.66), Vector2(-r * 0.78, -r * 1.35), Vector2(-r * 0.26, -r * 0.96),
-				Vector2(0.0, -r * 1.48), Vector2(r * 0.26, -r * 0.96), Vector2(r * 0.78, -r * 1.35),
-				Vector2(r * 0.72, -r * 0.66),
-			])
-			draw_colored_polygon(crown, Color("#D9A441"))
-		_:
-			draw_circle(Vector2.ZERO, r, base.darkened(0.22))
-			draw_circle(Vector2.ZERO, r * 0.84, base)
-	# 眼睛（随朝向微移）
-	var eye_dx: float = _facing * r * 0.08
-	draw_circle(Vector2(-r * 0.28 + eye_dx, -r * 0.14), r * 0.13, Color("#141414"))
-	draw_circle(Vector2(r * 0.28 + eye_dx, -r * 0.14), r * 0.13, Color("#141414"))
-	# 攻击前摇预警环
+		flash_k = clampf(_hit_flash / 0.14, 0.0, 1.0)
+	var shake := Vector2.ZERO
+	if _hit_shake > 0.0:
+		var sk: float = _hit_shake / 0.16
+		shake = Vector2(sin(_time * 78.0) * 2.6 * sk * (2.0 if is_boss else 1.0), cos(_time * 63.0) * 1.6 * sk)
+	# 前摇蓄力抖动（小怪不抖，Boss 轻微蓄力后仰）
+	if _windup_timer >= 0.0 and is_boss:
+		var wk: float = 1.0 - clampf(_windup_timer / 0.28, 0.0, 1.0)
+		shake += Vector2(sin(_time * 52.0) * (0.6 + 1.4 * wk), 0.0)
+	var bob: float = 0.0
+	if _walking:
+		bob = absf(sin(_walk_phase)) * r * 0.08
 	if _windup_timer >= 0.0:
-		var pulse: float = 0.5 + 0.5 * sin(_walk_phase * 3.0 + _windup_timer * 20.0)
-		draw_arc(Vector2.ZERO, r + 9.0 + pulse * 5.0, 0.0, TAU, 40, Color(0.93, 0.76, 0.28, 0.9), 3.0)
-	# 名字
+		bob -= sin(clampf(1.0 - _windup_timer / 0.28, 0.0, 1.0) * PI) * r * 0.06
+	draw_set_transform(shake, 0.0, Vector2.ONE)
+
+	if _sprite_tex != null and not _sprite_cells.is_empty():
+		# 贴图模式：脚底多层影 + 精灵 + 通用前摇预警
+		EnemyPainter.ellipse(self, Vector2(0.0, r * 0.9), r * 1.15, r * 0.38, Color(0.0, 0.0, 0.0, 0.28), 22)
+		_draw_sprite(Vector2.ZERO, flash_k, bob)
+		if _windup_timer >= 0.0:
+			EnemyPainter._windup_arc(self, r, _windup_timer, _time, Color(0.93, 0.72, 0.30) if not is_boss else Color(0.95, 0.55, 0.38))
+	else:
+		EnemyPainter.draw_enemy(self, _art_key, r, is_boss, kind, phase, _walk_phase, _windup_timer, flash_k, _time, _facing)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 前摇：地面警示圈（贴图模式由上面补，程序化模式 painter 已画；此处再补一圈集中的"攻击范围"弧光）
+	if _windup_timer >= 0.0:
+		var wk2: float = 1.0 - clampf(_windup_timer / 0.28, 0.0, 1.0)
+		var ring_r: float = r * (0.9 + 0.6 * wk2)
+		# 向内收缩的高亮圈（提示落点时机）
+		EnemyPainter.ellipse_line(self, Vector2(0.0, r * 0.86), ring_r, ring_r * 0.36,
+			Color(0.98, 0.86, 0.5, 0.35 + 0.45 * wk2), 2.4, 26)
+
+	_draw_name_and_bars(r)
+
+
+func _visual_top(r: float) -> float:
+	# 造型顶部（局部坐标 y，负值向上），用于把名字/血条/预警符号放在造型之外，避免遮挡
+	if _sprite_tex != null and not _sprite_cells.is_empty():
+		var target_h: float = r * (3.5 if is_boss else (4.4 if kind == "elite" else 4.2))
+		return -target_h + r * 0.92
+	match _art_key:
+		"boss":
+			return -r * 1.98
+		"straw_king":
+			return -r * 2.34
+		"crier":
+			return -r * 1.78
+		"scarecrow":
+			return -r * 1.62
+		"lotus":
+			return -r * 1.52
+		"skinchanger":
+			return -r * 1.62
+		_:
+			return -r * 1.48
+
+
+func _draw_name_and_bars(r: float) -> void:
+	var font: Font = _name_font if _name_font != null else ThemeDB.fallback_font
+	var top_y: float = _visual_top(r)
+	# —— 名字（书法楷体 + 描边 + 投影） ——
 	var title: String = display_name
 	if is_boss:
-		title += "（%s）" % ["一阶段", "二阶段", "三阶段"][clampi(phase - 1, 0, 2)]
-	var name_size: int = 16 if is_boss else 10
-	var name_color: Color = Color("#F2C14E") if is_boss else Color("#E8E4D8")
+		title += " · %s" % ["一阶段", "二阶段", "三阶段"][clampi(phase - 1, 0, 2)]
+	var name_size: int = 14 if is_boss else 11
+	var name_color: Color = Color("#F2D08E") if is_boss else Color("#E8E4D8")
+	if _windup_timer >= 0.0:
+		name_color = name_color.lerp(Color("#FFB454"), 0.5)
 	var name_w: float = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x
-	var name_pos: Vector2 = Vector2(-name_w * 0.5, -(r + 26.0))
-	draw_string_outline(font, name_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, 4, Color(0.0, 0.0, 0.0, 0.85))
+	var bar_w: float = 150.0 if is_boss else (64.0 if kind == "elite" else 52.0)
+	var bar_h: float = 10.0 if is_boss else (6.0 if kind == "elite" else 5.0)
+	var show_bar: bool = (is_boss or _hp_bar_timer > 0.0) and max_hp > 0
+	# 血条紧贴造型顶部上方；名字在血条之上
+	var bar_pos: Vector2 = Vector2(-bar_w * 0.5, top_y - 12.0 - bar_h)
+	var name_pos: Vector2 = Vector2(-name_w * 0.5, bar_pos.y - (9.0 if is_boss else 7.0))
+	if not show_bar:
+		name_pos.y = top_y - 10.0
+	# 攻击预警三角（放在名字之上，独立于造型不遮挡）
+	if _windup_timer >= 0.0:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 22.0 + _windup_timer * 18.0)
+		var tip := Vector2(0.0, name_pos.y - float(name_size) - 12.0 - pulse * 3.0)
+		EnemyPainter.draw_windup_triangle(self, tip, 0.4 + 0.6 * pulse)
+	# 投影
+	draw_string_outline(font, name_pos + Vector2(1.2, 1.6), title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, 4, Color(0.0, 0.0, 0.0, 0.45))
+	# 深色描边 + 字面
+	draw_string_outline(font, name_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, 5 if is_boss else 4, Color(0.05, 0.05, 0.06, 0.92))
 	draw_string(font, name_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, name_color)
-	# 血条（受击后显示；Boss 常显）
-	if (is_boss or _hp_bar_timer > 0.0) and max_hp > 0:
-		var bar_w: float = 80.0 if is_boss else (44.0 if kind == "elite" else 34.0)
-		var bar_h: float = 6.0 if is_boss else 4.0
-		var bar_pos: Vector2 = Vector2(-bar_w * 0.5, -(r + 18.0))
-		draw_rect(Rect2(bar_pos - Vector2(1.0, 1.0), Vector2(bar_w + 2.0, bar_h + 2.0)), Color(0.05, 0.05, 0.05, 0.9))
+	# Boss 名字两侧的小装饰（酒红菱形 + 金线）
+	if is_boss:
+		var mid_y: float = name_pos.y - float(name_size) * 0.32
+		for s in [-1.0, 1.0]:
+			var dx: float = s * (name_w * 0.5 + 13.0)
+			draw_line(Vector2(dx, mid_y), Vector2(dx + s * 16.0, mid_y), Color(0.69, 0.55, 0.34, 0.8), 2.0, true)
+			var dia := Vector2(dx, mid_y)
+			draw_colored_polygon(PackedVector2Array([dia + Vector2(0.0, -3.6), dia + Vector2(3.6, 0.0), dia + Vector2(0.0, 3.6), dia + Vector2(-3.6, 0.0)]), Color("#B08D57"))
+
+	# —— 血条：黑漆底 + 金线双框 + 分层填充 + 残影 + 高光 + 刻度 ——
+	if show_bar:
 		var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
-		var fill_col: Color = Color("#E05555") if is_boss else (Color("#D9A441") if kind == "elite" else Color("#B84A4A"))
-		draw_rect(Rect2(bar_pos, Vector2(bar_w * ratio, bar_h)), fill_col)
+		var lag_ratio: float = clampf(_hp_lag / float(max_hp), 0.0, 1.0)
+		# 外框（暗影 + 金/铜描边）
+		draw_rect(Rect2(bar_pos - Vector2(2.4, 2.4), Vector2(bar_w + 4.8, bar_h + 4.8)), Color(0.03, 0.03, 0.04, 0.88))
+		var border_col: Color = Color("#B08D57") if is_boss else Color(0.45, 0.38, 0.28, 0.85)
+		draw_rect(Rect2(bar_pos - Vector2(2.4, 2.4), Vector2(bar_w + 4.8, bar_h + 4.8)), border_col, false, 1.4 if is_boss else 1.0)
+		if is_boss:
+			draw_rect(Rect2(bar_pos - Vector2(4.2, 4.2), Vector2(bar_w + 8.4, bar_h + 8.4)), Color(0.42, 0.2, 0.2, 0.85), false, 1.0)
+		# 槽底
+		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(0.09, 0.08, 0.08, 0.95))
+		# 残影（延迟掉血）
+		if lag_ratio > ratio:
+			draw_rect(Rect2(bar_pos, Vector2(bar_w * lag_ratio, bar_h)), Color(0.95, 0.88, 0.72, 0.7))
+		# 填充（渐变：上亮下暗 + 末端高光）
+		var fill_col: Color = Color("#C0393A") if is_boss else (Color("#D9A441") if kind == "elite" else Color("#9E3A3C"))
+		if is_boss and phase >= 2:
+			fill_col = fill_col.lerp(Color("#E05555"), 0.35 if phase == 2 else 0.7)
+		var fill_w: float = bar_w * ratio
+		if fill_w > 0.2:
+			draw_rect(Rect2(bar_pos, Vector2(fill_w, bar_h)), fill_col.darkened(0.18))
+			draw_rect(Rect2(bar_pos, Vector2(fill_w, bar_h * 0.5)), fill_col)
+			draw_rect(Rect2(bar_pos + Vector2(0.0, 0.6), Vector2(fill_w, maxf(1.0, bar_h * 0.18))), fill_col.lightened(0.42))
+			draw_rect(Rect2(bar_pos + Vector2(fill_w - 1.6, 0.0), Vector2(1.6, bar_h)), Color(1.0, 0.95, 0.85, 0.55))
+		# 刻度（25/50/75%；Boss 额外画阶段阈值线 66/33）
+		var ticks: Array = [0.25, 0.5, 0.75]
+		if is_boss:
+			ticks = [float(phase3_pct) / 100.0, 0.5, float(phase2_pct) / 100.0]
+		for t in ticks:
+			var tx: float = bar_pos.x + bar_w * float(t)
+			draw_line(Vector2(tx, bar_pos.y + 0.4), Vector2(tx, bar_pos.y + bar_h - 0.4), Color(0.02, 0.02, 0.02, 0.65), 1.2, true)
+			if is_boss:
+				draw_line(Vector2(tx, bar_pos.y - 2.0), Vector2(tx, bar_pos.y + bar_h + 2.0), Color(0.9, 0.72, 0.4, 0.9), 1.4, true)
+		# 两端菱形金饰（Boss）
+		if is_boss:
+			for s2 in [-1.0, 1.0]:
+				var cx: float = bar_pos.x + (bar_w if s2 > 0.0 else 0.0)
+				var cy: float = bar_pos.y + bar_h * 0.5
+				draw_colored_polygon(PackedVector2Array([Vector2(cx, cy - 5.0), Vector2(cx + 5.0, cy), Vector2(cx, cy + 5.0), Vector2(cx - 5.0, cy)]), Color("#B08D57"))
+				draw_colored_polygon(PackedVector2Array([Vector2(cx, cy - 2.4), Vector2(cx + 2.4, cy), Vector2(cx, cy + 2.4), Vector2(cx - 2.4, cy)]), Color("#8C2F32"))
+		# 数值（Boss 显示在血条右侧，避免与名字重叠）
+		if is_boss:
+			var hp_txt: String = "%d / %d" % [hp, max_hp]
+			var hv_pos := Vector2(bar_pos.x + bar_w + 11.0, bar_pos.y + bar_h - 0.6)
+			draw_string_outline(font, hv_pos + Vector2(1.0, 1.2), hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, Color(0.0, 0.0, 0.0, 0.45))
+			draw_string_outline(font, hv_pos, hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, Color(0.03, 0.03, 0.03, 0.9))
+			draw_string(font, hv_pos, hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#E8D9B8"))

@@ -1,6 +1,6 @@
 class_name PauseMenu
 extends CanvasLayer
-## 暂停菜单（契约 4.4.4）：继续、存档（5 槽列表：点槽位保存/读取，右键或按住 Shift 点槽位读取）、回标题、退出游戏。
+## 暂停菜单（契约 4.4.4）：漆器面板 + 行楷标题 + 卷轴槽位卡片；继续、存档（5 槽列表）、回标题、退出游戏。
 ## 信号：resume_requested、saved(slot)、loaded(slot)、quit_to_title_requested、quit_game_requested。
 ## 方法：open()、close()、is_open()。
 ## 说明：契约要求"点槽位保存/读取"，这里定为：左键点击槽位 = 保存到该槽；右键槽位（或 Shift+点击）= 读取该槽；
@@ -45,7 +45,7 @@ func _ensure_built() -> void:
 	add_child(_root)
 
 	_dim = ColorRect.new()
-	_dim.color = Color(0.02, 0.02, 0.02, 0.72)
+	_dim.color = Color(0.02, 0.02, 0.022, 0.74)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_dim)
@@ -55,10 +55,9 @@ func _ensure_built() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(center)
 
-	var panel := PanelContainer.new()
+	var panel: PanelContainer = UiTheme.make_decor_panel_container(Color(0.060, 0.056, 0.052, 0.96), Color(UiTheme.GOLD, 0.86), 38, 28)
 	panel.name = "PausePanel"
-	panel.custom_minimum_size = Vector2(1020, 0)
-	panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.055, 0.055, 0.055, 0.96), Color(UiTheme.GOLD, 0.8), 2, 12, 34, 26))
+	panel.custom_minimum_size = Vector2(1040, 0)
 	center.add_child(panel)
 
 	var v := VBoxContainer.new()
@@ -68,18 +67,20 @@ func _ensure_built() -> void:
 	# 标题
 	var title_row := HBoxContainer.new()
 	v.add_child(title_row)
-	var title := UiTheme.make_label("暂 停", 36, UiTheme.GOLD)
+	var title := UiTheme.make_title_label("暂 停", 46, UiTheme.GOLD_BRIGHT)
+	title.name = "PauseTitle"
+	title.add_theme_constant_override("outline_size", 4)
+	title.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.85))
 	title_row.add_child(title)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(sp)
-	_status_label = UiTheme.make_label("", 19, UiTheme.MIST)
+	_status_label = UiTheme.make_label("", 19, Color(UiTheme.GOLD, 0.9))
 	_status_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title_row.add_child(_status_label)
 
-	var sep := ColorRect.new()
-	sep.color = Color(UiTheme.GOLD, 0.45)
-	sep.custom_minimum_size = Vector2(0, 1)
+	var sep := UiTheme.make_divider(0, Color(UiTheme.GOLD, 0.55), true)
+	sep.custom_minimum_size = Vector2(0, 12)
 	v.add_child(sep)
 
 	# 三列：左=系统按钮，右=存档槽
@@ -92,9 +93,9 @@ func _ensure_built() -> void:
 	left.custom_minimum_size = Vector2(250, 0)
 	cols.add_child(left)
 
-	_resume_btn = UiTheme.make_button("继续游戏", 24)
+	_resume_btn = UiTheme.make_accent_button("继续游戏", 26)
 	_resume_btn.name = "ResumeButton"
-	_resume_btn.custom_minimum_size = Vector2(250, 56)
+	_resume_btn.custom_minimum_size = Vector2(250, 60)
 	_resume_btn.add_theme_color_override("font_color", UiTheme.GOLD)
 	_resume_btn.pressed.connect(_on_resume_pressed)
 	left.add_child(_resume_btn)
@@ -123,7 +124,9 @@ func _ensure_built() -> void:
 	right.add_theme_constant_override("separation", 8)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(right)
-	var rhead := UiTheme.make_label("存档 · 5 个手动槽（自动存档另存）", 20, UiTheme.MOON)
+	var rhead := UiTheme.make_title_label("存档 · 5 个手动槽（自动存档另存）", 24, UiTheme.MOON)
+	rhead.add_theme_constant_override("outline_size", 3)
+	rhead.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.8))
 	right.add_child(rhead)
 
 	for i in range(SLOT_COUNT):
@@ -148,28 +151,26 @@ func _ignore_mouse_except_buttons(node: Node) -> void:
 func _build_slot_row(slot_index: int) -> PanelContainer:
 	var slot: String = "slot_%d" % slot_index
 	var row_panel := PanelContainer.new()
-	row_panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.025, 0.025, 0.025, 0.7), Color(UiTheme.TEAL, 0.45), 1, 6, 10, 8))
+	var rp_sb := UiTheme.make_sb(Color(0.038, 0.036, 0.034, 0.78), Color(UiTheme.GOLD, 0.34), 1, 6, 10, 8)
+	rp_sb.border_width_left = 3
+	rp_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.28)
+	rp_sb.shadow_size = 5
+	rp_sb.shadow_offset = Vector2(0, 2)
+	row_panel.add_theme_stylebox_override("panel", rp_sb)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	row_panel.add_child(row)
 
 	var slot_btn := Button.new()
 	slot_btn.name = "Slot%d" % slot_index
-	slot_btn.focus_mode = Control.FOCUS_NONE
+	UiTheme.style_button(slot_btn, 20, false, 54.0)
 	slot_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	slot_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slot_btn.custom_minimum_size = Vector2(0, 54)
-	slot_btn.add_theme_font_size_override("font_size", 19)
-	slot_btn.add_theme_color_override("font_color", UiTheme.MOON)
-	slot_btn.add_theme_color_override("font_hover_color", UiTheme.GOLD)
-	slot_btn.add_theme_color_override("font_pressed_color", UiTheme.INK)
-	slot_btn.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(0.06, 0.06, 0.06, 0.9), Color(UiTheme.GOLD, 0.3), 1, 6, 14, 8))
-	slot_btn.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(0.16, 0.13, 0.10, 0.96), UiTheme.GOLD, 1, 6, 14, 8))
-	slot_btn.add_theme_stylebox_override("pressed", UiTheme.make_sb(Color(UiTheme.GOLD, 0.9), UiTheme.GOLD, 1, 6, 14, 8))
+	slot_btn.add_theme_stylebox_override("normal", UiTheme.make_sb(Color(0.075, 0.07, 0.065, 0.92), Color(UiTheme.GOLD, 0.36), 1, 6, 16, 8))
+	slot_btn.add_theme_stylebox_override("hover", UiTheme.make_sb(Color(0.16, 0.13, 0.10, 0.96), UiTheme.GOLD, 1, 6, 16, 8))
+	slot_btn.add_theme_stylebox_override("pressed", UiTheme.make_sb(Color(0.80, 0.65, 0.40, 0.92), UiTheme.GOLD_BRIGHT, 1, 6, 16, 8))
 	slot_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var f: Font = UiTheme.font()
-	if f != null:
-		slot_btn.add_theme_font_override("font", f)
 	slot_btn.gui_input.connect(_on_slot_gui_input.bind(slot_index))
 	slot_btn.pressed.connect(_on_slot_pressed.bind(slot_index))
 	row.add_child(slot_btn)

@@ -9,8 +9,10 @@ extends Node
 var tables: Dictionary = {}
 ## 当前加载根目录
 var root_dir: String = "res://data"
+## 当前语言（t() 先查该语言表，缺失回落 zh_CN）
+var locale: String = "zh_CN"
 
-const _SUBDIRS: Array[String] = ["numbers", "rules", "localization", "story", "generated"]
+const _SUBDIRS: Array[String] = ["numbers", "rules", "localization", "story", "generated", "legacy"]
 
 
 func _ready() -> void:
@@ -127,6 +129,10 @@ func to_int(cell: Variant, fallback: int = 0) -> int:
 
 
 func t(key: String, fallback: String = "") -> String:
+	if locale != "zh_CN":
+		var row_loc := find_row(locale, "key", key)
+		if not row_loc.is_empty():
+			return str(row_loc.get("text", fallback))
 	var row := find_row("zh_CN", "key", key)
 	if row.is_empty():
 		return fallback

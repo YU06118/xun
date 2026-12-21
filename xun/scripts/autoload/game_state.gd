@@ -11,6 +11,8 @@ signal intox_changed(intox: float)
 signal revive_changed(revive: int)
 signal wine_slots_changed()
 signal state_changed()
+## M4-4：突破失败冷却被战斗结算解除后发出；面板据此清理旧失败反馈（规则层不依赖 UI）
+signal breakthrough_cooldown_cleared()
 ## M4-1：等级 / 境界变化信号，供 HUD 与属性境界页刷新
 signal level_changed(level: int)
 signal realm_changed(realm: String)
@@ -73,15 +75,34 @@ var realm: String = "一酌"
 var realm_system: RealmSystem
 ## M4-2 属性体系系统（stats_system.gd）；规则数值读 CSV，状态存本脚本字段
 var stats_system: StatsSystem
+## M4-3 天赋系统（talent_system.gd）；10 选 3、忘忧散一次换一，效果乘区/加成查询
+var talent_system: TalentSystem
 ## 可用自由属性点：初始 10，每级 +5，60 级累计 305（§6.3 行779）
 var attr_points: int = 10
 ## 已加点数：表41 中文属性名 -> 点数（酒量/气运键名沿用 M3a/M3c 既有口径）
 var attrs: Dictionary = {}
 ## 消耗品库存：item_id -> 数量（type=consumable 初始库存读 starting_inventory.csv；M4-2 最小实现）
 var consumables: Dictionary = {}
+## 调试开关，默认关闭；面板「授予洗尘丹（调试）」按钮仅在开启时显示，不写存档
+var show_debug_actions: bool = false
 var talents: Array = []
+## M4-3：已使用的忘忧散计数（随存档往返；库存余量见 consumables[wangyou_san]）
+var talent_wangsan_used: int = 0
+## M4-3：天赋是否已确认锁定（v1.3 行781：确认前可重选，确认后忘忧散一次换一）
+var talent_confirmed: bool = false
+## 调试开关：白盒道具入口仅在开关打开时显示；不随存档往返
+var debug_mode: bool = false
+## M4-4：突破失败冷却标记（下一场战斗结算后解除）；成功突破次数记账（随存档往返）
+var break_cooldown: bool = false
+var breakthrough_count: int = 0
 var equipment: Dictionary = {}
 var flags: Dictionary = {}
+## v1.11 彩蛋节点：`ya_mimi` 子字典存哈喽/无视/护盾/已领节点/初遇标记；坏类型容错不崩。
+var easter_egg: Dictionary = {}
+## 已解锁成就稳定 ID 列表（账号层，随存档往返；Demo 骨架无独立账号库，落在这里）。
+var unlocked_achievements: Array = []
+## 其他道具库存：item_id -> 数量（type=other，如一坨大便；堆叠上限 99，无战斗效果）。
+var misc: Dictionary = {}
 ## 上一次同步到的等级，用于升级差额发点，避免读档重复发放
 var _sync_level: int = 1
 
@@ -97,6 +118,7 @@ func _ready() -> void:
 	realm_system.level_changed.connect(func(lv: int): level_changed.emit(lv))
 	realm_system.level_changed.connect(_on_realm_level_changed)
 	realm_system.realm_changed.connect(func(rm: String): realm_changed.emit(rm))
+	realm_system.realm_changed.connect(_on_realm_changed)
 	realm_system.refresh_base_stats(self)
 	# M4-2：属性体系系统；初始化 15 项属性为 0 并按境界基准 + 加点重算最终三围
 	stats_system = StatsSystem.new(self, dt)
@@ -104,6 +126,9 @@ func _ready() -> void:
 	stats_system.points_changed.connect(func(p: int): attr_points_changed.emit(p))
 	_reconcile_attrs()
 	_sync_level = level
+	# M4-3：天赋系统；已选 id 已在 talents 字段，效果由 stats_system 重算与醉意结算落点
+	talent_system = TalentSystem.new(self, dt)
+	talent_system.sanitize()
 	stats_system.recalc(self)
 
 
@@ -133,6 +158,18 @@ func _load_starting_inventory() -> void:
 				materials[item_id] = int(materials.get(item_id, 0)) + n
 			"consumable":
 				consumables[item_id] = int(consumables.get(item_id, 0)) + n
+
+
+## 新游戏播种初始已知配方：brewing_recipes.csv initial_known=1（§1024 初始口径）
+func _seed_initial_recipes() -> void:
+	if get_tree() == null:
+		return
+	var dt := get_tree().root.get_node_or_null("DataTables")
+	if dt == null:
+		return
+	for row in dt.get_table("brewing_recipes"):
+		if int(row.get("initial_known", 0)) == 1:
+			known_recipes.append(str(row.get("wine_id", "")))
 
 
 func take_damage(amount: float) -> void:
@@ -187,6 +224,24 @@ func can_breakthrough() -> bool:
 ## 占位突破接口（完整判定归 M4-4）；返回 {ok, realm, level}
 func apply_breakthrough() -> Dictionary:
 	return realm_system.apply_breakthrough(self)
+
+## 突破闸门回执（M4-4）；返回 {ok, reason, next_realm, materials_required, success_rate, on_cooldown}
+func breakthrough_ready() -> Dictionary:
+	return realm_system.breakthrough_ready(self)
+
+## 突破成功率（M4-4）
+func breakthrough_success_rate() -> float:
+	return realm_system.breakthrough_success_rate(self)
+
+## 提交突破（M4-4）；rng/roll 注入用于确定性复现成功 / 失败两路
+func attempt_breakthrough(rng = null, roll: float = -1.0) -> Dictionary:
+	return realm_system.attempt_breakthrough(self, rng, roll)
+
+## 战斗结算后解除突破冷却（胜 / 负均解除，M4-4）
+func clear_breakthrough_cooldown() -> void:
+	break_cooldown = false
+	state_changed.emit()
+	breakthrough_cooldown_cleared.emit()
 
 ## 当前等级基准生命/攻击/防御
 func base_attrs() -> Dictionary:
@@ -260,15 +315,26 @@ func can_see_hidden(level: int) -> bool:
 		_: return false
 
 
-## 酒量：每点醉意增长 −0.5%，下限 50%（§6.2）
+## 天赋酒量点数（t7 大酒量 酒量 +20）；系统缺失时回落 0
+func _talent_liquor() -> int:
+	if talent_system != null:
+		return talent_system.liquor_points()
+	return 0
+
+
+## 酒量：每点醉意增长 −0.5%，下限 50%（§6.2）；t8 千杯不醉醉意增长 −25% 在乘区再叠一层
 func intox_gain_multiplier() -> float:
-	var points := float(attrs.get("酒量", 0))
-	return clampf(1.0 - 0.005 * points, 0.5, 1.0)
+	var points := float(attrs.get("酒量", 0)) + _talent_liquor()
+	var base := clampf(1.0 - 0.005 * points, 0.5, 1.0)
+	var mult := base
+	if talent_system != null:
+		mult *= talent_system.intox_gain_mult()
+	return clampf(mult, 0.0, 1.0)
 
 
 ## 酒量：每点酒回复 +0.5%，上限 +50%（§6.2）
 func wine_heal_multiplier() -> float:
-	var points := float(attrs.get("酒量", 0))
+	var points := float(attrs.get("酒量", 0)) + _talent_liquor()
 	return clampf(1.0 + 0.005 * points, 1.0, 1.5)
 
 
@@ -384,11 +450,30 @@ func consume_consumable(id: String) -> bool:
 	return true
 
 
-## M4-1 升级回执：按新旧等级差额补发属性点；读档/突破不走这里，避免重复发放
+## 天赋选择/卸下/替换后立刻重算三围并刷新 HUD/面板（P1-1）；避免落到下一次读档/升级/加点才刷新
+func recalc_after_talent_change() -> void:
+	if stats_system != null:
+		stats_system.recalc(self)
+	hp = clamp(hp, 0.0, max_hp)
+	mp = clamp(mp, 0.0, max_mp)
+	hp_changed.emit(hp, max_hp)
+	mp_changed.emit(mp, max_mp)
+	attrs_changed.emit()
+	state_changed.emit()
+
+
+## M4-1 升级回执：按新旧等级差额补发属性点，再按基准 + 加点重算三围（加点加成不在同会话丢失）；读档/突破不走这里，避免重复发放
 func _on_realm_level_changed(new_level: int) -> void:
 	if stats_system != null:
 		stats_system.on_level_up(self, _sync_level, new_level)
+		stats_system.recalc(self)
 	_sync_level = new_level
+
+
+## 突破回执：切换境界、等级落到新境下限后，重算基准 + 加点，保留已分配加成
+func _on_realm_changed(_realm: String) -> void:
+	if stats_system != null:
+		stats_system.recalc(self)
 
 
 ## 存档：已知字段全部序列化
@@ -428,8 +513,15 @@ func to_dict() -> Dictionary:
 		"attrs": attrs.duplicate(true),
 		"consumables": consumables.duplicate(true),
 		"talents": talents.duplicate(),
+		"talent_wangsan_used": talent_wangsan_used,
+		"talent_confirmed": talent_confirmed,
+		"break_cooldown": break_cooldown,
+		"breakthrough_count": breakthrough_count,
 		"equipment": equipment.duplicate(true),
 		"flags": flags.duplicate(true),
+		"easter_egg": easter_egg.duplicate(true),
+		"unlocked_achievements": unlocked_achievements.duplicate(),
+		"misc": misc.duplicate(true),
 	}
 
 
@@ -504,11 +596,30 @@ func from_dict(d: Dictionary) -> void:
 	else:
 		consumables = {}
 	if d.has("talents") and d["talents"] is Array:
-		talents = (d["talents"] as Array).duplicate()
+		talents = _coerce_talents(d["talents"] as Array)
+	talent_wangsan_used = clampi(int(_num(d.get("talent_wangsan_used", talent_wangsan_used), talent_wangsan_used)), 0, 999999)
+	var _cf: Variant = d.get("talent_confirmed", talent_confirmed)
+	talent_confirmed = bool(_cf) if _cf is bool else (int(_num(_cf, 0.0)) != 0)
+	# M4-4：冷却标记 / 突破次数容错——类型错回落默认，非布尔按 0/1 折算，次数夹到非负
+	var _cd: Variant = d.get("break_cooldown", break_cooldown)
+	break_cooldown = bool(_cd) if _cd is bool else (int(_num(_cd, 0.0)) != 0)
+	breakthrough_count = clampi(int(_num(d.get("breakthrough_count", breakthrough_count), breakthrough_count)), 0, 999999)
 	if d.has("equipment") and d["equipment"] is Dictionary:
 		equipment = (d["equipment"] as Dictionary).duplicate(true)
 	if d.has("flags") and d["flags"] is Dictionary:
 		flags = (d["flags"] as Dictionary).duplicate(true)
+	if d.has("easter_egg") and d["easter_egg"] is Dictionary:
+		easter_egg = _coerce_easter_egg(d["easter_egg"] as Dictionary)
+	else:
+		easter_egg = {}
+	if d.has("unlocked_achievements") and d["unlocked_achievements"] is Array:
+		unlocked_achievements = _coerce_string_array(d["unlocked_achievements"] as Array)
+	else:
+		unlocked_achievements = []
+	if d.has("misc") and d["misc"] is Dictionary:
+		misc = _coerce_int_dict(d["misc"] as Dictionary)
+	else:
+		misc = {}
 
 	# 读档口径：只按还原后的等级/境界重算基准上限与攻防；当前生命/灵力保留存档值并夹到新上限，不强制回满
 	realm_system.recalc_base_only(self)
@@ -550,6 +661,28 @@ func _coerce_attrs(src: Dictionary) -> Dictionary:
 	return out
 
 
+## 天赋 id 列表容错：去重、丢弃表外未知 id、夹到 3 个上限；空列表保留默认
+func _coerce_talents(src: Array) -> Array:
+	var out: Array = []
+	var dt := get_tree().root.get_node_or_null("DataTables")
+	var known: Dictionary = {}
+	if dt != null:
+		for r in dt.get_table("talents"):
+			known[str(r.get("id", ""))] = true
+	# 表缺失降级路径：按契约 VALID_IDS 兜底，不保留表外未知 id（P2-6）
+	if known.is_empty():
+		for vid in TalentSystem.VALID_IDS:
+			known[str(vid)] = true
+	for v in src:
+		var id := str(v)
+		if id == "" or out.has(id):
+			continue
+		if not known.has(id):
+			continue
+		out.append(id)
+	return out.slice(0, TalentSystem.MAX_SELECTED)
+
+
 ## 库存/试错计数字典容错：键转字符串、值转非负整数；非法条目丢弃
 func _coerce_int_dict(src: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
@@ -559,6 +692,87 @@ func _coerce_int_dict(src: Dictionary) -> Dictionary:
 			continue
 		out[key] = clampi(int(_num(src[k], 0.0)), 0, 9999)
 	return out
+
+
+## 彩蛋节点容错：只保留 ya_mimi 子字典与约定字段；类型错回落默认。
+func _coerce_easter_egg(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	if src.has("ya_mimi") and src["ya_mimi"] is Dictionary:
+		var ym: Dictionary = src["ya_mimi"]
+		var ym_out: Dictionary = {}
+		ym_out["ya_mimi_hellos"] = clampi(int(_num(ym.get("ya_mimi_hellos", 0), 0.0)), 0, 999999)
+		ym_out["ya_mimi_ignores"] = clampi(int(_num(ym.get("ya_mimi_ignores", 0), 0.0)), 0, 999999)
+		ym_out["ya_mimi_shields"] = clampi(int(_num(ym.get("ya_mimi_shields", 0), 0.0)), 0, 2)
+		var start_met: Variant = ym.get("ya_mimi_start_met", false)
+		ym_out["ya_mimi_start_met"] = bool(start_met) if start_met is bool else (int(_num(start_met, 0.0)) != 0)
+		ym_out["ya_mimi_claimed_rewards"] = _coerce_string_array(ym.get("ya_mimi_claimed_rewards", []))
+		out["ya_mimi"] = ym_out
+	return out
+
+
+## 字符串数组容错：去重、丢弃空串。
+func _coerce_string_array(src: Array) -> Array:
+	var out: Array = []
+	for v in src:
+		var s := str(v)
+		if s != "" and not out.has(s):
+			out.append(s)
+	return out
+
+
+# ---- v1.11 彩蛋 / 成就 / 其他道具 ----
+
+## 雅咪彩蛋节点（缺字段自动补默认；坏类型容错不崩）。
+func ya_mimi_node() -> Dictionary:
+	if not easter_egg.has("ya_mimi") or not (easter_egg["ya_mimi"] is Dictionary):
+		easter_egg["ya_mimi"] = {}
+	var ym: Dictionary = easter_egg["ya_mimi"] as Dictionary
+	if not ym.has("ya_mimi_hellos"):
+		ym["ya_mimi_hellos"] = 0
+	if not ym.has("ya_mimi_ignores"):
+		ym["ya_mimi_ignores"] = 0
+	if not ym.has("ya_mimi_shields"):
+		ym["ya_mimi_shields"] = 0
+	if not ym.has("ya_mimi_start_met"):
+		ym["ya_mimi_start_met"] = false
+	if not ym.has("ya_mimi_claimed_rewards"):
+		ym["ya_mimi_claimed_rewards"] = []
+	return ym
+
+
+## 解锁成就；已解锁返回 false。
+func unlock_achievement(id: String) -> bool:
+	if id == "" or unlocked_achievements.has(id):
+		return false
+	unlocked_achievements.append(id)
+	return true
+
+
+func has_achievement(id: String) -> bool:
+	return unlocked_achievements.has(id)
+
+
+func misc_count(id: String) -> int:
+	return int(_num(misc.get(id, 0.0), 0.0))
+
+
+## 增补其他道具 n 个；堆叠上限 99。
+func add_misc(id: String, n: int = 1) -> void:
+	if id == "" or n <= 0:
+		return
+	misc[id] = clampi(misc_count(id) + n, 0, 99)
+
+
+## 丢弃 1 个其他道具；无库存返回 false。
+func consume_misc(id: String) -> bool:
+	if misc_count(id) <= 0:
+		return false
+	var left := misc_count(id) - 1
+	if left <= 0:
+		misc.erase(id)
+	else:
+		misc[id] = left
+	return true
 
 
 ## 在酿状态容错：字段类型错回落默认；阶段取值非法回落 ferment
@@ -600,13 +814,42 @@ func reset() -> void:
 	defense = 40.0
 	speed = 220.0
 	crit_rate = 0.05
+	crit_dmg = 2.5
+	dodge_rate = 0.0
 	intox = 0.0
 	poison_stacks = 0
 	in_battle = false
 	_slot_cooldowns.clear()
 	flags = {}
+	# M3c 酿酒状态复位：新游戏不带在酿/材料余料/上品计数/试错记录；材料按起始库存表重新装载
+	materials.clear()
+	wine_premium.clear()
+	known_recipes.clear()
+	_seed_initial_recipes()
+	trial_fails.clear()
+	active_brew = {}
+	day = 1
+	_load_starting_inventory()
 	wines = {"zhuojiu": 3, "qingmeiniang": 2, "gaoliangshao": 2, "shaodaozi": 1}
 	wine_slots = ["zhuojiu", "qingmeiniang", "gaoliangshao", "shaodaozi"]
+	# M4-1/M4-2：新游戏重置等级、境界、经验、属性点与加点；读档不经过这里，不会重复发点
+	level = 1
+	exp = 0
+	realm = "一酌"
+	attr_points = 10
+	attrs = {}
+	consumables = {}
+	break_cooldown = false
+	breakthrough_count = 0
+	easter_egg = {}
+	unlocked_achievements = []
+	misc = {}
+	_sync_level = 1
+	_reconcile_attrs()
+	if realm_system != null:
+		realm_system.refresh_base_stats(self)
+	if stats_system != null:
+		stats_system.recalc(self)
 
 
 func set_flag(k: String, v: Variant) -> void:
@@ -633,11 +876,14 @@ func set_slot_cooldown(slot: int, cd: float) -> void:
 
 
 func consume_slot(slot: int) -> bool:
+	return consume_slot_with_quality(slot) != ""
+
+## 消耗槽位一坛酒（优先上品），返回品质 "premium"/"common"；无库存返回空串。
+func consume_slot_with_quality(slot: int) -> String:
 	var id := slot_wine_id(slot)
 	if id == "" or slot_count(slot) <= 0:
-		return false
-	consume_wine(id)
-	return true
+		return ""
+	return consume_wine(id)
 
 
 func bump_wasted_drink() -> void:

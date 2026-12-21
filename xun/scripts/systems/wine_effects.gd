@@ -329,11 +329,19 @@ static func _node() -> Node:
 	return loop.root.get_node_or_null("WineEffects")
 
 
-static func apply_wine_compat(wine_id: String, _player: Node = null, quality: float = 1.0) -> Dictionary:
+static func apply_wine_compat(wine_id: String, _player: Node = null, quality: Variant = "common") -> Dictionary:
 	var n := _node()
 	if n == null:
 		return {"error": "WineEffects 缺失", "applied": [], "buff": {}, "burn_next": 0, "notes": [], "heal": 0, "mp": 0}
-	var ctx := {"premium": quality > 1.0}
+	# 品质入参兼容：字符串 "premium" / 数字倍率(>1.0) / 布尔 premium；默认普通不乘
+	var is_premium := false
+	if quality is bool:
+		is_premium = bool(quality)
+	elif quality is String:
+		is_premium = str(quality) == "premium"
+	elif quality is float or quality is int:
+		is_premium = float(quality) > 1.0
+	var ctx := {"premium": is_premium}
 	var res: Dictionary = n.apply_wine(wine_id, ctx)
 	var out: Dictionary = {"applied": [], "heal": 0, "mp": 0, "buff": {}, "burn_next": 0, "notes": [], "error": ""}
 	if not bool(res.get("ok", false)):
@@ -342,6 +350,10 @@ static func apply_wine_compat(wine_id: String, _player: Node = null, quality: fl
 	out["applied"].append(str(res.get("effect_type", "")))
 	out["buff"] = n.get_buffs()
 	out["burn_next"] = n.pending_burn()
+	out["premium"] = bool(res.get("premium", false))
+	out["effect_type"] = str(res.get("effect_type", ""))
+	out["value"] = float(res.get("value", 0.0))
+	out["duration"] = float(res.get("duration", 0.0))
 	return out
 
 

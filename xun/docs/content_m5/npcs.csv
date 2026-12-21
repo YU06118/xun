@@ -1,0 +1,34 @@
+npc_id,name,role,area_id,chapter,location,sidequest_id,dialogue_id,description,source
+npc_chen,陈老栓,老村长,area_01,1,村口晒谷场,q1_s1,dlg_chen_01,找孙子；最后在祠堂发现孙子早已变成假人，可告知也可瞒着,v1.3 表18 行349
+npc_ashou,阿寿,诡异小孩,area_01,1,晒谷场与祠堂后,q1_s2,dlg_ashou_01,捉迷藏三次，第三次把玩家引到枯井边，提示隐藏洞府,v1.3 表18 行350
+npc_baiwu,白五,外来人,area_01,1,村道,q1_s3,dlg_baiwu_01,找一坛没被糟过的酒；给一条规则线索,v1.3 表18 行351
+npc_qingyang,青阳子,游方道人,area_01,1,祠堂外,,dlg_qingyang_01,教玩家认一张墙上纸条；支线“驱邪”,v1.3 表18 行352
+npc_laozhou,老周,货郎,area_01,1,村口摊位,,dlg_laozhou_01,开商店，送货支线,v1.3 表18 行353
+npc_zhupo,竹婆,看林人,area_02,2,林口,q2_s1,dlg_zhupo_01,教“不回头”的规矩；支线修好三处引路布条,v1.3 表20 行391
+npc_aluo,阿萝,采药女,area_02,2,采药棚,q2_s2,dlg_aluo_01,找丢失的药篮，篮里藏着一张旧地图碎片,v1.3 表20 行392
+npc_laowu,瘸腿老吴,猎户,area_02,2,废弃营地,q2_s3,dlg_laowu_01,清掉三处竹妖，给一张酒方残页,v1.3 表20 行393
+npc_xiaozhu,小竹,竹灵小孩,area_02,2,双生树旁,,dlg_xiaozhu_01,讨一壶酒喝，给隐藏洞府的暗示,v1.3 表20 行394
+npc_xuancheng,玄诚道长,观主,area_03,3,三清殿,q3_s1,dlg_xuancheng_01,知道神像不对却不敢说全；支线替他送一封信到渡口,v1.3 表22 行432
+npc_ahui,阿灰,守炉童子,area_03,3,香房,q3_s2,dlg_ahui_01,找失踪的师兄；最后只找到一件道袍,v1.3 表22 行433
+npc_liuniang,柳娘,香客,area_03,3,观门,q3_s3,dlg_liuniang_01,找上香未归的丈夫，指引藏经洞,v1.3 表22 行434
+npc_chiyang,赤阳,疯道士,area_03,3,藏经洞口,,dlg_chiyang_01,说话颠三倒四，指的是规则真相；支线给他一坛酒换口诀,v1.3 表22 行435
+npc_dengpo,灯婆,河灯铺老婆婆,area_04,4,河灯台,q4_s1,dlg_dengpo_01,教玩家放第一盏河灯；支线找回被水冲走的灯架,v1.3 表24 行473
+npc_laodu,老渡,船夫,area_04,4,渡口码头,q4_s2,dlg_laodu_01,说过“船不坐两次”的规矩；支线修船,v1.3 表24 行474
+npc_sanniang,三娘,酒肆老板娘,area_04,4,三娘酒肆,q4_s3,dlg_sanniang_01,给一条规则线索与女儿红线索,v1.3 表24 行475
+npc_banxian,半仙,说书人,area_04,4,赌坊,,dlg_banxian_01,讲河底旧事；可选支线找一段失传的书（不计入24条，见 pending_confirm）,v1.3 表24 行476
+npc_shilaohei,石老黑,矿头,area_05,5,矿道入口,q5_s1,dlg_shilaohei_01,找回被困矿工；给一条规则线索,v1.3 表26 行514
+npc_aniang,阿酿,年轻酿酒师,area_05,5,酒窖二层,q5_s2,dlg_aniang_01,找失传的烧刀子古法；奖励酒方,v1.3 表26 行515
+npc_jinsuanpan,金算盘,地下酒商,area_05,5,坛林边,q5_s3,dlg_jinsuanpan_01,收购名酒，开商店；支线清掉酒窖里的酒虫,v1.3 表26 行516
+npc_duyanqi,独眼七,守窖老兵,area_05,5,第九窖门旁,,dlg_duyanqi_01,讲酒窖旧事；支线替他送一坛酒到将军墓前,v1.3 表26 行517
+npc_laotie,老铁,扫碑人,area_06,6,无名碑群,q6_s1,dlg_laotie_01,擦拭三十块无名碑；给墓道地图,v1.3 表28 行555
+npc_qingfeng,青锋,剑灵少年,area_06,6,埋剑坑,q6_s2,dlg_qingfeng_01,要找一柄自己的剑；完成剑冢支线后同行一段,v1.3 表28 行556
+npc_supopo,苏婆婆,军医,area_06,6,军帐遗迹,q6_s3,dlg_supopo_01,找药箱；讲上一世的伤兵故事,v1.3 表28 行557
+npc_zhaoyazi,赵哑子,老兵,area_06,6,鼓楼旁,,dlg_zhaoyazi_01,不会说话，用手势指路；给一条规则暗示,v1.3 表28 行558
+npc_ali,阿狸,白狐少女,area_07,7,妖市小摊,q7_s1,dlg_ali_01,经营妖市小摊；支线找回被偷的尾巴铃,v1.3 表30 行596
+npc_huaigong,槐公,老树妖,area_07,7,山腰洞窟,q7_s2,dlg_huaigong_01,讲梦外的事；给山脊通行线索,v1.3 表30 行597
+npc_lupopo,鹿婆婆,逃难鹿妖老人,area_07,7,尾巴巷,q7_s3,dlg_lupopo_01,找失散的孙儿；指引藏酒洞,v1.3 表30 行598
+npc_langqi,狼七,守山口,area_07,7,山脊风口,,dlg_langqi_01,教“兽叫三声往回走”；支线清掉山脊影,v1.3 表30 行599
+npc_wulian,无脸引路人,天梯向导,area_08,8,天梯石阶,,dlg_wulian_01,只在玩家回头时出现，给“别回头”的提示,v1.3 表32 行637
+npc_kuchan,枯禅,断桥老僧,area_08,8,断桥,q8_s1,dlg_kuchan_01,问三个问题；答完给一段仙人的旧事,v1.3 表32 行638
+npc_daolv,道侣残影,仙人道侣残影,area_08,8,仙人旧居,,dlg_daolv_01,叫出主角的另一个名字；解锁真结局条件提示,v1.3 表32 行639
+npc_xingzhe,醒者残影,上一任差点醒的人,area_08,8,天门背面,,dlg_xingzhe_01,二周目隐藏出身时出现，给真结局的钥匙线索,v1.3 表32 行640

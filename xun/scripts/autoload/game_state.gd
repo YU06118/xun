@@ -1,460 +1,640 @@
+## GameState 自动加载
+## 全局战斗数值、酒与醉意、复苏度与行当、境界属性、设置与 flags。
+## M3a 补全：酒库存/槽位/醉意五档加成/酒量系数/中毒层数/战斗状态；
+## to_dict/from_dict 把已知字段全部带上，旧档缺字段或类型错不崩。
+
 extends Node
-## GameState：全局状态（设计书 12.4 / 5.6 / 6.1 / 8.4）
-## 保存：当前章节、玩家档案、已解锁能力、系统好感、醉意、背包、货币、统计。
 
-const WineEffects = preload("res://scripts/systems/wine_effects.gd")
+signal hp_changed(hp: float, max_hp: float)
+signal mp_changed(mp: float, max_mp: float)
+signal intox_changed(intox: float)
+signal revive_changed(revive: int)
+signal wine_slots_changed()
+signal state_changed()
+## M4-1：等级 / 境界变化信号，供 HUD 与属性境界页刷新
+signal level_changed(level: int)
+signal realm_changed(realm: String)
+## M4-2：属性点 / 属性变化信号，供属性境界页与 HUD 刷新
+signal attr_points_changed(points: int)
+signal attrs_changed()
+## from_dict 读档完成后发出；RuleManager/GhostManager/QuestManager 监听后从 flags 还原内存状态
+signal state_restored()
 
-signal stat_changed(stat_name: String, value: Variant)
-signal intoxication_changed(value: float)
-signal ability_unlocked(ability_id: String)
-signal system_affinity_changed(value: int)
-signal hero_profile_changed
-signal wine_buffs_changed
-signal wine_slots_changed
-signal settings_changed
+# ---- 战斗数值（默认值，CSV 就绪后由数值系统覆盖）----
+var max_hp: float = 3000.0
+var hp: float = 3000.0
+var max_mp: float = 100.0
+var mp: float = 100.0
+var attack: float = 120.0
+var defense: float = 40.0
+var speed: float = 220.0
+var crit_rate: float = 0.05
+var crit_dmg: float = 2.5
+var dodge_rate: float = 0.0
 
-const MAX_LEVEL := 60
-const MAX_INTOXICATION := 100.0
+# ---- 酒与醉意（M3a 补全）----
+var wines: Dictionary = {}
+var wine_slots: Array = ["zhuojiu", "qingmeiniang", "gaoliangshao", "shaodaozi"]
+var wine_buffs: Dictionary = {}
+var intox: float = 0.0
+## 玩家中毒层数（最小实现：只做层数字段；DOT 由后续异常系统接入）
+var poison_stacks: int = 0
+## 是否处于战斗中（由 BattleManager 按敌人存活情况写入）
+var in_battle: bool = false
 
-# 醉意五档边界（设计书 8.4）
-const IN_TOX_TIERS: Array = [
-	{"id": "sober", "name": "清醒", "min": 0.0, "max": 19.999},
-	{"id": "tipsy", "name": "微醺", "min": 20.0, "max": 39.999},
-	{"id": "half", "name": "半醉", "min": 40.0, "max": 59.999},
-	{"id": "drunk", "name": "大醉", "min": 60.0, "max": 84.999},
-	{"id": "dead_drunk", "name": "醉生", "min": 85.0, "max": 100.0},
-]
+# ---- 酿酒（M3c 补全）----
+## 游戏内天数（最小占位；M5 接真实时间系统时替换推进入口）
+var day: int = 1
+## 酿酒材料库存：item_id -> 数量（type=material 的初始库存读 starting_inventory.csv）
+var materials: Dictionary = {}
+## 上品酒计数：wine_id -> 上品坛数（普通坛数记在 wines；喝酒优先消耗上品）
+var wine_premium: Dictionary = {}
+## 已记下的自酿配方 wine_id 列表
+var known_recipes: Array = []
+## 试错记方：wine_id -> 已试错次数（满 2 次自动记入 known_recipes）
+var trial_fails: Dictionary = {}
+## 在酿的一坛：{wine_id, fermented_days, stage, heat_hits: Array[bool]}；空字典表示无在酿
+var active_brew: Dictionary = {}
 
-var chapter: int = 1
-var hero: Dictionary = {}
-var flags: Dictionary = {}
-var unlocked_abilities: Array = ["double_jump"]  # 骨架演示：默认给二段跳，便于试玩
-var system_affinity: int = 50
-var intoxication: float = 0.0
-var currency: int = 0
-var inventory: Array = []
-var stats: Dictionary = {
-	"kills": 0,
-	"deaths": 0,
-	"rules_broken": 0,
-	"chests_opened": 0,
-	"wines_drunk": 0,
-	"play_seconds": 0.0,
-}
-var world_time: float = 8.0 * 60.0 * 60.0  # 游戏内时间（秒），默认 08:00
-var flags_dirty: bool = false
-var in_battle: bool = false  # 战斗中由 BattleManager 接管醉意衰减（每 8 秒 −1）
-
-# —— 酒效状态（M3-1，详见 scripts/systems/wine_effects.gd）——
-var wine_buffs: Array = []        # 持续酒 buff：{id, wine_id, name, effect_type, value, duration, remaining}
-var burn_next_stacks: int = 0     # 下一次普攻附带的灼烧层数（烧刀子）
-var statuses: Dictionary = {}    # 负面状态：如 {"poison": true}；解毒/忘川醪清空
-
-# —— 快捷栏 1–4（M3-2，计划书 §5.3 / §7.1 / §8.4）——
-# 每槽：{wine_id, count, cooldown}；cooldown 为剩余冷却秒数，0 表示可饮。
-const WINE_SLOT_COUNT := 4
-var wine_slots: Array = []
-
-# —— 界面设置（M3-3）——
-# intox_filter_scale：醉意滤镜强度 0–1（默认 1.0）；0 时只保留边缘提示。
+# ---- 复苏度与行当（M3b 补全）----
+var revive: int = 0
+var ghost_states: Dictionary = {}
+## 当前章节（规则簿/行当区块按区过滤；随存档往返）
+var current_chapter: int = 1
+## 祟醒保护：祟醒期间生命不低于 1（GhostManager 置位/复位）
+var frenzy_protect: bool = false
 var settings: Dictionary = {"intox_filter_scale": 1.0}
+
+# ---- 境界属性（M4 补全）----
+var level: int = 1
+var exp: int = 0
+var realm: String = "一酌"
+## M4-1 等级与境界规则系统（realm_system.gd）；状态仍存本脚本字段，随存档往返
+var realm_system: RealmSystem
+## M4-2 属性体系系统（stats_system.gd）；规则数值读 CSV，状态存本脚本字段
+var stats_system: StatsSystem
+## 可用自由属性点：初始 10，每级 +5，60 级累计 305（§6.3 行779）
+var attr_points: int = 10
+## 已加点数：表41 中文属性名 -> 点数（酒量/气运键名沿用 M3a/M3c 既有口径）
+var attrs: Dictionary = {}
+## 消耗品库存：item_id -> 数量（type=consumable 初始库存读 starting_inventory.csv；M4-2 最小实现）
+var consumables: Dictionary = {}
+var talents: Array = []
+var equipment: Dictionary = {}
+var flags: Dictionary = {}
+## 上一次同步到的等级，用于升级差额发点，避免读档重复发放
+var _sync_level: int = 1
 
 
 func _ready() -> void:
-	reset()
+	# 初始酒库存读 data/numbers/starting_inventory.csv；表缺失或为空时回落脚本默认占位（P2-2）
+	_load_starting_inventory()
+	if wines.is_empty():
+		wines = {"zhuojiu": 3, "qingmeiniang": 2, "gaoliangshao": 2, "shaodaozi": 1}
+	# M4-1：等级与境界规则系统；基准生命/攻击/防御按当前等级从 CSV 刷新（表缺失回落脚本默认值）
+	var dt := get_tree().root.get_node_or_null("DataTables")
+	realm_system = RealmSystem.new(self, dt)
+	realm_system.level_changed.connect(func(lv: int): level_changed.emit(lv))
+	realm_system.level_changed.connect(_on_realm_level_changed)
+	realm_system.realm_changed.connect(func(rm: String): realm_changed.emit(rm))
+	realm_system.refresh_base_stats(self)
+	# M4-2：属性体系系统；初始化 15 项属性为 0 并按境界基准 + 加点重算最终三围
+	stats_system = StatsSystem.new(self, dt)
+	stats_system.attr_changed.connect(func(_cn: String, _p: int): attrs_changed.emit())
+	stats_system.points_changed.connect(func(p: int): attr_points_changed.emit(p))
+	_reconcile_attrs()
+	_sync_level = level
+	stats_system.recalc(self)
+
+
+## 补齐 attrs 中缺失的表41 属性键为 0；既有键保留（兼容 M3a/M3c 直接写值的口径）
+func _reconcile_attrs() -> void:
+	if stats_system == null:
+		return
+	for cn in stats_system.attr_defs():
+		if not attrs.has(cn):
+			attrs[cn] = 0
+
+
+## 初始库存表：type=wine 的行写入 wines，type=material 的行写入 materials（P2-2，数值入 CSV）
+func _load_starting_inventory() -> void:
+	var dt := get_tree().root.get_node_or_null("DataTables")
+	if dt == null:
+		return
+	for row in dt.get_table("starting_inventory"):
+		var item_id := str(row.get("item_id", ""))
+		var n := int(row.get("count", 0))
+		if item_id == "" or n <= 0:
+			continue
+		match str(row.get("type", "")):
+			"wine":
+				wines[item_id] = int(wines.get(item_id, 0)) + n
+			"material":
+				materials[item_id] = int(materials.get(item_id, 0)) + n
+			"consumable":
+				consumables[item_id] = int(consumables.get(item_id, 0)) + n
+
+
+func take_damage(amount: float) -> void:
+	if amount < 0.0:
+		amount = 0.0
+	var after := hp - amount
+	# 祟醒保护：12 秒内生命不低于 1（§3.5.9）
+	if frenzy_protect and after < 1.0:
+		after = 1.0
+	hp = max(0.0, after)
+	hp_changed.emit(hp, max_hp)
+	state_changed.emit()
+
+
+func heal(amount: float) -> void:
+	if amount < 0.0:
+		amount = 0.0
+	hp = min(max_hp, hp + amount)
+	hp_changed.emit(hp, max_hp)
+	state_changed.emit()
+
+
+func restore_mp(amount: float) -> void:
+	if amount < 0.0:
+		amount = 0.0
+	mp = min(max_mp, mp + amount)
+	mp_changed.emit(mp, max_mp)
+
+
+func is_dead() -> bool:
+	return hp <= 0.0
+
+
+## 战斗结束后复位生命/灵力；M3a 口径：醉意与临时酒 buff 不在战斗结束时清空，
+## 醉意按脱战/战斗自然消退，buff 剩余时长继续按真实 tick 走。
+func reset_combat_stats() -> void:
+	heal(max_hp)
+	restore_mp(max_mp)
+	state_changed.emit()
+
+
+# ---- M4-1 等级与境界（委托 realm_system.gd）----
+
+## 入池经验；返回 {leveled, level, exp}
+func add_exp(amount: int) -> Dictionary:
+	return realm_system.add_exp(self, amount)
+
+## 是否达到突破条件（成功率/材料判定归 M4-4）
+func can_breakthrough() -> bool:
+	return realm_system.can_breakthrough(self)
+
+## 占位突破接口（完整判定归 M4-4）；返回 {ok, realm, level}
+func apply_breakthrough() -> Dictionary:
+	return realm_system.apply_breakthrough(self)
+
+## 当前等级基准生命/攻击/防御
+func base_attrs() -> Dictionary:
+	return realm_system.base_attrs(level)
+
+## 当前小阶（初/中/后）
+func sub_stage() -> String:
+	return realm_system.sub_stage(level)
+
+## 当前大境等级上限
+func realm_level_cap() -> int:
+	return realm_system.level_cap(realm)
+
+
+## 醉意档位：0 清醒 / 1 微醺 / 2 半醉 / 3 大醉 / 4 醉生（§8.4 阈值 20/40/60/85）
+func intox_tier() -> int:
+	if intox >= 85.0:
+		return 4
+	if intox >= 60.0:
+		return 3
+	if intox >= 40.0:
+		return 2
+	if intox >= 20.0:
+		return 1
+	return 0
+
+
+## 档位攻击加成（§8.4）
+func intox_atk_mult() -> float:
+	match intox_tier():
+		1: return 1.08
+		2: return 1.18
+		3: return 1.30
+		4: return 1.50
+		_: return 1.0
+
+
+## 档位暴击追加（§8.4）
+func intox_crit_add() -> float:
+	match intox_tier():
+		2: return 0.10
+		4: return 0.20
+		_: return 0.0
+
+
+## 当前暴击率：基础 crit_rate + 醉意档位追加，上限 60%（P1-1 接入伤害结算）
+func current_crit_rate() -> float:
+	return clampf(crit_rate + intox_crit_add(), 0.0, 0.60)
+
+
+## 档位移速加成（§8.4：微醺 +5%；其余档位无移速加成）
+func intox_speed_mult() -> float:
+	match intox_tier():
+		1: return 1.05
+		_: return 1.0
+
+
+## 隐藏物可见性（§8.4：大醉看部分=level 1；醉生看全部=level 2；占位接口，M3b 接隐藏物）
+func can_see_hidden(level: int) -> bool:
+	match intox_tier():
+		3: return level <= 1
+		4: return true
+		_: return false
+
+
+## 酒量：每点醉意增长 −0.5%，下限 50%（§6.2）
+func intox_gain_multiplier() -> float:
+	var points := float(attrs.get("酒量", 0))
+	return clampf(1.0 - 0.005 * points, 0.5, 1.0)
+
+
+## 酒量：每点酒回复 +0.5%，上限 +50%（§6.2）
+func wine_heal_multiplier() -> float:
+	var points := float(attrs.get("酒量", 0))
+	return clampf(1.0 + 0.005 * points, 1.0, 1.5)
+
+
+func add_intox(v: float) -> void:
+	# 醉意增长乘酒量系数；消退（v<0）不乘系数，避免酒量加成反向延缓退醉
+	if v > 0.0:
+		v *= intox_gain_multiplier()
+	intox = clamp(intox + v, 0.0, 100.0)
+	intox_changed.emit(intox)
+	state_changed.emit()
+
+
+## 不乘酒量系数的绝对醉意增减（祟醒结束「醉意加 20」口径：§3.5.9 表 15 / §8.3.3 表 53）
+func add_intox_absolute(v: float) -> void:
+	intox = clamp(intox + v, 0.0, 100.0)
+	intox_changed.emit(intox)
+	state_changed.emit()
+
+
+func add_poison(n: int) -> void:
+	poison_stacks = clamp(poison_stacks + n, 0, 10)
+
+
+func clear_poison() -> void:
+	poison_stacks = 0
+
+
+func add_wine(id: String, n: int = 1) -> void:
+	if id == "" or n <= 0:
+		return
+	wines[id] = int(wines.get(id, 0)) + n
+	wine_slots_changed.emit()
+
+
+## 上品酒计数 +n（与 wines 总数同步增加；出酒时由 Brewing 调用）
+func add_wine_premium(id: String, n: int = 1) -> void:
+	if id == "" or n <= 0:
+		return
+	wine_premium[id] = int(wine_premium.get(id, 0)) + n
+	wine_slots_changed.emit()
+
+
+## 消耗一坛酒：优先消耗上品；返回消耗品质（premium/common），无库存返回空串
+func consume_wine(id: String) -> String:
+	if int(wines.get(id, 0)) <= 0:
+		return ""
+	var left := int(wines[id]) - 1
+	if left <= 0:
+		wines.erase(id)
+	else:
+		wines[id] = left
+	var quality := "common"
+	if int(wine_premium.get(id, 0)) > 0:
+		quality = "premium"
+		var p_left := int(wine_premium[id]) - 1
+		if p_left <= 0:
+			wine_premium.erase(id)
+		else:
+			wine_premium[id] = p_left
+	wine_slots_changed.emit()
+	return quality
+
+
+## 材料计数（容错：非数字回落 0）
+func material_count(id: String) -> int:
+	return int(_num(materials.get(id, 0), 0.0))
+
+
+## 材料是否足量；不足返回 false 且不扣材料
+func has_materials(req: Dictionary) -> bool:
+	for mat_id in req:
+		if material_count(str(mat_id)) < int(req[mat_id]):
+			return false
+	return true
+
+
+## 扣材料；足量才扣，返回是否成功（失败回滚：不扣任何材料）
+func consume_materials(req: Dictionary) -> bool:
+	if not has_materials(req):
+		return false
+	for mat_id in req:
+		var left := material_count(str(mat_id)) - int(req[mat_id])
+		if left <= 0:
+			materials.erase(str(mat_id))
+		else:
+			materials[str(mat_id)] = left
+	return true
+
+
+# ---- M4-2 消耗品库存（洗尘丹等）----
+
+## 消耗品计数（容错：非数字回落 0）
+func consumable_count(id: String) -> int:
+	return int(_num(consumables.get(id, 0.0), 0.0))
+
+
+## 增补消耗品 n 个
+func add_consumable(id: String, n: int = 1) -> void:
+	if id == "" or n <= 0:
+		return
+	consumables[id] = consumable_count(id) + n
+
+
+## 消耗 1 个消耗品；无库存返回 false 且不扣
+func consume_consumable(id: String) -> bool:
+	if consumable_count(id) <= 0:
+		return false
+	var left := consumable_count(id) - 1
+	if left <= 0:
+		consumables.erase(id)
+	else:
+		consumables[id] = left
+	return true
+
+
+## M4-1 升级回执：按新旧等级差额补发属性点；读档/突破不走这里，避免重复发放
+func _on_realm_level_changed(new_level: int) -> void:
+	if stats_system != null:
+		stats_system.on_level_up(self, _sync_level, new_level)
+	_sync_level = new_level
+
+
+## 存档：已知字段全部序列化
+func to_dict() -> Dictionary:
+	return {
+		"max_hp": max_hp,
+		"hp": hp,
+		"max_mp": max_mp,
+		"mp": mp,
+		"attack": attack,
+		"defense": defense,
+		"speed": speed,
+		"crit_rate": crit_rate,
+		"crit_dmg": crit_dmg,
+		"dodge_rate": dodge_rate,
+		"wines": wines.duplicate(true),
+		"wine_slots": wine_slots.duplicate(),
+		"wine_buffs": wine_buffs.duplicate(true),
+		"intox": intox,
+		"poison_stacks": poison_stacks,
+		"in_battle": in_battle,
+		"revive": revive,
+		"ghost_states": ghost_states.duplicate(true),
+		"current_chapter": current_chapter,
+		"frenzy_protect": frenzy_protect,
+		"settings": settings.duplicate(true),
+		"day": day,
+		"materials": materials.duplicate(true),
+		"wine_premium": wine_premium.duplicate(true),
+		"known_recipes": known_recipes.duplicate(),
+		"trial_fails": trial_fails.duplicate(true),
+		"active_brew": active_brew.duplicate(true),
+		"level": level,
+		"exp": exp,
+		"realm": realm,
+		"attr_points": attr_points,
+		"attrs": attrs.duplicate(true),
+		"consumables": consumables.duplicate(true),
+		"talents": talents.duplicate(),
+		"equipment": equipment.duplicate(true),
+		"flags": flags.duplicate(true),
+	}
+
+
+## 读档：缺字段保留默认；类型错/越界做容错，不抛异常
+func from_dict(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	max_hp = _num(d.get("max_hp", max_hp), max_hp)
+	hp = clamp(_num(d.get("hp", hp), hp), 0.0, max_hp)
+	max_mp = _num(d.get("max_mp", max_mp), max_mp)
+	mp = clamp(_num(d.get("mp", mp), mp), 0.0, max_mp)
+	attack = _num(d.get("attack", attack), attack)
+	defense = _num(d.get("defense", defense), defense)
+	speed = _num(d.get("speed", speed), speed)
+	crit_rate = clamp(_num(d.get("crit_rate", crit_rate), crit_rate), 0.0, 1.0)
+	crit_dmg = _num(d.get("crit_dmg", crit_dmg), crit_dmg)
+	dodge_rate = clamp(_num(d.get("dodge_rate", dodge_rate), dodge_rate), 0.0, 1.0)
+
+	if d.has("wines") and d["wines"] is Dictionary:
+		wines = (d["wines"] as Dictionary).duplicate(true)
+	if d.has("wine_slots") and d["wine_slots"] is Array:
+		wine_slots = (d["wine_slots"] as Array).duplicate()
+	if d.has("wine_buffs") and d["wine_buffs"] is Dictionary:
+		wine_buffs = (d["wine_buffs"] as Dictionary).duplicate(true)
+	intox = clamp(_num(d.get("intox", intox), intox), 0.0, 100.0)
+	poison_stacks = clamp(int(_num(d.get("poison_stacks", poison_stacks), poison_stacks)), 0, 10)
+	in_battle = bool(d.get("in_battle", in_battle))
+	revive = clamp(int(_num(d.get("revive", revive), revive)), 0, 3)
+	current_chapter = int(_num(d.get("current_chapter", current_chapter), current_chapter))
+	frenzy_protect = bool(d.get("frenzy_protect", frenzy_protect))
+	if d.has("ghost_states") and d["ghost_states"] is Dictionary:
+		ghost_states = (d["ghost_states"] as Dictionary).duplicate(true)
+	if d.has("settings") and d["settings"] is Dictionary:
+		settings.merge((d["settings"] as Dictionary), true)
+
+	# ---- 酿酒字段（M3c）：缺字段回落默认；类型错/越界容错，不崩 ----
+	day = clampi(int(_num(d.get("day", day), day)), 1, 9999)
+	if d.has("materials") and d["materials"] is Dictionary:
+		materials = _coerce_int_dict(d["materials"] as Dictionary)
+	if d.has("wine_premium") and d["wine_premium"] is Dictionary:
+		wine_premium = _coerce_int_dict(d["wine_premium"] as Dictionary)
+	if d.has("known_recipes") and d["known_recipes"] is Array:
+		known_recipes = (d["known_recipes"] as Array).duplicate()
+	if d.has("trial_fails") and d["trial_fails"] is Dictionary:
+		trial_fails = _coerce_int_dict(d["trial_fails"] as Dictionary)
+	if d.has("active_brew") and d["active_brew"] is Dictionary:
+		active_brew = _coerce_active_brew(d["active_brew"] as Dictionary)
+	else:
+		active_brew = {}
+
+	# M4-1：境界/等级/经验容错——未知境界回落一酌；等级夹在 1..60 并对齐当前境区间；经验非负
+	if realm_system == null:
+		realm_system = RealmSystem.new(self)
+	var realm_row: Dictionary = realm_system.realm_row(str(d.get("realm", realm)))
+	if realm_row.is_empty():
+		realm = "一酌"
+		realm_row = realm_system.realm_row(realm)
+	else:
+		realm = str(d.get("realm", realm))
+	var lmin := int(realm_row.get("level_min", 1))
+	var lmax := mini(int(realm_row.get("level_max", RealmSystem.LEVEL_MAX)), RealmSystem.LEVEL_MAX)
+	level = clampi(int(_num(d.get("level", level), level)), lmin, lmax)
+	var exp_total := int(_num(realm_row.get("exp_total", 0.0), 0.0))
+	exp = clampi(int(_num(d.get("exp", exp), exp)), 0, exp_total)
+	attr_points = clampi(int(_num(d.get("attr_points", attr_points), attr_points)), 0, 999999)
+	if d.has("attrs") and d["attrs"] is Dictionary:
+		attrs = _coerce_attrs(d["attrs"] as Dictionary)
+	else:
+		attrs = {}
+	if d.has("consumables") and d["consumables"] is Dictionary:
+		consumables = _coerce_int_dict(d["consumables"] as Dictionary)
+	else:
+		consumables = {}
+	if d.has("talents") and d["talents"] is Array:
+		talents = (d["talents"] as Array).duplicate()
+	if d.has("equipment") and d["equipment"] is Dictionary:
+		equipment = (d["equipment"] as Dictionary).duplicate(true)
+	if d.has("flags") and d["flags"] is Dictionary:
+		flags = (d["flags"] as Dictionary).duplicate(true)
+
+	# 读档口径：只按还原后的等级/境界重算基准上限与攻防；当前生命/灵力保留存档值并夹到新上限，不强制回满
+	realm_system.recalc_base_only(self)
+	# M4-2：补齐缺失属性键、按基准 + 加点重算最终三围；等级同步到存档值，不再补发点数
+	_reconcile_attrs()
+	if stats_system != null:
+		stats_system.recalc(self)
+	_sync_level = level
+	hp = clamp(hp, 0.0, max_hp)
+	mp = clamp(mp, 0.0, max_mp)
+
+	hp_changed.emit(hp, max_hp)
+	mp_changed.emit(mp, max_mp)
+	intox_changed.emit(intox)
+	revive_changed.emit(revive)
+	state_changed.emit()
+	state_restored.emit()
+
+
+func _num(v, fallback: float) -> float:
+	if v is float or v is int:
+		return float(v)
+	if v is String and (v as String).is_valid_float():
+		return float(v)
+	return fallback
+
+
+## 属性字典容错：键转字符串、值转非负整数；表41 内的键按属性上限钳制，未知键保留
+func _coerce_attrs(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for k in src:
+		var key := str(k)
+		if key == "":
+			continue
+		var v := clampi(int(_num(src[k], 0.0)), 0, 999999)
+		if stats_system != null and stats_system.attr_defs().has(key):
+			v = clampi(v, 0, stats_system.max_points(key))
+		out[key] = v
+	return out
+
+
+## 库存/试错计数字典容错：键转字符串、值转非负整数；非法条目丢弃
+func _coerce_int_dict(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for k in src:
+		var key := str(k)
+		if key == "":
+			continue
+		out[key] = clampi(int(_num(src[k], 0.0)), 0, 9999)
+	return out
+
+
+## 在酿状态容错：字段类型错回落默认；阶段取值非法回落 ferment
+func _coerce_active_brew(src: Dictionary) -> Dictionary:
+	if src.is_empty():
+		return {}
+	var wine_id := str(src.get("wine_id", ""))
+	if wine_id == "":
+		return {}
+	var stage := str(src.get("stage", "ferment"))
+	if stage not in ["ferment", "distilled", "heat", "finished"]:
+		stage = "ferment"
+	var heat_hits: Array = []
+	if src.has("heat_hits") and src["heat_hits"] is Array:
+		for h in (src["heat_hits"] as Array):
+			heat_hits.append(bool(h))
+	return {
+		"wine_id": wine_id,
+		"fermented_days": clampi(int(_num(src.get("fermented_days", 0), 0.0)), 0, 9999),
+		"stage": stage,
+		"heat_hits": heat_hits,
+	}
+
+
+# ================= 旧 Demo 兼容层（表现层按 v13 口径重写后移除） =================
+# 说明：以下槽位/标记方法仍被 main.gd 饮酒流程调用，底层走 v13 扁平字段；
+# 待表现层直接读写 wine_slots/wines/flags 后可整体删除。
+
+const WINE_SLOT_COUNT: int = 4
+var _slot_cooldowns: Dictionary = {}
 
 
 func reset() -> void:
-	chapter = 1
-	hero = {
-		"name": "江余",
-		"gender": "male",
-		"origin": "village",
-		"sect": "sword",
-		"level": 1,
-		"exp": 0,
-		"exp_to_next": 100,
-		"hp": 1000,
-		"max_hp": 1000,
-		"mp": 120,
-		"max_mp": 120,
-		"attack": 120,
-		"defense": 40,
-		"crit": 5.0,
-		"dodge": 0.0,
-		"speed": 220.0,
-		"points": 10,
-	}
-	unlocked_abilities = ["double_jump"]
-	system_affinity = 50
-	intoxication = 0.0
-	currency = 0
-	inventory = []
-	stats = {
-		"kills": 0, "deaths": 0, "rules_broken": 0, "chests_opened": 0,
-		"wines_drunk": 0, "play_seconds": 0.0,
-	}
+	max_hp = 3000.0
+	hp = 3000.0
+	max_mp = 100.0
+	mp = 100.0
+	attack = 120.0
+	defense = 40.0
+	speed = 220.0
+	crit_rate = 0.05
+	intox = 0.0
+	poison_stacks = 0
+	in_battle = false
+	_slot_cooldowns.clear()
 	flags = {}
-	world_time = 8.0 * 60.0 * 60.0
-	wine_buffs = []
-	burn_next_stacks = 0
-	statuses = {}
-	wine_slots = _default_wine_slots()
-	settings = {"intox_filter_scale": 1.0}
+	wines = {"zhuojiu": 3, "qingmeiniang": 2, "gaoliangshao": 2, "shaodaozi": 1}
+	wine_slots = ["zhuojiu", "qingmeiniang", "gaoliangshao", "shaodaozi"]
 
 
-func _process(delta: float) -> void:
-	stats["play_seconds"] = float(stats.get("play_seconds", 0.0)) + delta
-	# 游戏内时间：一天 24 分钟（设计书 9.6：20–30 分钟）
-	world_time = fmod(world_time + delta * 3600.0 / 24.0, 86400.0)
-	# 醉意自然消退：脱战每 4 秒 −1（战斗中的每 8 秒 −1 由 BattleManager 处理）
-	if not in_battle:
-		tick_intoxication(delta)
-	# 持续酒 buff 倒计时（脱离玩家节点也照常结算，headless 单测内同样跑）
-	WineEffects.tick(delta)
-	# 快捷栏槽位冷却倒计时
-	tick_slot_cooldowns(delta)
-
-
-func tick_intoxication(delta: float) -> void:
-	if intoxication > 0.0:
-		var decay: float = delta / 4.0
-		set_intoxication(max(0.0, intoxication - decay), true)
-
-
-func set_intoxication(value: float, silent: bool = false) -> void:
-	var clamped: float = clampf(value, 0.0, MAX_INTOXICATION)
-	if is_equal_approx(clamped, intoxication):
-		return
-	intoxication = clamped
-	# silent=true 用于自然消退（每帧微小变化），不发信号，由读取方按帧轮询
-	if not silent:
-		intoxication_changed.emit(intoxication)
-
-
-## 外部（饮酒/战斗结束/读档）设置醉意后强制刷新 UI 用。
-func refresh_intoxication_ui() -> void:
-	intoxication_changed.emit(intoxication)
-
-
-func add_intoxication(amount: float) -> void:
-	# 酒量降低醉意增长：每点 −0.5%，上限 50%（设计书 6.2）
-	var tolerance: float = clampf(float(hero.get("wine_capacity", 0)) * 0.005, 0.0, 0.5)
-	set_intoxication(intoxication + amount * (1.0 - tolerance))
-
-
-func intoxication_tier() -> Dictionary:
-	for tier in IN_TOX_TIERS:
-		if intoxication >= float(tier["min"]) and intoxication <= float(tier["max"]):
-			return tier
-	return IN_TOX_TIERS[0]
-
-
-func intoxication_tier_id() -> String:
-	return str(intoxication_tier()["id"])
-
-
-## 醉意加成（设计书 8.4 首版）
-func intoxication_bonuses() -> Dictionary:
-	var tier: String = intoxication_tier_id()
-	match tier:
-		"tipsy":
-			return {"attack_pct": 8.0, "speed_pct": 5.0, "crit": 0.0}
-		"half":
-			return {"attack_pct": 18.0, "speed_pct": 0.0, "crit": 10.0}
-		"drunk":
-			return {"attack_pct": 30.0, "speed_pct": 0.0, "crit": 0.0}
-		"dead_drunk":
-			return {"attack_pct": 50.0, "speed_pct": 0.0, "crit": 20.0}
-	return {"attack_pct": 0.0, "speed_pct": 0.0, "crit": 0.0}
-
-
-## 统一档位查询入口（M3-3）：返回当前醉意档位字典（id/name/min/max）。
-func get_intox_tier() -> Dictionary:
-	return intoxication_tier()
-
-
-## 隐藏物可见等级：0 不可见；1 大醉可见部分；2 醉生可见全部（计划书 §8.4）。
-func intox_tier_level(tier_id: String = "") -> int:
-	var tid: String = tier_id if tier_id != "" else intoxication_tier_id()
-	match tid:
-		"drunk":
-			return 1
-		"dead_drunk":
-			return 2
-	return 0
-
-
-## 半醉及以上解锁醉步追斩派生（M4 技能系统的扩展入口，此处只判档位）。
-func tier_allows_combo(tier_id: String = "") -> bool:
-	var tid: String = tier_id if tier_id != "" else intoxication_tier_id()
-	return tid in ["half", "drunk", "dead_drunk"]
-
-
-## 隐藏物可见判定：obj 需含 reveal_level（1=大醉可见，2=醉生可见）。
-func is_hidden_visible(obj: Dictionary, tier_id: String = "") -> bool:
-	var reveal: int = int(obj.get("reveal_level", 1))
-	return reveal <= intox_tier_level(tier_id)
-
-
-## 醉意滤镜强度系数（0–1，默认 1.0）；非数值 / NaN / Inf 回落 1.0，越界钳制到 0–1（旧档容错）。
-func get_intox_filter_scale() -> float:
-	var v: Variant = settings.get("intox_filter_scale", 1.0)
-	if v is int or v is float:
-		var f: float = float(v)
-		if not is_finite(f):
-			return 1.0
-		return clampf(f, 0.0, 1.0)
-	return 1.0
-
-
-func set_intox_filter_scale(value: float) -> void:
-	settings["intox_filter_scale"] = clampf(value, 0.0, 1.0)
-	settings_changed.emit(get_intox_filter_scale())
-
-
-func change_affinity(delta: int) -> void:
-	system_affinity = clampi(system_affinity + delta, 0, 100)
-	system_affinity_changed.emit(system_affinity)
-
-
-func affinity_tier() -> String:
-	if system_affinity < 25:
-		return "生分"
-	if system_affinity < 50:
-		return "凑合"
-	if system_affinity < 80:
-		return "熟络"
-	return "交心"
-
-
-func unlock_ability(ability_id: String) -> void:
-	if not unlocked_abilities.has(ability_id):
-		unlocked_abilities.append(ability_id)
-		ability_unlocked.emit(ability_id)
-
-
-func has_ability(ability_id: String) -> bool:
-	return unlocked_abilities.has(ability_id)
-
-
-func set_flag(flag_name: String, value: Variant) -> void:
-	flags[flag_name] = value
-	flags_dirty = true
-	stat_changed.emit(flag_name, value)
-
-
-func get_flag(flag_name: String, default_value: Variant = null) -> Variant:
-	return flags.get(flag_name, default_value)
-
-
-func gain_exp(amount: int) -> void:
-	hero["exp"] = int(hero.get("exp", 0)) + amount
-	while int(hero["exp"]) >= int(hero.get("exp_to_next", 100)) and int(hero["level"]) < MAX_LEVEL:
-		hero["exp"] = int(hero["exp"]) - int(hero["exp_to_next"])
-		hero["level"] = int(hero["level"]) + 1
-		hero["points"] = int(hero.get("points", 0)) + 5
-		hero["max_hp"] = int(hero.get("max_hp", 1000)) + 200
-		hero["max_mp"] = int(hero.get("max_mp", 120)) + 10
-		hero["attack"] = int(hero.get("attack", 120)) + 12
-		hero["defense"] = int(hero.get("defense", 40)) + 5
-		hero["exp_to_next"] = int(float(hero.get("exp_to_next", 100)) * 1.25)
-		hero["hp"] = hero["max_hp"]
-		hero["mp"] = hero["max_mp"]
-		stat_changed.emit("level", hero["level"])
-	hero_profile_changed.emit()
-
-
-func add_currency(amount: int) -> void:
-	currency = max(0, currency + amount)
-	stat_changed.emit("currency", currency)
-
-
-func add_item(item_id: String, count: int = 1) -> void:
-	for entry in inventory:
-		if entry.get("id", "") == item_id:
-			entry["count"] = int(entry.get("count", 0)) + count
-			stat_changed.emit("inventory", inventory)
-			return
-	inventory.append({"id": item_id, "count": count})
-	stat_changed.emit("inventory", inventory)
-
-
-func count_item(item_id: String) -> int:
-	for entry in inventory:
-		if entry.get("id", "") == item_id:
-			return int(entry.get("count", 0))
-	return 0
-
-
-# ——————————————————————————————— 快捷栏 1–4 ———————————————————————————————
-
-## 默认槽位（计划书未给逐酒初始数量，首版取合理默认：浊酒/青梅酿/高粱烧/女儿红）。
-func _default_wine_slots() -> Array:
-	return [
-		{"wine_id": "wine_crude", "count": 3, "cooldown": 0.0},
-		{"wine_id": "wine_greenplum", "count": 2, "cooldown": 0.0},
-		{"wine_id": "wine_sorghum", "count": 2, "cooldown": 0.0},
-		{"wine_id": "wine_nverhong", "count": 1, "cooldown": 0.0},
-	]
-
-
-func get_wine_slots() -> Array:
-	return wine_slots
+func set_flag(k: String, v: Variant) -> void:
+	flags[k] = v
 
 
 func slot_wine_id(slot: int) -> String:
 	if slot < 0 or slot >= wine_slots.size():
 		return ""
-	return str(wine_slots[slot].get("wine_id", ""))
+	return str(wine_slots[slot])
 
 
 func slot_count(slot: int) -> int:
-	if slot < 0 or slot >= wine_slots.size():
-		return 0
-	return int(wine_slots[slot].get("count", 0))
+	var id := slot_wine_id(slot)
+	return int(wines.get(id, 0)) if id != "" else 0
 
 
 func slot_cooldown(slot: int) -> float:
-	if slot < 0 or slot >= wine_slots.size():
-		return 0.0
-	return float(wine_slots[slot].get("cooldown", 0.0))
+	return float(_slot_cooldowns.get(slot, 0.0))
 
 
-func set_slot_cooldown(slot: int, seconds: float) -> void:
-	if slot < 0 or slot >= wine_slots.size():
-		return
-	wine_slots[slot]["cooldown"] = maxf(0.0, seconds)
-	wine_slots_changed.emit()
+func set_slot_cooldown(slot: int, cd: float) -> void:
+	_slot_cooldowns[slot] = maxf(0.0, cd)
 
 
-## 扣 1 瓶；数量为 0 或槽位非法返回 false，不扣。
 func consume_slot(slot: int) -> bool:
-	if slot < 0 or slot >= wine_slots.size():
+	var id := slot_wine_id(slot)
+	if id == "" or slot_count(slot) <= 0:
 		return false
-	var c: int = int(wine_slots[slot].get("count", 0))
-	if c <= 0:
-		return false
-	wine_slots[slot]["count"] = c - 1
-	wine_slots_changed.emit()
+	consume_wine(id)
 	return true
 
 
-## 入酒：同酒槽位叠加；没有则填首个空槽。返回实际入槽数量（满槽返回 0）。
-func add_wine(wine_id: String, count: int = 1) -> int:
-	if wine_id == "" or count <= 0:
-		return 0
-	for slot in wine_slots:
-		if str(slot.get("wine_id", "")) == wine_id:
-			slot["count"] = int(slot.get("count", 0)) + count
-			wine_slots_changed.emit()
-			return count
-	for slot in wine_slots:
-		if int(slot.get("count", 0)) <= 0:
-			slot["wine_id"] = wine_id
-			slot["count"] = count
-			wine_slots_changed.emit()
-			return count
-	return 0
-
-
-## 每帧推进槽位冷却；信号只在跨 0.1s 显示精度或到期清零时发出，避免每帧刷屏（P2-4）。
-func tick_slot_cooldowns(delta: float) -> void:
-	var notify := false
-	for slot in wine_slots:
-		var cd: float = float(slot.get("cooldown", 0.0))
-		if cd <= 0.0:
-			continue
-		var before_tenth: int = int(floor(cd * 10.0))
-		cd = maxf(0.0, cd - delta)
-		slot["cooldown"] = cd
-		var after_tenth: int = int(floor(cd * 10.0))
-		if cd <= 0.0 or after_tenth != before_tenth:
-			notify = true
-	if notify:
-		wine_slots_changed.emit()
-
-
-## 记一次「白喝」：战斗中饮酒被打断，酒不生效、不扣数量（计划书 §8.4）。
 func bump_wasted_drink() -> void:
-	stats["wines_wasted"] = int(stats.get("wines_wasted", 0)) + 1
-	stat_changed.emit("wines_wasted", stats["wines_wasted"])
+	flags["wasted_drinks"] = int(flags.get("wasted_drinks", 0)) + 1
 
 
-func to_dict() -> Dictionary:
-	return {
-		"chapter": chapter,
-		"hero": hero.duplicate(true),
-		"flags": flags.duplicate(true),
-		"unlocked_abilities": unlocked_abilities.duplicate(true),
-		"system_affinity": system_affinity,
-		"intoxication": intoxication,
-		"currency": currency,
-		"inventory": inventory.duplicate(true),
-		"stats": stats.duplicate(true),
-		"world_time": world_time,
-		"wine_buffs": wine_buffs.duplicate(true),
-		"burn_next_stacks": burn_next_stacks,
-		"statuses": statuses.duplicate(true),
-		"wine_slots": wine_slots.duplicate(true),
-		"settings": settings.duplicate(true),
-	}
-
-
-func from_dict(data: Dictionary) -> void:
-	chapter = int(data.get("chapter", 1))
-	hero = (data.get("hero", {}) as Dictionary).duplicate(true)
-	flags = (data.get("flags", {}) as Dictionary).duplicate(true)
-	unlocked_abilities = (data.get("unlocked_abilities", ["double_jump"]) as Array).duplicate(true)
-	system_affinity = int(data.get("system_affinity", 50))
-	intoxication = float(data.get("intoxication", 0.0))
-	currency = int(data.get("currency", 0))
-	inventory = (data.get("inventory", []) as Array).duplicate(true)
-	stats = (data.get("stats", {}) as Dictionary).duplicate(true)
-	world_time = float(data.get("world_time", 8.0 * 3600.0))
-	# 旧档缺字段时容错回默认：酒 buff / 灼烧层数 / 负面状态
-	var saved_buffs: Variant = data.get("wine_buffs", [])
-	wine_buffs = (saved_buffs as Array).duplicate(true) if saved_buffs is Array else []
-	var saved_burn: Variant = data.get("burn_next_stacks", 0)
-	burn_next_stacks = int(float(saved_burn)) if saved_burn is int or saved_burn is float else 0
-	var saved_status: Variant = data.get("statuses", {})
-	statuses = (saved_status as Dictionary).duplicate(true) if saved_status is Dictionary else {}
-	wine_slots = _load_wine_slots(data.get("wine_slots"))
-	settings = _load_settings(data.get("settings"))
-	hero_profile_changed.emit()
-	wine_slots_changed.emit()
-	stat_changed.emit("state_loaded", null)
-
-
-## 旧档缺 wine_slots 或字段损坏时回落到默认槽位（容错）。
-func _load_wine_slots(saved: Variant) -> Array:
-	var defaults := _default_wine_slots()
-	if not (saved is Array):
-		return defaults
-	var out: Array = []
-	for i in range(WINE_SLOT_COUNT):
-		var entry: Dictionary = defaults[i].duplicate(true)
-		if i < (saved as Array).size() and saved[i] is Dictionary:
-			var row: Dictionary = saved[i]
-			var wid := str(row.get("wine_id", ""))
-			if wid != "":
-				entry["wine_id"] = wid
-			var c: int = int(row.get("count", entry["count"]))
-			entry["count"] = maxi(0, c)
-			entry["cooldown"] = maxf(0.0, float(row.get("cooldown", 0.0)))
-		out.append(entry)
-	return out
-
-
-## 旧档缺 settings 或字段损坏时回落到默认设置（容错）。
-func _load_settings(saved: Variant) -> Dictionary:
-	var defaults := {"intox_filter_scale": 1.0}
-	if not (saved is Dictionary):
-		return defaults.duplicate(true)
-	var out: Dictionary = defaults.duplicate(true)
-	var raw: Variant = saved.get("intox_filter_scale", 1.0)
-	if raw is int or raw is float:
-		var f: float = float(raw)
-		if is_finite(f):
-			out["intox_filter_scale"] = clampf(f, 0.0, 1.0)
-	return out
+func is_hidden_visible(_obj: Variant, _tier_id: String = "") -> bool:
+	return can_see_hidden(intox_tier())

@@ -2,11 +2,10 @@
 
 importer="keep"
 
-source_file="res://data/numbers/realms.csv"
+source_file="res://data/numbers\realms.csv"
 
 [deps]
 
 
 [params]
-
 

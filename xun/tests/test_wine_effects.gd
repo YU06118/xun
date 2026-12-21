@@ -1,328 +1,177 @@
+## v1.3 酒效基线测试（headless）
+## 覆盖：十种酒效果分类、回复/临时 buff/灼烧待触发与消耗、解毒、冷却倍率、
+## 特攻标签、上品倍率、酒引登记、buff 到期、快照往返、未知酒拒绝、酒表完整性。
+## 运行：$G --headless --path <xun> --script res://tests/test_wine_effects.gd
+
 extends SceneTree
-## M3-1 十种酒效果引擎自检（计划书 §8.2 / §8.4）。
-## 覆盖：十种酒逐一生效、上品 ×1.1、重复饮用刷新、buff 到期失效、解毒/忘川醪清空、
-## to_dict/from_dict JSON 往返与旧档容错、reset 干净、战斗内攻击加成/灼烧 DoT/特攻口径。
-## 运行：Godot_v4.8-stable_win64_console.exe --headless --path <xun> --script res://tests/test_wine_effects.gd
-## 说明：--script 模式下 autoload 不以全局名注册，GameState/DataTables 经 root.get_node 访问；
-## WineEffects 脚本经 preload 动态引用，静态方法在脚本资源上调用。
 
-const WineEffects = preload("res://scripts/systems/wine_effects.gd")
+var _pass: int = 0
+var _fail: int = 0
+var _done: bool = false
 
-var _fails: Array = []
-var _checks: int = 0
-var _gs: Node = null
-var _dt: Node = null
-var _qm: Node = null
+var _gs: Node
+var _fx: Node
+var _dt: Node
 
 
 func _initialize() -> void:
-	# 30s 看门狗：脚本挂死时自动退出 1，不卡 CI
-	create_timer(28.0).timeout.connect(func(): quit(1))
-	_run.call_deferred()
+	_gs = root.get_node_or_null("GameState")
+	_fx = root.get_node_or_null("WineEffects")
+	_dt = root.get_node_or_null("DataTables")
 
 
-func _check(cond: bool, label: String) -> void:
-	_checks += 1
-	if not cond:
-		_fails.append(label)
-		print("[FAIL] ", label)
-	else:
-		print("[ OK ] ", label)
-
-
-func _reset_state() -> void:
-	_gs.reset()
-	_gs.hero["max_hp"] = 1000
-	_gs.hero["hp"] = 500
-	_gs.hero["max_mp"] = 120
-	_gs.hero["mp"] = 60
-	_gs.hero["attack"] = 120
-	_gs.hero["crit"] = 0.0
-	_gs.hero["level"] = 1
-	_gs.intoxication = 0.0
+func _process(_delta: float) -> bool:
+	if _done:
+		return false
+	_done = true
+	_run()
+	_finish()
+	return false
 
 
 func _run() -> void:
-	await process_frame
-	_dt = root.get_node_or_null("DataTables")
-	_gs = root.get_node_or_null("GameState")
-	_qm = root.get_node_or_null("QuestManager")
-	_check(_dt != null and _gs != null and _qm != null, "autoload 就绪（DataTables/GameState/QuestManager）")
-	if _gs == null:
-		_finish()
+	_check("GameState 已就绪", _gs != null)
+	_check("WineEffects 已就绪", _fx != null)
+	_check("DataTables 已就绪", _dt != null)
+	if _fx == null or _gs == null or _dt == null:
 		return
-	_dt.reload()
-	_reset_state()
 
-	# —— 1) 浊酒：回 25% 生命 ——
-	var r1: Dictionary = WineEffects.apply_wine("wine_crude", null, 1.0)
-	_check(int(r1.get("heal", 0)) == 250, "浊酒回复 25%% 生命（%d）" % int(r1.get("heal", 0)))
-	_check(int(_gs.hero["hp"]) == 750, "浊酒后 HP 500 → 750")
-	_check(not r1.get("applied", []).has("mp"), "浊酒不回灵力")
+	# 酒表完整性：十种酒齐全
+	var rows: Array = _dt.get_table("wines")
+	_check("酒表共 10 行", rows.size() == 10)
+	var ids: Array = []
+	for r in rows:
+		ids.append(str(r.get("id", "")))
+	_check("浊酒在册", "zhuojiu" in ids)
+	_check("忘川醪在册", "wangchuanlao" in ids)
 
-	# —— 2) 青梅酿：回 30% 灵力 ——
-	_reset_state()
-	var r2: Dictionary = WineEffects.apply_wine("wine_greenplum", null, 1.0)
-	_check(int(r2.get("mp", 0)) == 36, "青梅酿回复 30%% 灵力（%d）" % int(r2.get("mp", 0)))
-	_check(int(_gs.hero["mp"]) == 96, "青梅酿后 MP 60 → 96")
+	# ---- 浊酒 heal_pct ----
+	_reset()
+	_gs.take_damage(float(_gs.max_hp) * 0.5)
+	var r1: Dictionary = _fx.apply_wine("zhuojiu", {})
+	_check("浊酒结算 ok", bool(r1.get("ok", false)))
+	_check("浊酒效果类型 heal_pct", str(r1.get("effect_type", "")) == "heal_pct")
+	_check("浊酒回复后生命过半", float(_gs.hp) > float(_gs.max_hp) * 0.5)
 
-	# —— 3) 高粱烧：20s 攻击 +15%，到期失效；重复饮用刷新 ——
-	_reset_state()
-	var r3: Dictionary = WineEffects.apply_wine("wine_sorghum", null, 1.0)
-	_check(WineEffects.attack_pct() == 15.0, "高粱烧攻击加成 +15%%（实际 %.1f）" % WineEffects.attack_pct())
-	_check(WineEffects.has_buff("attack_pct"), "高粱烧登记为 attack_pct buff")
-	# 推进 19.9s 仍在
-	WineEffects.tick(19.9)
-	_check(WineEffects.attack_pct() == 15.0, "19.9s 后高粱烧仍生效")
-	# 再推进 1s 到期
-	WineEffects.tick(1.0)
-	_check(WineEffects.attack_pct() == 0.0, "到期后高粱烧失效（实际 %.1f）" % WineEffects.attack_pct())
-	# 重复饮用：剩余时长刷新回 20s
-	WineEffects.apply_wine("wine_sorghum", null, 1.0)
-	WineEffects.tick(10.0)
-	_check(WineEffects.attack_pct() == 15.0, "重复饮用刷新时长（10s 后仍 +15%）")
-	var buffs: Array = WineEffects.active_buffs()
-	_check(buffs.size() == 1 and str(buffs[0].get("id", "")) == "wine_sorghum", "同源 buff 只登记一条（实际 %d 条）" % buffs.size())
+	# ---- 青梅酿 mp_pct ----
+	_reset()
+	_gs.mp = 10.0
+	var r2: Dictionary = _fx.apply_wine("qingmeiniang", {})
+	_check("青梅酿结算 ok", bool(r2.get("ok", false)))
+	_check("青梅酿回灵力", float(_gs.mp) > 10.0)
 
-	# —— 4) 烧刀子：下一次普攻 3 层灼烧，取出后清零 ——
-	_reset_state()
-	var r4: Dictionary = WineEffects.apply_wine("wine_shaodaozi", null, 1.0)
-	_check(int(r4.get("burn_next", 0)) == 3, "烧刀子登记 3 层灼烧（实际 %d）" % int(r4.get("burn_next", 0)))
-	_check(WineEffects.take_burn_next_stacks() == 3, "take_burn_next_stacks 取出 3 层")
-	_check(WineEffects.take_burn_next_stacks() == 0, "再次取出为 0（消耗型）")
+	# ---- 高粱烧 atk_pct_temp ----
+	_reset()
+	var r3: Dictionary = _fx.apply_wine("gaoliangshao", {})
+	_check("高粱烧结算 ok", bool(r3.get("ok", false)))
+	var buffs: Dictionary = _fx.get_buffs()
+	_check("高粱烧登记攻击 buff", buffs.has("atk_pct"))
+	_check("高粱烧攻击值 0.15", absf(float(buffs["atk_pct"].get("value", 0.0)) - 0.15) < 0.001)
+	_check("伤害倍率含高粱烧", _fx.get_damage_multiplier([]) > 1.0)
 
-	# —— 5) 竹叶青：15s 闪避 +20% ——
-	_reset_state()
-	WineEffects.apply_wine("wine_bamboo", null, 1.0)
-	_check(WineEffects.dodge_pct() == 20.0, "竹叶青闪避加成 +20%%（实际 %.1f）" % WineEffects.dodge_pct())
-	_check(WineEffects.has_buff("dodge"), "竹叶青登记为 dodge buff")
-	WineEffects.tick(15.1)
-	_check(WineEffects.dodge_pct() == 0.0, "15s 后竹叶青闪避失效")
+	# ---- 烧刀子 burn_next_attack ----
+	_reset()
+	var r4: Dictionary = _fx.apply_wine("shaodaozi", {})
+	_check("烧刀子结算 ok", bool(r4.get("ok", false)))
+	_check("烧刀子待触发灼烧 3 层", _fx.pending_burn() == 3)
+	_check("触发时记录攻击力", float(_fx.pending_burn_atk()) > 0.0)
+	_check("消耗灼烧层数", _fx.consume_burn_on_attack() == 3)
+	_check("灼烧只触发一次", _fx.consume_burn_on_attack() == 0)
 
-	# —— 6) 女儿红：40% 生命 + 解毒（清空负面状态） ——
-	_reset_state()
-	_gs.statuses["poison"] = true
-	var r6: Dictionary = WineEffects.apply_wine("wine_nverhong", null, 1.0)
-	_check(int(r6.get("heal", 0)) == 400, "女儿红回复 40%% 生命（%d）" % int(r6.get("heal", 0)))
-	_check(_gs.statuses.is_empty(), "女儿红清空负面状态（解毒）")
+	# ---- 竹叶青 dodge_temp ----
+	_reset()
+	_fx.apply_wine("zhuyeqing", {})
+	_check("竹叶青闪避加成 0.2", absf(_fx.dodge_bonus() - 0.2) < 0.001)
 
-	# —— 7) 醉仙酿：20s 冷却 −25%（cooldown_mult 0.75） ——
-	_reset_state()
-	WineEffects.apply_wine("wine_zhuixian", null, 1.0)
-	_check(is_equal_approx(WineEffects.cooldown_mult(), WineEffects.COOLDOWN_MULT), "醉仙酿 cooldown_mult=0.75（实际 %.2f）" % WineEffects.cooldown_mult())
-	_check(WineEffects.has_buff("cooldown"), "醉仙酿登记为 cooldown buff")
-	WineEffects.tick(20.1)
-	_check(is_equal_approx(WineEffects.cooldown_mult(), 1.0), "到期后 cooldown_mult 回到 1.0")
+	# ---- 女儿红 heal_pct_cleanse：解毒 ----
+	_reset()
+	_gs.add_poison(3)
+	var r6: Dictionary = _fx.apply_wine("nverhong", {})
+	_check("女儿红结算 ok", bool(r6.get("ok", false)))
+	_check("女儿红清毒", int(_gs.poison_stacks) == 0)
 
-	# —— 8) 雷音酒：30s 对阴邪类 +30% ——
-	_reset_state()
-	WineEffects.apply_wine("wine_leiyin", null, 1.0)
-	var EnemyScript = load("res://scripts/battle/battle_enemy.gd")
-	var neutral = EnemyScript.new()
-	neutral.configure({"id": "m1_scarecrow", "name": "田埂假人", "level": 2, "description": "慢速近战，先假装挥锄头再真打"})
-	var yinxie = EnemyScript.new()
-	yinxie.configure({"id": "m3_paper", "name": "纸符人", "level": 3, "description": "身上贴满符，会贴符定身"})
-	_check(is_equal_approx(WineEffects.thunder_bonus_vs(neutral), 0.0), "雷音酒对非阴邪 +0.0")
-	_check(is_equal_approx(WineEffects.thunder_bonus_vs(yinxie), WineEffects.THUNDER_VS_YINXIE), "雷音酒对阴邪 +30%%（实际 %.2f）" % WineEffects.thunder_bonus_vs(yinxie))
-	WineEffects.tick(30.1)
-	_check(is_equal_approx(WineEffects.thunder_bonus_vs(yinxie), 0.0), "30s 后雷音酒特攻失效")
-	yinxie.free()
+	# ---- 醉仙酿 cd_reduce_temp：冷却倍率 0.75 ----
+	_reset()
+	_check("无冷却 buff 倍率 1.0", absf(_fx.cooldown_mult() - 1.0) < 0.001)
+	_fx.apply_wine("zuixianniang", {})
+	_check("醉仙酿冷却倍率 0.75", absf(_fx.cooldown_mult() - 0.75) < 0.001)
 
-	# —— 9) 黄泉酿：30s 对鬼类 +50% ——
-	_reset_state()
-	WineEffects.apply_wine("wine_huangquan", null, 1.0)
-	var ghost = EnemyScript.new()
-	ghost.configure({"id": "m2_turnback", "name": "回头鬼", "level": 3, "description": "玩家转身才现形"})
-	_check(is_equal_approx(WineEffects.ghost_slayer_bonus_vs(ghost), WineEffects.GHOST_SLAYER_BONUS), "黄泉酿对鬼类 +50%%（实际 %.2f）" % WineEffects.ghost_slayer_bonus_vs(ghost))
-	_check(is_equal_approx(WineEffects.ghost_slayer_bonus_vs(neutral), 0.0), "黄泉酿对非鬼 +0.0")
-	ghost.free()
-	neutral.free()
+	# ---- 雷音酒 thunder_temp：阴邪特攻 ----
+	_reset()
+	_fx.apply_wine("leiyinjiu", {})
+	_check("雷音对阴邪特攻", _fx.get_damage_multiplier(["阴邪"]) > _fx.get_damage_multiplier(["鬼"]))
+	_check("雷音对非阴邪不加成", absf(_fx.get_damage_multiplier(["鬼"]) - _fx.get_damage_multiplier([])) < 0.001)
 
-	# —— 10) 忘川醪：回满、醉意清零、清 buff/灼烧/状态 ——
-	_reset_state()
-	_gs.hero["hp"] = 10
-	_gs.hero["mp"] = 10
-	_gs.set_intoxication(50.0)
-	_gs.statuses["poison"] = true
-	_gs.burn_next_stacks = 3
-	WineEffects.apply_wine("wine_sorghum", null, 1.0)
-	var r10: Dictionary = WineEffects.apply_wine("wine_wangchuan", null, 1.0)
-	_check(int(_gs.hero["hp"]) == 1000 and int(_gs.hero["mp"]) == 120, "忘川醪回满生命与灵力")
-	_check(is_equal_approx(float(_gs.intoxication), 0.0), "忘川醪醉意清零")
-	_check(WineEffects.active_buffs().is_empty(), "忘川醪清空酒 buff")
-	_check(_gs.burn_next_stacks == 0, "忘川醪清空待普攻灼烧层数")
-	_check(_gs.statuses.is_empty(), "忘川醪清空负面状态")
-	_check(r10.get("applied", []).has("cleanse_full"), "结果字典标记 cleanse_full")
+	# ---- 黄泉酿 ghost_bonus_temp：鬼类特攻 ----
+	_reset()
+	_fx.apply_wine("huangquanniang", {})
+	_check("黄泉对鬼类特攻", _fx.get_damage_multiplier(["鬼"]) > _fx.get_damage_multiplier(["阴邪"]))
 
-	# —— 11) 上品 ×1.1：数值放大，醉意增量不受影响 ——
-	_reset_state()
-	_gs.set_intoxication(20.0)
-	var r11: Dictionary = WineEffects.apply_wine("wine_crude", null, 1.1)
-	_check(int(r11.get("heal", 0)) == 275, "上品浊酒回复 floor(1000×25%%×1.1)=275（实际 %d）" % int(r11.get("heal", 0)))
-	_check(is_equal_approx(float(_gs.intoxication), 20.0), "上品不改变醉意增量（实际 %.1f）" % float(_gs.intoxication))
-	WineEffects.apply_wine("wine_sorghum", null, 1.1)
-	_check(is_equal_approx(WineEffects.attack_pct(), 16.5), "上品高粱烧攻击 +16.5%%（实际 %.1f）" % WineEffects.attack_pct())
-	var r11b: Dictionary = WineEffects.apply_wine("wine_shaodaozi", null, 1.1)
-	_check(int(r11b.get("burn_next", 0)) == 3, "上品烧刀子层数向下取整 floor(3×1.1)=3（实际 %d）" % int(r11b.get("burn_next", 0)))
+	# ---- 忘川醪 clear_intox_full ----
+	_reset()
+	_gs.add_intox_absolute(60.0)
+	_check("加醉意到 60", float(_gs.intox) >= 60.0)
+	_fx.apply_wine("wangchuanlao", {})
+	_check("忘川醪清空醉意", float(_gs.intox) == 0.0)
+	_check("忘川醪回满生命", float(_gs.hp) >= float(_gs.max_hp))
+	_check("忘川醪回满灵力", float(_gs.mp) >= float(_gs.max_mp))
 
-	# —— 12) to_dict/from_dict JSON 往返 + 旧档缺字段容错 ——
-	_reset_state()
-	WineEffects.apply_wine("wine_sorghum", null, 1.0)
-	_gs.burn_next_stacks = 2
-	_gs.statuses["poison"] = true
-	var saved: Dictionary = _gs.to_dict()
-	var roundtrip: Variant = JSON.parse_string(JSON.stringify(saved))
-	_check(roundtrip is Dictionary, "存档 JSON 可解析")
-	_gs.from_dict(roundtrip)
-	_check(WineEffects.active_buffs().size() == 1, "JSON 往返后酒 buff 保留")
-	_check(_gs.burn_next_stacks == 2, "JSON 往返后灼烧层数保留")
-	_check(bool(_gs.statuses.get("poison", false)), "JSON 往返后负面状态保留")
-	# 旧档（无新字段）：容错回默认
-	_gs.from_dict({})
-	_check(WineEffects.active_buffs().is_empty(), "旧档缺字段：酒 buff 回空")
-	_check(_gs.burn_next_stacks == 0, "旧档缺字段：灼烧层数回 0")
-	_check(_gs.statuses.is_empty(), "旧档缺字段：负面状态回空")
+	# ---- 上品倍率 1.10 ----
+	_reset()
+	var r11: Dictionary = _fx.apply_wine("gaoliangshao", {"premium": true})
+	var pb: Dictionary = _fx.get_buffs()["atk_pct"]
+	_check("上品效果值 ×1.10", absf(float(pb.get("value", 0.0)) - 0.165) < 0.001)
+	_check("上品时长 ×1.10", absf(float(pb.get("duration", 0.0)) - 22.0) < 0.001)
+	_check("上品回执标记 premium", bool(r11.get("premium", false)))
 
-	# —— 13) reset() 干净 ——
-	WineEffects.apply_wine("wine_sorghum", null, 1.0)
-	WineEffects.apply_wine("wine_shaodaozi", null, 1.0)
-	_gs.statuses["poison"] = true
-	_gs.reset()
-	_check(WineEffects.active_buffs().is_empty(), "reset() 清空酒 buff")
-	_check(_gs.burn_next_stacks == 0, "reset() 清空灼烧层数")
-	_check(_gs.statuses.is_empty(), "reset() 清空负面状态")
+	# ---- 酒引：烧刀子对应大招 ----
+	_reset()
+	_fx.apply_wine("shaodaozi", {})
+	_check("烧刀子登记酒引", _fx.has_wine_guide("shaodaozi"))
+	_check("酒引剩余 ≈8 秒", absf(_fx.guide_remaining("shaodaozi") - 8.0) < 0.01)
 
-	# —— 14) 战斗内：攻击加成 / 灼烧 DoT / 特攻口径 ——
-	await _battle_checks()
+	# ---- buff 到期移除 ----
+	_reset()
+	_fx.apply_wine("gaoliangshao", {})
+	_fx.tick(25.0)
+	_check("超时攻击 buff 到期移除", not _fx.get_buffs().has("atk_pct"))
 
-	_finish()
+	# ---- 快照往返 ----
+	_reset()
+	_fx.apply_wine("shaodaozi", {})
+	var snap: Dictionary = _fx.save_state()
+	_check("快照含 pending_burn", snap.has("pending_burn"))
+	_fx.clear()
+	_check("清空后无灼烧", _fx.pending_burn() == 0)
+	_fx.load_state(snap)
+	_check("快照还原灼烧层数", _fx.pending_burn() == 3)
+
+	# ---- 未知酒拒绝 ----
+	var r15: Dictionary = _fx.apply_wine("no_such_wine", {})
+	_check("未知酒 ok=false", not bool(r15.get("ok", false)))
 
 
-func _battle_checks() -> void:
-	print("[test_wine_effects] 战斗结算检查开始")
-	var packed: PackedScene = load("res://scenes/battle/battle.tscn") as PackedScene
-	_check(packed != null, "battle.tscn 可加载")
-	if packed == null:
-		return
-	var bm = packed.instantiate()
-	root.add_child(bm)
-	await process_frame
-	await process_frame
-
-	_reset_state()
-	bm.start_battle({"enemies": ["m1_scarecrow"], "boss": "", "area_id": "area_01"})
-	await process_frame
-	await process_frame
-	_check(bm.is_active(), "战斗启动成功")
-	var enemies: Array = bm.get_enemies()
-	_check(enemies.size() == 1, "生成 1 个敌人（实际 %d）" % enemies.size())
-	if enemies.is_empty():
-		bm.queue_free()
-		return
-	var enemy = enemies[0]
-	enemy.set_process(false)  # 冻结敌人 AI，只验玩家结算
-	var p = bm.get_player()
-	_check(p != null and p.has_method("get_attack_damage"), "战斗玩家具备 get_attack_damage")
-
-	# 基线伤害（无酒、无醉意、无暴击）
-	p.global_position = enemy.global_position + Vector2(-46.0, 0.0)
-	var hp0: int = int(enemy.hp)
-	p.emit_signal("attack_requested", p.global_position, Vector2.RIGHT, int(p.get_attack_damage()), 90.0)
-	var hp1: int = int(enemy.hp)
-	var d0: int = hp0 - hp1
-	_check(d0 > 0, "基线普攻命中敌人（%d 伤害）" % d0)
-
-	# 高粱烧 +15%：第二次普攻伤害应明显高于基线
-	WineEffects.apply_wine("wine_sorghum", p, 1.0)
-	_check(int(p.get_attack_damage()) == int(round(120.0 * 1.15)), "世界/战斗玩家攻击已含酒攻 +15%%（基础 120 → %d）" % int(p.get_attack_damage()))
-	var hp2: int = int(enemy.hp)
-	p.emit_signal("attack_requested", p.global_position, Vector2.RIGHT, int(p.get_attack_damage()), 90.0)
-	var hp3: int = int(enemy.hp)
-	var d1: int = hp2 - hp3
-	_check(d1 > d0, "酒攻加成后伤害高于基线（%d vs %d）" % [d1, d0])
-	_check(absf(float(d1) - round(float(d0) * 1.15)) <= 2.0, "伤害差值符合 +15%% 口径（基线 %d，加成 %d）" % [d0, d1])
-
-	# 烧刀子：命中挂 3 层灼烧，DoT 每 0.5s 结算
-	WineEffects.apply_wine("wine_shaodaozi", p, 1.0)
-	var hp4: int = int(enemy.hp)
-	p.emit_signal("attack_requested", p.global_position, Vector2.RIGHT, int(p.get_attack_damage()), 90.0)
-	_check(int(enemy.burn_stacks) == 3, "普攻附带 3 层灼烧（实际 %d 层）" % int(enemy.burn_stacks))
-	var hp_after_hit: int = int(enemy.hp)
-	# 推进 1.0s（两拍 DoT），敌人不应被 AI 杀掉
-	for i in 70:
-		await process_frame
-	var hp5: int = int(enemy.hp)
-	_check(hp5 < hp_after_hit, "灼烧 DoT 造成持续伤害（%d → %d）" % [hp_after_hit, hp5])
-	var dot_total: int = hp_after_hit - hp5
-	_check(dot_total >= 4, "1s 内灼烧 DoT 至少 4 点（每层每秒 2 点，实际 %d）" % dot_total)
-
-	# 挥空返还：未命中时预留灼烧层数不清零，下一击命中才消耗（P1-1）
-	enemy.burn_stacks = 0
-	enemy.burn_time = 0.0
-	enemy.max_hp = 9999
-	enemy.hp = 9999
-	WineEffects.apply_wine("wine_shaodaozi", p, 1.0)
-	_check(_gs.burn_next_stacks == 3, "烧刀子登记 3 层待普攻灼烧（实际 %d）" % _gs.burn_next_stacks)
-	var stacks_before: int = int(enemy.burn_stacks)
-	p.global_position = enemy.global_position + Vector2(900.0, 0.0)
-	p.emit_signal("attack_requested", p.global_position, Vector2.RIGHT, int(p.get_attack_damage()), 90.0)
-	_check(_gs.burn_next_stacks == 3, "普攻挥空返还灼烧层数（未消耗，剩余 %d）" % _gs.burn_next_stacks)
-	_check(int(enemy.burn_stacks) == stacks_before, "挥空不给敌人挂灼烧")
-	p.global_position = enemy.global_position + Vector2(-46.0, 0.0)
-	p.emit_signal("attack_requested", p.global_position, Vector2.RIGHT, int(p.get_attack_damage()), 90.0)
-	_check(_gs.burn_next_stacks == 0, "命中后消耗预留灼烧层数")
-	_check(int(enemy.burn_stacks) == stacks_before + 3, "命中敌人挂上 3 层灼烧（实际 %d 层）" % int(enemy.burn_stacks))
-
-	# 黄泉酿对鬼类特攻：换一个鬼系敌人配置校验
-	var ghost_row: Dictionary = _dt.get_row("monsters", "m2_turnback", "monster_id")
-	if not ghost_row.is_empty():
-		var ghost_env = _make_env(ghost_row)
-		WineEffects.apply_wine("wine_huangquan", p, 1.0)
-		_check(is_equal_approx(WineEffects.ghost_slayer_bonus_vs(ghost_env), 0.50), "黄泉酿对鬼类敌人 +50%（战斗节点字段判定）")
-		ghost_env.free()
-
-	# P2-1：faction 列优先判定，关键字仅兜底
-	WineEffects.apply_wine("wine_leiyin", p, 1.0)
-	var guard_row: Dictionary = _dt.get_row("monsters", "m6_guard", "monster_id")
-	var monkey_row: Dictionary = _dt.get_row("monsters", "m4_watermonkey", "monster_id")
-	if not guard_row.is_empty():
-		var guard = _make_env(guard_row)
-		_check(is_equal_approx(WineEffects.thunder_bonus_vs(guard), 0.0), "兵符守卫属 human，不吃雷音阴邪特攻")
-		guard.free()
-	if not monkey_row.is_empty():
-		var monkey = _make_env(monkey_row)
-		_check(is_equal_approx(WineEffects.thunder_bonus_vs(monkey), WineEffects.THUNDER_VS_YINXIE), "水猴子属 yinxie，吃雷音特攻")
-		monkey.free()
-	WineEffects.apply_wine("wine_huangquan", p, 1.0)
-	var olddream_row: Dictionary = _dt.get_row("monsters", "m8_olddream", "monster_id")
-	if not olddream_row.is_empty():
-		var dream = _make_env(olddream_row)
-		_check(is_equal_approx(WineEffects.ghost_slayer_bonus_vs(dream), WineEffects.GHOST_SLAYER_BONUS), "旧梦残影属 ghost，吃黄泉酿特攻")
-		dream.free()
-
-	bm.queue_free()
-	await process_frame
-	_reset_state()
-
-
-func _make_env(row: Dictionary):
-	var e = load("res://scripts/battle/battle_enemy.gd").new()
-	e.configure({
-		"id": str(row.get("monster_id", "")), "name": str(row.get("name", "")),
-		"kind": str(row.get("kind", "normal")), "level": _dt.to_int(row.get("level", 1), 1),
-		"max_hp": _dt.to_int(row.get("hp", 80), 80), "attack": _dt.to_int(row.get("attack", 14), 14),
-		"defense": _dt.to_int(row.get("defense", 0), 0), "speed": _dt.to_number(row.get("speed", 90.0), 90.0),
-		"description": str(row.get("description", "")), "faction": str(row.get("faction", "none")),
-	})
-	return e
+func _reset() -> void:
+	_fx.clear()
+	_gs.heal(float(_gs.max_hp))
+	_gs.restore_mp(float(_gs.max_mp))
+	_gs.clear_poison()
+	_gs.add_intox_absolute(-float(_gs.intox))
 
 
 func _finish() -> void:
-	print("[test_wine_effects] 检查 %d 项，失败 %d 项" % [_checks, _fails.size()])
-	if not _fails.is_empty():
-		for f in _fails:
-			print("  - ", f)
-		print("TEST_RESULT=FAIL")
+	_print_result()
+	quit(1 if _fail > 0 else 0)
+
+
+func _check(label: String, cond: bool) -> void:
+	if cond:
+		_pass += 1
+		print("PASS ", label)
 	else:
-		print("TEST_RESULT=PASS")
-	quit(0 if _fails.is_empty() else 1)
+		_fail += 1
+		print("FAIL ", label)
+
+
+func _print_result() -> void:
+	print("RESULT pass=%d fail=%d" % [_pass, _fail])

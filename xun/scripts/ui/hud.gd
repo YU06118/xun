@@ -1087,28 +1087,31 @@ func show_system_line(text: String, duration: float = 3.0) -> void:
 func refresh() -> void:
 	_ensure_built()
 	var gs := get_node_or_null("/root/GameState")
-	var hero: Dictionary = {}
+	var level: int = 1
+	var max_hp: float = 0.0
+	var hp: float = 0.0
+	var max_mp: float = 0.0
+	var mp: float = 0.0
 	var intox: float = 0.0
 	var tier_name: String = "清醒"
 	var tier_id: String = "sober"
 	if gs != null:
-		var hv: Variant = gs.get("hero")
-		if hv is Dictionary:
-			hero = hv
-		intox = _to_float(gs.get("intoxication"), 0.0)
-		var tv: Variant = gs.call("intoxication_tier")
-		if tv is Dictionary:
-			tier_name = str(tv.get("name", tier_name))
-			tier_id = str(tv.get("id", tier_id))
+		level = int(gs.level)
+		max_hp = float(gs.max_hp)
+		hp = float(gs.hp)
+		max_mp = float(gs.max_mp)
+		mp = float(gs.mp)
+		intox = float(gs.intox)
+		var tier: int = int(gs.intox_tier())
+		var ids: Array = ["sober", "tipsy", "half", "drunk", "comatose"]
+		var names: Array = ["清醒", "微醺", "半醉", "大醉", "醉生"]
+		tier_id = str(ids[clampi(tier, 0, ids.size() - 1)])
+		tier_name = str(names[clampi(tier, 0, names.size() - 1)])
 	# 左上：等级 / 名字 / HP / MP
-	_level_label.text = "Lv.%d" % _to_int(hero.get("level", 1), 1)
-	_name_label.text = str(hero.get("name", "—"))
-	var max_hp: float = _to_float(hero.get("max_hp", 0), 0.0)
-	var hp: float = _to_float(hero.get("hp", 0), 0.0)
+	_level_label.text = "Lv.%d" % level
+	_name_label.text = "逐火者"
 	_hp_bar.set_values(hp, max_hp)
 	_hp_text.text = "%d / %d" % [int(round(hp)), int(round(max_hp))]
-	var max_mp: float = _to_float(hero.get("max_mp", 0), 0.0)
-	var mp: float = _to_float(hero.get("mp", 0), 0.0)
 	_mp_bar.set_values(mp, max_mp)
 	_mp_text.text = "%d / %d" % [int(round(mp)), int(round(max_mp))]
 	# 左下：醉意
@@ -1126,7 +1129,7 @@ func refresh() -> void:
 			tier_color = Color("#E2AA6E")
 		"drunk":
 			tier_color = Color("#E08A66")
-		"dead_drunk":
+		"comatose":
 			tier_color = Color("#F07060")
 	_intox_tier_label.add_theme_color_override("font_color", tier_color)
 	# 任务追踪
@@ -1146,9 +1149,9 @@ func _refresh_quest() -> void:
 	var qm := get_node_or_null("/root/QuestManager")
 	var quest: Dictionary = {}
 	if qm != null:
-		var qv: Variant = qm.call("get_tracked_quest")
-		if qv is Dictionary:
-			quest = qv
+		var active: Array = qm.call("get_active")
+		if not active.is_empty():
+			quest = active[0]
 	if quest.is_empty():
 		_quest_title.text = "（暂无追踪任务）"
 		_quest_title.add_theme_color_override("font_color", UiTheme.MIST)
@@ -1159,20 +1162,16 @@ func _refresh_quest() -> void:
 	_quest_title.add_theme_color_override("font_color", UiTheme.MOON)
 	_quest_title.text = str(quest.get("title", "未命名任务"))
 	var chapter: int = _to_int(quest.get("chapter", 1), 1)
-	_quest_meta.text = "第%d章 · %s" % [chapter, _quest_type_name(str(quest.get("type", "")))]
-	var state_v: Variant = quest.get("objectives_state", {})
-	var state: Dictionary = state_v if state_v is Dictionary else {}
-	for i in range(1, 6):
-		var event: String = str(quest.get("objective_%d_event" % i, ""))
-		var text: String = str(quest.get("objective_%d_text" % i, ""))
-		if event == "" and text == "":
-			continue
-		var target: int = maxi(_to_int(quest.get("objective_%d_target" % i, 1), 1), 1)
-		var current: int = _to_int(state.get("obj_%d" % i, 0), 0)
-		var done: bool = current >= target
+	var type_id: String = qm.call("quest_type", str(quest.get("id", ""))) if qm != null else ""
+	_quest_meta.text = "第%d章 · %s" % [chapter, _quest_type_name(type_id)]
+	var steps: Array = quest.get("steps_list", [])
+	var step: int = _to_int(quest.get("step", 0), 0)
+	for i in range(steps.size()):
+		var text: String = str(steps[i])
 		if text == "":
-			text = event
-		var line: String = ("✓ %s  %d/%d" if done else "· %s  %d/%d") % [text, mini(current, target), target]
+			continue
+		var done: bool = i < step
+		var line: String = ("✓ %s  %d/%d" if done else "· %s  %d/%d") % [text, mini(step, steps.size()), steps.size()]
 		var lbl := UiTheme.make_label(line, 18, Color(UiTheme.MIST, 0.85) if done else UiTheme.MOON)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		UiTheme.add_outline(lbl, 4)
@@ -1190,7 +1189,7 @@ func _refresh_slots() -> void:
 		var wid: String = str(gs.call("slot_wine_id", i))
 		var name: String = ""
 		if wid != "":
-			name = str(_get_row("wines", wid, "wine_id").get("name", wid))
+			name = str(_get_row("wines", wid, "id").get("name", wid))
 		var count: int = int(gs.call("slot_count", i))
 		var cd: float = _to_float(gs.call("slot_cooldown", i), 0.0)
 		(_slots[i] as WineSlot).setup(str(i + 1), wid, name, count, cd)
@@ -1254,24 +1253,23 @@ func _connect_signals() -> void:
 	_signals_connected = true
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
-		_connect_node_signal(gs, "intoxication_changed", Callable(self, "_on_any_signal"))
-		_connect_node_signal(gs, "hero_profile_changed", Callable(self, "_on_any_signal"))
-		_connect_node_signal(gs, "stat_changed", Callable(self, "_on_any_signal"))
-		_connect_node_signal(gs, "ability_unlocked", Callable(self, "_on_any_signal"))
-		_connect_node_signal(gs, "system_affinity_changed", Callable(self, "_on_any_signal"))
+		_connect_node_signal(gs, "intox_changed", Callable(self, "_on_any_signal"))
+		_connect_node_signal(gs, "hp_changed", Callable(self, "_on_any_signal"))
+		_connect_node_signal(gs, "mp_changed", Callable(self, "_on_any_signal"))
+		_connect_node_signal(gs, "state_changed", Callable(self, "_on_any_signal"))
 		_connect_node_signal(gs, "wine_slots_changed", Callable(self, "_on_any_signal"))
 	var qm := get_node_or_null("/root/QuestManager")
 	if qm != null:
-		_connect_node_signal(qm, "quest_accepted", Callable(self, "_on_any_signal"))
-		_connect_node_signal(qm, "quest_progress", Callable(self, "_on_any_signal"))
+		_connect_node_signal(qm, "quest_started", Callable(self, "_on_any_signal"))
+		_connect_node_signal(qm, "step_done", Callable(self, "_on_any_signal"))
 		_connect_node_signal(qm, "quest_completed", Callable(self, "_on_any_signal"))
-		_connect_node_signal(qm, "tracked_changed", Callable(self, "_on_any_signal"))
+		_connect_node_signal(qm, "tracker_changed", Callable(self, "_on_any_signal"))
 	var rm := get_node_or_null("/root/RuleManager")
 	if rm != null:
 		_connect_node_signal(rm, "rule_collected", Callable(self, "_on_rule_collected"))
-		_connect_node_signal(rm, "rule_violated", Callable(self, "_on_rule_violated"))
-		_connect_node_signal(rm, "retribution_cleared", Callable(self, "_on_retribution_cleared"))
-		_connect_node_signal(rm, "retribution_triggered", Callable(self, "_on_retribution_triggered"))
+		_connect_node_signal(rm, "penalty_burst", Callable(self, "_on_penalty_burst"))
+		_connect_node_signal(rm, "mark_added", Callable(self, "_on_mark_added"))
+		_connect_node_signal(rm, "marks_cleared", Callable(self, "_on_marks_cleared"))
 
 
 func _connect_node_signal(node: Node, sig: String, handler: Callable) -> void:
@@ -1294,20 +1292,18 @@ func _on_rule_collected(rule_id: Variant = null) -> void:
 	refresh()
 
 
-func _on_rule_violated(_rule_id: Variant = null, _penalty_id: Variant = null) -> void:
+func _on_penalty_burst(_rule_id: Variant = null, _penalty_id: Variant = null) -> void:
 	show_toast("踩线了——报应暗记已叠，速按规矩行事。", 2.5)
 	refresh()
 
 
-func _on_retribution_cleared(reason: Variant = null) -> void:
-	var reason_text: String = str(reason)
-	show_toast("土地庙消账：报应已消" if reason_text == "shrine" else "报应已消", 2.5)
+func _on_mark_added(_rule_id: Variant = null, _due_sec: Variant = null) -> void:
+	show_toast("规矩犯了，报应暗记已叠，去土地庙消账。", 2.5)
 	refresh()
 
 
-func _on_retribution_triggered(_penalty_id: Variant = null, text: Variant = null) -> void:
-	var t: String = str(text) if text != null else ""
-	show_toast(("报应爆发：" + t) if t != "" else "报应爆发", 3.5)
+func _on_marks_cleared() -> void:
+	show_toast("土地庙消账：报应已消", 2.5)
 	refresh()
 
 
@@ -1326,18 +1322,15 @@ func _process(delta: float) -> void:
 	var gs := get_node_or_null("/root/GameState")
 	var intox: float = 0.0
 	if gs != null:
-		intox = _to_float(gs.get("intoxication"), 0.0)
+		intox = float(gs.intox)
 	var rm := get_node_or_null("/root/RuleManager")
 	var has_ret: bool = false
 	var remaining: float = 0.0
-	var active_penalty: bool = false
-	var active_name: String = ""
 	if rm != null:
 		has_ret = bool(rm.call("has_retribution"))
-		remaining = _to_float(rm.call("get_retribution_remaining"), 0.0)
-		if rm.has_method("has_active_penalty"):
-			active_penalty = bool(rm.call("has_active_penalty"))
-			active_name = str(rm.call("get_active_penalty_name"))
+		remaining = 0.0
+		if rm.has_method("get_retribution_remaining"):
+			remaining = _to_float(rm.call("get_retribution_remaining"), 0.0)
 	_overlay.time = _clock
 	_overlay.intoxication = intox
 	_overlay.retribution = has_ret
@@ -1350,10 +1343,11 @@ func _process(delta: float) -> void:
 		var tier_id: String = "sober"
 		var tier_name: String = "清醒"
 		if gs != null:
-			var tv: Variant = gs.call("intoxication_tier")
-			if tv is Dictionary:
-				tier_name = str((tv as Dictionary).get("name", tier_name))
-				tier_id = str((tv as Dictionary).get("id", tier_id))
+			var tier: int = int(gs.intox_tier())
+			var ids: Array = ["sober", "tipsy", "half", "drunk", "comatose"]
+			var names: Array = ["清醒", "微醺", "半醉", "大醉", "醉生"]
+			tier_id = str(ids[clampi(tier, 0, ids.size() - 1)])
+			tier_name = str(names[clampi(tier, 0, names.size() - 1)])
 		_intox_tier_label.text = "醉意 · %s" % tier_name
 		_intox_value_label.text = "%d / 100" % int(round(intox))
 		_gourd.fill_ratio = clampf(intox / 100.0, 0.0, 1.0)
@@ -1366,7 +1360,7 @@ func _process(delta: float) -> void:
 				tier_color = Color("#E2AA6E")
 			"drunk":
 				tier_color = Color("#E08A66")
-			"dead_drunk":
+			"comatose":
 				tier_color = Color("#F07060")
 		_intox_tier_label.add_theme_color_override("font_color", tier_color)
 	# 霸体提示（M3-3）：大醉跨档 3 秒内显示，其余时间隐藏
@@ -1376,14 +1370,7 @@ func _process(delta: float) -> void:
 		armor = bool(pl.call("is_super_armor"))
 	if _armor_label != null:
 		_armor_label.visible = armor
-	if active_penalty:
-		# 已爆发的失魂持续态：无倒计时，提示去土地庙消账
-		_ret_label.visible = true
-		_ret_panel.visible = true
-		_ret_panel.persistent = true
-		var title: String = active_name if active_name != "" else "失魂"
-		_ret_label.text = "%s：报应缠身，去土地庙上香消账" % title
-	elif has_ret:
+	if has_ret:
 		_ret_label.visible = true
 		_ret_panel.visible = true
 		_ret_panel.persistent = false

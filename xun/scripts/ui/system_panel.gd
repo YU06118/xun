@@ -296,20 +296,17 @@ func _connect_signals() -> void:
 	_signals_connected = true
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
-		for sig_name in ["intoxication_changed", "hero_profile_changed", "stat_changed", "ability_unlocked", "system_affinity_changed"]:
+		for sig_name in ["intox_changed", "hp_changed", "mp_changed", "state_changed", "level_changed", "realm_changed", "attr_points_changed", "attrs_changed"]:
 			_connect_node_signal(gs, str(sig_name), Callable(self, "_on_generic_signal"))
 	var qm := get_node_or_null("/root/QuestManager")
 	if qm != null:
-		for sig_name in ["quest_accepted", "quest_progress", "quest_completed", "tracked_changed"]:
+		for sig_name in ["quest_started", "step_done", "quest_completed", "tracker_changed"]:
 			_connect_node_signal(qm, str(sig_name), Callable(self, "_on_key_signal"))
 	var rm := get_node_or_null("/root/RuleManager")
 	if rm != null:
 		_connect_node_signal(rm, "rule_collected", Callable(self, "_on_generic_signal"))
-		_connect_node_signal(rm, "rule_violated", Callable(self, "_on_generic_signal"))
-		_connect_node_signal(rm, "retribution_started", Callable(self, "_on_generic_signal"))
-		_connect_node_signal(rm, "retribution_cleared", Callable(self, "_on_generic_signal"))
-		_connect_node_signal(rm, "retribution_triggered", Callable(self, "_on_generic_signal"))
-		_connect_node_signal(rm, "rule_annotation_changed", Callable(self, "_on_mark_changed"))
+		_connect_node_signal(rm, "marks_cleared", Callable(self, "_on_generic_signal"))
+		_connect_node_signal(rm, "mark_added", Callable(self, "_on_generic_signal"))
 
 
 func _connect_node_signal(node: Node, sig: String, handler: Callable) -> void:
@@ -338,7 +335,7 @@ func _on_mark_changed(_rule_id: Variant = null, _mark: Variant = null) -> void:
 
 
 func _process(delta: float) -> void:
-	# 节流重绘：GameState 醉意消退会每帧发 intoxication_changed，不能每帧重建整页节点。
+	# 节流重绘：GameState 醉意消退会每帧发 intox_changed，不能每帧重建整页节点。
 	if _is_open and _dirty and not _rebuilding:
 		_rebuild_cooldown -= delta
 		if _rebuild_cooldown <= 0.0:
@@ -433,25 +430,47 @@ func _pair_label(parent: Node, key: String, value: String) -> void:
 
 func _build_attr_tab() -> void:
 	var gs := get_node_or_null("/root/GameState")
-	var hero: Dictionary = {}
-	if gs != null:
-		var hv: Variant = gs.get("hero")
-		if hv is Dictionary:
-			hero = hv
-	var level: int = _to_int(hero.get("level", 1), 1)
+	var level: int = 1
+	var realm_text: String = "—"
+	var exp_text: String = "0"
+	var hp_text: String = "0 / 0"
+	var mp_text: String = "0 / 0"
+	var atk_raw: Variant = 0
+	var def_raw: Variant = 0
+	var spd_raw: Variant = 0
+	var crit_raw: Variant = 0.0
+	var dodge_raw: Variant = 0.0
+	var points_raw: Variant = 0
+	var money_raw: Variant = 0
+	var attrs: Dictionary = {}
 	var intox: float = 0.0
 	var intox_tier_name: String = "—"
 	var affinity_tier: String = "—"
 	var bonuses: Dictionary = {}
 	if gs != null:
-		intox = _to_float(gs.get("intoxication"), 0.0)
-		var tv: Variant = gs.call("intoxication_tier")
-		if tv is Dictionary:
-			intox_tier_name = str((tv as Dictionary).get("name", "—"))
-		affinity_tier = str(gs.call("affinity_tier"))
-		var bv: Variant = gs.call("intoxication_bonuses")
-		if bv is Dictionary:
-			bonuses = bv
+		level = int(gs.level)
+		realm_text = str(gs.realm)
+		exp_text = _fmt_raw(gs.exp)
+		hp_text = "%s / %s" % [_fmt_raw(gs.hp), _fmt_raw(gs.max_hp)]
+		mp_text = "%s / %s" % [_fmt_raw(gs.mp), _fmt_raw(gs.max_mp)]
+		atk_raw = gs.attack
+		def_raw = gs.defense
+		spd_raw = gs.speed
+		crit_raw = gs.crit_rate
+		dodge_raw = gs.dodge_rate
+		points_raw = gs.attr_points
+		money_raw = gs.flags.get("money", 0)
+		attrs = gs.attrs
+		intox = float(gs.intox)
+		var tier: int = int(gs.intox_tier())
+		var names: Array = ["清醒", "微醺", "半醉", "大醉", "醉生"]
+		intox_tier_name = str(names[clampi(tier, 0, names.size() - 1)])
+		if gs.has_method("affinity_tier"):
+			affinity_tier = str(gs.call("affinity_tier"))
+		bonuses = {
+			"attack_pct": (gs.intox_atk_mult() - 1.0) * 100.0,
+			"crit": gs.intox_crit_add() * 100.0,
+		}
 
 	_section_title("属性境界")
 
@@ -463,41 +482,30 @@ func _build_attr_tab() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	info_card.add_child(grid)
 
-	var name_text: String = _fmt_text(hero.get("name"))
-	var gender_code: String = str(hero.get("gender", ""))
-	var origin_code: String = str(hero.get("origin", ""))
-	var sect_code: String = str(hero.get("sect", ""))
-	var realm_text: String = _realm_name_for_level(level)
-	var hp_text: String = "%s / %s" % [_fmt_raw(hero.get("hp")), _fmt_raw(hero.get("max_hp"))]
-	var mp_text: String = "%s / %s" % [_fmt_raw(hero.get("mp")), _fmt_raw(hero.get("max_mp"))]
-	var exp_text: String = "%s / %s" % [_fmt_raw(hero.get("exp")), _fmt_raw(hero.get("exp_to_next"))]
-
+	var name_text: String = "逐火者"
 	var pairs: Array = [
 		["姓名", name_text],
-		["性别", _map_text(GENDER_NAMES, gender_code)],
-		["出身", _map_text(ORIGIN_NAMES, origin_code)],
-		["流派", _map_text(SECT_NAMES, sect_code)],
 		["境界", realm_text],
 		["等级", "Lv.%d" % level],
-		["经验", exp_text],
+		["本级经验", exp_text],
 		["生命", hp_text],
 		["灵力", mp_text],
 		["醉意", "%d（%s）" % [int(round(intox)), intox_tier_name]],
-		["攻击", _fmt_raw(hero.get("attack"))],
-		["防御", _fmt_raw(hero.get("defense"))],
-		["速度", _fmt_raw(hero.get("speed"))],
-		["暴击", _fmt_percent(hero.get("crit"), false)],
-		["闪避", _fmt_percent(hero.get("dodge"), false)],
-		["破甲", _fmt_percent(hero.get("armor_pen"), true)],
-		["韧性", _fmt_percent(hero.get("tenacity"), true)],
-		["吸血", _fmt_percent(hero.get("lifesteal"), true)],
-		["霸体", _fmt_raw(hero.get("super_armor"))],
-		["酒量", _fmt_raw(hero.get("wine_capacity"))],
-		["悟性", _fmt_raw(hero.get("insight"))],
-		["气运", _fmt_raw(hero.get("luck"))],
-		["魅力", _fmt_raw(hero.get("charm"))],
-		["可用属性点", _fmt_raw(hero.get("points"))],
-		["浮生钱", _fmt_raw(gs.get("currency") if gs != null else null)],
+		["攻击", _fmt_raw(atk_raw)],
+		["防御", _fmt_raw(def_raw)],
+		["速度", _fmt_raw(spd_raw)],
+		["暴击", _fmt_percent(crit_raw, true)],
+		["闪避", _fmt_percent(dodge_raw, true)],
+		["破甲", _fmt_raw(attrs.get("破甲", 0))],
+		["韧性", _fmt_raw(attrs.get("韧性", 0))],
+		["吸血", _fmt_raw(attrs.get("吸血", 0))],
+		["霸体", _fmt_raw(attrs.get("霸体", 0))],
+		["酒量", _fmt_raw(attrs.get("酒量", 0))],
+		["悟性", _fmt_raw(attrs.get("悟性", 0))],
+		["气运", _fmt_raw(attrs.get("气运", 0))],
+		["魅力", _fmt_raw(attrs.get("魅力", 0))],
+		["可用属性点", _fmt_raw(points_raw)],
+		["浮生钱", _fmt_raw(money_raw)],
 		["系统好感", affinity_tier],
 	]
 	for i in range(0, pairs.size(), 2):
@@ -621,126 +629,55 @@ func _realm_name_for_level(level: int) -> String:
 func _build_quest_tab() -> void:
 	var qm := get_node_or_null("/root/QuestManager")
 	_section_title("当前追踪任务")
-	var quest: Dictionary = {}
-	if qm != null:
-		var qv: Variant = qm.call("get_tracked_quest")
-		if qv is Dictionary:
-			quest = qv
-	if quest.is_empty():
+	var tracker_text: String = qm.call("get_tracker_text") if qm != null else ""
+	if tracker_text == "":
 		_body_label("（暂无追踪任务——去村里和菸劇说说话，接点活儿。）", 20, UiTheme.MIST)
 	else:
-		_add_quest_card(quest, true)
+		_body_label(tracker_text, 21, UiTheme.GOLD_BRIGHT)
 
 	# 进行中的任务
 	_section_title("进行中的任务", UiTheme.TEAL)
-	var active: Dictionary = {}
-	if qm != null:
-		var av: Variant = qm.get("active_quests")
-		if av is Dictionary:
-			active = av
+	var active: Array = qm.call("get_active") if qm != null else []
 	if active.is_empty():
 		_body_label("（没有进行中的任务）", 20, UiTheme.MIST)
 	else:
-		for quest_id in active.keys():
-			var qid: String = str(quest_id)
-			var row: Dictionary = _get_row("quests", qid, "quest_id")
-			if row.is_empty():
-				continue
-			var tracked_flag: bool = qm != null and str(qm.get("tracked_quest_id")) == qid
+		for quest in active:
+			var qid: String = str(quest.get("id", ""))
+			var title: String = str(quest.get("title", qid))
+			var steps: Array = quest.get("steps_list", [])
+			var step: int = _to_int(quest.get("step", 0), 0)
+			var type_id: String = qm.call("quest_type", qid)
 			var line := HBoxContainer.new()
 			line.add_theme_constant_override("separation", 12)
 			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_content.add_child(line)
-			var title_text: String = "%s　%s" % [str(row.get("title", qid)), "[追踪中]" if tracked_flag else ""]
-			var tl := UiTheme.make_label(title_text, 21, UiTheme.GOLD if tracked_flag else UiTheme.MOON)
+			var title_text: String = "%s　%s（%d/%d）" % [title, str(QUEST_TYPE_NAMES.get(type_id, "任务")), step, steps.size()]
+			var tl := UiTheme.make_label(title_text, 21, UiTheme.MOON)
 			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			line.add_child(tl)
-			if not tracked_flag and qm != null:
-				var track_btn := UiTheme.make_button("追踪", 18)
-				track_btn.custom_minimum_size = Vector2(96, 38)
-				track_btn.pressed.connect(_on_track_pressed.bind(qid))
-				line.add_child(track_btn)
+			# 目标步骤
+			for i in range(steps.size()):
+				var step_text: String = str(steps[i])
+				if step_text == "":
+					continue
+				var done: bool = i < step
+				var obj_text: String = ("✓　%s" if done else "○　%s") % step_text
+				var ol := UiTheme.make_label(obj_text, 19, Color(UiTheme.MIST, 0.85) if done else UiTheme.MIST)
+				ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				_content.add_child(ol)
 
 	# 已完成
-	if qm != null:
-		var cv: Variant = qm.get("completed_quests")
-		if cv is Array and not (cv as Array).is_empty():
-			_section_title("已完成", UiTheme.MIST)
-			for cid in (cv as Array):
-				var cq: String = str(cid)
-				var crow: Dictionary = _get_row("quests", cq, "quest_id")
-				var ctitle: String = str(crow.get("title", cq))
-				_body_label("✓　" + ctitle, 20, Color(UiTheme.MIST, 0.85))
-
-
-func _add_quest_card(quest: Dictionary, tracked: bool) -> void:
-	var qid: String = str(quest.get("quest_id", quest.get("id", "")))
-	var card := _card(Color(UiTheme.GOLD, 0.6), Color(0.05, 0.045, 0.04, 0.75))
-	var title_text: String = str(quest.get("title", "未命名任务"))
-	var title_l := UiTheme.make_title_label(title_text, 30, UiTheme.GOLD_BRIGHT if tracked else UiTheme.MOON)
-	title_l.add_theme_constant_override("outline_size", 3)
-	title_l.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.8))
-	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	card.add_child(title_l)
-	var chapter: int = _to_int(quest.get("chapter", 1), 1)
-	var type_id: String = str(quest.get("type", ""))
-	var meta_text: String = "第%d章 · %s%s" % [chapter, str(QUEST_TYPE_NAMES.get(type_id, "任务")), ("　·　" + qid) if qid != "" else ""]
-	var meta_l := UiTheme.make_label(meta_text, 18, UiTheme.MIST)
-	card.add_child(meta_l)
-	var desc: String = str(quest.get("description", "")).strip_edges()
-	if desc != "":
-		var desc_l := UiTheme.make_label(desc, 20, UiTheme.MOON)
-		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.add_child(desc_l)
-	# 目标
-	var state_v: Variant = quest.get("objectives_state", {})
-	var state: Dictionary = state_v if state_v is Dictionary else {}
-	var has_obj: bool = false
-	for i in range(1, 6):
-		var event: String = str(quest.get("objective_%d_event" % i, ""))
-		var text: String = str(quest.get("objective_%d_text" % i, ""))
-		if event == "" and text == "":
-			continue
-		if not has_obj:
-			var sep := UiTheme.make_divider(0, Color(UiTheme.GOLD, 0.45), false)
-			sep.custom_minimum_size = Vector2(0, 6)
-			card.add_child(sep)
-			has_obj = true
-		var target: int = maxi(_to_int(quest.get("objective_%d_target" % i, 1), 1), 1)
-		var current: int = _to_int(state.get("obj_%d" % i, 0), 0)
-		var done: bool = current >= target
-		if text == "":
-			text = event
-		var obj_text: String = ("✓　%s　（%d / %d）" if done else "○　%s　（%d / %d）") % [text, mini(current, target), target]
-		var obj_l := UiTheme.make_label(obj_text, 20, Color(UiTheme.MIST, 0.85) if done else UiTheme.MOON)
-		obj_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.add_child(obj_l)
-	# 奖励
-	var reward_exp: int = _to_int(quest.get("reward_exp", 0), 0)
-	var reward_money: int = _to_int(quest.get("reward_money", 0), 0)
-	var reward_text: String = str(quest.get("reward_text", "")).strip_edges()
-	var reward_line: String = "奖励："
-	if reward_exp > 0:
-		reward_line += "经验 +%d　" % reward_exp
-	if reward_money > 0:
-		reward_line += "浮生钱 +%d　" % reward_money
-	# 只有数值奖励为空时才用文本兜底，避免「经验 +200　浮生钱 +100　经验 200、浮生钱 100」重复（VQ-04）
-	if reward_text != "" and reward_exp <= 0 and reward_money <= 0:
-		reward_line += reward_text
-	if reward_line == "奖励：":
-		reward_line = "奖励：—"
-	var reward_l := UiTheme.make_label(reward_line, 19, Color("#D9C48A"))
-	reward_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	card.add_child(reward_l)
-
-
-func _on_track_pressed(quest_id: String) -> void:
-	UiTheme.play_click(self)
-	var qm := get_node_or_null("/root/QuestManager")
-	if qm != null:
-		qm.call("track", quest_id)
-	_rebuild(false)
+	var all: Array = qm.call("get_all") if qm != null else []
+	var completed: Array = []
+	for quest in all:
+		if str(quest.get("status", "")) in ["completed", "claimed"]:
+			completed.append(quest)
+	if not completed.is_empty():
+		_section_title("已完成", UiTheme.MIST)
+		for quest in completed:
+			var ctitle: String = str(quest.get("title", quest.get("id", "")))
+			_body_label("✓　" + ctitle, 20, Color(UiTheme.MIST, 0.85))
 
 
 # ============================================================ 页签：成就
@@ -842,20 +779,21 @@ func _build_codex_tab() -> void:
 			var head := HBoxContainer.new()
 			head.add_theme_constant_override("separation", 12)
 			card.add_child(head)
-			var name_l := UiTheme.make_label(str(row.get("name", row.get("monster_id", "无名"))), 23, UiTheme.MOON)
+			var name_l := UiTheme.make_label(str(row.get("name", row.get("id", "无名"))), 23, UiTheme.MOON)
 			head.add_child(name_l)
-			var kind_name: String = _monster_kind_name(str(row.get("kind", "")))
-			var lv: int = _to_int(row.get("level", 0), 0)
+			var elite: bool = _to_int(row.get("elite", 0), 0) != 0
+			var kind_name: String = "精英" if elite else "普通"
+			var lv: int = _to_int(row.get("region", 0), 0)
 			var tag_l := UiTheme.make_label("%s · Lv.%d" % [kind_name, lv], 17, UiTheme.MIST)
 			tag_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			tag_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			head.add_child(tag_l)
-			var desc: String = str(row.get("description", "")).strip_edges()
+			var desc: String = str(row.get("desc", "")).strip_edges()
 			if desc != "":
 				var d := UiTheme.make_label(desc, 18, Color(UiTheme.MOON, 0.86))
 				d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				card.add_child(d)
-			var weak: String = str(row.get("weak_wine", "")).strip_edges()
+			var weak: String = str(row.get("wine_tag", "")).strip_edges()
 			if weak != "":
 				var weak_l := UiTheme.make_label("弱点 / 特攻酒：" + weak, 17, Color("#D9C48A"))
 				weak_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -873,7 +811,7 @@ func _build_codex_tab() -> void:
 			var head := HBoxContainer.new()
 			head.add_theme_constant_override("separation", 12)
 			card.add_child(head)
-			var name_l := UiTheme.make_label(str(row.get("name", row.get("wine_id", "无名"))), 23, UiTheme.MOON)
+			var name_l := UiTheme.make_label(str(row.get("name", row.get("id", "无名"))), 23, UiTheme.MOON)
 			head.add_child(name_l)
 			var price: int = _to_int(row.get("price", 0), 0)
 			var tag_text: String = "%s · %d 文" % [str(row.get("category", "酒")), price]
@@ -881,7 +819,7 @@ func _build_codex_tab() -> void:
 			tag_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			tag_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			head.add_child(tag_l)
-			var desc: String = str(row.get("description", "")).strip_edges()
+			var desc: String = str(row.get("desc", "")).strip_edges()
 			if desc != "":
 				var d := UiTheme.make_label(desc, 18, Color(UiTheme.MOON, 0.86))
 				d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -908,18 +846,37 @@ func _monster_kind_name(kind: String) -> String:
 
 func _build_rules_tab() -> void:
 	var rm := get_node_or_null("/root/RuleManager")
+	var dt := get_node_or_null("/root/DataTables")
 	var entries: Array = []
 	var domain: String = ""
-	if rm != null:
-		var dv: Variant = rm.get("active_rule_domain")
-		if dv is String:
-			domain = str(dv)
-		var ev: Variant = rm.call("get_journal_entries", domain)
-		if ev is Array:
-			entries = ev
+	if dt != null and dt.has_table("rules"):
+		for row_v in dt.get_table("rules"):
+			if not (row_v is Dictionary):
+				continue
+			var row: Dictionary = row_v
+			var rid: String = str(row.get("rule_id", ""))
+			if rid == "":
+				continue
+			var mark: String = "unverified"
+			if rm != null and rm.has_method("is_collected") and bool(rm.call("is_collected", rid)):
+				mark = "verified"
+			entries.append({
+				"rule_id": rid,
+				"text": str(row.get("text", "")),
+				"mark": mark,
+				"is_boss_lock": _to_bool(row.get("boss_rule_lock", false)),
+				"hidden_clause": _to_bool(row.get("hidden_clause", false)),
+				"hidden_clause_text": str(row.get("hidden_clause_text", "")),
+			})
 	var domain_label: String = domain if domain != "" else "未进入任何规则域"
+	var collected_count: int = 0
+	for entry in entries:
+		if str(entry.get("mark", "")) == "verified":
+			collected_count += 1
 
-	_section_title("本区规矩 · 已收录 %d 条" % entries.size())
+	var summary: String = DataTables.t("rulebook.rules_summary", "本区规矩 · 共 {total} 条 · 已收录 {collected} 条")
+	summary = summary.replace("{total}", str(entries.size())).replace("{collected}", str(collected_count))
+	_section_title(summary)
 	# 报应倒计时（有暗记时逐帧刷新）
 	_ret_label = UiTheme.make_label("", 21, WARN_COLOR)
 	_ret_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -945,7 +902,9 @@ func _update_ret_label() -> void:
 	var remaining: float = 0.0
 	if rm != null:
 		has_ret = bool(rm.call("has_retribution"))
-		remaining = _to_float(rm.call("get_retribution_remaining"), 0.0)
+		remaining = 0.0
+		if rm.has_method("get_retribution_remaining"):
+			remaining = _to_float(rm.call("get_retribution_remaining"), 0.0)
 	if has_ret:
 		var secs: int = int(ceil(maxf(remaining, 0.0)))
 		_ret_label.text = "报应暗记：约 %d 秒后爆发　—— 快去土地庙消账，或按规矩行事。" % secs
@@ -1108,8 +1067,10 @@ func _on_mark_pressed(rule_id: String, mark: String) -> void:
 	var rm := get_node_or_null("/root/RuleManager")
 	if rm == null:
 		return
-	rm.call("set_mark", rule_id, mark)
-	# rule_annotation_changed 也会触发 _dirty；这里直接重绘保证即时反馈
+	# v13 RuleManager 未提供逐规则标注 set_mark（标注为 legacy 功能，待 E/M4 模块补）；有则调用，无则跳过。
+	if rm.has_method("set_mark"):
+		rm.call("set_mark", rule_id, mark)
+	# 直接重绘保证即时反馈
 	_dirty = false
 	_rebuild_cooldown = 0.25
 	_rebuild(false)

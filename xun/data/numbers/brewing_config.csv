@@ -1,0 +1,11 @@
+key,value,desc
+heat_base_half_width,0.12,黄区基准半宽（火候轨 0–1 内的中心对称半宽比例）
+heat_min_half_width,0.06,黄区半宽下限（气运为 0 时也不低于此值）
+heat_max_half_width,0.20,黄区半宽上限（气运封顶点数对应扩展不超过此值）
+luck_per_point,0.003,气运每点火候容错扩展（v1.3 行 776：火候容错 +0.3%/点）
+luck_cap_points,20,气运容错封顶点数（超过不再扩展，对应 +6%）
+premium_mult,1.10,上品酒效果值与时长倍率（v1.3 行 1023：三次全中出上品，多 10% 效果）
+heat_segments,3,火候段数（v1.3 行 1023：三段火候）
+heat_cursor_speed,1.6,火候光标来回摆动速度（弧度/秒，首版默认）
+initial_day,1,游戏内初始天数（M5 接真实时间系统时替换本占位口径）
+trial_record_count,2,同一配方试错满次数后自动记下（v1.3 §1024：两次）

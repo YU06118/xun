@@ -1,0 +1,13 @@
+id,item_id,price,stock,desc
+shop_w1,zhuojiu,20,-1,自酿基础款。
+shop_w2,qingmeiniang,30,-1,自酿基础款。
+shop_w3,gaoliangshao,40,-1,自酿基础款。
+shop_w4,shaodaozi,60,-1,商店酒。
+shop_w5,zhuyeqing,70,-1,商店酒。
+shop_w6,nverhong,90,-1,商店酒。
+shop_w7,zuixianniang,150,-1,酒馆高阶商品。
+shop_w8,leiyinjiu,120,-1,掉落酒，商店限量补货。
+shop_w9,huangquanniang,120,-1,掉落酒，商店限量补货。
+shop_d1,xichen_dan,100,5,洗点道具。
+shop_d2,wangyou_san,120,5,换天赋道具。
+shop_d3,guihun_fu,80,10,原地复活符。

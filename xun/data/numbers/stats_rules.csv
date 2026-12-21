@@ -1,0 +1,13 @@
+key,value,desc
+initial_attr_points,10,初始自由属性点（§6.3 行779）
+attr_points_per_level,5,每升 1 级发放属性点（§6.3 行779）
+level_max,60,全局等级上限（§6.1 行749、表73 行1529）
+total_attr_points_at_60,305,60 级累计属性点=10+5×59（§6.3 行779、表73 行1530）
+wash_return_ratio,1.0,洗尘丹洗点全额返还比例（§6.3 行780）
+defense_reduction_cap,0.75,防御减伤率上限（§6.7 行866、表73 行1533）
+defense_standard_mult,3,减伤公式同级标准防御倍数（§6.7 行866）
+crit_base,0.05,暴击基础概率（表41 行768）
+dodge_base,0.0,闪避基础概率（表41 行769）
+base_speed,220,未加点时的基础速度（首版默认，计划书未写死）
+base_mp,100,未加点时的基础灵力（首版默认，计划书未写死）
+crit_dmg_cap,4.0,暴伤封顶倍率（§6.7 行868；基础 250%、封顶 400%）

@@ -275,7 +275,7 @@ func _refresh_slots() -> void:
 		var has_it: bool = false
 		var info: String = "空槽"
 		if sm != null:
-			has_it = bool(sm.call("has_save", slot))
+			has_it = bool(sm.call("has_save_named", slot))
 			if has_it:
 				var sum_v: Variant = sm.call("slot_summary", slot)
 				if sum_v is Dictionary:
@@ -297,9 +297,10 @@ func _refresh_status() -> void:
 	if gs == null:
 		_status_label.text = ""
 		return
-	var hero_v: Variant = gs.get("hero")
-	var hero: Dictionary = hero_v if hero_v is Dictionary else {}
-	_status_label.text = "%s　第%d章 · Lv.%d · %d 文" % [str(hero.get("name", "—")), int(gs.get("chapter")), int(hero.get("level", 1)), int(gs.get("currency"))]
+	var chapter: int = int(gs.current_chapter)
+	var level: int = int(gs.level)
+	var money: int = int(gs.flags.get("money", 0))
+	_status_label.text = "第%d章 · Lv.%d · %d 文" % [chapter, level, money]
 
 
 func _set_message(text: String, color: Color = Color("#B08D57")) -> void:

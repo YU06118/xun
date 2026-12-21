@@ -1,0 +1,11 @@
+id,name,grow_days,seed_cost,water_bonus_days,yield_qty,use_tag,unlock_chapter,notes
+jiu_zao,酒糟,2,3,1,2,brew_aux,1,酿酒辅料
+dao_sui,稻穗,3,4,1,3,brew_aux,1,酿浊酒
+zhu_xie,竹叶,4,5,2,2,herb,1,竹叶青辅料
+xiang_hui,茴香,3,3,1,3,herb,1,增香
+hehua,荷花,5,6,2,2,herb,2,清口
+tiexie,铁蕨,4,5,1,2,brew_aux,2,高粱烧辅料
+shan_mao,山茅,3,4,1,3,herb,2,野草
+qingmei,青梅,6,8,2,4,food,1,青梅酿主料
+gaoliang,高粱,7,10,3,5,brew_aux,2,高粱烧主料
+gouqi,枸杞,5,7,2,3,herb,3,泡酒药材

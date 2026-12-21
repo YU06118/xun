@@ -18,6 +18,10 @@ signal wine_available(wine_id: String)
 signal drink_wine_requested(wine_id: String)
 signal rule_note_read(rule_id: String, title: String, text: String)
 signal enemy_killed_in_world
+## M4-1：历练木桩领取经验回执（amount 为本次入账经验，result 为 RealmSystem.add_exp 返回）
+signal dummy_exp_granted(amount: int, result: Dictionary)
+## M3c：酿酒台交互请求（Main 收到后打开酿酒面板）
+signal brew_requested()
 
 @export var area_id: String = "area_01"
 
@@ -110,7 +114,7 @@ const PLAYER_SCENE_PATH := "res://scenes/player.tscn"
 const INTERACT_RANGE := 90.0
 const ENCOUNTER_TRIGGER_RADIUS := 72.0
 const ENCOUNTER_COOLDOWN := 60.0
-const ENCOUNTER_ENEMIES: Array = ["m1_scarecrow", "m1_scarecrow", "m1_scarecrow"]
+const ENCOUNTER_ENEMIES: Array = ["m1_1", "m1_1", "m1_1"]
 
 # —— 默认配置（areas.csv 缺失时使用）——
 const DEFAULT_WIDTH := 2600.0
@@ -128,9 +132,15 @@ const WINE_POINT_DEFAULT := Vector2(1800.0, 760.0)
 const WELL_DEFAULT := Vector2(1080.0, 620.0)
 const TREE_DEFAULT := Vector2(260.0, 1220.0)
 const HALL_DEFAULT := Vector2(1350.0, 400.0)
+## M3c 酿酒台默认位置（出生点西侧空地）
+const BREW_STATION_DEFAULT := Vector2(500.0, 1060.0)
 const ENCOUNTER_SPOTS: Array = [Vector2(420.0, 1460.0), Vector2(2260.0, 1330.0), Vector2(330.0, 720.0)]
+## M4-1：历练木桩位置（出生点南侧，靠近土地庙；白盒训练交互点，F 发放本级经验）
+const DUMMY_POS: Vector2 = Vector2(860.0, 1180.0)
 const BOUNDARY_THICKNESS := 60.0
 const EDGE_MARGIN := 32.0
+## M3b：本区主祟/行当对应章节（第一区对应 ghosts.csv chapter 1）
+const GM_CHAPTER := 1
 
 # —— 世界配置 ——
 var world_width: float = DEFAULT_WIDTH
@@ -150,10 +160,12 @@ var _shrine_pos: Vector2 = SHRINE_DEFAULT
 var _pool_center: Vector2 = POOL_CENTER_DEFAULT
 var _pool_radii: Vector2 = POOL_RADIUS
 var _wine_pos: Vector2 = WINE_POINT_DEFAULT
-var _wine_id: String = "wine_crude"
+var _wine_id: String = ""
 var _well_pos: Vector2 = WELL_DEFAULT
 var _tree_pos: Vector2 = TREE_DEFAULT
 var _hall_pos: Vector2 = HALL_DEFAULT
+## M3c 酿酒台位置
+var _brew_pos: Vector2 = BREW_STATION_DEFAULT
 
 # —— 装饰数据 ——
 var _patches: Array = []
@@ -214,8 +226,6 @@ func _ready() -> void:
 	_spawn_player()
 	_setup_camera()
 	_rebuild_interactables()
-	if has_node("/root/RuleManager"):
-		RuleManager.enter_domain(area_id)
 	_font = _load_font()
 	_build_screen_labels()
 	_update_hint()
@@ -276,6 +286,11 @@ func get_player() -> Node2D:
 	return _player
 
 
+## 当前可交互点副本（白盒测试 / 调试用）。
+func get_interactables() -> Array:
+	return _interactables.duplicate(true)
+
+
 ## Main 切换状态时调用：禁用/恢复玩家输入并暂停/恢复世界逻辑（动画、遭遇检测、提示刷新）。
 func set_world_active(active: bool) -> void:
 	_world_active = active
@@ -330,9 +345,9 @@ func reset_world(preserve_vitals: bool = true) -> void:
 	_anim_time = 0.0
 	_nearest = {}
 	_set_hint("")
-	if has_node("/root/GameState") and not GameState.hero.is_empty() and not preserve_vitals:
-		GameState.hero["hp"] = int(GameState.hero.get("max_hp", 1000))
-		GameState.hero["mp"] = int(GameState.hero.get("max_mp", 120))
+	if has_node("/root/GameState") and not preserve_vitals:
+		GameState.heal(GameState.max_hp)
+		GameState.restore_mp(GameState.max_mp)
 	if _player != null:
 		if _player.has_method("reset_state"):
 			_player.call("reset_state", _spawn_point, preserve_vitals)
@@ -343,9 +358,7 @@ func reset_world(preserve_vitals: bool = true) -> void:
 		if _player.has_method("set_input_enabled"):
 			_player.call("set_input_enabled", _world_active)
 	if has_node("/root/GameState"):
-		GameState.hero_profile_changed.emit()
-	if has_node("/root/RuleManager"):
-		RuleManager.enter_domain(area_id)
+		GameState.state_changed.emit()
 	_rebuild_interactables()
 	_update_hint()
 	_queue_all_redraw()
@@ -371,8 +384,22 @@ func interact() -> bool:
 			_interact_shrine()
 		"wine":
 			_interact_wine()
+		"brew":
+			_interact_brew()
 		"encounter":
 			_interact_encounter(target)
+		"dummy":
+			_interact_dummy()
+		"role_claim":
+			_interact_role()
+		"action":
+			_interact_action(target)
+		"taboo":
+			_interact_taboo()
+		"mechanic":
+			_interact_mechanic()
+		"press_line":
+			_interact_press_line()
 		_:
 			return false
 	return true
@@ -410,28 +437,25 @@ func _load_area_config() -> void:
 	_well_pos = _clamp_point(WELL_DEFAULT, 70.0)
 	_tree_pos = _clamp_point(TREE_DEFAULT, 90.0)
 	_hall_pos = _clamp_point(HALL_DEFAULT, 220.0)
+	_brew_pos = _clamp_point(BREW_STATION_DEFAULT, 70.0)
 
 
 func _resolve_wine_id(signature_wine: String) -> void:
-	_wine_id = "wine_crude"
+	_wine_id = ""
 	if not has_node("/root/DataTables"):
 		return
 	var rows: Array = DataTables.get_table("wines")
 	if rows.is_empty():
 		return
-	var crude_row: Dictionary = {}
 	var sig_row: Dictionary = {}
-	for i in range(rows.size()):
-		var row: Dictionary = rows[i]
-		if str(row.get("wine_id", "")) == "wine_crude":
-			crude_row = row
+	for row in rows:
 		if signature_wine != "" and str(row.get("name", "")) == signature_wine and sig_row.is_empty():
 			sig_row = row
-	# 骨架默认支持 wine_crude（浊酒）；若区域特攻酒在表内有其他 id，则用该行 id。
 	if not sig_row.is_empty():
-		_wine_id = str(sig_row.get("wine_id", "wine_crude"))
-	elif not crude_row.is_empty():
-		_wine_id = "wine_crude"
+		_wine_id = str(sig_row.get("id", ""))
+	else:
+		# 区域表未给招牌酒时，默认取酒表首条（酿酒闭环玩法待 M3c 补）
+		_wine_id = str(rows[0].get("id", ""))
 
 
 func _load_npcs() -> void:
@@ -500,7 +524,7 @@ func _load_notes() -> void:
 		var text: String = str(row.get("text", "")).strip_edges()
 		var desc: String = str(row.get("description", "")).strip_edges()
 		if rule_id != "" and has_node("/root/RuleManager"):
-			var rule_row: Dictionary = RuleManager.get_rule_row(rule_id)
+			var rule_row: Dictionary = RuleManager.get_rule(rule_id)
 			if not rule_row.is_empty() and str(rule_row.get("text", "")).strip_edges() != "":
 				# 纸条与 rules.csv 同一条规则：有表时以 rules.csv 原文为准，避免两处不一致
 				text = str(rule_row.get("text", "")).strip_edges()
@@ -595,7 +619,7 @@ func _default_npcs() -> Array:
 	return [
 		{
 			"npc_id": "npc_chen", "name": "陈老栓", "role": "老村长",
-			"x": "920", "y": "1130", "area_id": area_id, "dialogue_id": "", "quest_id": "q1_01",
+			"x": "920", "y": "1130", "area_id": area_id, "dialogue_id": "", "quest_id": "q1_main",
 			"description": "老村长，托你找走丢的孙子。",
 		},
 		{
@@ -934,6 +958,8 @@ func _build_props() -> void:
 	# 土地庙前水缸与石灯
 	_props_static.append({"kind": "vat", "pos": Vector2(790.0, 928.0), "s": 0.86, "seed": 25})
 	_props_static.append({"kind": "stone", "pos": Vector2(600.0, 1024.0), "s": 0.9, "seed": 26})
+	# M3c 酿酒台：灶釜 + 酒坛 + 晾架（程序化绘制见 world_scene_painter）
+	_props_static.append({"kind": "brew_station", "pos": _brew_pos, "s": 1.0, "seed": 27})
 
 
 ## 动态光源/氛围数据：灯柱、祈愿红布条、萤光点、斜射光柱。
@@ -1318,6 +1344,13 @@ func get_screen_labels() -> Array:
 			"size": 22,
 			"color": Color(0.86, 0.74, 0.46, 0.92),
 		})
+	# M4-1：历练木桩名牌
+	out.append({
+		"text": "历练木桩",
+		"world_pos": DUMMY_POS + Vector2(0.0, -100.0),
+		"size": 26,
+		"color": Color(0.86, 0.78, 0.58, 0.95),
+	})
 	return out
 
 
@@ -1333,9 +1366,43 @@ func _rebuild_interactables() -> void:
 		_interactables.append({"kind": "npc", "pos": npc["pos"], "npc": npc, "key": "npc:" + str(npc["npc_id"])})
 	_interactables.append({"kind": "shrine", "pos": _shrine_pos, "key": "shrine"})
 	_interactables.append({"kind": "wine", "pos": _wine_pos, "key": "wine"})
+	# M3c 酿酒台
+	_interactables.append({"kind": "brew", "pos": _brew_pos, "key": "brew"})
 	for i in range(_encounters.size()):
 		var enc: Dictionary = _encounters[i]
 		_interactables.append({"kind": "encounter", "pos": enc["pos"], "enc": enc, "key": "enc:" + str(enc["id"])})
+	_interactables.append({"kind": "dummy", "pos": DUMMY_POS, "key": "dummy"})
+	# M3b：行当 / 忌讳 / 残酿技 / 压祟句白盒占位交互点（位置为占位排布，待 M5 场景落地替换）
+	_build_m3b_interactables()
+
+
+## M3b 白盒占位点：领行当、三件事、忌讳物、残酿技调试、压祟句调试；文案/动作 ID 读 ghosts.csv。
+func _build_m3b_interactables() -> void:
+	var ghost: Dictionary = {}
+	var gm := _gm()
+	if gm != null:
+		ghost = gm.get_ghost(GM_CHAPTER)
+	var actions := [
+		str(ghost.get("action_1", "sweep_altar")),
+		str(ghost.get("action_2", "add_oil")),
+		str(ghost.get("action_3", "fix_paper")),
+	]
+	var action_pos := [Vector2(1270, 440), Vector2(1430, 440), Vector2(1350, 520)]
+	_interactables.append({"kind": "role_claim", "pos": Vector2(1350, 470), "key": "role_claim"})
+	for i in range(3):
+		if actions[i] != "":
+			_interactables.append({"kind": "action", "pos": action_pos[i], "action_id": actions[i], "key": "action:" + actions[i]})
+	_interactables.append({"kind": "taboo", "pos": Vector2(1210, 380), "key": "taboo"})
+	_interactables.append({"kind": "mechanic", "pos": Vector2(1900, 700), "key": "mechanic"})
+	_interactables.append({"kind": "press_line", "pos": Vector2(2060, 830), "key": "press_line"})
+
+
+## 祟醒走位目标（本区忌讳物占位点）；无忌讳点时回退祠堂前广场。
+func get_frenzy_target_position() -> Vector2:
+	for item in _interactables:
+		if str(item.get("kind", "")) == "taboo":
+			return item["pos"]
+	return Vector2(1350, 470)
 
 
 func _find_nearest() -> Dictionary:
@@ -1370,11 +1437,25 @@ func _find_nearest() -> Dictionary:
 			var npc: Dictionary = best["npc"]
 			hint = "F 与 %s 交谈" % str(npc["name"])
 		"shrine":
-			hint = "F 土地庙·上香（回满/消账）"
+			hint = "F 土地庙·上香（回满/消账/供酒 −1 复苏）"
 		"wine":
 			hint = "F 酒糟池·饮一瓢浊酒"
+		"brew":
+			hint = "F 酿酒台·开坛酿酒"
 		"encounter":
 			hint = "F 迎战田埂假人"
+		"dummy":
+			hint = "F 历练木桩（训练用，本级经验）"
+		"role_claim":
+			hint = "F 领取本区行当"
+		"action":
+			hint = "F 做一件行当事"
+		"taboo":
+			hint = "F 触犯忌讳"
+		"mechanic":
+			hint = "F 残酿技（+1 复苏）"
+		"press_line":
+			hint = "F 压祟句（+1 复苏）"
 	best["hint"] = hint
 	return best
 
@@ -1445,23 +1526,151 @@ func _interact_shrine() -> void:
 	if has_node("/root/GameState"):
 		GameState.set_flag("shrine_pos", _shrine_pos)
 	if has_node("/root/RuleManager"):
-		RuleManager.clear_retribution_at_shrine()
+		RuleManager.clear_marks_at_shrine()
+	# M3b：土地庙供一碗酒，复苏度 −1（§3.5.9 行 282 / §8.3.3 行 1000）
+	var gm := _gm()
+	if gm != null:
+		gm.shrine_offering()
 	if _player != null and _player.has_method("refill"):
 		_player.call("refill")
 	if has_node("/root/GameState"):
-		if not GameState.hero.is_empty():
-			GameState.hero["hp"] = int(GameState.hero.get("max_hp", 1000))
-			GameState.hero["mp"] = int(GameState.hero.get("max_mp", 120))
-		GameState.hero_profile_changed.emit()
+		GameState.heal(GameState.max_hp)
+		GameState.restore_mp(GameState.max_mp)
+		GameState.state_changed.emit()
 	shrine_used.emit()
 	_queue_all_redraw()
 	queue_redraw()
 
 
+# ---- M3b 行当 / 忌讳 / 残酿技 / 压祟句 ----
+
+func _interact_role() -> void:
+	var gm := _gm()
+	if gm == null:
+		return
+	if gm.claim_role(GM_CHAPTER):
+		var ghost: Dictionary = gm.get_ghost(GM_CHAPTER)
+		_toast("领行当：%s · %s" % [str(ghost.get("role", "")), str(ghost.get("name", ""))], 3.0)
+	else:
+		_toast("行当已领取", 1.6)
+
+
+func _interact_action(target: Dictionary) -> void:
+	var gm := _gm()
+	if gm == null:
+		return
+	var action_id := str(target.get("action_id", ""))
+	var res: Dictionary = gm.do_role_action(GM_CHAPTER, action_id)
+	if bool(res.get("ok", false)):
+		var scene: int = int(res.get("scene_count", 0))
+		if bool(res.get("in_role", false)):
+			_toast("戏份满 3，已入戏（复苏度被入戏保护封顶 2 格）", 3.0)
+		else:
+			_toast("行当事做完一件，戏份 %d / 3" % scene, 2.2)
+	else:
+		var reason := str(res.get("reason", ""))
+		if reason == "repeat":
+			_toast("这件事本轮已经做过", 1.6)
+		elif reason == "no_role":
+			_toast("先领取行当再做事", 1.6)
+		else:
+			_toast("这件事做不了", 1.6)
+
+
+func _interact_taboo() -> void:
+	var gm := _gm()
+	if gm == null:
+		return
+	var ghost: Dictionary = gm.get_ghost(GM_CHAPTER)
+	gm.taboo_violation(GM_CHAPTER, str(ghost.get("taboo_event", "")))
+	_toast("触犯忌讳：%s（出戏，复苏度 +1）" % str(ghost.get("taboo", "")), 3.0)
+
+
+func _interact_mechanic() -> void:
+	var gm := _gm()
+	if gm == null:
+		return
+	gm.add_revive("mechanic", GM_CHAPTER)
+	_toast("残酿技用过，复苏度 +1", 2.2)
+
+
+func _interact_press_line() -> void:
+	var gm := _gm()
+	if gm == null:
+		return
+	if gm.mark_press_line_used(GM_CHAPTER):
+		gm.add_revive("press_line", GM_CHAPTER)
+		_toast("压祟句用过，复苏度 +1（本场战斗一次）", 2.2)
+	else:
+		_toast("压祟句本场已经用过", 1.6)
+
+
+func _gm() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_tree().root.get_node_or_null("GhostManager")
+
+
+func _hud() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_tree().root.get_node_or_null("Hud")
+
+
+func _toast(text: String, duration: float = 2.5) -> void:
+	var hud := _hud()
+	if hud != null:
+		hud.call("show_toast", text, duration)
+
+
 func _interact_wine() -> void:
-	var wine_id: String = _wine_id if _wine_id != "" else "wine_crude"
-	wine_available.emit(wine_id)
-	drink_wine_requested.emit(wine_id)
+	if _wine_id == "":
+		return
+	wine_available.emit(_wine_id)
+	drink_wine_requested.emit(_wine_id)
+
+
+## M3c：酿酒台交互 → 发信号交 Main 打开酿酒面板
+func _interact_brew() -> void:
+	brew_requested.emit()
+
+
+## 酿酒台位置（探针/表现层取用）
+func get_brew_station_pos() -> Vector2:
+	return _brew_pos
+
+
+## v1.11 雅咪合法安全点：土地庙/道路/林间/屋檐下多点分布；排除 Boss 房、剧情强制战、规则锁点、池心与遭遇点。
+func get_ya_mimi_safe_points() -> Array:
+	var pts: Array = []
+	pts.append(_spawn_point)
+	pts.append(_shrine_pos)
+	pts.append(_well_pos)
+	pts.append(_tree_pos)
+	pts.append(_brew_pos)
+	for h in _houses:
+		var hp: Vector2 = h["pos"]
+		pts.append(hp + Vector2(0.0, 26.0))
+	# 道路中段取点（每条路取 1/3、2/3 处）
+	for road in _roads:
+		if road.size() >= 3:
+			pts.append(road[road.size() / 3])
+			pts.append(road[2 * road.size() / 3])
+	# 去重并夹回边界
+	var seen: Dictionary = {}
+	var out: Array = []
+	for p in pts:
+		var q := _clamp_point(p, 90.0)
+		var key := "%d,%d" % [int(q.x), int(q.y)]
+		if not seen.has(key):
+			seen[key] = true
+			out.append(q)
+	return out
+
+
+## 酒池位置（探针/表现层取用）
+func get_wine_station_pos() -> Vector2:
+	return _wine_pos
 
 
 func _interact_encounter(target: Dictionary) -> void:
@@ -1471,6 +1680,25 @@ func _interact_encounter(target: Dictionary) -> void:
 	if _pending_encounter_id != "":
 		return
 	_trigger_encounter(enc)
+
+
+## M4-1：历练木桩训练点。F 发放当前大境本级经验（阈值读 realms.csv，经 RealmSystem 入池）；
+## 封顶后再按不升级处理，回执由 dummy_exp_granted 上报给 Main 提示。
+func _interact_dummy() -> void:
+	if not has_node("/root/GameState"):
+		return
+	var gs := GameState
+	var row: Dictionary = gs.realm_system.realm_row(str(gs.realm))
+	var per_level: float = gs.realm_system.exp_per_level(row)
+	var amount: int = maxi(0, int(round(per_level)))
+	var result: Dictionary = gs.add_exp(amount)
+	dummy_exp_granted.emit(amount, result)
+	_update_hint()
+
+
+## 供测试/探针定位木桩坐标。
+func get_dummy_pos() -> Vector2:
+	return DUMMY_POS
 
 
 func _check_auto_encounters() -> void:

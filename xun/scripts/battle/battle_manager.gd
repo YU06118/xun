@@ -12,7 +12,6 @@ const EnemyScript = preload("res://scripts/battle/battle_enemy.gd")
 const ScenePainter = preload("res://scripts/battle/battle_scene_painter.gd")
 const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
-const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 const BATTLE_LABEL_OVERLAY := preload("res://scripts/ui/battle_label_overlay.gd")
 
 signal battle_finished(result: Dictionary)
@@ -20,11 +19,8 @@ signal battle_finished(result: Dictionary)
 const FIELD_POS := Vector2(0.0, 0.0)
 const FIELD_SIZE := Vector2(1600.0, 900.0)
 const PLAYER_SPAWN := Vector2(260.0, 450.0)
-const BASE_DEFENSE := 40.0       # 一酌基准防御（设计书 6.7）
-const DEF_PER_LEVEL := 7.5       # 同级标准防御随等级的线性增量（1 级 40，9 级约 100）
-const CRIT_MULT := 2.5           # 基础暴击倍率 250%
 const ATTACK_ARC_DEG := 62.0     # 普攻扇形半角（度）
-const BATTLE_INTOX_DECAY := 0.125  # 战斗中醉意每 8 秒 −1（设计书 8.4）
+const BURN_TICK: float = 0.5     # 灼烧 DoT 结算拍长（秒）
 
 var _active: bool = false
 var _finishing: bool = false
@@ -197,6 +193,21 @@ func get_enemies() -> Array:
 	return out
 
 
+## v1.11 记仇一击中止战斗：清场、不计奖励/次数/门票；不发 battle_finished（由 Main 走黑屏传送流程）。
+func abort_battle() -> void:
+	_finishing = false
+	_active = false
+	_boss_id = ""
+	_kills = 0
+	_total_exp = 0
+	_total_money = 0
+	_drop_items = []
+	_last_player_hp = -1
+	_clear_battle()
+	visible = false
+	set_process(false)
+
+
 ## 开始一场战斗。config = {"enemies": Array[String], "boss": String, "area_id": String}
 func start_battle(config: Dictionary) -> void:
 	_clear_battle()
@@ -236,7 +247,7 @@ func start_battle(config: Dictionary) -> void:
 		# 避免 Main 卡在战斗状态：延迟发一次失败结果
 		call_deferred("_emit_fallback_failure")
 		return
-	_last_player_hp = DataTables.to_int(GameState.hero.get("hp", 0), 0)
+	_last_player_hp = int(GameState.hp)
 	_prepare_ambient()
 	visible = true
 	if _battle_label_layer != null:
@@ -262,11 +273,11 @@ func _apply_area_theme(area_id: String) -> void:
 	_bg_color = Color("#141414")
 	_ground_color = Color("#2B2622")
 	_accent_color = Color("#8C2F32")
+	# v13 基线未提供区域配色表（旧 areas 表已归档 legacy），战斗场景沿用默认夜景古村配色。
 	var row: Dictionary = {}
 	if DataTables.has_table("areas"):
 		row = DataTables.get_row("areas", area_id, "area_id")
 	if row.is_empty():
-		push_warning("[BattleManager] areas 表缺少区域：%s，使用默认战斗配色" % area_id)
 		return
 	_bg_color = _parse_color(str(row.get("color_bg", "")), _bg_color)
 	_ground_color = _parse_color(str(row.get("color_ground", "")), _ground_color)
@@ -419,39 +430,56 @@ func _enemy_bounds() -> Rect2:
 	return Rect2(_field_rect.position.x + 24.0, _field_rect.position.y + 130.0, _field_rect.size.x - 48.0, _field_rect.size.y - 158.0)
 
 
+func _enemy_tags(enemy_id: String) -> Array:
+	if enemy_id == "" or not DataTables.has_table("enemy_tags"):
+		return []
+	var row: Dictionary = DataTables.get_row("enemy_tags", enemy_id, "enemy_id")
+	if row.is_empty():
+		return []
+	var raw: String = str(row.get("tags", ""))
+	var out: Array = []
+	for part in raw.split(",", false):
+		var t: String = part.strip_edges()
+		if t != "":
+			out.append(t)
+	return out
+
+
 func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 	var datas: Array = []
 	if boss_id != "":
 		var row: Dictionary = {}
 		if DataTables.has_table("bosses"):
-			row = DataTables.get_row("bosses", boss_id, "boss_id")
+			row = DataTables.get_row("bosses", boss_id, "id")
 		if row.is_empty():
 			push_warning("[BattleManager] bosses 表缺少 Boss：%s，使用默认数值" % boss_id)
 			row = {
-				"boss_id": boss_id, "name": "守关者", "level": 1, "max_hp": 600, "attack": 30,
-				"defense": 15, "speed": 70, "exp": 200, "drop_money": 100,
-				"phase2_pct": 66, "phase3_pct": 33,
+				"id": boss_id, "name": "守关者", "region": 1, "phase2_hp": 66, "phase3_hp": 33,
+				"atk": 30, "def": 15, "exp": 200,
 			}
+		var region: int = DataTables.to_int(row.get("region", 1), 1)
+		var boss_hp: int = 2000 + region * 2000  # v13 bosses.csv 未给绝对血量，按区域默认（遗留口径）
 		datas.append({
-			"id": str(row.get("boss_id", boss_id)),
+			"id": str(row.get("id", boss_id)),
 			"name": str(row.get("name", "守关者")),
 			"kind": "boss",
-			"level": DataTables.to_int(row.get("level", 1), 1),
-			"max_hp": DataTables.to_int(row.get("max_hp", 600), 600),
-			"attack": DataTables.to_int(row.get("attack", 30), 30),
-			"defense": DataTables.to_int(row.get("defense", 10), 10),
-			"speed": DataTables.to_number(row.get("speed", 70.0), 70.0),
+			"level": region,
+			"max_hp": boss_hp,
+			"attack": DataTables.to_int(row.get("atk", 30), 30),
+			"defense": DataTables.to_int(row.get("def", 10), 10),
+			"speed": 70.0,
 			"attack_range": 112.0,
 			"attack_cooldown": 2.2,
 			"exp": DataTables.to_int(row.get("exp", 0), 0),
-			"money": DataTables.to_int(row.get("drop_money", 0), 0),
-			"phase2_pct": DataTables.to_number(row.get("phase2_pct", 66.0), 66.0),
-			"phase3_pct": DataTables.to_number(row.get("phase3_pct", 33.0), 33.0),
-			"weak_wine": str(row.get("weak_wine", "")),
-			"description": str(row.get("description", "")),
-			"faction": str(row.get("faction", "none")),
+			"money": 0,
+			"phase2_pct": DataTables.to_number(row.get("phase2_hp", 66.0), 66.0),
+			"phase3_pct": DataTables.to_number(row.get("phase3_hp", 33.0), 33.0),
+			"weak_wine": str(row.get("wine_tag", "")),
+			"description": str(row.get("desc", "")),
+			"faction": "none",
+			"tags": _enemy_tags(str(row.get("id", boss_id))),
 		})
-		var drop_item: String = str(row.get("drop_item", "")).strip_edges()
+		var drop_item: String = str(row.get("loot_id", "")).strip_edges()
 		if drop_item != "":
 			_drop_items.append(drop_item)
 	else:
@@ -461,32 +489,31 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 				continue
 			var row2: Dictionary = {}
 			if DataTables.has_table("monsters"):
-				row2 = DataTables.get_row("monsters", id, "monster_id")
-				if row2.is_empty():
-					row2 = DataTables.get_row("monsters", id, "id")
+				row2 = DataTables.get_row("monsters", id, "id")
 			if row2.is_empty():
 				push_warning("[BattleManager] monsters 表缺少敌人：%s，使用默认数值" % id)
 				row2 = {
-					"monster_id": id, "name": id, "kind": "normal", "level": 1, "hp": 80,
-					"attack": 14, "defense": 0, "speed": 90, "attack_range": 60,
-					"attack_cooldown": 1.8, "exp": 20, "drop_money": 8,
+					"id": id, "name": id, "region": 1, "elite": 0, "hp": 80,
+					"atk": 14, "def": 0, "exp": 20,
 				}
+			var elite: bool = DataTables.to_int(row2.get("elite", 0), 0) != 0
 			datas.append({
-				"id": str(row2.get("monster_id", id)),
+				"id": str(row2.get("id", id)),
 				"name": str(row2.get("name", id)),
-				"kind": str(row2.get("kind", "normal")),
-				"level": DataTables.to_int(row2.get("level", 1), 1),
+				"kind": "elite" if elite else "normal",
+				"level": DataTables.to_int(row2.get("region", 1), 1),
 				"max_hp": DataTables.to_int(row2.get("hp", 80), 80),
-				"attack": DataTables.to_int(row2.get("attack", 14), 14),
-				"defense": DataTables.to_int(row2.get("defense", 0), 0),
-				"speed": DataTables.to_number(row2.get("speed", 90.0), 90.0),
-				"attack_range": DataTables.to_number(row2.get("attack_range", 60.0), 60.0),
-				"attack_cooldown": DataTables.to_number(row2.get("attack_cooldown", 1.8), 1.8),
+				"attack": DataTables.to_int(row2.get("atk", 14), 14),
+				"defense": DataTables.to_int(row2.get("def", 0), 0),
+				"speed": 90.0,
+				"attack_range": 62.0,
+				"attack_cooldown": 1.8,
 				"exp": DataTables.to_int(row2.get("exp", 0), 0),
-				"money": DataTables.to_int(row2.get("drop_money", 0), 0),
-				"weak_wine": str(row2.get("weak_wine", "")),
-				"description": str(row2.get("description", "")),
-				"faction": str(row2.get("faction", "none")),
+				"money": 0,
+				"weak_wine": str(row2.get("wine_tag", "")),
+				"description": str(row2.get("desc", "")),
+				"faction": "none",
+				"tags": _enemy_tags(str(row2.get("id", id))),
 			})
 	var count: int = datas.size()
 	if count == 0:
@@ -522,14 +549,12 @@ func _process(delta: float) -> void:
 		return
 	_battle_time += delta
 	_time += delta
-	# 战斗中醉意每 8 秒 −1（契约 4.3；脱战消退由 GameState 处理）
-	if GameState.intoxication > 0.0:
-		GameState.set_intoxication(GameState.intoxication - BATTLE_INTOX_DECAY * delta)
-	# 灼烧 DoT：每 0.5s 结算一次（WineEffects.BURN_TICK），敌人死亡即取消灼烧
+	# 醉意自然消退由 WineEffects.tick 按脱战/战斗档位推进，本处不再手动衰减。
+	# 灼烧 DoT：每 0.5s 结算一次，敌人死亡即取消灼烧
 	_burn_tick_timer += delta
-	while _burn_tick_timer >= WineEffects.BURN_TICK:
-		_burn_tick_timer -= WineEffects.BURN_TICK
-		_process_burns(WineEffects.BURN_TICK)
+	while _burn_tick_timer >= BURN_TICK:
+		_burn_tick_timer -= BURN_TICK
+		_process_burns(BURN_TICK)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -596,13 +621,14 @@ func _process(delta: float) -> void:
 		_fx_layer.queue_redraw()
 
 
-func _standard_defense(level: float) -> float:
-	return BASE_DEFENSE + clampf(level - 1.0, 0.0, 59.0) * DEF_PER_LEVEL
+func _standard_defense(level: int) -> float:
+	# M4-7：同级标准防御口径移交 CombatFormula（数值读 combat_rules.csv）
+	return CombatFormula.standard_defense(level)
 
 
-## 给敌人挂/刷新灼烧：层数封顶 BURN_STACKS_MAX，时长刷新为 BURN_DURATION。
+## 给敌人挂/刷新灼烧：层数封顶 BURN_MAX_STACKS，时长刷新为 BURN_DURATION。
 func _apply_burn(enemy, stacks: int) -> void:
-	enemy.burn_stacks = mini(WineEffects.BURN_STACKS_MAX, enemy.burn_stacks + stacks)
+	enemy.burn_stacks = mini(WineEffects.BURN_MAX_STACKS, enemy.burn_stacks + stacks)
 	enemy.burn_time = WineEffects.BURN_DURATION
 
 
@@ -614,7 +640,8 @@ func _process_burns(tick: float) -> void:
 		if enemy.burn_stacks <= 0:
 			continue
 		enemy.burn_time -= tick
-		var dot: int = maxi(1, int(round(float(enemy.burn_stacks) * WineEffects.BURN_DPS_PER_STACK * tick)))
+		var burn_ratio := CombatFormula.rule("burn_dps_per_stack", WineEffects.BURN_DPS_PER_STACK)
+		var dot: int = maxi(1, int(round(float(enemy.burn_stacks) * burn_ratio * tick)))
 		# DoT 不触发受击闪白/击退，出小额灼烧伤害字（普通字号，非暴击大字）
 		enemy.take_damage(dot, enemy.global_position, false)
 		if not enemy.dead:
@@ -624,7 +651,7 @@ func _process_burns(tick: float) -> void:
 			enemy.burn_time = 0.0
 
 
-## 玩家普攻结算：扇形范围内敌人受伤（契约 4.3 / 设计书 6.7）。
+## 玩家普攻结算：扇形范围内敌人受伤（契约 4.3 / 设计书 6.7；M4-7 公式走 CombatFormula）。
 func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float) -> void:
 	if not _active or _finishing:
 		return
@@ -632,22 +659,22 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 	var arc_cos: float = cos(deg_to_rad(ATTACK_ARC_DEG))
 	var base_damage: int = damage
 	if base_damage <= 0:
-		base_damage = DataTables.to_int(GameState.hero.get("attack", 10), 10)
+		base_damage = int(GameState.attack)
 	if reach <= 0.0:
 		reach = 90.0
-	var bonuses: Dictionary = GameState.intoxication_bonuses()
-	# 暴击率：优先读玩家接口（基础 hero.crit + 醉意暴击 + 酒暴击，已在 player.gd 汇总一次）；
-	# 桩玩家没有该方法时回退到 hero + 醉意口径，不重复叠加。
+	# 暴击率：优先读玩家接口（基础 crit_rate + 醉意暴击 + 酒暴击，已在 player.gd 汇总一次）；
+	# 桩玩家没有该方法时回退到 GameState.current_crit_rate()，不重复叠加。
 	var crit_chance: float
 	if _player != null and _player.has_method("get_crit_chance"):
-		crit_chance = float(_player.get_crit_chance())
+		crit_chance = float(_player.get_crit_chance()) / 100.0
 	else:
-		var hero_crit: float = DataTables.to_number(GameState.hero.get("crit", 5.0), 5.0)
-		crit_chance = clampf(hero_crit + float(bonuses.get("crit", 0.0)), 0.0, 100.0)
-	var player_level: int = DataTables.to_int(GameState.hero.get("level", 1), 1)
-	var active_wine: String = str(GameState.get_flag("battle_active_wine", ""))
-	# 烧刀子：本次普攻预留的灼烧层数（命中至少一个敌人才消耗，挥空写回不清零）
-	var burn_stacks: int = maxi(0, int(GameState.burn_next_stacks))
+		crit_chance = GameState.current_crit_rate()
+	crit_chance = clampf(crit_chance, 0.0, 1.0)
+	var player_level: int = GameState.level
+	# 烧刀子：本次普攻预留的灼烧层数（命中至少一个敌人才消耗，挥空不清零）
+	var burn_stacks: int = maxi(0, WineEffects.pending_burn())
+	var active_wine: String = WineEffects.active_wine_id()
+	var attacker_tags: Array = WineEffects.active_tags()
 	var hit_any: bool = false
 	for enemy in _enemies.duplicate():
 		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
@@ -661,19 +688,26 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			in_arc = dir.dot(to_e / dist) >= arc_cos
 		if not in_arc:
 			continue
-		# 普攻伤害 = 攻击（已含酒/醉意加成）× (1 − 减伤率) × 等级压制 × 克制倍率 × 暴击倍率
-		var crit: bool = _rng.randf() * 100.0 < crit_chance
-		var reduce: float = clampf(float(enemy.defense) / (float(enemy.defense) + _standard_defense(float(enemy.level)) * 3.0), 0.0, 0.75)
-		var suppress: float = clampf((float(player_level) - float(enemy.level)) * 0.015, -0.3, 0.3)
-		var value: float = float(base_damage) * (1.0 - reduce) * (1.0 + suppress)
-		if crit:
-			value *= CRIT_MULT
-		if active_wine != "" and enemy.weak_wine != "" and str(enemy.weak_wine) == active_wine:
-			value *= 1.5  # 酒类特攻 +50%（设计书 7.5，骨架默认无酒引时不触发）
-		# 雷音酒对阴邪 +30% / 黄泉酿对鬼 +50%（WineEffects 按敌人字段判定）
-		var slayer_mult: float = 1.0 + WineEffects.thunder_bonus_vs(enemy) + WineEffects.ghost_slayer_bonus_vs(enemy)
-		value *= slayer_mult
-		var final_damage: int = maxi(1, int(round(value)))
+		# 普攻伤害 = 攻击 × (1 − 减伤率) × 等级压制 × 暴击倍率 × 克制倍率；
+		# 醉意/酒 buff 与天赋动态加成汇总进 extra_mult（沿用既有乘区，不重复叠加）。
+		var wine_mult: float = WineEffects.get_damage_multiplier(enemy.tags)
+		var talent_mult := 1.0
+		if GameState.get("talent_system") != null:
+			talent_mult = GameState.talent_system.dynamic_attack_mult(enemy)
+		var res: Dictionary = CombatFormula.calc_player_hit(
+			float(base_damage), player_level, float(enemy.defense), enemy.level,
+			crit_chance, GameState.crit_dmg,
+			{
+				"weak_wine_id": enemy.weak_wine,
+				"active_wine_id": active_wine,
+				"target_tags": enemy.tags,
+				"attacker_tags": attacker_tags,
+				"extra_mult": wine_mult * talent_mult,
+			})
+		var final_damage: int = res.damage
+		var crit: bool = res.crit
+		# 酒类特攻倍率（雷音阴邪 / 黄泉鬼类，按 enemy_tags 判定）已并入 CombatFormula 克制乘区
+		# M4-3：天赋动态攻击加成（t9 醉意≥60 攻击 +15%；t10 对眩晕/倒地敌人 +20%，控制状态接入前占位）
 		var hit_pos: Vector2 = enemy.global_position
 		var was_alive: bool = not enemy.dead
 		enemy.take_damage(final_damage, origin)
@@ -689,9 +723,9 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "%d" % final_damage, Color("#F4EFE2"), 14, 0.78, false)
 		if was_alive and enemy.dead:
 			pass
-	# 命中至少一个敌人后才消耗预留灼烧；挥空则层数留在 GameState，下一击继续可用
+	# 命中至少一个敌人后才消耗预留灼烧；挥空则层数留在 WineEffects，下一击继续可用
 	if hit_any:
-		GameState.burn_next_stacks = 0
+		WineEffects.consume_burn_on_attack()
 	# 挥砍剑气（在命中结算之外也给一道出发弧光）
 	_spawn_slash_fx(origin, dir, reach, hit_any)
 
@@ -707,11 +741,19 @@ func _on_enemy_attack_landed(enemy) -> void:
 	var dist: float = pn.global_position.distance_to(enemy.global_position)
 	if dist > float(enemy.attack_range) + 32.0:
 		return  # 前摇期间玩家翻滚离开则落空
-	var player_level: int = DataTables.to_int(GameState.hero.get("level", 1), 1)
-	var pdef: float = DataTables.to_number(GameState.hero.get("defense", 0.0), 0.0)
-	var reduce: float = clampf(pdef / (pdef + _standard_defense(float(player_level)) * 3.0), 0.0, 0.75)
-	var suppress: float = clampf((float(enemy.level) - float(player_level)) * 0.015, -0.3, 0.3)
-	var dmg: int = maxi(1, int(round(float(enemy.attack) * (1.0 - reduce) * (1.0 + suppress))))
+	# v1.11：记仇一击（无视护盾/减伤/无敌帧/归魂符，不走普通受伤结算）；其次雅咪护盾抵消本次直接命中。
+	var hit_res: Dictionary = YamiSystem.notify_enemy_hit(_boss_id != "")
+	if bool(hit_res.get("revenge", false)):
+		abort_battle()
+		return
+	if bool(hit_res.get("blocked", false)):
+		_spawn_float_text(pn.global_position + Vector2(0.0, -32.0), "护盾", Color("#7FC8D8"), 15, 0.8, false)
+		_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, false)
+		_shake(0.08, 2.0)
+		return
+	var res: Dictionary = CombatFormula.calc_enemy_hit(
+		float(enemy.attack), enemy.level, GameState.defense, GameState.level)
+	var dmg: int = res.damage
 	if _player.has_method("take_damage"):
 		_player.take_damage(dmg, enemy.global_position)
 	# 敌方攻击命中玩家：落点冲击 + 轻震
@@ -776,23 +818,22 @@ func _finish(victory: bool) -> void:
 	}
 	if victory:
 		if int(result["exp"]) > 0:
-			GameState.gain_exp(int(result["exp"]))
+			GameState.add_exp(int(result["exp"]))
 		if int(result["money"]) > 0:
-			GameState.add_currency(int(result["money"]))
+			GameState.flags["money"] = int(GameState.flags.get("money", 0)) + int(result["money"])
 		if _kills > 0:
-			GameState.stats["kills"] = int(GameState.stats.get("kills", 0)) + _kills
-			GameState.stat_changed.emit("kills", GameState.stats["kills"])
+			GameState.flags["kills"] = int(GameState.flags.get("kills", 0)) + _kills
 			QuestManager.report_event("enemy_killed", _kills)
 		for item_id in _drop_items:
-			GameState.add_item(str(item_id), 1)
+			GameState.materials[str(item_id)] = int(GameState.materials.get(str(item_id), 0)) + 1
 		if not _drop_items.is_empty():
 			result["drop_item"] = str(_drop_items[0])
 	else:
 		# 失败：玩家 HP 恢复到 max(1, max_hp*0.3) 写回 GameState（契约 4.3）
-		var max_hp: int = DataTables.to_int(GameState.hero.get("max_hp", 100), 100)
-		var restored: int = maxi(1, int(round(float(max_hp) * 0.3)))
-		GameState.hero["hp"] = restored
-		GameState.hero_profile_changed.emit()
+		var restored: int = maxi(1, int(round(GameState.max_hp * 0.3)))
+		GameState.hp = restored
+		GameState.hp_changed.emit(GameState.hp, GameState.max_hp)
+		GameState.state_changed.emit()
 	_active = false
 	_clear_battle()
 	if _battle_label_layer != null:

@@ -2,11 +2,10 @@
 
 importer="keep"
 
-source_file="res://data/story/quests.csv"
+source_file="res://data/story\quests.csv"
 
 [deps]
 
 
 [params]
-
 

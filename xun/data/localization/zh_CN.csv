@@ -1,0 +1,137 @@
+key,text
+panel.tab_attr,属性境界
+panel.tab_quest,任务
+panel.tab_achievement,成就
+panel.tab_album,图鉴
+panel.tab_rules,规矩
+hud.hp,生命
+hud.mp,灵力
+hud.combo,连击
+hud.intox,醉意
+hud.revive,复苏
+hud.level,等级
+hud.realm,境界
+pause.title,暂停
+pause.resume,继续
+pause.quit,退出
+settings.title,设置
+settings.intox_filter,醉意滤镜
+rulebook.title,规矩簿
+rulebook.note_unknown,未验证
+rulebook.note_doubt,存疑
+rulebook.note_done,照做
+rulebook.note_crossed,已划掉
+ghost.role,行当
+ghost.taboo,忌讳
+ghost.scene,戏份
+ghost.press_line,压祟句
+ghost.role_claim,领行当
+ghost.mechanic,残酿技
+ghost.hidden,隐秘之物
+ghost.retort_l1,瞧你这样，稳得很，什么事都不会出。
+ghost.frenzy_line,灯灭了，可别顺着声回头。
+ghost.hidden_found,像是有什么东西藏在这儿。
+quest.track,追踪
+common.confirm,确认
+common.cancel,取消
+common.back,返回
+trial.face,无面戏
+trial.fire,吞火戏
+wine.brew,酿酒
+shrine.offer,供酒
+brew.station,酿酒台
+brew.title,酿酒
+brew.page_select,选料
+brew.page_ferment,发酵
+brew.page_distill,蒸馏
+brew.page_heat,火候
+brew.page_result,出酒
+brew.advance_day,歇一日
+brew.start_distill,入甑蒸馏
+brew.start_heat,看火
+brew.confirm,停火
+brew.close,封坛离开
+brew.ferment_progress,发酵进度
+brew.materials,材料
+brew.heat_segment,火候段
+brew.quality_premium,上品
+brew.quality_common,普通
+brew.result_added,一坛已入库存
+brew.reason_unknown_wine,此酒不能自酿
+brew.reason_unknown_recipe,配方尚未记下
+brew.reason_no_material,材料不足
+brew.reason_not_ready,发酵尚未期满
+brew.reason_busy,已有一坛在酿
+brew.reason_no_active,当前没有在酿的酒
+brew.trial_note,同一配方试错两次后自动记下
+brew.ferment_days,天数
+brew.distill_placeholder,蒸馏占位过场（M5 接真实表现）
+brew.ferment_day_suffix,天
+attr.stage,小阶
+attr.atk,攻击
+attr.def,防御
+attr.exp,经验
+attr.dummy,历练木桩
+attr.free_points,可用属性点
+attr.wash,洗点（洗尘丹）
+attr.wash_ok,洗点完成，属性点已全额返还
+attr.wash_no_item,没有洗尘丹，无法洗点
+attr.wash_no_points,尚未加点，无需洗点
+attr.alloc_not_enough,可用属性点不足
+attr.alloc_over_cap,已达该项上限
+attr.alloc_not_allocatable,该项不可加点
+attr.group_base,基础属性
+attr.group_adv,进阶属性
+attr.group_special,特色属性
+attr.give_dan,授予洗尘丹（调试）
+rulebook.rules_summary,本区规矩 · 共 {total} 条 · 已收录 {collected} 条
+panel.tab_talent,天赋
+talent.slot,已选 {used}/{max}
+talent.wangsan,忘忧散 {count}
+talent.select,选择
+talent.replace,替换
+talent.unselect,卸下
+talent.give_wangsan,补充忘忧散 +1（调试）
+talent.pick_to_replace,已满员：先点要换上的天赋，再点一个已选天赋换下（消耗忘忧散）
+talent.available,剩余槽位 {left}/{max}
+talent.hint,10 选 3；确认前可重选，之后用忘忧散一次换一个。
+talent.reason_unknown,天赋不存在
+talent.reason_already_selected,该天赋已在槽位中
+talent.reason_slots_full,天赋已满 3 个，需用忘忧散更换
+talent.reason_no_wangsan,没有忘忧散，无法更换
+talent.reason_remove_not_selected,该天赋未在已选槽位
+talent.reason_add_already_selected,要换上的天赋已在槽位中
+talent.reason_same_talent,不能与原天赋相同
+talent.reason_locked,天赋已确认锁定，只能用忘忧散更换
+talent.reason_not_full,未选满 3 个，无法确认
+talent.confirm,确认天赋
+talent.confirmed,已锁定 · 忘忧散一次换一
+attr.breakthrough_title,大境界突破
+attr.breakthrough_btn,突破
+attr.breakthrough_confirm,确认突破
+attr.breakthrough_success,突破成功，已入「{realm}」
+attr.breakthrough_failed,突破失败，材料已耗，需再经历一场战斗
+attr.breakthrough_no_material,材料不足
+attr.breakthrough_on_cooldown,冷却中，需再经历一场战斗
+attr.breakthrough_max_realm,已至终境，无可突破
+attr.breakthrough_not_ready,未满级，需达到 Lv.{level}
+attr.breakthrough_quest_not_ready,突破任务尚未就绪
+attr.breakthrough_rate,成功率 {rate}%
+attr.breakthrough_rate_first,天机必成
+attr.breakthrough_rate_insight,悟性 +{bonus}%
+attr.breakthrough_materials,突破材料
+attr.breakthrough_missing_note,材料清单未定稿，默认不校验材料
+attr.breakthrough_target,目标境界
+attr.breakthrough_confirm_title,确认突破
+attr.breakthrough_confirm_materials,本次消耗材料
+attr.breakthrough_held,持有 {held}/{need}
+npc.ya_mimi.name,一只传说中的雅咪
+npc.ya_mimi.option.hello,哈喽
+npc.ya_mimi.option.ignore,无视它
+npc.ya_mimi.ignore_text,你惹到了某处神秘黑暗势力并被狠狠记仇了
+npc.ya_mimi.revenge_text,某处神秘黑暗势力终于动手了
+item.ya_mimi_poop.name,一坨大便
+item.ya_mimi_poop.desc,雅咪送的。别问为什么，问就是无视的代价。
+status.ya_mimi_shield.name,雅咪的护盾
+ach.ya_mimi.hello.name,哈喽，雅咪
+ach.ya_mimi.ignore.name,死也不哈喽

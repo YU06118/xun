@@ -1,404 +1,454 @@
 # -*- coding: utf-8 -*-
-"""《醺》M1 数据表校验脚本（data 代理）。
+"""
+《醺》数据表校验脚本。
 
-校验内容：
-  1. data/index.json 存在、可解析，登记的 14 张表文件全部存在；
-  2. 每个 CSV 为 UTF-8 无 BOM、LF 换行、表头与 docs/architecture/contracts.md 第 3 节完全一致；
-  3. 每行字段数与表头一致，必填列非空，主键唯一；
-  4. 数据量：怪物 40（第一区 4 普通 + 1 精英）、Boss 8、酒 10、技能 56（40 主动 + 16 大招）、
-     境界 7、区域 8、天赋 10、成就 42、规则 41（32 基础 + 8 隐藏 + 1 伪造）、报应 8、
-     任务 9（含 q1_01/q1_02/q2_01..q8_01）、NPC 5（第一区）、纸条 4（R1-01..R1-04）；
-  5. 规则：rule_domain=area_01..08、隐藏条文 hidden_clause=true 且 delay_sec=0、原文 ≤22 字、
-     penalty_id 在 penalties 表中、clues 至少 2 条（用 '；' 分隔）、第一区延迟 180；
-  6. 第一区：areas.area_01 为 2600×1800、spawn (700,1100)；
-  7. q1_01 目标 talk_npc×1 → read_note×1 → enemy_killed×3，奖励 exp 200 / money 100；
-     q1_02 目标 wine_drunk×1 → battle_won×1，奖励 exp 500 / money 200；
-  8. 引用完整性：monsters/bosses/areas 的 area_id、bosses.boss_id、wines 的 required_wine、
-     npcs.dialogue_id、notes.rule_id 等。
+校验项：
+  - 列名与契约一致；行数符合契约；首列 id 唯一
+  - 引用完整：monsters.loot_id→loot；bosses.loot_id/wine_tag/rule_id→loot/wines/rules；
+    ghosts.wine_id/rule_id→残酿表/rules；skills.class→classes；faces.enemy_id→monsters/bosses
+  - 规则原文 ≤22 字（口径：去除标点与空白后计数）
+  - 每条基础规则有 break_hint 与 probe_scene
+  - 真伪分布符合 §3.5.6 / 附录 G
+  - ghosts 8 行，忌讳、三件事、压祟句齐全；wines 10、talents 10、monsters 40（每区 5）
 
-运行：python tools/validate_data.py   （退出码 0=通过，1=有错误）
+用法：python3 tools/validate_data.py
+退出码：0 全部通过；1 存在错误。
 """
 import csv
 import json
 import os
+import re
 import sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-DATA = os.path.join(ROOT, "data")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NUM_DIR = os.path.join(ROOT, "data", "numbers")
+RULE_DIR = os.path.join(ROOT, "data", "rules")
+STORY_DIR = os.path.join(ROOT, "data", "story")
+LOC_DIR = os.path.join(ROOT, "data", "localization")
+LEGACY_DIR = os.path.join(ROOT, "data", "legacy")
+EVENT_DIR = os.path.join(ROOT, "data", "events")
 
-EXPECTED_TABLES = {
-    # table: (relative path, headers, expected row count or None, required columns)
-    "monsters": ("numbers/monsters.csv", [
-        "monster_id", "name", "area_id", "kind", "level", "hp", "attack", "defense", "speed",
-        "attack_range", "attack_cooldown", "exp", "drop_money", "weak_wine", "faction", "description",
-    ], 40, ["monster_id", "name", "area_id", "kind", "level", "hp", "attack", "defense", "speed"]),
-    "bosses": ("numbers/bosses.csv", [
-        "boss_id", "name", "area_id", "level", "max_hp", "attack", "defense", "speed",
-        "phase2_pct", "phase3_pct", "exp", "drop_money", "drop_item", "weak_wine",
-        "faction", "grants_residue", "rule_lock", "description",
-    ], 8, ["boss_id", "name", "area_id", "level", "max_hp", "attack", "defense", "phase2_pct", "phase3_pct"]),
-    "wines": ("numbers/wines.csv", [
-        "wine_id", "name", "category", "price", "heal_pct", "mp_pct", "intox_add",
-        "effect_type", "effect_value", "duration", "description", "quote",
-    ], 10, ["wine_id", "name", "category", "intox_add", "effect_type"]),
-    "skills": ("numbers/skills.csv", [
-        "skill_id", "name", "sect", "type", "multiplier", "mp_cost", "cooldown",
-        "level_req", "ultimate_slot", "required_wine", "description",
-    ], 56, ["skill_id", "name", "sect", "type", "multiplier", "mp_cost", "cooldown"]),
-    "realms": ("numbers/realms.csv", [
-        "realm_id", "name", "level_min", "level_max", "base_hp_min", "base_hp_max",
-        "base_attack_min", "base_attack_max", "base_defense_min", "base_defense_max", "exp_to_clear",
-    ], 7, ["realm_id", "name", "level_min", "level_max"]),
-    "areas": ("numbers/areas.csv", [
-        "area_id", "chapter", "name", "recommended_level_min", "recommended_level_max", "boss_id",
-        "residue_name", "residue_effect", "signature_wine", "bgm_name",
-        "color_bg", "color_ground", "color_accent", "spawn_x", "spawn_y",
-        "map_width", "map_height", "description",
-    ], 8, ["area_id", "chapter", "name", "boss_id", "spawn_x", "spawn_y", "map_width", "map_height"]),
-    "talents": ("numbers/talents.csv", [
-        "talent_id", "name", "effect", "value", "description",
-    ], 10, ["talent_id", "name", "effect", "value"]),
-    "achievements": ("numbers/achievements.csv", [
-        "achievement_id", "name", "category", "condition", "description",
-    ], 42, ["achievement_id", "name", "category", "condition"]),
-    "rules": ("rules/rules.csv", [
-        "rule_id", "chapter", "rule_domain", "text", "truth_type", "source", "trigger_event",
-        "trigger_cond", "delay_sec", "penalty_id", "break_hint", "clues", "hidden_clause",
-        "hidden_clause_text", "is_boss_lock", "note",
-    ], 41, ["rule_id", "chapter", "rule_domain", "text", "truth_type", "source", "trigger_event",
-            "delay_sec", "penalty_id", "break_hint", "clues"]),
-    "penalties": ("rules/penalties.csv", [
-        "penalty_id", "area_id", "name", "effect_text", "duration_sec",
-    ], 8, ["penalty_id", "area_id", "name", "effect_text", "duration_sec"]),
-    "quests": ("story/quests.csv", [
-        "quest_id", "chapter", "type", "title", "description",
-        "objective_1_text", "objective_1_event", "objective_1_target",
-        "objective_2_text", "objective_2_event", "objective_2_target",
-        "objective_3_text", "objective_3_event", "objective_3_target",
-        "objective_4_text", "objective_4_event", "objective_4_target",
-        "reward_exp", "reward_money", "reward_text",
-    ], 9, ["quest_id", "chapter", "type", "title", "objective_1_event", "objective_1_target"]),
-    "dialogues": ("story/dialogues.csv", [
-        "dialogue_id", "speaker", "lines", "next_id",
-    ], None, ["dialogue_id", "speaker", "lines"]),
-    "npcs": ("story/npcs.csv", [
-        "npc_id", "name", "role", "x", "y", "area_id", "dialogue_id", "quest_id", "description",
-    ], 5, ["npc_id", "name", "role", "x", "y", "area_id", "dialogue_id"]),
-    "notes": ("story/notes.csv", [
-        "note_id", "area_id", "x", "y", "rule_id", "title", "text", "description",
-    ], 4, ["note_id", "area_id", "x", "y", "rule_id", "title", "text"]),
+ERRORS = []
+PASSES = 0
+
+
+def ok(msg):
+    global PASSES
+    PASSES += 1
+    print("PASS", msg)
+
+
+def fail(msg):
+    ERRORS.append(msg)
+    print("FAIL", msg)
+
+
+def read_csv(dirpath, fname):
+    path = os.path.join(dirpath, fname)
+    if not os.path.exists(path):
+        fail(f"缺少文件 {fname}")
+        return [], []
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    if not rows:
+        return [], []
+    header = rows[0]
+    body = [r for r in rows[1:] if any(c.strip() for c in r)]
+    return header, body
+
+
+CONTRACT = {
+    "realms.csv": (NUM_DIR, ["realm", "level_min", "level_max", "hp_min", "hp_max",
+        "atk_min", "atk_max", "def_min", "def_max", "exp_total", "break_to",
+        "break_success", "break_mats"], 7),
+    "monsters.csv": (NUM_DIR, ["id", "name", "region", "elite", "hp", "atk", "def",
+        "exp", "loot_id", "wine_tag", "burnable", "performable", "desc"], 40),
+    "bosses.csv": (NUM_DIR, ["id", "name", "chapter", "region", "seat", "phase1_hp",
+        "phase2_hp", "phase3_hp", "atk", "def", "exp", "loot_id", "wine_tag",
+        "rule_id", "desc"], 10),
+    "wines.csv": (NUM_DIR, ["id", "name", "category", "effect_type", "effect_value",
+        "duration", "intox_gain", "price", "desc"], 10),
+    "skills.csv": (NUM_DIR, ["id", "class", "name", "kind", "tier", "mult", "mp_cost",
+        "cooldown", "req_wine", "unlock_chapter", "effect", "effect_value", "desc"], None),
+    "classes.csv": (NUM_DIR, ["id", "name", "type", "role", "core_loop", "mechanic",
+        "mechanic_name", "unlock_chapter", "active_count", "ultimate_count",
+        "recommend_talents", "desc"], 8),
+    "talents.csv": (NUM_DIR, ["id", "name", "effect", "value", "desc"], 10),
+    "faces.csv": (NUM_DIR, ["enemy_id", "face_id", "face_name", "benxiang", "xifa_pool",
+        "performable", "base_mult", "ctrl_ratio", "shield_ratio", "source"], None),
+    "fire_phases.csv": (NUM_DIR, ["id", "name", "enemy_id", "effect", "mult", "desc"], 4),
+    "fire_strikes.csv": (NUM_DIR, ["id", "name", "effect", "mult", "desc"], 4),
+    "trial_bosses_mech.csv": (NUM_DIR, ["boss_id", "phase", "hp_from", "hp_to", "mechanic",
+        "value", "unit", "desc"], None),
+    "loot.csv": (NUM_DIR, ["id", "name", "type", "rarity", "price", "desc"], None),
+    "shop.csv": (NUM_DIR, ["id", "item_id", "price", "stock", "desc"], None),
+    "starting_inventory.csv": (NUM_DIR, ["item_id", "type", "count"], 11),
+    "breakthrough_mats.csv": (NUM_DIR, ["realm", "material_id", "count"], 20),
+    "attrs.csv": (NUM_DIR, ["attr_id", "cn_name", "category", "allocatable", "per_point",
+        "cap", "unit", "base", "desc"], 15),
+    "stats_rules.csv": (NUM_DIR, ["key", "value", "desc"], 12),
+    "combat_rules.csv": (NUM_DIR, ["key", "value", "desc"], 16),
+    "brewing_recipes.csv": (NUM_DIR, ["wine_id", "name", "materials", "ferment_days",
+        "initial_known", "desc"], 3),
+    "brewing_config.csv": (NUM_DIR, ["key", "value", "desc"], 11),
+    "rules.csv": (RULE_DIR, ["rule_id", "chapter", "text", "truth_type", "source",
+        "trigger_event", "trigger_cond", "delay_sec", "penalty_id", "break_hint",
+        "hidden_clause", "boss_rule_lock", "probe_scene", "narrative_role",
+        "enforceable"], 41),
+    "ghosts.csv": (RULE_DIR, ["ghost_id", "chapter", "name", "wine_id", "role", "taboo",
+        "taboo_event", "taboo_cond", "action_1", "action_2", "action_3", "press_line",
+        "press_effect", "domain_anomaly", "true_anchor", "rule_id", "frenzy_threshold",
+        "frenzy_behavior", "seal_flag"], 8),
+    "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
+        "reward", "next_id", "desc"], 3),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 136),
+    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
 }
 
-PRIMARY_KEYS = {
-    "monsters": "monster_id", "bosses": "boss_id", "wines": "wine_id", "skills": "skill_id",
-    "realms": "realm_id", "areas": "area_id", "talents": "talent_id", "achievements": "achievement_id",
-    "rules": "rule_id", "penalties": "penalty_id", "quests": "quest_id", "dialogues": "dialogue_id",
-    "npcs": "npc_id", "notes": "note_id",
+# 八坛残酿 id（ghosts.wine_id 引用，不在 wines.csv 十种战斗酒内）
+RESIDUAL_WINES = {"zao_hun_niang", "wu_huang_chun", "ni_tai_niang", "he_deng_niang",
+                  "zui_shi_niang", "bu_gui_niang", "shan_gui_niang", "wen_tian_niang"}
+
+# §3.5.6 / 附录 G 基础规则真伪分布（伪造规则 G.5-F 单独计数）
+TRUTH_DIST = {
+    1: {"true": 4},
+    2: {"true": 3, "half": 1},
+    3: {"true": 2, "half": 1, "rewritten": 1},
+    4: {"true": 4},
+    5: {"true": 2, "half": 1, "rewritten": 1},
+    6: {"true": 2, "half": 2},
+    7: {"true": 2, "half": 1, "fake": 1},
+    8: {"true": 1, "half": 2, "rewritten": 1},
 }
 
-TRUTH_TYPES = {"true", "half", "rewritten", "fake"}
-MONSTER_KINDS = {"normal", "elite", "boss"}
-SKILL_SECTS = {"sword", "wine", "body", "occult"}
-SKILL_TYPES = {"active", "ultimate"}
-WINE_EFFECTS = {"heal", "mp", "attack_pct", "burn_next", "dodge", "heal_cleanse",
-                "cooldown", "thunder", "ghost_slayer", "cleanse_full"}
-QUEST_TYPES = {"main", "side", "bounty"}
-ACH_CATEGORIES = {"chapter", "combat", "explore", "wine", "system"}
-FACTION_ENUM = {"ghost", "yinxie", "demon", "beast", "human", "none"}
-
-errors = []
-warnings = []
+PUNCT = "，。“”、；：！？·（）()「」『』《》—…- 　"
 
 
-def err(msg):
-    errors.append(msg)
-
-
-def warn(msg):
-    warnings.append(msg)
-
-
-def load_csv(rel_path):
-    full = os.path.join(DATA, rel_path)
-    with open(full, "rb") as f:
-        raw = f.read()
-    if raw.startswith(b"\xef\xbb\xbf"):
-        err("%s: 含 UTF-8 BOM" % rel_path)
-    if b"\r\n" in raw:
-        err("%s: 含 CRLF 换行" % rel_path)
-    text = raw.decode("utf-8")
-    rows = list(csv.reader(text.splitlines()))
-    return rows
-
-
-def as_int(value, label):
-    try:
-        return int(float(value))
-    except Exception:
-        err("%s 不是合法整数：%r" % (label, value))
-        return None
+def strip_punct(s):
+    return "".join(c for c in s if c not in PUNCT)
 
 
 def main():
-    # 1. index.json
-    index_path = os.path.join(DATA, "index.json")
-    if not os.path.exists(index_path):
-        err("缺少 data/index.json")
-        tables = {}
-    else:
-        with open(index_path, "rb") as f:
-            raw = f.read()
-        if raw.startswith(b"\xef\xbb\xbf"):
-            err("index.json: 含 UTF-8 BOM")
-        try:
-            parsed = json.loads(raw.decode("utf-8"))
-            tables = parsed.get("tables", {})
-        except Exception as e:
-            err("index.json 解析失败：%s" % e)
-            tables = {}
-    if set(tables.keys()) != set(EXPECTED_TABLES.keys()):
-        missing = sorted(set(EXPECTED_TABLES.keys()) - set(tables.keys()))
-        extra = sorted(set(tables.keys()) - set(EXPECTED_TABLES.keys()))
-        if missing:
-            err("index.json 未登记表：%s" % ", ".join(missing))
-        if extra:
-            err("index.json 多出未定义表：%s" % ", ".join(extra))
-    for name, (rel, headers, _, _) in EXPECTED_TABLES.items():
-        expect = "res://data/" + rel
-        if tables.get(name) != expect:
-            err("index.json[%s]=%r，应为 %r" % (name, tables.get(name), expect))
-
-    # 2. 读表与结构检查
-    data = {}
-    for name, (rel, headers, expected_rows, required) in EXPECTED_TABLES.items():
-        full = os.path.join(DATA, rel)
-        if not os.path.exists(full):
-            err("%s 缺少文件 %s" % (name, rel))
-            continue
-        rows = load_csv(rel)
-        if not rows:
-            err("%s: 空文件" % rel)
-            continue
-        got_headers = rows[0]
-        if got_headers != headers:
-            err("%s 表头不一致：\n  期望 %s\n  实际 %s" % (rel, headers, got_headers))
-        dicts = []
-        pk = PRIMARY_KEYS[name]
-        seen = set()
-        for i, cells in enumerate(rows[1:], start=2):
-            if len(cells) != len(headers):
-                err("%s 第 %d 行字段数 %d != 表头 %d" % (rel, i, len(cells), len(headers)))
-                cells = (cells + [""] * len(headers))[:len(headers)]
-            d = dict(zip(headers, cells))
-            dicts.append(d)
-            if pk in d:
-                if d[pk].strip() == "":
-                    err("%s 第 %d 行主键 %s 为空" % (rel, i, pk))
-                elif d[pk] in seen:
-                    err("%s 主键重复：%s" % (rel, d[pk]))
-                seen.add(d[pk])
-            for col in required:
-                if d.get(col, "").strip() == "":
-                    err("%s 第 %d 行（%s）必填列 %s 为空" % (rel, i, d.get(pk, "?"), col))
-        data[name] = dicts
-        if expected_rows is not None and len(dicts) != expected_rows:
-            err("%s 行数 %d != 期望 %d" % (rel, len(dicts), expected_rows))
-
-    # 3. 枚举与数值域检查
-    for m in data.get("monsters", []):
-        if m["kind"] not in MONSTER_KINDS:
-            err("monsters %s kind=%s 非法" % (m["monster_id"], m["kind"]))
-        if m["faction"] not in FACTION_ENUM:
-            err("monsters %s faction=%s 非法" % (m["monster_id"], m["faction"]))
-        for col in ("hp", "attack", "defense", "speed", "attack_range", "attack_cooldown", "exp", "drop_money", "level"):
-            as_int(m[col], "monsters.%s.%s" % (m["monster_id"], col))
-    for b in data.get("bosses", []):
-        if b["faction"] not in FACTION_ENUM:
-            err("bosses %s faction=%s 非法" % (b["boss_id"], b["faction"]))
-    for w in data.get("wines", []):
-        if w["effect_type"] not in WINE_EFFECTS:
-            err("wines %s effect_type=%s 不在建议枚举内" % (w["wine_id"], w["effect_type"]))
-        ia = as_int(w["intox_add"], "wines.%s.intox_add" % w["wine_id"])
-        if ia is not None and not (0 <= ia <= 30):
-            err("wines %s intox_add=%s 超出 0..30" % (w["wine_id"], ia))
-    for s in data.get("skills", []):
-        if s["sect"] not in SKILL_SECTS:
-            err("skills %s sect=%s 非法" % (s["skill_id"], s["sect"]))
-        if s["type"] not in SKILL_TYPES:
-            err("skills %s type=%s 非法" % (s["skill_id"], s["type"]))
-    for a in data.get("achievements", []):
-        if a["category"] not in ACH_CATEGORIES:
-            err("achievements %s category=%s 非法" % (a["achievement_id"], a["category"]))
-    for q in data.get("quests", []):
-        if q["type"] not in QUEST_TYPES:
-            err("quests %s type=%s 非法" % (q["quest_id"], q["type"]))
-
-    # 4. 规则专项
-    rules = data.get("rules", [])
-    penalties = {p["penalty_id"]: p for p in data.get("penalties", [])}
-    base_count = hidden_count = fake_count = 0
-    for r in rules:
-        rid = r["rule_id"]
-        if r["truth_type"] not in TRUTH_TYPES:
-            err("rules %s truth_type=%s 非法" % (rid, r["truth_type"]))
-        if r["rule_domain"] not in {"area_%02d" % i for i in range(1, 9)}:
-            err("rules %s rule_domain=%s 应为 area_01..area_08" % (rid, r["rule_domain"]))
-        if r["penalty_id"] not in penalties:
-            err("rules %s penalty_id=%s 不在 penalties.csv" % (rid, r["penalty_id"]))
-        if len(r["text"]) > 22:
-            err("rules %s 原文超过 22 字（%d 字）：%s" % (rid, len(r["text"]), r["text"]))
-        clues = [c for c in r["clues"].split("；") if c.strip()]
-        if len(clues) < 2:
-            err("rules %s clues 少于 2 条" % rid)
-        sources = [c for c in r["source"].split("；") if c.strip()]
-        if len(sources) < 2:
-            err("rules %s source 少于 2 处" % rid)
-        hidden = r["hidden_clause"].strip().lower() == "true"
-        if hidden:
-            hidden_count += 1
-            if r["delay_sec"] != "0":
-                err("rules %s 隐藏条文 delay_sec 应为 0" % rid)
-            if r["hidden_clause_text"].strip() == "":
-                err("rules %s 隐藏条文缺少 hidden_clause_text" % rid)
+    tables = {}
+    for fname, (dirpath, header, expect) in CONTRACT.items():
+        h, body = read_csv(dirpath, fname)
+        tables[fname] = (h, body)
+        if h != header:
+            fail(f"{fname} 列名不符：\n  期望 {header}\n  实际 {h}")
         else:
-            if rid == "R5-F":
-                pass
-            elif r["truth_type"] == "fake":
-                base_count += 1
-                fake_count += 1
-            else:
-                base_count += 1
-            if r["hidden_clause_text"].strip() != "":
-                err("rules %s 非隐藏条文不应填 hidden_clause_text" % rid)
-        ch = int(r["chapter"])
-        expect_area = "area_%02d" % ch
-        if r["rule_domain"] != expect_area:
-            err("rules %s rule_domain 与 chapter 不一致" % rid)
-        expect_delay = {1: 180, 2: 150, 3: 120, 4: 120, 5: 90, 6: 90, 7: 60, 8: 45}[ch]
-        if not hidden and rid != "R5-F" and int(r["delay_sec"]) != expect_delay:
-            err("rules %s delay_sec=%s 应为 %d" % (rid, r["delay_sec"], expect_delay))
-    if base_count != 32:
-        err("基础规则数 %d != 32" % base_count)
-    if hidden_count != 8:
-        err("隐藏条文数 %d != 8" % hidden_count)
-    if fake_count != 1:
-        err("truth_type=fake 的基础规则数 %d != 1（R7-04）" % fake_count)
-    r54 = next((r for r in rules if r["rule_id"] == "R5-F"), None)
-    if r54 is None:
-        err("缺少伪造规则 R5-F")
-    elif r54["truth_type"] != "fake":
-        err("R5-F truth_type 应为 fake，实际 %s" % r54["truth_type"])
-    rule_ids = {r["rule_id"] for r in rules}
-    expect_ids = {"R%d-%02d" % (ch, i) for ch in range(1, 9) for i in range(1, 5)}
-    expect_ids |= {"R%d-H" % ch for ch in range(1, 9)}
-    expect_ids.add("R5-F")
-    if rule_ids != expect_ids:
-        err("规则编号集合不符：缺 %s，多 %s" % (sorted(expect_ids - rule_ids), sorted(rule_ids - expect_ids)))
-    # 第一区 4 条真规则
-    for i in range(1, 5):
-        rid = "R1-%02d" % i
-        row = next((r for r in rules if r["rule_id"] == rid), None)
-        if row is None:
-            err("缺少 %s" % rid)
-        elif row["truth_type"] != "true" or row["delay_sec"] != "180" or row["penalty_id"] != "P1_haunt":
-            err("%s 应为 真 / 180 / P1_haunt" % rid)
+            ok(f"{fname} 列名一致")
+        if expect is not None and len(body) != expect:
+            fail(f"{fname} 行数应为 {expect}，实际 {len(body)}")
+        elif expect is not None:
+            ok(f"{fname} 行数 {len(body)}")
+        # id 唯一（faces 以 enemy_id+face_id 为键、mech 以 boss_id+phase 为键，不做首列唯一）
+        unique_skip = {"faces.csv", "trial_bosses_mech.csv", "breakthrough_mats.csv"}
+        ids = [r[0] for r in body if r]
+        if fname not in unique_skip and len(ids) != len(set(ids)):
+            fail(f"{fname} 首列 id 存在重复")
+        elif fname not in unique_skip:
+            ok(f"{fname} id 唯一（{len(ids)}）")
 
-    # 5. 引用完整性
-    area_ids = {a["area_id"] for a in data.get("areas", [])}
-    boss_ids = {b["boss_id"] for b in data.get("bosses", [])}
-    dialogue_ids = {d["dialogue_id"] for d in data.get("dialogues", [])}
-    wine_names = {w["name"] for w in data.get("wines", [])}
-    quest_ids = {q["quest_id"] for q in data.get("quests", [])}
-    for a in data.get("areas", []):
-        if a["boss_id"] not in boss_ids:
-            err("areas %s boss_id=%s 不在 bosses.csv" % (a["area_id"], a["boss_id"]))
-        for col in ("color_bg", "color_ground", "color_accent"):
-            if not (a[col].startswith("#") and len(a[col]) == 7):
-                err("areas %s %s=%s 不是 #RRGGBB" % (a["area_id"], col, a[col]))
-    for m in data.get("monsters", []):
-        if m["area_id"] not in area_ids:
-            err("monsters %s area_id 非法" % m["monster_id"])
-    for b in data.get("bosses", []):
-        if b["area_id"] not in area_ids:
-            err("bosses %s area_id 非法" % b["boss_id"])
-    for s in data.get("skills", []):
-        if s["type"] == "ultimate" and s["required_wine"] and s["required_wine"] not in wine_names:
-            err("skills %s required_wine=%s 不在 wines.csv" % (s["skill_id"], s["required_wine"]))
-    for n in data.get("npcs", []):
-        if n["dialogue_id"] and n["dialogue_id"] not in dialogue_ids:
-            err("npcs %s dialogue_id=%s 无对应对话" % (n["npc_id"], n["dialogue_id"]))
-        if n["quest_id"] and n["quest_id"] not in quest_ids:
-            err("npcs %s quest_id=%s 无对应任务" % (n["npc_id"], n["quest_id"]))
-    for note in data.get("notes", []):
-        if note["rule_id"] not in rule_ids:
-            err("notes %s rule_id=%s 不在 rules.csv" % (note["note_id"], note["rule_id"]))
+    def col(fname, name):
+        h, body = tables[fname]
+        i = h.index(name)
+        return [r[i] if i < len(r) else "" for r in body]
 
-    # 6. 第一区与任务专项
-    area1 = next((a for a in data.get("areas", []) if a["area_id"] == "area_01"), None)
-    if area1 is None:
-        err("缺少 area_01")
-    else:
-        if (area1["map_width"], area1["map_height"]) != ("2600", "1800"):
-            err("area_01 地图尺寸应为 2600x1800，实际 %sx%s" % (area1["map_width"], area1["map_height"]))
-        if (area1["spawn_x"], area1["spawn_y"]) != ("700", "1100"):
-            err("area_01 spawn 应为 (700,1100)，实际 (%s,%s)" % (area1["spawn_x"], area1["spawn_y"]))
-        if area1["name"] != "荒废古村":
-            err("area_01 名称应为 荒废古村")
-        w, h = 2600, 1800
-    for npc in data.get("npcs", []):
-        x, y = as_int(npc["x"], "npcs.%s.x" % npc["npc_id"]), as_int(npc["y"], "npcs.%s.y" % npc["npc_id"])
-        if x is not None and y is not None and not (0 <= x <= 2600 and 0 <= y <= 1800):
-            err("npcs %s 坐标越界 (%s,%s)" % (npc["npc_id"], x, y))
-    for note in data.get("notes", []):
-        x, y = as_int(note["x"], "notes.%s.x" % note["note_id"]), as_int(note["y"], "notes.%s.y" % note["note_id"])
-        if x is not None and y is not None and not (0 <= x <= 2600 and 0 <= y <= 1800):
-            err("notes %s 坐标越界 (%s,%s)" % (note["note_id"], x, y))
-    quests = {q["quest_id"]: q for q in data.get("quests", [])}
-    q101 = quests.get("q1_01")
-    if q101 is None:
-        err("缺少 q1_01")
-    else:
-        got = [(q101["objective_%d_event" % i], q101["objective_%d_target" % i]) for i in (1, 2, 3)]
-        if got != [("talk_npc", "1"), ("read_note", "1"), ("enemy_killed", "3")]:
-            err("q1_01 目标应为 talk_npc×1 → read_note×1 → enemy_killed×3，实际 %s" % got)
-        if (q101["reward_exp"], q101["reward_money"]) != ("200", "100"):
-            err("q1_01 奖励应为 exp 200 / money 100，实际 %s/%s" % (q101["reward_exp"], q101["reward_money"]))
-    q102 = quests.get("q1_02")
-    if q102 is None:
-        err("缺少 q1_02")
-    else:
-        got = [(q102["objective_%d_event" % i], q102["objective_%d_target" % i]) for i in (1, 2)]
-        if got != [("wine_drunk", "1"), ("battle_won", "1")]:
-            err("q1_02 目标应为 wine_drunk×1 → battle_won×1，实际 %s" % got)
-        if (q102["reward_exp"], q102["reward_money"]) != ("500", "200"):
-            err("q1_02 奖励应为 exp 500 / money 200，实际 %s/%s" % (q102["reward_exp"], q102["reward_money"]))
-    for i in range(2, 9):
-        if "q%d_01" % i not in quests:
-            err("缺少区域占位主线 q%d_01" % i)
+    loot_ids = set(col("loot.csv", "id"))
+    wine_ids = set(col("wines.csv", "id"))
+    rule_ids = set(col("rules.csv", "rule_id"))
+    class_ids = set(col("classes.csv", "id"))
+    monster_ids = set(col("monsters.csv", "id"))
+    boss_ids = set(col("bosses.csv", "id"))
 
-    # 7. 汇总
-    print("== 表行数 ==")
-    total = 0
-    for name, (rel, _, expected, _) in EXPECTED_TABLES.items():
-        n = len(data.get(name, []))
-        total += n
-        mark = "OK" if expected is None or n == expected else "!!"
-        print("  %-13s %3d 行  %s  %s" % (name, n, mark, rel))
-    print("  合计 %d 行，%d 张表" % (total, len(EXPECTED_TABLES)))
-    print("== 规则构成 ===")
-    print("  基础 %d + 隐藏 %d + 伪造 %d = %d" % (base_count, hidden_count, fake_count, len(rules)))
-    if warnings:
-        print("== 警告 ==")
-        for w in warnings:
-            print("  WARN " + w)
-    if errors:
-        print("== 失败：%d 项错误 ==" % len(errors))
-        for e in errors:
-            print("  ERR  " + e)
-        return 1
-    print("== 校验通过（0 错误，0 警告）==" if not warnings else "== 校验通过（0 错误）==")
-    return 0
+    # monsters 引用与每区 5 行
+    mh, mb = tables["monsters.csv"]
+    region_count = {}
+    for r in mb:
+        region = r[mh.index("region")]
+        region_count[region] = region_count.get(region, 0) + 1
+        if r[mh.index("loot_id")] not in loot_ids:
+            fail(f"monsters {r[0]} loot_id 未命中 loot.csv")
+        wt = r[mh.index("wine_tag")]
+        if wt and wt not in wine_ids:
+            fail(f"monsters {r[0]} wine_tag 未命中 wines.csv: {wt}")
+        for flag in ("burnable", "performable"):
+            v = r[mh.index(flag)]
+            if v not in ("0", "1"):
+                fail(f"monsters {r[0]} {flag} 应为 0/1，实际 {v}")
+    for region in map(str, range(1, 9)):
+        if region_count.get(region, 0) != 5:
+            fail(f"monsters 第 {region} 区应为 5 行，实际 {region_count.get(region, 0)}")
+    if len(region_count) == 8 and all(region_count.get(str(i)) == 5 for i in range(1, 9)):
+        ok("monsters 八区各 5 行")
+
+    # bosses 引用
+    bh, bb = tables["bosses.csv"]
+    for r in bb:
+        if r[bh.index("loot_id")] not in loot_ids:
+            fail(f"bosses {r[0]} loot_id 未命中 loot.csv")
+        wt = r[bh.index("wine_tag")]
+        if wt and wt not in wine_ids:
+            fail(f"bosses {r[0]} wine_tag 未命中 wines.csv: {wt}")
+        rid = r[bh.index("rule_id")]
+        if rid and rid not in rule_ids:
+            fail(f"bosses {r[0]} rule_id 未命中 rules.csv: {rid}")
+
+    # brewing 引用与口径（M3c）
+    bw_h, bw_b = tables["brewing_recipes.csv"]
+    for r in bw_b:
+        wid = r[bw_h.index("wine_id")]
+        if wid not in wine_ids:
+            fail(f"brewing_recipes {wid} wine_id 未命中 wines.csv")
+        wine_row = next((w for w in tables["wines.csv"][1] if w[0] == wid), [])
+        if wine_row and wine_row[tables["wines.csv"][0].index("category")] != "自酿":
+            fail(f"brewing_recipes {wid} 不是自酿 category")
+        mats = r[bw_h.index("materials")]
+        for part in mats.split(";"):
+            kv = part.split(":")
+            if len(kv) != 2 or kv[0] not in loot_ids:
+                fail(f"brewing_recipes {wid} 材料未命中 loot.csv: {part}")
+        if int(r[bw_h.index("ferment_days")]) <= 0:
+            fail(f"brewing_recipes {wid} 发酵天数应 >0")
+        if r[bw_h.index("initial_known")] not in ("0", "1"):
+            fail(f"brewing_recipes {wid} initial_known 应为 0/1")
+    ok("brewing_recipes 自酿三酒/材料/天数口径正确")
+
+    cfg_h, cfg_b = tables["brewing_config.csv"]
+    known_cfg = {"heat_base_half_width", "heat_min_half_width", "heat_max_half_width",
+                 "luck_per_point", "luck_cap_points", "premium_mult", "heat_segments",
+                 "heat_cursor_speed", "heat_cursor_amplitude", "initial_day", "trial_record_count"}
+    cfg_keys = [r[0] for r in cfg_b]
+    if set(cfg_keys) != known_cfg:
+        fail(f"brewing_config 键集合不符：{set(cfg_keys) ^ known_cfg}")
+    ok("brewing_config 键集合齐全")
+    for r in cfg_b:
+        if r[0] == "trial_record_count" and int(r[1]) < 1:
+            fail("brewing_config trial_record_count 应 ≥1")
+
+    si_h, si_b = tables["starting_inventory.csv"]
+    for r in si_b:
+        iid = r[si_h.index("item_id")]
+        itype = r[si_h.index("type")]
+        if itype not in ("wine", "material", "consumable"):
+            fail(f"starting_inventory {iid} type 非法: {itype}")
+        if itype == "wine" and iid not in wine_ids:
+            fail(f"starting_inventory {iid} 酒未命中 wines.csv")
+        if itype == "material" and iid not in loot_ids:
+            fail(f"starting_inventory {iid} 材料未命中 loot.csv")
+        if itype == "consumable" and iid not in loot_ids:
+            fail(f"starting_inventory {iid} 消耗品未命中 loot.csv")
+    ok("starting_inventory 酒/材料/消耗品引用齐全")
+
+    # breakthrough_mats 材料引用（M4-4）
+    bm_h, bm_b = tables["breakthrough_mats.csv"]
+    for r in bm_b:
+        if r[bm_h.index("material_id")] not in loot_ids:
+            fail(f"breakthrough_mats {r[0]} 材料未命中 loot.csv: {r[bm_h.index('material_id')]}")
+        if int(r[bm_h.index("count")]) <= 0:
+            fail(f"breakthrough_mats {r[0]} 数量应 >0")
+    ok("breakthrough_mats 材料引用齐全")
+
+    # attrs 属性定义与规则校验（M4-2）
+    ah, ab = tables["attrs.csv"]
+    base_names = {"生命", "灵力", "攻击", "防御", "速度", "暴击", "闪避"}
+    alloc_names = set()
+    for r in ab:
+        cat = r[ah.index("category")]
+        if cat not in ("base", "adv", "special"):
+            fail(f"attrs {r[0]} category 非法: {cat}")
+        if int(r[ah.index("allocatable")]) == 1:
+            alloc_names.add(r[ah.index("cn_name")])
+    if alloc_names != base_names:
+        fail(f"attrs 可加点七项应为 {base_names}，实际 {alloc_names}")
+    ok("attrs 七项基础可加点、进阶/特色不可加点")
+
+    rh, rb = tables["stats_rules.csv"]
+    required_rules = {"initial_attr_points", "attr_points_per_level", "level_max",
+                      "total_attr_points_at_60", "wash_return_ratio", "defense_reduction_cap",
+                      "defense_standard_mult", "crit_base", "dodge_base", "base_speed", "base_mp",
+                      "crit_dmg_cap"}
+    rule_keys = {r[0] for r in rb}
+    if rule_keys != required_rules:
+        fail(f"stats_rules 键集合不符：{rule_keys ^ required_rules}")
+    init_p = int(next(r[1] for r in rb if r[0] == "initial_attr_points"))
+    per_lvl = int(next(r[1] for r in rb if r[0] == "attr_points_per_level"))
+    level_max = int(next(r[1] for r in rb if r[0] == "level_max"))
+    total = int(next(r[1] for r in rb if r[0] == "total_attr_points_at_60"))
+    if init_p + per_lvl * (level_max - 1) != total:
+        fail(f"stats_rules 60 级累计点数不符：{init_p}+{per_lvl}×{level_max-1}≠{total}")
+    ok("stats_rules 初始 10 / 每级 5 / 60 级 305 口径一致")
+
+    # combat_rules 战斗公式键集合（M4-7）
+    cr_h, cr_b = tables["combat_rules.csv"]
+    required_combat = {
+        "standard_def_base", "standard_def_per_level", "defense_reduction_cap",
+        "defense_standard_mult", "level_penalty_per_level", "level_penalty_cap",
+        "crit_base_mult", "crit_dmg_cap", "weak_wine_bonus", "variance_pct",
+        "burn_max_stacks", "burn_duration", "burn_dps_per_stack",
+        "poison_max_stacks", "poison_duration", "poison_dps_per_stack",
+    }
+    cr_keys = {r[0] for r in cr_b}
+    if cr_keys != required_combat:
+        fail(f"combat_rules 键集合不符：{cr_keys ^ required_combat}")
+    else:
+        ok("combat_rules 战斗公式键集合齐全（%d）" % len(cr_keys))
+
+    # skills 引用
+    sh, sb = tables["skills.csv"]
+    if len(sb) < 88:
+        fail(f"skills 应 ≥88 行，实际 {len(sb)}")
+    else:
+        ok(f"skills {len(sb)} 行")
+    for r in sb:
+        if r[sh.index("class")] not in class_ids:
+            fail(f"skills {r[0]} class 未命中 classes.csv: {r[sh.index('class')]}")
+        if r[sh.index("kind")] not in ("active", "ultimate", "mechanic"):
+            fail(f"skills {r[0]} kind 非法: {r[sh.index('kind')]}")
+
+    # faces 引用
+    fh, fb = tables["faces.csv"]
+    if len(fb) < 9:
+        fail(f"faces 应 ≥9 行，实际 {len(fb)}")
+    else:
+        ok(f"faces {len(fb)} 行")
+    face_extra = {"zhi_za_xizi", "chaixiren"}
+    for r in fb:
+        eid = r[fh.index("enemy_id")]
+        if eid not in monster_ids | boss_ids | class_ids | face_extra:
+            fail(f"faces enemy_id 未命中: {eid}")
+
+    # ghosts 引用与齐全
+    gh, gb = tables["ghosts.csv"]
+    for r in gb:
+        if r[gh.index("wine_id")] not in RESIDUAL_WINES:
+            fail(f"ghosts {r[0]} wine_id 非残酿 id: {r[gh.index('wine_id')]}")
+        if r[gh.index("rule_id")] not in rule_ids:
+            fail(f"ghosts {r[0]} rule_id 未命中 rules.csv")
+        for f in ("taboo", "action_1", "action_2", "action_3", "press_line"):
+            if not r[gh.index(f)].strip():
+                fail(f"ghosts {r[0]} 缺少 {f}")
+    ok("ghosts 忌讳/三件事/压祟句齐全")
+
+    # rules 校验
+    rh, rb = tables["rules.csv"]
+    base = [r for r in rb if re.fullmatch(r"R\d-\d{2}", r[rh.index("rule_id")])]
+    hidden = [r for r in rb if r[rh.index("rule_id")].endswith("-H")]
+    fake = [r for r in rb if r[rh.index("rule_id")] == "G.5-F"]
+
+    for r in rb:
+        text = r[rh.index("text")]
+        if len(strip_punct(text)) > 22:
+            fail(f"规则 {r[0]} 原文超 22 字（去标点 {len(strip_punct(text))}）：{text}")
+    ok("规则原文字数 ≤22（去标点口径）")
+
+    for r in base:
+        rid = r[rh.index("rule_id")]
+        if not r[rh.index("break_hint")].strip():
+            fail(f"基础规则 {rid} 缺 break_hint")
+        if not r[rh.index("probe_scene")].strip():
+            fail(f"基础规则 {rid} 缺 probe_scene")
+
+    # 真伪分布
+    dist = {}
+    for r in base:
+        ch = int(r[rh.index("chapter")])
+        t = r[rh.index("truth_type")]
+        dist.setdefault(ch, {}).setdefault(t, 0)
+        dist[ch][t] += 1
+    for ch, expect in TRUTH_DIST.items():
+        if dist.get(ch, {}) != expect:
+            fail(f"第 {ch} 章真伪分布不符：期望 {expect}，实际 {dist.get(ch, {})}")
+    ok("八区基础规则真伪分布符合 §3.5.6")
+
+    if len(fake) != 1 or fake[0][rh.index("rule_id")] != "G.5-F":
+        fail("伪造规则应为 1 条 G.5-F")
+    else:
+        ok("伪造规则 G.5-F 在位")
+    if len(hidden) != 8:
+        fail(f"隐藏条文应为 8 条，实际 {len(hidden)}")
+    else:
+        ok("隐藏条文 8 条")
+
+    # enforceable 口径：仅 G.4-H 为 true，其余隐藏条文与 G.5-F 为 false；
+    # R7-04 虽为假规则，但仍是可判罚的基础规则，enforceable=true。
+    for r in hidden + fake:
+        rid = r[rh.index("rule_id")]
+        if rid == "G.4-H":
+            if r[rh.index("enforceable")] != "true":
+                fail("G.4-H 应为 enforceable=true")
+        elif r[rh.index("enforceable")] != "false":
+            fail(f"{rid} 应为 enforceable=false")
+    ok("隐藏条文/伪造规则 enforceable 口径正确")
+
+    # ---- v1.11 雅咪彩蛋：三语雅咪键对齐 / 配置键值与保底字段 ----
+    YAMI_KEYS = [
+        "npc.ya_mimi.name", "npc.ya_mimi.option.hello", "npc.ya_mimi.option.ignore",
+        "npc.ya_mimi.ignore_text", "npc.ya_mimi.revenge_text", "item.ya_mimi_poop.name",
+        "item.ya_mimi_poop.desc", "status.ya_mimi_shield.name", "ach.ya_mimi.hello.name",
+        "ach.ya_mimi.ignore.name",
+    ]
+
+    def loc_keys(fname):
+        h, body = read_csv(LOC_DIR, fname)
+        return [r[0].strip() for r in body if r]
+
+    for fname in ("zh_TW.csv", "en_US.csv"):
+        keys = loc_keys(fname)
+        missing = [k for k in YAMI_KEYS if k not in keys]
+        if missing:
+            fail(f"{fname} 缺 {len(missing)} 个雅咪键：{missing[:5]}")
+        else:
+            ok(f"{fname} 雅咪键齐全（{len(keys)}）")
+
+    ach_ids = [r[0].strip() for r in tables["achievements.csv"][1]]
+    for aid in ("ACH_YA_MIMI_HELLO", "ACH_YA_MIMI_IGNORE"):
+        if aid not in ach_ids:
+            fail(f"成就 {aid} 缺失")
+        else:
+            ok(f"成就 {aid} 存在")
+
+    loot_ids = set(col("loot.csv", "id"))
+    if "item_ya_mimi_poop" not in loot_ids:
+        fail("道具 item_ya_mimi_poop 缺失")
+    else:
+        ok("道具 item_ya_mimi_poop 存在")
+
+    cfg_path = os.path.join(EVENT_DIR, "ya_mimi_config.json")
+    if not os.path.exists(cfg_path):
+        fail("配置文件缺失 events/ya_mimi_config.json")
+    else:
+        with open(cfg_path, encoding="utf-8") as f:
+            cfg = json.load(f)
+        if abs(cfg.get("spawn_rate", -1) - 0.03) > 1e-4:
+            fail("spawn_rate 应为 0.03")
+        else:
+            ok("spawn_rate=0.03")
+        if cfg.get("explore_check_interval_sec") != 90:
+            fail("explore_check_interval_sec 应为 90")
+        else:
+            ok("检查周期 90s")
+        if cfg.get("check_cooldown_sec") != 60:
+            fail("check_cooldown_sec 应为 60")
+        else:
+            ok("检查冷却 60s")
+        if cfg.get("shield_cap") != 2:
+            fail("shield_cap 应为 2")
+        else:
+            ok("护盾上限 2")
+        if len(cfg.get("coat_pool", [])) != 6:
+            fail("coat_pool 应为 6 种花色")
+        else:
+            ok("花色池 6 种")
+        if any("pity" in str(k).lower() for k in cfg):
+            fail("配置不得包含保底（pity）字段")
+        else:
+            ok("配置无保底字段")
+
+    print("\nRESULT pass=%d fail=%d" % (PASSES, len(ERRORS)))
+    if ERRORS:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

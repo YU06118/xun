@@ -1,4 +1,4 @@
-# 《醺》M1 游戏骨架 · 画质升级版（v0.2.0-visual）
+# 《醺》游戏骨架 · v1.11 雅咪彩蛋版
 
 > 引擎：Godot 4.8 标准版（GDScript，GL Compatibility）｜日期：2026-12-20｜基线：`v0.2.0-visual`（前一版 `v0.1.0-skeleton`）
 > 依据：《醺·游戏计划书》v1.1 第 12.6 节 M1「能走能打」+ `docs/architecture/contracts.md` + 画质升级 `docs/architecture/contracts_visual.md`。
@@ -53,7 +53,7 @@
 | 十种酒的完整效果、酿酒小游戏、可选的酒单 | 只有浊酒可用；`attack_pct / dodge / burn_next / cooldown / thunder / ghost_slayer / heal_cleanse` 等效果未接入；`wine_available` 信号已预留但骨架直接喝浊酒 |
 | 其余 7 区、Boss 战、残酿、支线、探索度 | 只有数据；世界只加载 `area_01`；世界内无法触发 Boss 战（战斗模块支持 Boss 生成与三阶段提示） |
 | 规则判定 | 只有 R1-03（饮酒）真正判定；R1-01 / R1-02 / R1-04 只能收录，不判定（跟村民走、夜里出门、被叫名字、第二个月亮等皆为 M5）。R1-03 暗记到期爆发「失魂」：醉意 +15（上限 100，不经酒量折算）、受伤 +20%（1.2 倍，世界与战斗路径各只乘一次）、画面去饱和偏冷灰，持续到土地庙上香消账；P2–P8 其余报应效果仍是占位 |
-| 成就解锁、图鉴解锁状态 | 成就页固定显示「未达成 0 / 42」；图鉴直接列出怪物 40 + 酒 10 |
+| 成就解锁、图鉴解锁状态 | 成就页按 GameState 已解锁集合展示；图鉴直接列出怪物 40 + 酒 10 |
 | 卡关提示、已完成任务列表 | 无卡关提示；任务页只显示追踪中与进行中任务 |
 | 天气 / 昼夜、BGM、音效、配音、手柄、改键、点击移动 | 无（界面点击音调用的 `res://assets/audio/sfx/ui_click.wav` 不存在，静默跳过） |
 | 战斗结算掉落文案 | 掉落物品已累加到背包，但胜利 Toast 不列出 `drop_item` |
@@ -81,7 +81,7 @@
    │  └─ ui/                    ← hud / system_panel / dialogue_box / pause_menu / main_menu / ui_theme
    ├─ data/
    │  ├─ index.json             ← 14 张表登记（表名 → res:// 路径）
-   │  ├─ numbers/               ← monsters 40、bosses 8、wines 10、skills 56、realms 7、areas 8、talents 10、achievements 42
+   │  ├─ numbers/               ← monsters 40、bosses 8、wines 10、skills 56、realms 7、areas 8、talents 10、achievements 44
    │  ├─ rules/                 ← rules.csv（32 基础 + 8 隐藏 + 1 伪造 R5-F）、penalties.csv（8）
    │  └─ story/                 ← quests 9、dialogues 11、npcs 5、notes 4
    ├─ tools/                    ← build_data.py（唯一数据源）、validate_data.py、validate_data.gd

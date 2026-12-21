@@ -132,6 +132,48 @@ func _check_ya_mimi_config() -> void:
 			has_pity = true
 	_check(not has_pity, "配置不含保底（pity）字段")
 
+## M4-5：四派各 10 主动 + 16 大招；大招倍率/灵力/冷却/章节/酒引齐全
+func _check_skills() -> void:
+	var rows := _read_csv(DATA + "numbers/skills.csv")
+	var base: Array = ["jianxiu", "jiuxiu", "tixiu", "pangmen"]
+	var by_class: Dictionary = {}
+	var ult_count := 0
+	var ult_ok := true
+	for r in rows:
+		if r.size() < 13:
+			continue
+		var cid := String(r[1]).strip_edges()
+		if not base.has(cid):
+			continue
+		var kind := String(r[3]).strip_edges()
+		if not by_class.has(cid):
+			by_class[cid] = {"active": 0, "ultimate": 0}
+		by_class[cid][kind] += 1
+		if kind == "ultimate":
+			ult_count += 1
+			var mult := float(r[5])
+			var mp := int(r[6])
+			var cd := float(r[7])
+			var req := String(r[8]).strip_edges()
+			var chap := int(r[9])
+			if not (mult >= 15.0 and mp >= 60 and cd >= 45.0 and req != "" and chap in [5, 6, 7, 8]):
+				ult_ok = false
+	for cid in base:
+		var cnt: Dictionary = by_class.get(cid, {"active": 0, "ultimate": 0})
+		_check(int(cnt.get("active", 0)) == 10, "skills %s 主动=10（实得 %d）" % [cid, cnt.get("active", 0)])
+		_check(int(cnt.get("ultimate", 0)) == 4, "skills %s 大招=4（实得 %d）" % [cid, cnt.get("ultimate", 0)])
+	_check(ult_count == 16, "基础四派大招总数=16（实得 %d）" % ult_count)
+	_check(ult_ok, "大招倍率≥1500%/灵力≥60/冷却≥45/有酒引/章节 5-8")
+	var lv := _read_csv(DATA + "numbers/skill_levels.csv")
+	var ratios_ok := lv.size() == 5
+	var expect := [1.0, 1.2, 1.4, 1.65, 2.0]
+	for i in range(lv.size()):
+		var r: Array = lv[i]
+		if r.size() < 2 or absf(float(r[1]) - expect[i]) > 0.001:
+			ratios_ok = false
+	_check(ratios_ok, "skill_levels 5 级倍率 1.0/1.2/1.4/1.65/2.0")
+
+
 func _init() -> void:
 	# 契约行数
 	_row_count(DATA + "numbers/realms.csv", 7, "realms")
@@ -141,13 +183,14 @@ func _init() -> void:
 	_row_count(DATA + "numbers/classes.csv", 8, "classes")
 	_row_count(DATA + "numbers/talents.csv", 10, "talents")
 	_min_count(DATA + "numbers/skills.csv", 88, "skills")
+	_row_count(DATA + "numbers/skill_levels.csv", 5, "skill_levels")
 	_min_count(DATA + "numbers/faces.csv", 9, "faces")
 	_row_count(DATA + "numbers/fire_phases.csv", 4, "fire_phases")
 	_row_count(DATA + "numbers/fire_strikes.csv", 4, "fire_strikes")
 	_row_count(DATA + "rules/rules.csv", 41, "rules")
 	_row_count(DATA + "rules/ghosts.csv", 8, "ghosts")
 	_row_count(DATA + "story/quests.csv", 3, "quests")
-	_row_count(DATA + "localization/zh_CN.csv", 136, "zh_CN")
+	_row_count(DATA + "localization/zh_CN.csv", 148, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
@@ -209,6 +252,8 @@ func _init() -> void:
 			wine_ok = false
 			break
 	_check(wine_ok, "wines 名称/效果类型非空")
+
+	_check_skills()
 
 	print("RESULT pass=%d fail=%d" % [_pass, _fail])
 	quit(1 if _fail > 0 else 0)

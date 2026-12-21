@@ -135,3 +135,15 @@ item.ya_mimi_poop.desc,雅咪送的。别问为什么，问就是无视的代价
 status.ya_mimi_shield.name,雅咪的护盾
 ach.ya_mimi.hello.name,哈喽，雅咪
 ach.ya_mimi.ignore.name,死也不哈喽
+panel.tab_skill,技能
+skill.actives,主动技能
+skill.ultimates,流派大招
+skill.loadout,上阵
+skill.learn,学习
+skill.equip,上阵
+skill.unequip,卸下
+skill.upgrade,升级
+skill.stats,倍率 {mult}% · 灵力 {mp} · 冷却 {cd}s
+skill.req_wine,需酒 {wine}
+skill.locked_chapter,第 {n} 章残酿解锁
+skill.guide_hint,施放前须先喝下对应酒，获得 8 秒酒引

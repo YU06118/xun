@@ -100,7 +100,8 @@ CONTRACT = {
         "frenzy_behavior", "seal_flag"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 136),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 148),
+    "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
 }
 
@@ -289,6 +290,40 @@ def main():
             fail(f"skills {r[0]} class 未命中 classes.csv: {r[sh.index('class')]}")
         if r[sh.index("kind")] not in ("active", "ultimate", "mechanic"):
             fail(f"skills {r[0]} kind 非法: {r[sh.index('kind')]}")
+    # M4-5：基础四派各 10 主动 + 4 大招；大招倍率/灵力/冷却/酒引/章节口径
+    base_sects = {"jianxiu", "jiuxiu", "tixiu", "pangmen"}
+    sect_count = {s: {"active": 0, "ultimate": 0} for s in base_sects}
+    ult_total = 0
+    for r in sb:
+        cid = r[sh.index("class")]
+        kind = r[sh.index("kind")]
+        if cid not in base_sects:
+            continue
+        sect_count[cid][kind] += 1
+        if kind == "ultimate":
+            ult_total += 1
+            mult = float(r[sh.index("mult")])
+            mp = int(r[sh.index("mp_cost")])
+            cd = float(r[sh.index("cooldown")])
+            req = r[sh.index("req_wine")].strip()
+            chap = int(r[sh.index("unlock_chapter")])
+            if not (mult >= 15.0 and mp >= 60 and cd >= 45.0 and req and chap in (5, 6, 7, 8)):
+                fail(f"skills {r[0]} 大招口径不符：倍率 {mult}/灵力 {mp}/冷却 {cd}/酒 {req}/章节 {chap}")
+    for s in base_sects:
+        if sect_count[s]["active"] != 10:
+            fail(f"skills {s} 主动应为 10，实际 {sect_count[s]['active']}")
+        if sect_count[s]["ultimate"] != 4:
+            fail(f"skills {s} 大招应为 4，实际 {sect_count[s]['ultimate']}")
+    if ult_total != 16:
+        fail(f"基础四派大招应为 16，实际 {ult_total}")
+    else:
+        ok("skills 四派各 10 主动 + 16 大招，大招口径符合 §6.5")
+    lv_h, lv_b = tables["skill_levels.csv"]
+    ratios = [float(r[lv_h.index("mult_ratio")]) for r in lv_b]
+    if ratios != [1.0, 1.2, 1.4, 1.65, 2.0]:
+        fail(f"skill_levels 倍率系数不符：{ratios}")
+    else:
+        ok("skill_levels 五级倍率 1.0/1.2/1.4/1.65/2.0")
 
     # faces 引用
     fh, fb = tables["faces.csv"]

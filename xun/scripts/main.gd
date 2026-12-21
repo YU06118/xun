@@ -539,6 +539,8 @@ func _on_battle_finished(result: Dictionary) -> void:
 		return
 	_cancel_drink()
 	GameState.in_battle = false
+	# M4-4：战斗结算（胜 / 负均解除）后解除突破失败冷却
+	GameState.clear_breakthrough_cooldown()
 	# 跨战复位：压祟句标记每场 Boss 一次，换场/重开清掉（§3.5.10 行 261 / §8.3.4 行 1004）
 	GhostManager.reset_battle_marks()
 	var victory: bool = bool(result.get("victory", false))

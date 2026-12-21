@@ -80,6 +80,7 @@ CONTRACT = {
     "loot.csv": (NUM_DIR, ["id", "name", "type", "rarity", "price", "desc"], None),
     "shop.csv": (NUM_DIR, ["id", "item_id", "price", "stock", "desc"], None),
     "starting_inventory.csv": (NUM_DIR, ["item_id", "type", "count"], 11),
+    "breakthrough_mats.csv": (NUM_DIR, ["realm", "material_id", "count"], 20),
     "attrs.csv": (NUM_DIR, ["attr_id", "cn_name", "category", "allocatable", "per_point",
         "cap", "unit", "base", "desc"], 15),
     "stats_rules.csv": (NUM_DIR, ["key", "value", "desc"], 12),
@@ -96,7 +97,7 @@ CONTRACT = {
         "frenzy_behavior", "seal_flag"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
-    "zh_CN.csv": (LOC_DIR, ["key", "text"], 107),
+    "zh_CN.csv": (LOC_DIR, ["key", "text"], 126),
 }
 
 # 八坛残酿 id（ghosts.wine_id 引用，不在 wines.csv 十种战斗酒内）
@@ -136,7 +137,7 @@ def main():
         elif expect is not None:
             ok(f"{fname} 行数 {len(body)}")
         # id 唯一（faces 以 enemy_id+face_id 为键、mech 以 boss_id+phase 为键，不做首列唯一）
-        unique_skip = {"faces.csv", "trial_bosses_mech.csv"}
+        unique_skip = {"faces.csv", "trial_bosses_mech.csv", "breakthrough_mats.csv"}
         ids = [r[0] for r in body if r]
         if fname not in unique_skip and len(ids) != len(set(ids)):
             fail(f"{fname} 首列 id 存在重复")
@@ -233,6 +234,15 @@ def main():
         if itype == "consumable" and iid not in loot_ids:
             fail(f"starting_inventory {iid} 消耗品未命中 loot.csv")
     ok("starting_inventory 酒/材料/消耗品引用齐全")
+
+    # breakthrough_mats 材料引用（M4-4）
+    bm_h, bm_b = tables["breakthrough_mats.csv"]
+    for r in bm_b:
+        if r[bm_h.index("material_id")] not in loot_ids:
+            fail(f"breakthrough_mats {r[0]} 材料未命中 loot.csv: {r[bm_h.index('material_id')]}")
+        if int(r[bm_h.index("count")]) <= 0:
+            fail(f"breakthrough_mats {r[0]} 数量应 >0")
+    ok("breakthrough_mats 材料引用齐全")
 
     # attrs 属性定义与规则校验（M4-2）
     ah, ab = tables["attrs.csv"]

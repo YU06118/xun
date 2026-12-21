@@ -11,6 +11,8 @@ signal intox_changed(intox: float)
 signal revive_changed(revive: int)
 signal wine_slots_changed()
 signal state_changed()
+## M4-4：突破失败冷却被战斗结算解除后发出；面板据此清理旧失败反馈（规则层不依赖 UI）
+signal breakthrough_cooldown_cleared()
 ## M4-1：等级 / 境界变化信号，供 HUD 与属性境界页刷新
 signal level_changed(level: int)
 signal realm_changed(realm: String)
@@ -90,6 +92,9 @@ var talent_wangsan_used: int = 0
 var talent_confirmed: bool = false
 ## 调试开关：白盒道具入口仅在开关打开时显示；不随存档往返
 var debug_mode: bool = false
+## M4-4：突破失败冷却标记（下一场战斗结算后解除）；成功突破次数记账（随存档往返）
+var break_cooldown: bool = false
+var breakthrough_count: int = 0
 var equipment: Dictionary = {}
 var flags: Dictionary = {}
 ## 上一次同步到的等级，用于升级差额发点，避免读档重复发放
@@ -213,6 +218,24 @@ func can_breakthrough() -> bool:
 ## 占位突破接口（完整判定归 M4-4）；返回 {ok, realm, level}
 func apply_breakthrough() -> Dictionary:
 	return realm_system.apply_breakthrough(self)
+
+## 突破闸门回执（M4-4）；返回 {ok, reason, next_realm, materials_required, success_rate, on_cooldown}
+func breakthrough_ready() -> Dictionary:
+	return realm_system.breakthrough_ready(self)
+
+## 突破成功率（M4-4）
+func breakthrough_success_rate() -> float:
+	return realm_system.breakthrough_success_rate(self)
+
+## 提交突破（M4-4）；rng/roll 注入用于确定性复现成功 / 失败两路
+func attempt_breakthrough(rng = null, roll: float = -1.0) -> Dictionary:
+	return realm_system.attempt_breakthrough(self, rng, roll)
+
+## 战斗结算后解除突破冷却（胜 / 负均解除，M4-4）
+func clear_breakthrough_cooldown() -> void:
+	break_cooldown = false
+	state_changed.emit()
+	breakthrough_cooldown_cleared.emit()
 
 ## 当前等级基准生命/攻击/防御
 func base_attrs() -> Dictionary:
@@ -486,6 +509,8 @@ func to_dict() -> Dictionary:
 		"talents": talents.duplicate(),
 		"talent_wangsan_used": talent_wangsan_used,
 		"talent_confirmed": talent_confirmed,
+		"break_cooldown": break_cooldown,
+		"breakthrough_count": breakthrough_count,
 		"equipment": equipment.duplicate(true),
 		"flags": flags.duplicate(true),
 	}
@@ -566,6 +591,10 @@ func from_dict(d: Dictionary) -> void:
 	talent_wangsan_used = clampi(int(_num(d.get("talent_wangsan_used", talent_wangsan_used), talent_wangsan_used)), 0, 999999)
 	var _cf: Variant = d.get("talent_confirmed", talent_confirmed)
 	talent_confirmed = bool(_cf) if _cf is bool else (int(_num(_cf, 0.0)) != 0)
+	# M4-4：冷却标记 / 突破次数容错——类型错回落默认，非布尔按 0/1 折算，次数夹到非负
+	var _cd: Variant = d.get("break_cooldown", break_cooldown)
+	break_cooldown = bool(_cd) if _cd is bool else (int(_num(_cd, 0.0)) != 0)
+	breakthrough_count = clampi(int(_num(d.get("breakthrough_count", breakthrough_count), breakthrough_count)), 0, 999999)
 	if d.has("equipment") and d["equipment"] is Dictionary:
 		equipment = (d["equipment"] as Dictionary).duplicate(true)
 	if d.has("flags") and d["flags"] is Dictionary:
@@ -708,6 +737,8 @@ func reset() -> void:
 	attr_points = 10
 	attrs = {}
 	consumables = {}
+	break_cooldown = false
+	breakthrough_count = 0
 	_sync_level = 1
 	_reconcile_attrs()
 	if realm_system != null:

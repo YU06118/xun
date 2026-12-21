@@ -95,10 +95,11 @@ func _init() -> void:
 	_row_count(DATA + "rules/rules.csv", 41, "rules")
 	_row_count(DATA + "rules/ghosts.csv", 8, "ghosts")
 	_row_count(DATA + "story/quests.csv", 3, "quests")
-	_row_count(DATA + "localization/zh_CN.csv", 107, "zh_CN")
+	_row_count(DATA + "localization/zh_CN.csv", 126, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
+	_row_count(DATA + "numbers/breakthrough_mats.csv", 20, "breakthrough_mats")
 	_row_count(DATA + "numbers/attrs.csv", 15, "attrs")
 	_row_count(DATA + "numbers/stats_rules.csv", 12, "stats_rules")
 

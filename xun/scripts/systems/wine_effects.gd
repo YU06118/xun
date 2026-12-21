@@ -24,6 +24,8 @@ var _buffs: Dictionary = {}
 ## 烧刀子：下次普攻待触发的灼烧层数与触发时攻击力
 var _pending_burn: int = 0
 var _pending_burn_atk: float = 0.0
+## M4-7：最近一次成功饮用的酒 id（供 CombatFormula 酒类特攻匹配；内存态，不持久化）
+var _last_wine_id: String = ""
 ## 酒引：wine_id -> 剩余秒数
 var _guides: Dictionary = {}
 ## 醉意自然消退累计计时器
@@ -97,6 +99,7 @@ func apply_wine(wine_id: String, ctx: Dictionary = {}) -> Dictionary:
 		value *= mult
 		duration *= mult
 	var attacker_atk := float(ctx.get("attacker_atk", gs.attack))
+	_last_wine_id = wine_id
 
 	match effect_type:
 		"heal_pct":
@@ -219,6 +222,17 @@ func get_damage_multiplier(target_tags: Array) -> float:
 	return mult
 
 
+## 黄泉酿：命中鬼类的攻击加成缓冲；tags 供 CombatFormula 标签特攻匹配。
+func active_tags() -> Array:
+	var out: Array = []
+	for key in _buffs:
+		var buff: Dictionary = _buffs[key]
+		for t in buff.get("tags", []):
+			if not out.has(t):
+				out.append(t)
+	return out
+
+
 ## 闪避加成（竹叶青），供 M4 属性/闪避判定接入
 func dodge_bonus() -> float:
 	if _buffs.has("dodge"):
@@ -244,6 +258,11 @@ func consume_burn_on_attack() -> int:
 ## 待触发灼烧层数（只读）
 func pending_burn() -> int:
 	return _pending_burn
+
+
+## M4-7：最近一次成功饮用的酒 id（酒类特攻匹配用；无则空串）
+func active_wine_id() -> String:
+	return _last_wine_id
 
 
 ## 触发灼烧时记录的攻击力（敌人按此算 DOT）
@@ -275,6 +294,7 @@ func clear() -> void:
 	_buffs.clear()
 	_pending_burn = 0
 	_pending_burn_atk = 0.0
+	_last_wine_id = ""
 	_guides.clear()
 	_sync_to_state()
 

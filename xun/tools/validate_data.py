@@ -87,6 +87,7 @@ CONTRACT = {
     "attrs.csv": (NUM_DIR, ["attr_id", "cn_name", "category", "allocatable", "per_point",
         "cap", "unit", "base", "desc"], 15),
     "stats_rules.csv": (NUM_DIR, ["key", "value", "desc"], 12),
+    "combat_rules.csv": (NUM_DIR, ["key", "value", "desc"], 16),
     "brewing_recipes.csv": (NUM_DIR, ["wine_id", "name", "materials", "ferment_days",
         "initial_known", "desc"], 3),
     "brewing_config.csv": (NUM_DIR, ["key", "value", "desc"], 11),
@@ -278,6 +279,21 @@ def main():
     if init_p + per_lvl * (level_max - 1) != total:
         fail(f"stats_rules 60 级累计点数不符：{init_p}+{per_lvl}×{level_max-1}≠{total}")
     ok("stats_rules 初始 10 / 每级 5 / 60 级 305 口径一致")
+
+    # combat_rules 战斗公式键集合（M4-7）
+    cr_h, cr_b = tables["combat_rules.csv"]
+    required_combat = {
+        "standard_def_base", "standard_def_per_level", "defense_reduction_cap",
+        "defense_standard_mult", "level_penalty_per_level", "level_penalty_cap",
+        "crit_base_mult", "crit_dmg_cap", "weak_wine_bonus", "variance_pct",
+        "burn_max_stacks", "burn_duration", "burn_dps_per_stack",
+        "poison_max_stacks", "poison_duration", "poison_dps_per_stack",
+    }
+    cr_keys = {r[0] for r in cr_b}
+    if cr_keys != required_combat:
+        fail(f"combat_rules 键集合不符：{cr_keys ^ required_combat}")
+    else:
+        ok("combat_rules 战斗公式键集合齐全（%d）" % len(cr_keys))
 
     # skills 引用
     sh, sb = tables["skills.csv"]

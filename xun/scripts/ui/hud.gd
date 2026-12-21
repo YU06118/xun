@@ -47,6 +47,9 @@ var _ret_label: Label
 var _ret_panel: RetributionBadge
 var _slot_box: HBoxContainer
 var _slots: Array = []
+## M4-5：技能栏（3 主动位 + 1 大招位）
+var _skill_bar: HBoxContainer = null
+var _skill_chips: Array = []
 var _drink_panel: PanelContainer = null
 var _drink_label: Label
 var _drink_bar: StatBar
@@ -496,6 +499,93 @@ class WineSlot extends Control:
 				draw_string(f, Vector2(28.0, 42.0), "无酒", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.46, 0.45, 0.42, 0.8))
 
 
+## M4-5：技能筹码（主动/大招）。键帽 + 技能名 + 等级灵力副行；冷却压暗幕秒数；大招显示酒引。
+class SkillChip extends Control:
+	var key_text: String = "Q"
+	var skill_id: String = ""
+	var skill_name: String = ""
+	var level: int = 0
+	var mp_cost: int = 0
+	var cooldown: float = 0.0
+	var guide_remaining: float = 0.0
+	var is_ready: bool = false
+	var locked: bool = false
+	var is_ult: bool = false
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(104, 58)
+
+	func setup(p_key: String, p_id: String, p_name: String, p_level: int, p_mp: int,
+			p_cd: float, p_guide: float, p_ready: bool, p_locked: bool, p_ult: bool) -> void:
+		key_text = p_key
+		skill_id = p_id
+		skill_name = p_name
+		level = p_level
+		mp_cost = p_mp
+		cooldown = maxf(0.0, p_cd)
+		guide_remaining = maxf(0.0, p_guide)
+		is_ready = p_ready
+		locked = p_locked
+		is_ult = p_ult
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = maxf(size.x, 1.0)
+		var h: float = maxf(size.y, 1.0)
+		var empty: bool = skill_id == ""
+		var cooling: bool = cooldown > 0.0
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.015, 0.016, 0.018, 0.96))
+		draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), Color(0.055, 0.052, 0.048, 0.95))
+		var border: Color = Color(UiTheme.GOLD, 0.70)
+		if empty or locked:
+			border = Color(0.34, 0.33, 0.31, 0.55)
+		elif cooling:
+			border = Color(0.42, 0.36, 0.26, 0.70)
+		elif is_ult and is_ready:
+			border = Color(UiTheme.WINE_BRIGHT, 0.9)
+		draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), border, false, 1.6)
+		var f: Font = UiTheme.font_bold()
+		# 键帽
+		var key_size: float = 18.0
+		draw_rect(Rect2(4.0, 4.0, key_size, key_size), Color(0.12, 0.11, 0.10, 0.98))
+		draw_rect(Rect2(4.0, 4.0, key_size, key_size), border, false, 1.2)
+		if f != null:
+			var kt: float = f.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			draw_string(f, Vector2(4.0 + (key_size - kt) * 0.5, 17.5), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.93, 0.84, 0.64, 0.98))
+		# 技能名
+		var label: String = skill_name if not empty else ("未解锁" if locked else "空")
+		if label.length() > 4:
+			label = label.substr(0, 4) + "…"
+		var name_color: Color = Color(0.86, 0.80, 0.68, 0.95)
+		if empty or locked:
+			name_color = Color(0.50, 0.49, 0.46, 0.85)
+		if f != null:
+			draw_string(f, Vector2(28.0, 18.0), label, HORIZONTAL_ALIGNMENT_LEFT, w - 50.0, 14, name_color)
+		# 副行：等级/灵力，或大招酒引状态
+		var sub: String = ""
+		var sub_color: Color = Color(0.62, 0.60, 0.55, 0.9)
+		if not empty:
+			if is_ult:
+				if guide_remaining > 0.0:
+					sub = "酒引 %.1fs" % guide_remaining
+					sub_color = Color(0.72, 0.86, 0.62, 0.95)
+				else:
+					sub = "需先饮酒"
+					sub_color = Color(0.80, 0.60, 0.50, 0.95)
+			else:
+				sub = "Lv.%d · 灵 %d" % [level, mp_cost]
+		if f != null and sub != "":
+			draw_string(f, Vector2(28.0, 42.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, sub_color)
+		# 冷却暗幕 + 秒数
+		if cooling:
+			draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), Color(0.02, 0.02, 0.02, 0.62))
+			if f != null:
+				var cd_text: String = "%.1f" % cooldown
+				var cw: float = f.get_string_size(cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+				draw_string(f, Vector2((w - cw) * 0.5, h * 0.62), cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.82, 0.6, 0.98))
+
+
 ## persistent=true 为已爆发的失魂持续态：石板灰蓝边框，弱脉动，无倒计时。
 class RetributionBadge extends Control:
 	var time: float = 0.0
@@ -652,6 +742,7 @@ func _ensure_built() -> void:
 	_build_toast_box()
 	_build_bottom_box()
 	_build_ret_label()
+	_build_skill_bar()
 
 	# 整个 HUD 不拦截鼠标
 	_ignore_mouse_recursive(_root)
@@ -1000,6 +1091,65 @@ func _build_bottom_box() -> void:
 	_hint_panel.visible = false
 
 
+## M4-5：技能栏构建（3 主动 Q/E/R + 1 大招 X），筹码一次性创建，每帧只刷新数据。
+func _build_skill_bar() -> void:
+	_skill_bar = HBoxContainer.new()
+	_skill_bar.name = "SkillBar"
+	_skill_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_skill_bar.offset_left = -280.0
+	_skill_bar.offset_right = 280.0
+	_skill_bar.offset_top = -156.0
+	_skill_bar.offset_bottom = -108.0
+	_skill_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_skill_bar.add_theme_constant_override("separation", 10)
+	_skill_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_skill_bar)
+	var keys: Array = ["Q", "E", "R"]
+	for i in 3:
+		var chip := SkillChip.new()
+		chip.key_text = str(keys[i])
+		_skill_bar.add_child(chip)
+		_skill_chips.append(chip)
+	var ult := SkillChip.new()
+	ult.key_text = "X"
+	ult.is_ult = true
+	_skill_bar.add_child(ult)
+	_skill_chips.append(ult)
+
+
+## 刷新技能栏数据；技能系统缺失时整条隐藏。
+func _refresh_skill_bar() -> void:
+	if _skill_bar == null:
+		return
+	var ss: Variant = GameState.get("skill_system")
+	if ss == null:
+		_skill_bar.visible = false
+		return
+	_skill_bar.visible = true
+	for i in 3:
+		var chip: SkillChip = _skill_chips[i]
+		var sid: String = str(ss.call("slot_id", i))
+		if sid == "":
+			chip.setup(str(["Q", "E", "R"][i]), "", "", 0, 0, 0.0, 0.0, false, true, false)
+			continue
+		var row: Dictionary = ss.call("row", sid)
+		var cd: float = float(ss.call("remaining_cooldown", sid))
+		var ready: bool = bool(ss.call("can_cast", sid).get("ok", false))
+		chip.setup(str(["Q", "E", "R"][i]), sid, str(row.get("name", sid)), int(ss.call("level_of", sid)),
+			int(ss.call("mp_cost", sid)), cd, 0.0, ready, false, false)
+	var ult: SkillChip = _skill_chips[3]
+	var usid: String = str(ss.call("current_ultimate"))
+	if usid == "":
+		ult.setup("X", "", "", 0, 0, 0.0, 0.0, false, true, true)
+		return
+	var urow: Dictionary = ss.call("row", usid)
+	var ucd: float = float(ss.call("remaining_cooldown", usid))
+	var guide: float = float(ss.call("guide_remaining", usid))
+	var uready: bool = bool(ss.call("can_cast", usid).get("ok", false))
+	ult.setup("X", usid, str(urow.get("name", usid)), int(ss.call("level_of", usid)),
+		int(ss.call("mp_cost", usid)), ucd, guide, uready, false, true)
+
+
 ## 字幕条右侧收尾装饰（小菱形 + 短线）。
 class OrnamentTail extends Control:
 	func _init() -> void:
@@ -1204,6 +1354,8 @@ func refresh() -> void:
 	_refresh_quest()
 	# 快捷栏酒槽
 	_refresh_slots()
+	# M4-5 技能栏
+	_refresh_skill_bar()
 	# 边缘效果
 	_overlay.intoxication = intox
 
@@ -1464,6 +1616,8 @@ func _process(delta: float) -> void:
 		_ret_label.visible = false
 		_ret_panel.visible = false
 		_ret_panel.persistent = false
+	# M4-5：技能冷却/酒引每帧刷新
+	_refresh_skill_bar()
 
 
 # ============================================================ 小工具

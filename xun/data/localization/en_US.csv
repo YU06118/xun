@@ -94,3 +94,15 @@ item.ya_mimi_poop.desc,"A gift from Ya-Mi. Don't ask. It's the price of ignoring
 status.ya_mimi_shield.name,Ya-Mi's Shield
 ach.ya_mimi.hello.name,"Hello, Ya-Mi"
 ach.ya_mimi.ignore.name,Never Say Hello
+panel.tab_skill,Skills
+skill.actives,Active Skills
+skill.ultimates,Ultimates
+skill.loadout,Equipped
+skill.learn,Learn
+skill.equip,Equip
+skill.unequip,Unequip
+skill.upgrade,Upgrade
+skill.stats,Mult {mult}% · MP {mp} · CD {cd}s
+skill.req_wine,Wine {wine}
+skill.locked_chapter,Unlocked by Chapter {n} remnant brew
+skill.guide_hint,Drink the matching wine first to gain an 8s wine guide

@@ -275,6 +275,7 @@ func grant_wine_guide(wine_id: String) -> void:
 	if wine_id == "":
 		return
 	_guides[wine_id] = GUIDE_TIME
+	_sync_to_state()
 	wine_guide_granted.emit(wine_id)
 
 
@@ -294,6 +295,12 @@ func clear() -> void:
 	_pending_burn = 0
 	_pending_burn_atk = 0.0
 	_last_wine_id = ""
+	_guides.clear()
+	_sync_to_state()
+
+
+## 只清空酒引（大招前置），保留临时 buff 与灼烧待触发（M4-5 脱战/战斗结束用）
+func clear_guides() -> void:
 	_guides.clear()
 	_sync_to_state()
 

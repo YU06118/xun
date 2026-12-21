@@ -5,13 +5,14 @@ extends CanvasLayer
 ## Tab 键由 Main 调用 toggle()；open()、close()、is_open()。全部代码构建，不依赖 tscn。
 
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
-const TABS: Array = ["属性境界", "任务", "成就", "图鉴", "规矩", "天赋"]
+const TABS: Array = ["属性境界", "任务", "成就", "图鉴", "规矩", "天赋", "技能"]
 const TAB_ATTR: int = 0
 const TAB_QUEST: int = 1
 const TAB_ACHIEVE: int = 2
 const TAB_CODEX: int = 3
 const TAB_RULES: int = 4
 const TAB_TALENT: int = 5
+const TAB_SKILL: int = 6
 
 const MARK_ORDER: Array = ["unverified", "doubt", "followed", "crossed"]
 const MARK_LABELS: Dictionary = {
@@ -85,6 +86,9 @@ var _replace_pick: String = ""
 var _talent_status: String = ""
 ## M4-3：上一次结果是否成功（成功金 / 失败红）
 var _talent_status_ok: bool = false
+## M4-5：技能页结果提示与成功标记
+var _skill_status: String = ""
+var _skill_status_ok: bool = false
 ## M4-4：突破提交结果提示（成功金 / 失败红）
 var _breakthrough_status: String = ""
 var _breakthrough_status_ok: bool = false
@@ -408,6 +412,8 @@ func _rebuild(reset_scroll: bool) -> void:
 			_build_rules_tab()
 		TAB_TALENT:
 			_build_talent_tab()
+		TAB_SKILL:
+			_build_skill_tab()
 	if reset_scroll:
 		_scroll.set_deferred("scroll_vertical", 0)
 	_rebuilding = false
@@ -1678,6 +1684,189 @@ func _talent_reason_text(reason: String) -> String:
 			return DataTables.t("talent.reason_not_full", "未选满 3 个，无法确认")
 		_:
 			return reason
+
+
+# ============================================================ 页签：技能（M4-5）
+
+func _build_skill_tab() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var ss: Variant = gs.get("skill_system") if gs != null else null
+	var dt := get_node_or_null("/root/DataTables")
+	var sect_id: String = str(gs.get("sect")) if gs != null else ""
+	var sect_name := sect_id
+	if dt != null:
+		var cr: Dictionary = dt.find_row("classes", "id", sect_id)
+		if not cr.is_empty():
+			sect_name = str(cr.get("name", sect_id))
+	var loadout: Array = ss.call("loadout") if ss != null else []
+	_section_title("%s（%s · %s %d/3）" % [
+		DataTables.t("panel.tab_skill", "技能"),
+		sect_name,
+		DataTables.t("skill.loadout", "上阵"),
+		loadout.size(),
+	])
+
+	if _skill_status != "":
+		var st_color: Color = UiTheme.GOLD_BRIGHT if _skill_status_ok else WARN_COLOR
+		var st := UiTheme.make_label(_skill_status, 19, st_color)
+		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_content.add_child(st)
+
+	# 主动技能池
+	_section_title(DataTables.t("skill.actives", "主动技能"), UiTheme.TEAL)
+	var actives: Array = ss.call("active_rows") if ss != null else []
+	for row_v in actives:
+		if not (row_v is Dictionary):
+			continue
+		_row_skill_card(row_v as Dictionary, false)
+
+	# 流派大招
+	_section_title(DataTables.t("skill.ultimates", "流派大招"), UiTheme.WINE)
+	var ults: Array = ss.call("ultimate_rows") if ss != null else []
+	for row_v in ults:
+		if not (row_v is Dictionary):
+			continue
+		_row_skill_card(row_v as Dictionary, true)
+
+
+func _row_skill_card(row: Dictionary, is_ult: bool) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var ss: Variant = gs.get("skill_system") if gs != null else null
+	var dt := get_node_or_null("/root/DataTables")
+	var id: String = str(row.get("id", ""))
+	if id == "" or ss == null:
+		return
+	var name: String = str(row.get("name", id))
+	var learned: bool = bool(ss.call("is_learned", id))
+	var lv: int = int(ss.call("level_of", id))
+	var in_loadout: bool = ss.call("loadout").has(id)
+	var unlocked: bool = bool(ss.call("is_ultimate_unlocked", id)) if is_ult else true
+	var border: Color = UiTheme.GOLD if (in_loadout or (is_ult and unlocked)) else Color(UiTheme.MIST, 0.35)
+	var card := _card(border, Color(0.03, 0.03, 0.03, 0.6))
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	card.add_child(head)
+	var badge: String
+	if is_ult:
+		badge = "● 已解锁" if unlocked else "○ 未解锁"
+	else:
+		badge = "● 上阵" if in_loadout else ("● 已学" if learned else "○ 未学")
+	var badge_l := UiTheme.make_label(badge, 17, UiTheme.GOLD_BRIGHT if (in_loadout or (is_ult and unlocked)) else Color(UiTheme.MIST, 0.7))
+	head.add_child(badge_l)
+	var name_l := UiTheme.make_label(name, 23, UiTheme.MOON)
+	head.add_child(name_l)
+	if not is_ult and learned:
+		var lv_l := UiTheme.make_label("Lv.%d" % lv, 18, Color("#D9C48A"))
+		head.add_child(lv_l)
+
+	# 数值行：倍率 / 灵力 / 冷却 / 所需酒
+	var mult: float = float(row.get("mult", 0.0))
+	var mp: int = int(row.get("mp_cost", 0))
+	var cd: float = float(row.get("cooldown", 0.0))
+	var req_wine: String = str(row.get("req_wine", ""))
+	var wine_name := ""
+	if req_wine != "" and dt != null:
+		var wr: Dictionary = dt.find_row("wines", "id", req_wine)
+		if not wr.is_empty():
+			wine_name = str(wr.get("name", req_wine))
+	var stats: String = DataTables.t("skill.stats", "倍率 {mult}% · 灵力 {mp} · 冷却 {cd}s")
+	stats = stats.replace("{mult}", str(int(round(mult * 100.0)))).replace("{mp}", str(mp)).replace("{cd}", str(cd))
+	if wine_name != "":
+		stats += "　·　" + DataTables.t("skill.req_wine", "需酒 {wine}").replace("{wine}", wine_name)
+	var stats_l := UiTheme.make_label(stats, 18, Color("#D9C48A"))
+	stats_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(stats_l)
+
+	var eff: String = str(row.get("effect", ""))
+	if eff != "":
+		var eff_l := UiTheme.make_label(eff, 17, Color(UiTheme.MOON, 0.86))
+		eff_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(eff_l)
+	var desc: String = str(row.get("desc", ""))
+	if desc != "":
+		var desc_l := UiTheme.make_label(desc, 16, Color(UiTheme.MOON, 0.78))
+		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(desc_l)
+
+	if is_ult:
+		if not unlocked:
+			var chap: int = int(row.get("unlock_chapter", 1))
+			var lock_l := UiTheme.make_label(DataTables.t("skill.locked_chapter", "第 {n} 章残酿解锁").replace("{n}", str(chap)), 17, WARN_COLOR)
+			lock_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(lock_l)
+		else:
+			var guide_l := UiTheme.make_label(DataTables.t("skill.guide_hint", "施放前须先喝下对应酒，获得 8 秒酒引"), 17, Color(0.72, 0.86, 0.62, 0.95))
+			guide_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(guide_l)
+		return
+
+	# 主动技能操作按钮行
+	var row_btn := HBoxContainer.new()
+	row_btn.add_theme_constant_override("separation", 10)
+	card.add_child(row_btn)
+	if not learned:
+		var learn_btn := UiTheme.make_button(DataTables.t("skill.learn", "学习"), 18)
+		learn_btn.custom_minimum_size = Vector2(120, 38)
+		learn_btn.name = "SkillLearn_%s" % id
+		learn_btn.pressed.connect(_on_skill_pressed.bind("learn", id))
+		row_btn.add_child(learn_btn)
+	else:
+		if in_loadout:
+			var off_btn := UiTheme.make_button(DataTables.t("skill.unequip", "卸下"), 18)
+			off_btn.custom_minimum_size = Vector2(120, 38)
+			off_btn.name = "SkillUnequip_%s" % id
+			off_btn.pressed.connect(_on_skill_pressed.bind("unequip", id))
+			row_btn.add_child(off_btn)
+		else:
+			var eq_btn := UiTheme.make_button(DataTables.t("skill.equip", "上阵"), 18)
+			eq_btn.custom_minimum_size = Vector2(120, 38)
+			eq_btn.name = "SkillEquip_%s" % id
+			eq_btn.pressed.connect(_on_skill_pressed.bind("equip", id))
+			row_btn.add_child(eq_btn)
+		var up_btn := UiTheme.make_button(DataTables.t("skill.upgrade", "升级"), 18)
+		up_btn.custom_minimum_size = Vector2(120, 38)
+		up_btn.name = "SkillUpgrade_%s" % id
+		up_btn.pressed.connect(_on_skill_pressed.bind("upgrade", id))
+		row_btn.add_child(up_btn)
+
+
+func _set_skill_status(text: String, ok: bool) -> void:
+	_skill_status = text
+	_skill_status_ok = ok
+
+
+func _on_skill_pressed(action: String, id: String) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null or gs.get("skill_system") == null:
+		return
+	var ss = gs.skill_system
+	var res: Dictionary = {"ok": false, "reason": "未知操作"}
+	match action:
+		"learn":
+			res = ss.call("learn", id)
+		"equip":
+			res = ss.call("equip", id)
+		"unequip":
+			ss.call("unequip", id)
+			res = {"ok": true, "reason": ""}
+		"upgrade":
+			res = ss.call("upgrade", id)
+	if bool(res.get("ok", false)):
+		var action_text := {"learn": "已学会", "equip": "已上阵", "unequip": "已卸下", "upgrade": "已升级"}
+		_set_skill_status("%s「%s」" % [str(action_text.get(action, "操作")), _skill_name(id)], true)
+	else:
+		_set_skill_status(str(res.get("reason", "")), false)
+	_rebuild(true)
+
+
+func _skill_name(id: String) -> String:
+	var dt := get_node_or_null("/root/DataTables")
+	if dt == null:
+		return id
+	var row: Dictionary = dt.find_row("skills", "id", id)
+	return str(row.get("name", id))
 
 
 func _update_ret_label() -> void:

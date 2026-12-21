@@ -77,6 +77,14 @@ var realm_system: RealmSystem
 var stats_system: StatsSystem
 ## M4-3 天赋系统（talent_system.gd）；10 选 3、忘忧散一次换一，效果乘区/加成查询
 var talent_system: TalentSystem
+## M4-5 技能系统（skill_system.gd）；已学/上阵/流派状态存下方字段，随存档往返
+var skill_system: SkillSystem
+## 当前流派 id（classes.csv）；建角默认剑修
+var sect: String = "jianxiu"
+## 已学技能：skill_id -> 等级 1..5
+var skill_learned: Dictionary = {}
+## 上阵主动位：skill_id 列表，上限 3
+var skill_loadout: Array = []
 ## 可用自由属性点：初始 10，每级 +5，60 级累计 305（§6.3 行779）
 var attr_points: int = 10
 ## 已加点数：表41 中文属性名 -> 点数（酒量/气运键名沿用 M3a/M3c 既有口径）
@@ -129,6 +137,9 @@ func _ready() -> void:
 	# M4-3：天赋系统；已选 id 已在 talents 字段，效果由 stats_system 重算与醉意结算落点
 	talent_system = TalentSystem.new(self, dt)
 	talent_system.sanitize()
+	# M4-5：技能系统；清洗表外/越界技能与上阵位
+	skill_system = SkillSystem.new(self, dt)
+	skill_system.sanitize()
 	stats_system.recalc(self)
 
 
@@ -197,6 +208,18 @@ func restore_mp(amount: float) -> void:
 		amount = 0.0
 	mp = min(max_mp, mp + amount)
 	mp_changed.emit(mp, max_mp)
+
+
+## M4-5：扣灵力；不足返回 false 且不扣（技能/大招施放入口）
+func spend_mp(amount: float) -> bool:
+	if amount < 0.0:
+		return false
+	if mp < amount:
+		return false
+	mp = max(0.0, mp - amount)
+	mp_changed.emit(mp, max_mp)
+	state_changed.emit()
+	return true
 
 
 func is_dead() -> bool:
@@ -515,6 +538,9 @@ func to_dict() -> Dictionary:
 		"talents": talents.duplicate(),
 		"talent_wangsan_used": talent_wangsan_used,
 		"talent_confirmed": talent_confirmed,
+		"sect": sect,
+		"skill_learned": skill_learned.duplicate(true),
+		"skill_loadout": skill_loadout.duplicate(),
 		"break_cooldown": break_cooldown,
 		"breakthrough_count": breakthrough_count,
 		"equipment": equipment.duplicate(true),
@@ -600,6 +626,16 @@ func from_dict(d: Dictionary) -> void:
 	talent_wangsan_used = clampi(int(_num(d.get("talent_wangsan_used", talent_wangsan_used), talent_wangsan_used)), 0, 999999)
 	var _cf: Variant = d.get("talent_confirmed", talent_confirmed)
 	talent_confirmed = bool(_cf) if _cf is bool else (int(_num(_cf, 0.0)) != 0)
+	# M4-5：流派 / 已学技能 / 上阵位容错——缺字段回落默认，坏类型丢弃；表外 id 末尾由 sanitize 清掉
+	sect = str(d.get("sect", sect))
+	if d.has("skill_learned") and d["skill_learned"] is Dictionary:
+		skill_learned = _coerce_skill_learned(d["skill_learned"] as Dictionary)
+	else:
+		skill_learned = {}
+	if d.has("skill_loadout") and d["skill_loadout"] is Array:
+		skill_loadout = _coerce_string_array(d["skill_loadout"] as Array)
+	else:
+		skill_loadout = []
 	# M4-4：冷却标记 / 突破次数容错——类型错回落默认，非布尔按 0/1 折算，次数夹到非负
 	var _cd: Variant = d.get("break_cooldown", break_cooldown)
 	break_cooldown = bool(_cd) if _cd is bool else (int(_num(_cd, 0.0)) != 0)
@@ -627,6 +663,8 @@ func from_dict(d: Dictionary) -> void:
 	_reconcile_attrs()
 	if stats_system != null:
 		stats_system.recalc(self)
+	if skill_system != null:
+		skill_system.sanitize()
 	_sync_level = level
 	hp = clamp(hp, 0.0, max_hp)
 	mp = clamp(mp, 0.0, max_mp)
@@ -681,6 +719,17 @@ func _coerce_talents(src: Array) -> Array:
 			continue
 		out.append(id)
 	return out.slice(0, TalentSystem.MAX_SELECTED)
+
+
+## 技能已学字典容错：键转字符串，等级夹到 1..5；非法条目丢弃
+func _coerce_skill_learned(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for k in src:
+		var key := str(k)
+		if key == "":
+			continue
+		out[key] = clampi(int(_num(src[k], 0.0)), 1, 5)
+	return out
 
 
 ## 库存/试错计数字典容错：键转字符串、值转非负整数；非法条目丢弃
@@ -844,12 +893,18 @@ func reset() -> void:
 	easter_egg = {}
 	unlocked_achievements = []
 	misc = {}
+	# M4-5：新游戏复位流派/已学/上阵位
+	sect = "jianxiu"
+	skill_learned = {}
+	skill_loadout = []
 	_sync_level = 1
 	_reconcile_attrs()
 	if realm_system != null:
 		realm_system.refresh_base_stats(self)
 	if stats_system != null:
 		stats_system.recalc(self)
+	if skill_system != null:
+		skill_system.sanitize()
 
 
 func set_flag(k: String, v: Variant) -> void:

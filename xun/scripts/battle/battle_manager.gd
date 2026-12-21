@@ -555,6 +555,11 @@ func _process(delta: float) -> void:
 	while _burn_tick_timer >= BURN_TICK:
 		_burn_tick_timer -= BURN_TICK
 		_process_burns(BURN_TICK)
+	# M4-5：技能冷却倒计时 + Q/E/R/X 施放
+	var _ss: Variant = _skill_system()
+	if _ss != null:
+		_ss.call("tick", delta)
+	_handle_skill_inputs()
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -730,6 +735,132 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 	_spawn_slash_fx(origin, dir, reach, hit_any)
 
 
+# ————————————————————————————— M4-5 技能 / 大招施放 —————————————————————————————
+
+func _skill_system() -> Variant:
+	return GameState.get("skill_system")
+
+
+## 轮询 Q/E/R 主动位与 X 大招；输入动作在 InputSetup 已注册（§7.1）
+func _handle_skill_inputs() -> void:
+	if not _active or _finishing:
+		return
+	if _player == null or not is_instance_valid(_player):
+		return
+	if _player.has_method("is_dead") and bool(_player.is_dead()):
+		return
+	if Input.is_action_just_pressed("skill_1"):
+		cast_active_slot(0)
+	elif Input.is_action_just_pressed("skill_2"):
+		cast_active_slot(1)
+	elif Input.is_action_just_pressed("skill_3"):
+		cast_active_slot(2)
+	elif Input.is_action_just_pressed("ultimate"):
+		cast_ultimate()
+
+
+## 施放上阵位主动技能（slot 0/1/2）；返回 skill_system.cast 回执
+func cast_active_slot(slot: int) -> Dictionary:
+	var ss: Variant = _skill_system()
+	if ss == null:
+		return {"ok": false, "reason": "技能系统缺失"}
+	var sid: String = str(ss.call("slot_id", slot))
+	if sid == "":
+		return {"ok": false, "reason": "上阵位为空", "code": "empty"}
+	return _cast_skill(sid)
+
+
+## 施放当前可放的大招（本派已解锁章节中等级最高的一招）
+func cast_ultimate() -> Dictionary:
+	var ss: Variant = _skill_system()
+	if ss == null:
+		return {"ok": false, "reason": "技能系统缺失"}
+	var sid: String = str(ss.call("current_ultimate"))
+	if sid == "":
+		return {"ok": false, "reason": "大招未解锁", "code": "locked"}
+	return _cast_skill(sid)
+
+
+## 集中施放入口：先过闸门（已学/冷却/灵力/酒引/解锁），扣蓝挂冷却后结算伤害。
+## 伤害乘区与普攻一致；M4-7 会统一到 CombatFormula，本函数为可替换集中点。
+func _cast_skill(skill_id: String) -> Dictionary:
+	var ss: Variant = _skill_system()
+	if ss == null:
+		return {"ok": false, "reason": "技能系统缺失"}
+	var res: Dictionary = ss.call("cast", skill_id)
+	if not bool(res.get("ok", false)):
+		_show_skill_reason(str(res.get("reason", "")))
+		return res
+	var row: Dictionary = ss.call("row", skill_id)
+	var is_ult := str(row.get("kind", "")) == "ultimate"
+	var mult: float = float(res.get("mult", 1.0))
+	var origin := Vector2.ZERO
+	var dir := Vector2.RIGHT
+	if _player is Node2D:
+		origin = (_player as Node2D).global_position
+		var facing: Variant = _player.get("_facing") if _player != null else null
+		if facing is Vector2 and (facing as Vector2).length() > 0.001:
+			dir = facing as Vector2
+	var reach := 260.0 if is_ult else 170.0
+	var arc_cos: float = cos(deg_to_rad(ATTACK_ARC_DEG + 20.0))
+	for enemy in _enemies.duplicate():
+		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
+			continue
+		if not is_ult:
+			var to_e: Vector2 = enemy.global_position - origin
+			var dist: float = to_e.length()
+			if dist > reach + float(enemy.body_radius):
+				continue
+			var in_arc: bool = dist <= float(enemy.body_radius) + 30.0
+			if not in_arc:
+				in_arc = dir.dot(to_e / dist) >= arc_cos
+			if not in_arc:
+				continue
+		var value: int = _skill_damage(enemy, mult)
+		var was_alive: bool = not enemy.dead
+		enemy.take_damage(value, origin)
+		_spawn_hit_fx(enemy.global_position, dir, enemy.body_radius, false, enemy.is_boss, float(enemy.defense))
+		if is_ult:
+			_shake(0.22, 5.0)
+			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "大招 %d" % value, Color("#E8C36A"), 18, 1.0, true)
+		else:
+			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-8.0, 8.0)), "%d" % value, Color("#F4EFE2"), 14, 0.78, false)
+		if was_alive and enemy.dead:
+			pass
+	return res
+
+
+## 技能伤害结算：走 M4-7 统一公式 CombatFormula（攻击 × 技能倍率 × 减伤 × 等级压制 × 暴击 × 克制 × extra）。
+func _skill_damage(enemy, mult: float) -> int:
+	var crit_chance: float
+	if _player != null and _player.has_method("get_crit_chance"):
+		crit_chance = clampf(float(_player.get_crit_chance()) / 100.0, 0.0, 1.0)
+	else:
+		crit_chance = clampf(GameState.current_crit_rate(), 0.0, 1.0)
+	var wine_mult: float = WineEffects.get_damage_multiplier(enemy.tags)
+	var talent_mult := 1.0
+	if GameState.get("talent_system") != null:
+		talent_mult = GameState.talent_system.dynamic_attack_mult(enemy)
+	var res: Dictionary = CombatFormula.calc_player_hit(
+		float(GameState.attack), GameState.level, float(enemy.defense), int(enemy.level),
+		crit_chance, GameState.crit_dmg,
+		{
+			"skill_mult": mult,
+			"weak_wine_id": enemy.weak_wine,
+			"active_wine_id": WineEffects.active_wine_id(),
+			"target_tags": enemy.tags,
+			"attacker_tags": WineEffects.active_tags(),
+			"extra_mult": wine_mult * talent_mult,
+		})
+	return int(res.damage)
+
+
+func _show_skill_reason(reason: String) -> void:
+	if reason == "" or _player == null or not is_instance_valid(_player) or not (_player is Node2D):
+		return
+	_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -40.0), reason, Color("#E8834A"), 12, 0.8, false)
+
+
 func _on_enemy_attack_landed(enemy) -> void:
 	if not _active or _finishing:
 		return
@@ -882,6 +1013,10 @@ func _clear_battle() -> void:
 	_shake_strength = 0.0
 	_phase_flash = 0.0
 	_burn_tick_timer = 0.0
+	# M4-5：脱战/战斗结束清空技能冷却与酒引
+	var _ss: Variant = _skill_system()
+	if _ss != null:
+		_ss.call("reset_battle")
 	if _battle_label_layer != null:
 		_battle_label_layer.visible = false
 	if _cam != null and is_instance_valid(_cam):

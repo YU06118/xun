@@ -69,6 +69,7 @@ func _run() -> void:
 
 	var snap := g.to_dict()
 	var g2 := Farming.new(false, 2)
+	g2.set_crop_table(_rows())
 	g2.from_dict(snap)
 	_check(int(g2.get_state().get("plot_count", 0)) == 6, "roundtrip_plot_count")
 	_check(str(g2.get_plot(0).get("crop_id", "")) == "crop_b", "roundtrip_plot_crop")

@@ -52,12 +52,14 @@ func _run() -> void:
 
 	var f2 := Fishing.new(false, 42)
 	f2.set_fish_table(samples)
+	f2.start_cast()
 	_to_bite(f2)
 	_check(f2.hook_fish(""), "hook_in_window")
 	_check(not f2.hook_fish(""), "hook_twice_rejected")
 
 	var f3 := Fishing.new(false, 42)
 	f3.set_fish_table(samples)
+	f3.start_cast()
 	_to_bite(f3)
 	for i in range(10):
 		f3.tick(0.2)
@@ -65,6 +67,7 @@ func _run() -> void:
 
 	var good := Fishing.new(false, 7)
 	good.set_fish_table([samples[0]])
+	good.start_cast()
 	_to_bite(good)
 	_check(good.hook_fish("test_common"), "good_hook")
 	var ticks := 0
@@ -80,7 +83,7 @@ func _run() -> void:
 		good.tick(0.2)
 		ticks += 1
 	_check(caught, "good_play_catches")
-	_check(caught and ticks > 0 and ticks <= 20, "good_play_ticks_5_20")
+	_check(caught and ticks >= 5 and ticks <= 20, "good_play_ticks_5_20")
 	var caught_state := good.get_state()
 	var catch_data: Dictionary = caught_state.get("last_catch", {})
 	_check(str(catch_data.get("fish_id", "")) == "test_common", "catch_reward_fish_id")
@@ -88,6 +91,7 @@ func _run() -> void:
 
 	var bad := Fishing.new(false, 9)
 	bad.set_fish_table([samples[1]])
+	bad.start_cast()
 	_to_bite(bad)
 	_check(bad.hook_fish("test_strong"), "strong_hook")
 	bad.set_reeling(true)

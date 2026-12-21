@@ -201,7 +201,13 @@ func to_dict() -> Dictionary:
 	var snapshot: Array = []
 	for p in _plots:
 		snapshot.append((p as Dictionary).duplicate(true))
-	return {"day": _day, "plot_count": _plot_count, "plots": snapshot, "seeds": _seeds.duplicate(true)}
+	return {
+		"day": _day,
+		"plot_count": _plot_count,
+		"plots": snapshot,
+		"seeds": _seeds.duplicate(true),
+		"crop_table": _crop_table.duplicate(true),
+	}
 
 func from_dict(data: Dictionary) -> void:
 	if data.is_empty():
@@ -209,6 +215,10 @@ func from_dict(data: Dictionary) -> void:
 	_day = maxi(1, MiniUtil.to_int(data.get("day", _day), _day))
 	if data.has("plot_count"):
 		_plot_count = clampi(MiniUtil.to_int(data.get("plot_count", _plot_count), _plot_count), 1, 99)
+	if data.has("crop_table") and data["crop_table"] is Array:
+		_crop_table = _normalize_rows(data["crop_table"] as Array)
+	if _crop_table.is_empty():
+		_crop_table = _normalize_rows(MiniUtil.load_csv(CSV_PATH))
 	if data.has("plots") and data["plots"] is Array:
 		var src: Array = data["plots"] as Array
 		_plots = []
@@ -216,15 +226,12 @@ func from_dict(data: Dictionary) -> void:
 			if i < src.size() and src[i] is Dictionary:
 				var p: Dictionary = src[i] as Dictionary
 				var crop_id := str(p.get("crop_id", ""))
-				if crop_id != "" and _find_crop(crop_id).is_empty():
-					_plots.append(_empty_plot())
-				else:
-					_plots.append({
-						"crop_id": crop_id,
-						"growth": maxi(0, MiniUtil.to_int(p.get("growth", 0), 0)),
-						"water_count": maxi(0, MiniUtil.to_int(p.get("water_count", 0), 0)),
-						"ready": bool(p.get("ready", false)),
-					})
+				_plots.append({
+					"crop_id": crop_id,
+					"growth": maxi(0, MiniUtil.to_int(p.get("growth", 0), 0)),
+					"water_count": maxi(0, MiniUtil.to_int(p.get("water_count", 0), 0)),
+					"ready": bool(p.get("ready", false)),
+				})
 			else:
 				_plots.append(_empty_plot())
 	if data.has("seeds") and data["seeds"] is Dictionary:

@@ -55,7 +55,7 @@ var dice := Dice.new(true, 12345)
 | `harvest(plot_index)` | `Dictionary` | 仅成熟可收，`items` 为 `{crop_id: yield_qty}`，收获后地块清空 |
 | `get_plot(i)` / `get_state()` | `Dictionary` / `Dictionary` | 地块快照含 `crop_id / growth / water_count / ready` |
 | `required_days(plot_index)` | `int` | 当前所需天数（已扣除浇水加成） |
-| `to_dict()` / `from_dict(data)` | `Dictionary` / `void` | 缺字段/错类型容错 |
+| `to_dict()` / `from_dict(data)` | `Dictionary` / `void` | 缺字段/错类型容错；`to_dict()` 带 `crop_table` 快照，读档先恢复快照表，快照与内存表均空时兜底加载 CSV，未知作物地块原样保留不清空 |
 
 ### 2.3 liar_dice.gd
 
@@ -91,7 +91,7 @@ var dice := Dice.new(true, 12345)
 | 模块 | 主线需传入 | 主线需保存（模块 `to_dict()` 输出） |
 | --- | --- | --- |
 | fishing | `rng_seed`、当前 `bait_id`（可选）、每帧 `delta`、玩家收线输入 | `phase/fish_id/progress/tension/stamina/is_struggling/reeling/wait_elapsed/wait_needed/bite_window/hook_time/struggle_cycle/bait_id/last_catch/escape_reason/rng_seed/rng_state` |
-| farming | `plot_count`（默认 6）、作物种子发放、游戏天数推进调用 `advance_day` | `day/plot_count/plots[{crop_id,growth,water_count,ready}]/seeds` |
+| farming | `plot_count`（默认 6）、作物种子发放、游戏天数推进调用 `advance_day` | `day/plot_count/plots[{crop_id,growth,water_count,ready}]/seeds/crop_table` |
 | liar_dice | `rng_seed`、`player_coins`、`npc_id`、`bet_coins`、`mode`、玩家喊骰/开骰输入 | `player_coins/debt/interest_wines_owed/losses/wins/npc_coins/rng_seed/rng_state/default_mode/last_result` |
 
 ## 5. 与 GameState.to_dict/from_dict 的字段映射建议

@@ -242,6 +242,8 @@ func recalc(gs: Node) -> Dictionary:
 	var crit_p := _points(gs, "暴击")
 	var dodge_p := _points(gs, "闪避")
 
+	var old_max_hp: float = gs.max_hp
+	var old_max_mp: float = gs.max_mp
 	gs.max_hp = _num(base.get("hp", 0.0), 0.0) + hp_p * attr_per_point("生命")
 	gs.max_mp = rule("base_mp", 100.0) + mp_p * attr_per_point("灵力")
 	gs.attack = _num(base.get("atk", 0.0), 0.0) + atk_p * attr_per_point("攻击")
@@ -254,6 +256,11 @@ func recalc(gs: Node) -> Dictionary:
 
 	gs.hp = clampf(float(gs.hp), 0.0, gs.max_hp)
 	gs.mp = clampf(float(gs.mp), 0.0, gs.max_mp)
+	# 上限提升且当前值原本已满，当前值随上限补满；半血/读档保留现状并夹取
+	if gs.max_hp > old_max_hp and gs.hp >= old_max_hp - 0.001:
+		gs.hp = gs.max_hp
+	if gs.max_mp > old_max_mp and gs.mp >= old_max_mp - 0.001:
+		gs.mp = gs.max_mp
 	gs.hp_changed.emit(gs.hp, gs.max_hp)
 	gs.mp_changed.emit(gs.mp, gs.max_mp)
 	return {
@@ -288,8 +295,8 @@ func insight_breakthrough_bonus(gs: Node) -> float:
 	return clampf(float(_points(gs, "悟性")) * attr_per_point("悟性"), 0.0, attr_cap("悟性"))
 
 
-## 暴伤上限：基础 250%，封顶 400%（§6.7 行868）。本模块只给封顶口径，M4-7 伤害结算复用；
-## 装备/天赋对暴伤上限的加成未接入，故返回封顶值。
+## 暴伤上限：基础 250%，封顶 400%（§6.7 行868，规则键 crit_dmg_cap=4.0）。
+## 本模块只给封顶口径，M4-7 伤害结算复用；装备/天赋对暴伤上限的加成未接入。
 func crit_damage_cap() -> float:
 	return rule("crit_dmg_cap", 4.0)
 

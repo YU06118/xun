@@ -620,11 +620,13 @@ func _build_attr_allocation(gs: Node, free_points: int) -> void:
 	wash_btn.disabled = (st == null) or st.allocated_total(gs) <= 0
 	wash_btn.pressed.connect(_on_wash_pressed)
 	head.add_child(wash_btn)
-	var give_btn := UiTheme.make_button(DataTables.t("attr.give_dan", "授予洗尘丹（调试）"), 17)
-	give_btn.name = "GiveDanButton"
-	give_btn.custom_minimum_size = Vector2(190, 40)
-	give_btn.pressed.connect(_on_give_dan_pressed)
-	head.add_child(give_btn)
+	# 调试授丹入口：默认隐藏，仅 GameState.show_debug_actions 开启时显示（探针/测试开启）
+	if gs != null and gs.show_debug_actions:
+		var give_btn := UiTheme.make_button(DataTables.t("attr.give_dan", "授予洗尘丹（调试）"), 17)
+		give_btn.name = "GiveDanButton"
+		give_btn.custom_minimum_size = Vector2(190, 40)
+		give_btn.pressed.connect(_on_give_dan_pressed)
+		head.add_child(give_btn)
 
 	if st == null:
 		_body_label("（属性规则表未加载）", 19, UiTheme.MIST)
@@ -672,8 +674,13 @@ func _build_attr_row(gs: Node, st: StatsSystem, cn: String, free_points: int, al
 	var points: int = int(gs.attrs.get(cn, 0)) if gs != null else 0
 	var info: String
 	if allocatable:
-		info = "当前 %s　每点 %s　加点 %d / %s" % [
-			_attr_current_text(gs, cn, unit), _fmt_per_point(per, unit), points, _fmt_cap(cap, unit)]
+		if unit == "point":
+			# 点数型无比例/层数上限，999999 为表内占位，界面不甩出上限
+			info = "当前 %s　每点 %s　加点 %d" % [
+				_attr_current_text(gs, cn, unit), _fmt_per_point(per, unit), points]
+		else:
+			info = "当前 %s　每点 %s　加点 %d / %s" % [
+				_attr_current_text(gs, cn, unit), _fmt_per_point(per, unit), points, _fmt_cap(cap, unit)]
 	else:
 		info = "当前 %s　每点 %s　上限 %s" % [
 			_attr_current_text(gs, cn, unit), _fmt_per_point(per, unit), _fmt_cap(cap, unit)]

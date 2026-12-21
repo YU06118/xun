@@ -113,8 +113,8 @@
 ```
 monsters 40 | bosses 8 | wines 10 | skills 56 | realms 7 | areas 8 | talents 10 | achievements 42
 rules 41（基础 32 + 隐藏 8 + 伪造 1） | penalties 8 | quests 9 | dialogues 11 | npcs 5 | notes 4
-attrs 15 | stats_rules 11
-合计 285 行，16 张表；Python 校验 0 错误 0 警告；Godot headless 校验 0 错误。
+attrs 15 | stats_rules 12
+合计 286 行，16 张表；Python 校验 0 错误 0 警告；Godot headless 校验 0 错误。
 ```
 
 ## 7. M4-2 属性体系表（2026-12-21 补）
@@ -152,7 +152,7 @@ attrs 15 | stats_rules 11
 | luck | 气运 | special | +0.3% | 20% |
 | charm | 魅力 | special | +0.5% | 10% |
 
-### 7.2 `data/numbers/stats_rules.csv`（11 行）
+### 7.2 `data/numbers/stats_rules.csv`（12 行）
 
 列：`key, value, desc`。规则键由 `StatsSystem.rule(key, fallback)` 读取，脚本不写死规则数值。
 
@@ -169,6 +169,7 @@ attrs 15 | stats_rules 11
 | dodge_base | 0.0 | 闪避基础概率（表 41 行 769） |
 | base_speed | 220 | 未加点基础速度（计划书未写死，首版默认） |
 | base_mp | 100 | 未加点基础灵力（计划书未写死，首版默认） |
+| crit_dmg_cap | 4.0 | 暴伤封顶倍率（§6.7 行 868；基础 250%、封顶 400%） |
 
 减伤率公式：`减伤率 = 防御 /（防御 + 同级标准防御 × 3）`，夹到 75% 上限；防御或标准防御为 0 时返回 0。
-暴伤封顶口径（基础 250%、封顶 400%，§6.7 行 868）暂由 `crit_damage_cap()` 回落默认 4.0；该键尚未登记进本表，归 M4-7 接入时补齐。
+暴伤封顶取规则键 `crit_dmg_cap=4.0`（400%）；装备/天赋对暴伤上限的加成未接入，归 M4-7。

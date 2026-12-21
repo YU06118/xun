@@ -62,6 +62,8 @@ func _run() -> void:
 	_test_total_points_at_60()
 	_test_reuse_accessors()
 	_test_reject_unknown_and_invalid()
+	_test_levelup_keeps_allocation()
+	_test_breakthrough_keeps_allocation()
 
 
 ## 1. 初始自由点 10，十五项属性键在位且为 0（§6.3 行779）
@@ -126,11 +128,12 @@ func _test_allocate() -> void:
 	_check("攻击 attrs 记 3", int(gs.attrs.get("攻击", 0)) == 3)
 	var expect_atk: float = float(base["atk"]) + 3.0 * gs.stats_system.attr_per_point("攻击")
 	_check("最终攻击=基准+加点", absf(float(gs.attack) - expect_atk) < 0.01)
-	# 生命加点抬高生命上限
+	# 生命加点抬高生命上限；上限提升时当前生命跟随补满，不出现 3000/3100 半血观感
 	var hp_before: float = float(gs.max_hp)
 	var res_hp: Dictionary = gs.stats_system.allocate(gs, "生命", 2)
 	_check("加生命 2 点成功", bool(res_hp.get("ok", false)))
 	_check("生命上限随加点抬高", float(gs.max_hp) > hp_before)
+	_check("加点后当前生命补到新上限", absf(float(gs.hp) - float(gs.max_hp)) < 0.01)
 
 
 ## 6. 点数不足拒绝：状态不变
@@ -333,3 +336,49 @@ func _test_reject_unknown_and_invalid() -> void:
 	# 拒绝后状态不变
 	_check("拒绝后点数仍为 10", int(gs.attr_points) == 10)
 	_check("拒绝后攻击加点 0", int(gs.attrs.get("攻击", 0)) == 0)
+
+
+## 19. 升级同会话保留加点：升 1 级 / 跨多级连升后攻击、生命上限叠入加点；读档往返一致
+func _test_levelup_keeps_allocation() -> void:
+	var gs := _fresh_gs()
+	gs.stats_system.allocate(gs, "攻击", 3)
+	gs.stats_system.allocate(gs, "生命", 2)
+	# 升 1 级（一酌每级经验 ≈133，150 经验只到 2 级）
+	gs.add_exp(150)
+	_check("升 1 级后等级 2", int(gs.level) == 2)
+	var base2: Dictionary = gs.base_attrs()
+	var expect_atk: float = float(base2["atk"]) + 3.0 * gs.stats_system.attr_per_point("攻击")
+	var expect_hp: float = float(base2["hp"]) + 2.0 * gs.stats_system.attr_per_point("生命")
+	_check("升级后攻击保留 3 点加点", absf(float(gs.attack) - expect_atk) < 0.01)
+	_check("升级后生命上限保留 2 点加点", absf(float(gs.max_hp) - expect_hp) < 0.01)
+	# 跨多级连升到本境封顶
+	gs.add_exp(999999)
+	var base_cap: Dictionary = gs.base_attrs()
+	expect_atk = float(base_cap["atk"]) + 3.0 * gs.stats_system.attr_per_point("攻击")
+	expect_hp = float(base_cap["hp"]) + 2.0 * gs.stats_system.attr_per_point("生命")
+	_check("连升封顶后攻击仍保留加点", absf(float(gs.attack) - expect_atk) < 0.01)
+	_check("连升封顶后生命上限仍保留加点", absf(float(gs.max_hp) - expect_hp) < 0.01)
+	# 读档往返一致
+	var d: Dictionary = gs.to_dict()
+	var gs2 := _fresh_gs()
+	gs2.from_dict(d)
+	_check("读档后攻击加点一致", absf(float(gs2.attack) - expect_atk) < 0.01)
+	_check("读档后生命上限加点一致", absf(float(gs2.max_hp) - expect_hp) < 0.01)
+
+
+## 20. 突破后保留加点：一酌封顶突破到两盏，攻击/生命上限叠入加点，不掉回基准
+func _test_breakthrough_keeps_allocation() -> void:
+	var gs := _fresh_gs()
+	gs.add_exp(999999)
+	_check("经验喂满到一酌 9 级", int(gs.level) == 9)
+	gs.stats_system.allocate(gs, "攻击", 3)
+	var pre_atk: float = float(gs.attack)
+	var pre_hp: float = float(gs.max_hp)
+	var res: Dictionary = gs.apply_breakthrough()
+	_check("占位突破成功", bool(res.get("ok", false)))
+	_check("突破后落到两盏 10 级", str(gs.realm) == "两盏" and int(gs.level) == 10)
+	var base10: Dictionary = gs.base_attrs()
+	var expect_atk: float = float(base10["atk"]) + 3.0 * gs.stats_system.attr_per_point("攻击")
+	_check("突破后攻击保留 3 点加点", absf(float(gs.attack) - expect_atk) < 0.01)
+	_check("突破后攻击不低于突破前", float(gs.attack) >= pre_atk - 0.01)
+	_check("突破后生命上限不低于突破前", float(gs.max_hp) >= pre_hp - 0.01)

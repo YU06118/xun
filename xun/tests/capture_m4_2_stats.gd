@@ -52,6 +52,8 @@ func _step() -> void:
 		"world_settle":
 			if _stage_frame >= 25:
 				var gs := root.get_node_or_null("GameState")
+				# 探针开启调试授丹入口；正式画面默认关闭
+				gs.show_debug_actions = true
 				_base_max_hp = float(gs.max_hp)
 				_base_max_mp = float(gs.max_mp)
 				print("STEP[world] state=%d level=%d free_points=%d hp=%d/%d mp=%d/%d" % [
@@ -99,6 +101,21 @@ func _step() -> void:
 				_check("生命加点记 3", int(gs.attrs.get("生命", 0)) == 3)
 				_dump("after_allocate")
 				_capture("03_after_allocate")
+				_next("levelup_check")
+		"levelup_check":
+			# J1/J2：加点后升 1 级，攻击/生命上限保留加点部分（同会话不丢）
+			var gs := root.get_node_or_null("GameState")
+			if _stage_frame == 2:
+				gs.add_exp(300)
+			if _stage_frame >= 12:
+				var base: Dictionary = gs.base_attrs()
+				var expect_hp: float = float(base["hp"]) + 3.0 * gs.stats_system.attr_per_point("生命")
+				var expect_atk: float = float(base["atk"])
+				print("STEP[levelup] level=%d 生命=%d/%d 攻击=%d 基准生命=%d 基准攻击=%d" % [
+					int(gs.level), gs.hp, gs.max_hp, gs.attack, base["hp"], base["atk"]])
+				_check("升级后生命上限保留 3 点加点", absf(float(gs.max_hp) - expect_hp) < 0.01)
+				_check("升级后攻击保留基准（无攻击加点）", absf(float(gs.attack) - expect_atk) < 0.01)
+				_capture("03b_after_levelup")
 				_next("grant_dan")
 		"grant_dan":
 			if _stage_frame == 2:
@@ -117,12 +134,14 @@ func _step() -> void:
 				_click_named("WashButton")
 			if _stage_frame >= 14:
 				var gs := root.get_node_or_null("GameState")
-				print("STEP[wash] 可用点=%d 生命=%d/%d 洗尘丹=%d 生命加点=%d" % [
+				var base_w: Dictionary = gs.base_attrs()
+				var expect_points: int = gs.stats_system.expected_granted(int(gs.level))
+				print("STEP[wash] 可用点=%d 生命=%d/%d 洗尘丹=%d 生命加点=%d 基准生命=%d" % [
 					int(gs.attr_points), gs.hp, gs.max_hp, gs.consumable_count("xichen_dan"),
-					int(gs.attrs.get("生命", 0))])
-				_check("洗后可用点回 10", int(gs.attr_points) == 10)
+					int(gs.attrs.get("生命", 0)), base_w["hp"]])
+				_check("洗后可用点=当前等级应发口径", int(gs.attr_points) == expect_points)
 				_check("洗后生命加点清零", int(gs.attrs.get("生命", 0)) == 0)
-				_check("洗后生命上限回到基准", absf(float(gs.max_hp) - _base_max_hp) < 0.01)
+				_check("洗后生命上限回到当前等级基准", absf(float(gs.max_hp) - float(base_w["hp"])) < 0.01)
 				_check("洗后洗尘丹扣 1", gs.consumable_count("xichen_dan") == 0)
 				_dump("after_wash")
 				_capture("04_after_wash")
@@ -142,10 +161,11 @@ func _step() -> void:
 				_click_named("Alloc_hp")
 			if _stage_frame >= 24:
 				var gs := root.get_node_or_null("GameState")
+				var expect_points: int = gs.stats_system.expected_granted(int(gs.level)) - 2
 				print("STEP[reallocate] 可用点=%d 生命加点=%d 洗尘丹=%d" % [
 					int(gs.attr_points), int(gs.attrs.get("生命", 0)), gs.consumable_count("xichen_dan")])
 				_check("再用丹后重分两点", int(gs.attrs.get("生命", 0)) == 2)
-				_check("重分后可用点 8", int(gs.attr_points) == 8)
+				_check("重分后可用点=应发口径减 2", int(gs.attr_points) == expect_points)
 				_capture("05_reallocate")
 				_next("bottom")
 		"bottom":

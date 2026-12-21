@@ -79,6 +79,8 @@ var attr_points: int = 10
 var attrs: Dictionary = {}
 ## 消耗品库存：item_id -> 数量（type=consumable 初始库存读 starting_inventory.csv；M4-2 最小实现）
 var consumables: Dictionary = {}
+## 调试开关，默认关闭；面板「授予洗尘丹（调试）」按钮仅在开启时显示，不写存档
+var show_debug_actions: bool = false
 var talents: Array = []
 var equipment: Dictionary = {}
 var flags: Dictionary = {}
@@ -97,6 +99,7 @@ func _ready() -> void:
 	realm_system.level_changed.connect(func(lv: int): level_changed.emit(lv))
 	realm_system.level_changed.connect(_on_realm_level_changed)
 	realm_system.realm_changed.connect(func(rm: String): realm_changed.emit(rm))
+	realm_system.realm_changed.connect(_on_realm_changed)
 	realm_system.refresh_base_stats(self)
 	# M4-2：属性体系系统；初始化 15 项属性为 0 并按境界基准 + 加点重算最终三围
 	stats_system = StatsSystem.new(self, dt)
@@ -384,11 +387,18 @@ func consume_consumable(id: String) -> bool:
 	return true
 
 
-## M4-1 升级回执：按新旧等级差额补发属性点；读档/突破不走这里，避免重复发放
+## M4-1 升级回执：按新旧等级差额补发属性点，再按基准 + 加点重算三围（加点加成不在同会话丢失）；读档/突破不走这里，避免重复发放
 func _on_realm_level_changed(new_level: int) -> void:
 	if stats_system != null:
 		stats_system.on_level_up(self, _sync_level, new_level)
+		stats_system.recalc(self)
 	_sync_level = new_level
+
+
+## 突破回执：切换境界、等级落到新境下限后，重算基准 + 加点，保留已分配加成
+func _on_realm_changed(_realm: String) -> void:
+	if stats_system != null:
+		stats_system.recalc(self)
 
 
 ## 存档：已知字段全部序列化

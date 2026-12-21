@@ -83,3 +83,4 @@ attr.group_base,基础属性
 attr.group_adv,进阶属性
 attr.group_special,特色属性
 attr.give_dan,授予洗尘丹（调试）
+rulebook.rules_summary,本区规矩 · 共 {total} 条 · 已收录 {collected} 条

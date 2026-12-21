@@ -15,8 +15,8 @@ const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
 const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 
 const AREA_ID := "area_01"
-const FIRST_QUEST_ID := "q1_01"
-const SECOND_QUEST_ID := "q1_02"
+const FIRST_QUEST_ID := "q1_main"
+const SECOND_QUEST_ID := "q2_side"
 const SHRINE_HINT := "土地庙·上香：生命与灵力回满，报应暗记已消，已自动存档"
 const WINE_VIOLATION_RULE := "R1-03"
 const SYSTEM_LINE_START := "喂，醒醒。老子在你酒葫芦里。先别问名字，走两步，我看看你腿还在不在。"
@@ -130,8 +130,8 @@ func _connect_signals() -> void:
 
 	# 系统事件
 	QuestManager.quest_completed.connect(Callable(self, "_on_quest_completed"))
-	RuleManager.retribution_triggered.connect(Callable(self, "_on_retribution_triggered"))
-	RuleManager.retribution_cleared.connect(Callable(self, "_on_retribution_cleared"))
+	RuleManager.mark_added.connect(Callable(self, "_on_mark_added"))
+	RuleManager.marks_cleared.connect(Callable(self, "_on_marks_cleared"))
 
 
 # ——————————————————————————————— 状态切换 ———————————————————————————————
@@ -285,6 +285,11 @@ func _on_drink_wine_requested(wine_id: String) -> void:
 	_hud.call("refresh")
 
 	# 酒糟池的酒属“村里的东西”：饮用即触发 R1-03 判定，叠上报应暗记
+	_report_wine_violation()
+
+
+## 两条饮酒路径（酒池信号 / 快捷栏槽位）统一收口：R1-03 村里的东西入账暗记。
+func _report_wine_violation() -> void:
 	if RuleManager.report_violation(WINE_VIOLATION_RULE):
 		if not _first_wine_shown:
 			_first_wine_shown = true
@@ -456,6 +461,8 @@ func _settle_slot_drink(wine_id: String, player: Node, slot: int) -> void:
 		GameState.set_slot_cooldown(slot, cd)
 	_hud.call("show_toast", "饮下「%s」：%s" % [wine_name, str(row.get("desc", ""))], 3.5)
 	_hud.call("refresh")
+	# 与酒池路径统一收口：R1-03 村里的东西饮酒入账报应暗记（P1-②）
+	_report_wine_violation()
 
 
 # ——————————————————————————————— 战斗 ———————————————————————————————
@@ -516,9 +523,22 @@ func _spawn_position() -> Vector2:
 # ——————————————————————————————— 任务 / 规则事件 ———————————————————————————————
 
 func _on_quest_completed(quest_id: String) -> void:
-	var row: Dictionary = DataTables.get_row("quests", quest_id, "quest_id")
+	var row: Dictionary = DataTables.get_row("quests", quest_id, "id")
 	var title: String = str(row.get("title", quest_id))
-	_hud.call("show_toast", "任务完成：%s" % title, 3.5)
+	var reward: Dictionary = QuestManager.claim_reward(quest_id)
+	var reward_text: String = ""
+	if bool(reward.get("ok", false)):
+		var parsed: Dictionary = reward.get("reward", {})
+		var parts: Array = []
+		if int(parsed.get("money", 0)) > 0:
+			parts.append("浮生钱 +%d" % int(parsed["money"]))
+		if int(parsed.get("exp", 0)) > 0:
+			parts.append("经验 +%d" % int(parsed["exp"]))
+		for text in parsed.get("texts", []):
+			if str(text) != "":
+				parts.append(str(text))
+		reward_text = "（奖励：%s）" % "、".join(parts) if not parts.is_empty() else ""
+	_hud.call("show_toast", "任务完成：%s%s" % [title, reward_text], 3.5)
 	if quest_id == FIRST_QUEST_ID:
 		# 本场战斗的 battle_won 事件会先于新任务生效不被计入（QA-05）：延后到本帧结束再接取
 		call_deferred("_accept_second_quest")
@@ -526,26 +546,25 @@ func _on_quest_completed(quest_id: String) -> void:
 
 func _accept_second_quest() -> void:
 	if QuestManager.accept(SECOND_QUEST_ID):
-		_hud.call("show_toast", "接到新任务：酒糟池底", 3.0)
+		_hud.call("show_toast", "接到新任务：阿寿捉迷藏", 3.0)
 
 
-func _on_retribution_triggered(_penalty_id: String, text: String) -> void:
+func _on_mark_added(rule_id: String, _due_sec: float) -> void:
 	if _state == State.WORLD or _state == State.BATTLE:
-		_hud.call("show_system_line", "……该来的来了。报应·%s。" % str(text), 3.5)
+		var row: Dictionary = DataTables.get_row("rules", rule_id, "rule_id")
+		var text: String = str(row.get("text", rule_id))
+		_hud.call("show_system_line", "……该来的来了。规矩犯了：%s" % text, 3.5)
 	_hud.call("refresh")
 
 
-func _on_retribution_cleared(_reason: String) -> void:
+func _on_marks_cleared() -> void:
 	# 土地庙消账（含已爆发的失魂态）：刷新 HUD 角标；灰屏/倍率由 RuleManager 状态驱动
 	_hud.call("refresh")
 
 
 func _ensure_tracked_quest() -> void:
-	if QuestManager.tracked_quest_id != "":
-		return
-	for quest_id in QuestManager.active_quests.keys():
-		QuestManager.track(quest_id)
-		return
+	# 追踪条目由 QuestManager.get_tracker_text 按首个进行中任务派生，读档后无需手动指定。
+	pass
 
 
 # ——————————————————————————————— 暂停菜单 ———————————————————————————————

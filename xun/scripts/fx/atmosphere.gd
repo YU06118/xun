@@ -205,7 +205,7 @@ func get_state_snapshot() -> Dictionary:
 		"edge": _edge_shown,
 		"filter_scale": _filter_scale,
 		"filter_base": _filter_base,
-		"raw_intoxication": _raw_intox,
+		"raw_intox": _raw_intox,
 		"raw_retribution": _raw_retrib,
 		"raw_soul_loss": _raw_soul_loss,
 		"raw_hp_ratio": _raw_hp_ratio,

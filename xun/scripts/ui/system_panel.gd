@@ -306,8 +306,7 @@ func _connect_signals() -> void:
 	if rm != null:
 		_connect_node_signal(rm, "rule_collected", Callable(self, "_on_generic_signal"))
 		_connect_node_signal(rm, "marks_cleared", Callable(self, "_on_generic_signal"))
-		_connect_node_signal(rm, "retribution_cleared", Callable(self, "_on_generic_signal"))
-		_connect_node_signal(rm, "retribution_triggered", Callable(self, "_on_generic_signal"))
+		_connect_node_signal(rm, "mark_added", Callable(self, "_on_generic_signal"))
 
 
 func _connect_node_signal(node: Node, sig: String, handler: Callable) -> void:
@@ -336,7 +335,7 @@ func _on_mark_changed(_rule_id: Variant = null, _mark: Variant = null) -> void:
 
 
 func _process(delta: float) -> void:
-	# 节流重绘：GameState 醉意消退会每帧发 intoxication_changed，不能每帧重建整页节点。
+	# 节流重绘：GameState 醉意消退会每帧发 intox_changed，不能每帧重建整页节点。
 	if _is_open and _dirty and not _rebuilding:
 		_rebuild_cooldown -= delta
 		if _rebuild_cooldown <= 0.0:
@@ -488,7 +487,7 @@ func _build_attr_tab() -> void:
 		["姓名", name_text],
 		["境界", realm_text],
 		["等级", "Lv.%d" % level],
-		["经验", exp_text],
+		["本级经验", exp_text],
 		["生命", hp_text],
 		["灵力", mp_text],
 		["醉意", "%d（%s）" % [int(round(intox)), intox_tier_name]],
@@ -630,126 +629,55 @@ func _realm_name_for_level(level: int) -> String:
 func _build_quest_tab() -> void:
 	var qm := get_node_or_null("/root/QuestManager")
 	_section_title("当前追踪任务")
-	var quest: Dictionary = {}
-	if qm != null:
-		var qv: Variant = qm.call("get_tracked_quest")
-		if qv is Dictionary:
-			quest = qv
-	if quest.is_empty():
+	var tracker_text: String = qm.call("get_tracker_text") if qm != null else ""
+	if tracker_text == "":
 		_body_label("（暂无追踪任务——去村里和菸劇说说话，接点活儿。）", 20, UiTheme.MIST)
 	else:
-		_add_quest_card(quest, true)
+		_body_label(tracker_text, 21, UiTheme.GOLD_BRIGHT)
 
 	# 进行中的任务
 	_section_title("进行中的任务", UiTheme.TEAL)
-	var active: Dictionary = {}
-	if qm != null:
-		var av: Variant = qm.get("active_quests")
-		if av is Dictionary:
-			active = av
+	var active: Array = qm.call("get_active") if qm != null else []
 	if active.is_empty():
 		_body_label("（没有进行中的任务）", 20, UiTheme.MIST)
 	else:
-		for quest_id in active.keys():
-			var qid: String = str(quest_id)
-			var row: Dictionary = _get_row("quests", qid, "id")
-			if row.is_empty():
-				continue
-			var tracked_flag: bool = qm != null and str(qm.get("tracked_quest_id")) == qid
+		for quest in active:
+			var qid: String = str(quest.get("id", ""))
+			var title: String = str(quest.get("title", qid))
+			var steps: Array = quest.get("steps_list", [])
+			var step: int = _to_int(quest.get("step", 0), 0)
+			var type_id: String = qm.call("quest_type", qid)
 			var line := HBoxContainer.new()
 			line.add_theme_constant_override("separation", 12)
 			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_content.add_child(line)
-			var title_text: String = "%s　%s" % [str(row.get("title", qid)), "[追踪中]" if tracked_flag else ""]
-			var tl := UiTheme.make_label(title_text, 21, UiTheme.GOLD if tracked_flag else UiTheme.MOON)
+			var title_text: String = "%s　%s（%d/%d）" % [title, str(QUEST_TYPE_NAMES.get(type_id, "任务")), step, steps.size()]
+			var tl := UiTheme.make_label(title_text, 21, UiTheme.MOON)
 			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			line.add_child(tl)
-			if not tracked_flag and qm != null:
-				var track_btn := UiTheme.make_button("追踪", 18)
-				track_btn.custom_minimum_size = Vector2(96, 38)
-				track_btn.pressed.connect(_on_track_pressed.bind(qid))
-				line.add_child(track_btn)
+			# 目标步骤
+			for i in range(steps.size()):
+				var step_text: String = str(steps[i])
+				if step_text == "":
+					continue
+				var done: bool = i < step
+				var obj_text: String = ("✓　%s" if done else "○　%s") % step_text
+				var ol := UiTheme.make_label(obj_text, 19, Color(UiTheme.MIST, 0.85) if done else UiTheme.MIST)
+				ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				_content.add_child(ol)
 
 	# 已完成
-	if qm != null:
-		var cv: Variant = qm.get("completed_quests")
-		if cv is Array and not (cv as Array).is_empty():
-			_section_title("已完成", UiTheme.MIST)
-			for cid in (cv as Array):
-				var cq: String = str(cid)
-				var crow: Dictionary = _get_row("quests", cq, "id")
-				var ctitle: String = str(crow.get("title", cq))
-				_body_label("✓　" + ctitle, 20, Color(UiTheme.MIST, 0.85))
-
-
-func _add_quest_card(quest: Dictionary, tracked: bool) -> void:
-	var qid: String = str(quest.get("quest_id", quest.get("id", "")))
-	var card := _card(Color(UiTheme.GOLD, 0.6), Color(0.05, 0.045, 0.04, 0.75))
-	var title_text: String = str(quest.get("title", "未命名任务"))
-	var title_l := UiTheme.make_title_label(title_text, 30, UiTheme.GOLD_BRIGHT if tracked else UiTheme.MOON)
-	title_l.add_theme_constant_override("outline_size", 3)
-	title_l.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.8))
-	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	card.add_child(title_l)
-	var chapter: int = _to_int(quest.get("chapter", 1), 1)
-	var type_id: String = str(quest.get("type", ""))
-	var meta_text: String = "第%d章 · %s%s" % [chapter, str(QUEST_TYPE_NAMES.get(type_id, "任务")), ("　·　" + qid) if qid != "" else ""]
-	var meta_l := UiTheme.make_label(meta_text, 18, UiTheme.MIST)
-	card.add_child(meta_l)
-	var desc: String = str(quest.get("description", "")).strip_edges()
-	if desc != "":
-		var desc_l := UiTheme.make_label(desc, 20, UiTheme.MOON)
-		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.add_child(desc_l)
-	# 目标
-	var state_v: Variant = quest.get("objectives_state", {})
-	var state: Dictionary = state_v if state_v is Dictionary else {}
-	var has_obj: bool = false
-	for i in range(1, 6):
-		var event: String = str(quest.get("objective_%d_event" % i, ""))
-		var text: String = str(quest.get("objective_%d_text" % i, ""))
-		if event == "" and text == "":
-			continue
-		if not has_obj:
-			var sep := UiTheme.make_divider(0, Color(UiTheme.GOLD, 0.45), false)
-			sep.custom_minimum_size = Vector2(0, 6)
-			card.add_child(sep)
-			has_obj = true
-		var target: int = maxi(_to_int(quest.get("objective_%d_target" % i, 1), 1), 1)
-		var current: int = _to_int(state.get("obj_%d" % i, 0), 0)
-		var done: bool = current >= target
-		if text == "":
-			text = event
-		var obj_text: String = ("✓　%s　（%d / %d）" if done else "○　%s　（%d / %d）") % [text, mini(current, target), target]
-		var obj_l := UiTheme.make_label(obj_text, 20, Color(UiTheme.MIST, 0.85) if done else UiTheme.MOON)
-		obj_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.add_child(obj_l)
-	# 奖励
-	var reward_exp: int = _to_int(quest.get("reward_exp", 0), 0)
-	var reward_money: int = _to_int(quest.get("reward_money", 0), 0)
-	var reward_text: String = str(quest.get("reward_text", "")).strip_edges()
-	var reward_line: String = "奖励："
-	if reward_exp > 0:
-		reward_line += "经验 +%d　" % reward_exp
-	if reward_money > 0:
-		reward_line += "浮生钱 +%d　" % reward_money
-	# 只有数值奖励为空时才用文本兜底，避免「经验 +200　浮生钱 +100　经验 200、浮生钱 100」重复（VQ-04）
-	if reward_text != "" and reward_exp <= 0 and reward_money <= 0:
-		reward_line += reward_text
-	if reward_line == "奖励：":
-		reward_line = "奖励：—"
-	var reward_l := UiTheme.make_label(reward_line, 19, Color("#D9C48A"))
-	reward_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	card.add_child(reward_l)
-
-
-func _on_track_pressed(quest_id: String) -> void:
-	UiTheme.play_click(self)
-	var qm := get_node_or_null("/root/QuestManager")
-	if qm != null:
-		qm.call("track", quest_id)
-	_rebuild(false)
+	var all: Array = qm.call("get_all") if qm != null else []
+	var completed: Array = []
+	for quest in all:
+		if str(quest.get("status", "")) in ["completed", "claimed"]:
+			completed.append(quest)
+	if not completed.is_empty():
+		_section_title("已完成", UiTheme.MIST)
+		for quest in completed:
+			var ctitle: String = str(quest.get("title", quest.get("id", "")))
+			_body_label("✓　" + ctitle, 20, Color(UiTheme.MIST, 0.85))
 
 
 # ============================================================ 页签：成就
@@ -941,8 +869,14 @@ func _build_rules_tab() -> void:
 				"hidden_clause_text": str(row.get("hidden_clause_text", "")),
 			})
 	var domain_label: String = domain if domain != "" else "未进入任何规则域"
+	var collected_count: int = 0
+	for entry in entries:
+		if str(entry.get("mark", "")) == "verified":
+			collected_count += 1
 
-	_section_title("本区规矩 · 已收录 %d 条" % entries.size())
+	var summary: String = DataTables.t("rulebook.rules_summary", "本区规矩 · 共 {total} 条 · 已收录 {collected} 条")
+	summary = summary.replace("{total}", str(entries.size())).replace("{collected}", str(collected_count))
+	_section_title(summary)
 	# 报应倒计时（有暗记时逐帧刷新）
 	_ret_label = UiTheme.make_label("", 21, WARN_COLOR)
 	_ret_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

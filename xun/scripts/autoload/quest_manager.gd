@@ -240,39 +240,13 @@ func _sync() -> void:
 
 # ---- 旧 Demo 兼容层（表现层按 v13 口径重写后移除）----
 
-## 旧活动任务表镜像（id -> {state, objectives:{}}）
-var active_quests: Dictionary = {}
-var tracked_quest_id: String = ""
-
-
 func reset() -> void:
 	_quests.clear()
-	active_quests.clear()
-	tracked_quest_id = ""
 
 
+## 旧入口别名：接取任务（v13 走 start_quest）。追踪条目由 get_tracker_text 按首个进行中任务派生。
 func accept(id: String) -> bool:
-	var ok := start_quest(id)
-	if ok:
-		_sync_active_mirror()
-		if tracked_quest_id == "":
-			tracked_quest_id = id
-	return ok
-
-
-func track(id: String) -> void:
-	if _quests.has(id):
-		tracked_quest_id = id
-		tracker_changed.emit()
-
-
-## 旧接口：返回当前追踪任务（无则空字典）
-func get_tracked_quest() -> Dictionary:
-	if tracked_quest_id == "" or not _quests.has(tracked_quest_id):
-		return {}
-	var q: Dictionary = _quests[tracked_quest_id]
-	var row := DataTables.find_row("quests", "id", tracked_quest_id)
-	return {"id": tracked_quest_id, "name": str(row.get("title", tracked_quest_id)), "state": str(q.get("status", "active"))}
+	return start_quest(id)
 
 
 ## 旧事件入账：v13 任务按 step 推进；样例事件暂记到 legacy 事件表，不自动完成目标。
@@ -290,10 +264,3 @@ func flags_legacy_events() -> Dictionary:
 	if not gs.flags.has("legacy_events"):
 		gs.flags["legacy_events"] = {}
 	return gs.flags["legacy_events"]
-
-
-func _sync_active_mirror() -> void:
-	active_quests.clear()
-	for id in _quests:
-		var state: Dictionary = _quests[id]
-		active_quests[id] = {"state": str(state.get("status", "active")), "objectives": {}}

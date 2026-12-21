@@ -1149,9 +1149,9 @@ func _refresh_quest() -> void:
 	var qm := get_node_or_null("/root/QuestManager")
 	var quest: Dictionary = {}
 	if qm != null:
-		var qv: Variant = qm.call("get_tracked_quest")
-		if qv is Dictionary:
-			quest = qv
+		var active: Array = qm.call("get_active")
+		if not active.is_empty():
+			quest = active[0]
 	if quest.is_empty():
 		_quest_title.text = "（暂无追踪任务）"
 		_quest_title.add_theme_color_override("font_color", UiTheme.MIST)
@@ -1162,20 +1162,16 @@ func _refresh_quest() -> void:
 	_quest_title.add_theme_color_override("font_color", UiTheme.MOON)
 	_quest_title.text = str(quest.get("title", "未命名任务"))
 	var chapter: int = _to_int(quest.get("chapter", 1), 1)
-	_quest_meta.text = "第%d章 · %s" % [chapter, _quest_type_name(str(quest.get("type", "")))]
-	var state_v: Variant = quest.get("objectives_state", {})
-	var state: Dictionary = state_v if state_v is Dictionary else {}
-	for i in range(1, 6):
-		var event: String = str(quest.get("objective_%d_event" % i, ""))
-		var text: String = str(quest.get("objective_%d_text" % i, ""))
-		if event == "" and text == "":
-			continue
-		var target: int = maxi(_to_int(quest.get("objective_%d_target" % i, 1), 1), 1)
-		var current: int = _to_int(state.get("obj_%d" % i, 0), 0)
-		var done: bool = current >= target
+	var type_id: String = qm.call("quest_type", str(quest.get("id", ""))) if qm != null else ""
+	_quest_meta.text = "第%d章 · %s" % [chapter, _quest_type_name(type_id)]
+	var steps: Array = quest.get("steps_list", [])
+	var step: int = _to_int(quest.get("step", 0), 0)
+	for i in range(steps.size()):
+		var text: String = str(steps[i])
 		if text == "":
-			text = event
-		var line: String = ("✓ %s  %d/%d" if done else "· %s  %d/%d") % [text, mini(current, target), target]
+			continue
+		var done: bool = i < step
+		var line: String = ("✓ %s  %d/%d" if done else "· %s  %d/%d") % [text, mini(step, steps.size()), steps.size()]
 		var lbl := UiTheme.make_label(line, 18, Color(UiTheme.MIST, 0.85) if done else UiTheme.MOON)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		UiTheme.add_outline(lbl, 4)
@@ -1264,16 +1260,16 @@ func _connect_signals() -> void:
 		_connect_node_signal(gs, "wine_slots_changed", Callable(self, "_on_any_signal"))
 	var qm := get_node_or_null("/root/QuestManager")
 	if qm != null:
-		_connect_node_signal(qm, "quest_accepted", Callable(self, "_on_any_signal"))
-		_connect_node_signal(qm, "quest_progress", Callable(self, "_on_any_signal"))
+		_connect_node_signal(qm, "quest_started", Callable(self, "_on_any_signal"))
+		_connect_node_signal(qm, "step_done", Callable(self, "_on_any_signal"))
 		_connect_node_signal(qm, "quest_completed", Callable(self, "_on_any_signal"))
-		_connect_node_signal(qm, "tracked_changed", Callable(self, "_on_any_signal"))
+		_connect_node_signal(qm, "tracker_changed", Callable(self, "_on_any_signal"))
 	var rm := get_node_or_null("/root/RuleManager")
 	if rm != null:
 		_connect_node_signal(rm, "rule_collected", Callable(self, "_on_rule_collected"))
 		_connect_node_signal(rm, "penalty_burst", Callable(self, "_on_penalty_burst"))
-		_connect_node_signal(rm, "retribution_cleared", Callable(self, "_on_retribution_cleared"))
-		_connect_node_signal(rm, "retribution_triggered", Callable(self, "_on_retribution_triggered"))
+		_connect_node_signal(rm, "mark_added", Callable(self, "_on_mark_added"))
+		_connect_node_signal(rm, "marks_cleared", Callable(self, "_on_marks_cleared"))
 
 
 func _connect_node_signal(node: Node, sig: String, handler: Callable) -> void:
@@ -1301,15 +1297,13 @@ func _on_penalty_burst(_rule_id: Variant = null, _penalty_id: Variant = null) ->
 	refresh()
 
 
-func _on_retribution_cleared(reason: Variant = null) -> void:
-	var reason_text: String = str(reason)
-	show_toast("土地庙消账：报应已消" if reason_text == "shrine" else "报应已消", 2.5)
+func _on_mark_added(_rule_id: Variant = null, _due_sec: Variant = null) -> void:
+	show_toast("规矩犯了，报应暗记已叠，去土地庙消账。", 2.5)
 	refresh()
 
 
-func _on_retribution_triggered(_penalty_id: Variant = null, text: Variant = null) -> void:
-	var t: String = str(text) if text != null else ""
-	show_toast(("报应爆发：" + t) if t != "" else "报应爆发", 3.5)
+func _on_marks_cleared() -> void:
+	show_toast("土地庙消账：报应已消", 2.5)
 	refresh()
 
 
@@ -1332,16 +1326,11 @@ func _process(delta: float) -> void:
 	var rm := get_node_or_null("/root/RuleManager")
 	var has_ret: bool = false
 	var remaining: float = 0.0
-	var active_penalty: bool = false
-	var active_name: String = ""
 	if rm != null:
 		has_ret = bool(rm.call("has_retribution"))
 		remaining = 0.0
 		if rm.has_method("get_retribution_remaining"):
 			remaining = _to_float(rm.call("get_retribution_remaining"), 0.0)
-		if rm.has_method("has_active_penalty"):
-			active_penalty = bool(rm.call("has_active_penalty"))
-			active_name = str(rm.call("get_active_penalty_name"))
 	_overlay.time = _clock
 	_overlay.intoxication = intox
 	_overlay.retribution = has_ret
@@ -1381,14 +1370,7 @@ func _process(delta: float) -> void:
 		armor = bool(pl.call("is_super_armor"))
 	if _armor_label != null:
 		_armor_label.visible = armor
-	if active_penalty:
-		# 已爆发的失魂持续态：无倒计时，提示去土地庙消账
-		_ret_label.visible = true
-		_ret_panel.visible = true
-		_ret_panel.persistent = true
-		var title: String = active_name if active_name != "" else "失魂"
-		_ret_label.text = "%s：报应缠身，去土地庙上香消账" % title
-	elif has_ret:
+	if has_ret:
 		_ret_label.visible = true
 		_ret_panel.visible = true
 		_ret_panel.persistent = false

@@ -11,10 +11,6 @@ signal mark_added(rule_id: String, due_sec: float)
 signal penalty_burst(rule_id: String, penalty_id: String)
 signal marks_cleared
 
-## 旧 Demo 兼容信号（表现层按 v13 口径重写后移除）
-signal retribution_triggered(rule_id: String)
-signal retribution_cleared()
-
 ## 标注合法值：未验证 / 存疑 / 照做 / 已划掉
 const NOTE_VALID: Array[String] = ["unverified", "doubt", "follow", "crossed"]
 
@@ -387,37 +383,12 @@ func reset() -> void:
 	_unresolved.clear()
 
 
-func enter_domain(_domain_id: String) -> void:
-	pass
-
-
-func leave_domain() -> void:
-	pass
-
-
-func get_rule_row(rule_id: String) -> Dictionary:
-	return get_rule(rule_id)
-
-
-func clear_retribution_at_shrine() -> void:
-	clear_marks_at_shrine()
-	retribution_cleared.emit()
-
-
 func has_retribution() -> bool:
 	return not _marks.is_empty()
 
 
 func has_active_penalty() -> bool:
 	return false
-
-
-func get_active_penalty_id() -> String:
-	return ""
-
-
-func get_active_penalty_name() -> String:
-	return ""
 
 
 ## v13 口径：报应不再叠加受伤倍率；恒为 1.0。
@@ -434,5 +405,4 @@ func report_violation(rule_id: String, _delayed_mark: bool = false) -> bool:
 	if row.is_empty():
 		return false
 	_add_mark(row, "manual")
-	retribution_triggered.emit(rule_id)
 	return true

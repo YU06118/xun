@@ -53,6 +53,7 @@ func _step() -> void:
 			if _stage_frame >= 30:
 				print("STEP[start] 进入大世界 state=%d" % _state())
 				_dump("world")
+				_verify_quest_init()
 				_capture("world_hud")
 				_next("move")
 		"move":
@@ -103,6 +104,7 @@ func _step() -> void:
 				print("STEP[drink] 浊酒 %d -> %d 醉意 %.1f -> %.1f" % [
 					_wine_before, wine_after, _intox_before, float(gs.intox)])
 				_dump("drink")
+				_verify_slot_drink_retribution()
 				_next("battle")
 		"battle":
 			if _stage_frame == 1:
@@ -140,6 +142,17 @@ func _step() -> void:
 			if _state() != 2 or _stage_frame >= 120:
 				print("STEP[battle_fight] 战斗结束 state=%d 输入标记=%s" % [_state(), str(_probe_flags)])
 				_dump("battle_done")
+				_next("quest_finish")
+		"quest_finish":
+			# 走完 q1_main 四步 → 完成 → 领奖 → 自动接取 q2_side（主菜单新游戏已接 q1_main）
+			if _stage_frame == 1:
+				var qm := root.get_node_or_null("QuestManager")
+				if qm != null and qm.is_active("q1_main"):
+					var steps: Array = qm.call("get_active")[0].get("steps_list", [])
+					for i in range(steps.size()):
+						qm.complete_step("q1_main", i)
+			if _stage_frame >= 15:
+				_verify_quest_finish()
 				_next("panel")
 		"panel":
 			if _stage_frame == 1:
@@ -157,6 +170,11 @@ func _step() -> void:
 			if _stage_frame >= 10:
 				_capture("panel_tab_%d" % _panel_tab)
 				print("STEP[panel_tab] 截图 panel_tab_%d" % _panel_tab)
+				if _panel_tab == 1:
+					var qm_t := root.get_node_or_null("QuestManager")
+					if qm_t != null:
+						_check("任务页签有追踪条目", str(qm_t.get_tracker_text()) != "")
+						_check("任务页签进行中列表非空", qm_t.get_active().size() >= 1)
 				_panel_tab += 1
 				if _panel_tab >= 5:
 					_next("panel_close")
@@ -282,6 +300,63 @@ func _check_brewing() -> void:
 	print("STEP[brewing] 酿酒台交互入口 found=%s 世界交互物=%s" % [str(found), str(kinds)])
 	if not found:
 		print("STEP[brewing] 结论：旧 Demo 无酿酒台场景交互入口；仅数据层 brewing_recipes/brewing_config 已就位，酿酒闭环归 M3c 后续模块。")
+
+
+## 新游戏接取 q1_main：进行中条目 + 追踪文本含标题
+func _verify_quest_init() -> void:
+	var qm := root.get_node_or_null("QuestManager")
+	if qm == null:
+		_check("QuestManager 就绪", false)
+		return
+	_check("开场接取 q1_main", bool(qm.is_active("q1_main")))
+	var tracker: String = str(qm.get_tracker_text())
+	_check("追踪文本含任务标题", tracker.contains("初入荒村"))
+	_check("追踪文本含步骤进度", tracker.contains("（"))
+	print("STEP[quest_init] tracker=%s active=%d" % [tracker, qm.get_active().size()])
+
+
+## 快捷栏饮酒：R1-03 入账暗记、规则收录、HUD 报应角标可见（红边刷新）
+func _verify_slot_drink_retribution() -> void:
+	var rm := root.get_node_or_null("RuleManager")
+	var hud := _main.get_node_or_null("Hud")
+	if rm == null:
+		_check("RuleManager 就绪", false)
+		return
+	var marks: Array = rm.get_marks()
+	_check("快捷栏饮酒叠上报应暗记", marks.size() >= 1)
+	var has_rule: bool = false
+	for mark in marks:
+		if str(mark.get("rule_id", "")) == "R1-03":
+			has_rule = true
+	_check("暗记对应 R1-03", has_rule)
+	_check("饮酒规则已收录", bool(rm.is_collected("R1-03")))
+	var ret_label: Node = null
+	if hud != null:
+		ret_label = hud.get("_ret_label")
+	if ret_label != null:
+		_check("报应角标可见（HUD 红边刷新）", bool(ret_label.visible))
+	print("STEP[slot_drink] collected=%d marks=%d ret_label_visible=%s" % [
+		rm.collected_rules().size(), marks.size(),
+		str(ret_label != null and ret_label.visible)])
+
+
+## 任务完成 → 领奖 → 自动接取支线；面板任务页签有追踪条目
+func _verify_quest_finish() -> void:
+	var qm := root.get_node_or_null("QuestManager")
+	var gs := root.get_node_or_null("GameState")
+	if qm == null:
+		_check("QuestManager 就绪", false)
+		return
+	_check("q1_main 已完成", bool(qm.is_completed("q1_main")))
+	_check("完成后自动接取 q2_side", bool(qm.is_active("q2_side")))
+	var active: Array = qm.get_active()
+	_check("进行中列表非空", active.size() >= 1)
+	var tracker: String = str(qm.get_tracker_text())
+	_check("追踪文本刷新为当前任务", tracker != "")
+	if gs != null:
+		_check("浮生钱入账", int(gs.flags.get("money", 0)) >= 50)
+	print("STEP[quest_finish] tracker=%s active=%d all=%d money=%s" % [
+		tracker, active.size(), qm.get_all().size(), gs.flags.get("money", 0)])
 
 
 func _dump(tag: String) -> void:

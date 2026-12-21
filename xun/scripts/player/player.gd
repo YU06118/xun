@@ -436,7 +436,7 @@ func get_dodge_combo_window() -> float:
 
 
 ## 受击：翻滚/受击保护中免疫；扣血、写回 GameState.hp、击退、闪白；死亡发 died。
-## 受伤倍率由 RuleManager 提供（失魂 1.2，否则 1.0），世界与战斗两条路径都经此结算，只乘一次。
+## 受伤倍率由 RuleManager 提供；v1.3 基线恒为 1.0（失魂受伤倍率归后续 GhostManager 模块），世界与战斗两条路径都经此结算，只乘一次。
 func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
 	if _dead or amount <= 0:
 		return

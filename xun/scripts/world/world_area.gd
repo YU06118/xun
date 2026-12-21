@@ -214,8 +214,6 @@ func _ready() -> void:
 	_spawn_player()
 	_setup_camera()
 	_rebuild_interactables()
-	if has_node("/root/RuleManager"):
-		RuleManager.enter_domain(area_id)
 	_font = _load_font()
 	_build_screen_labels()
 	_update_hint()
@@ -344,8 +342,6 @@ func reset_world(preserve_vitals: bool = true) -> void:
 			_player.call("set_input_enabled", _world_active)
 	if has_node("/root/GameState"):
 		GameState.state_changed.emit()
-	if has_node("/root/RuleManager"):
-		RuleManager.enter_domain(area_id)
 	_rebuild_interactables()
 	_update_hint()
 	_queue_all_redraw()
@@ -496,7 +492,7 @@ func _load_notes() -> void:
 		var text: String = str(row.get("text", "")).strip_edges()
 		var desc: String = str(row.get("description", "")).strip_edges()
 		if rule_id != "" and has_node("/root/RuleManager"):
-			var rule_row: Dictionary = RuleManager.get_rule_row(rule_id)
+			var rule_row: Dictionary = RuleManager.get_rule(rule_id)
 			if not rule_row.is_empty() and str(rule_row.get("text", "")).strip_edges() != "":
 				# 纸条与 rules.csv 同一条规则：有表时以 rules.csv 原文为准，避免两处不一致
 				text = str(rule_row.get("text", "")).strip_edges()
@@ -591,7 +587,7 @@ func _default_npcs() -> Array:
 	return [
 		{
 			"npc_id": "npc_chen", "name": "陈老栓", "role": "老村长",
-			"x": "920", "y": "1130", "area_id": area_id, "dialogue_id": "", "quest_id": "q1_01",
+			"x": "920", "y": "1130", "area_id": area_id, "dialogue_id": "", "quest_id": "q1_main",
 			"description": "老村长，托你找走丢的孙子。",
 		},
 		{
@@ -1441,7 +1437,7 @@ func _interact_shrine() -> void:
 	if has_node("/root/GameState"):
 		GameState.set_flag("shrine_pos", _shrine_pos)
 	if has_node("/root/RuleManager"):
-		RuleManager.clear_retribution_at_shrine()
+		RuleManager.clear_marks_at_shrine()
 	if _player != null and _player.has_method("refill"):
 		_player.call("refill")
 	if has_node("/root/GameState"):

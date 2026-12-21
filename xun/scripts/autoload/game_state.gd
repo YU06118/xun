@@ -87,6 +87,9 @@ var skill_learned: Dictionary = {}
 var skill_loadout: Array = []
 ## M4-6 装备与法宝系统（equipment_system.gd）；五格装备 / 词条品阶 / 2·4 件套 / 法宝炼器蕴养器灵强化
 var equipment_system: EquipmentSystem
+## E1 无面戏系统（face_system.gd）；E2 吞火戏系统（fire_system.gd）；戏谱/烬谱/火粮状态随存档往返
+var face_system: FaceSystem
+var fire_system: FireSystem
 ## 可用自由属性点：初始 10，每级 +5，60 级累计 305（§6.3 行779）
 var attr_points: int = 10
 ## 已加点数：表41 中文属性名 -> 点数（酒量/气运键名沿用 M3a/M3c 既有口径）
@@ -145,6 +148,11 @@ func _ready() -> void:
 	# M4-6：装备与法宝系统；旧档坏值清洗后重算三围（装备加成计入最终面板）
 	equipment_system = EquipmentSystem.new(self, dt)
 	equipment_system.sanitize()
+	# E1/E2：无面戏 / 吞火戏系统；旧档缺字段时由各自 from_dict/sanitize 容错
+	face_system = FaceSystem.new(self, dt)
+	fire_system = FireSystem.new(self, dt)
+	face_system.sanitize()
+	fire_system.sanitize()
 	stats_system.recalc(self)
 
 
@@ -561,6 +569,8 @@ func to_dict() -> Dictionary:
 		"break_cooldown": break_cooldown,
 		"breakthrough_count": breakthrough_count,
 		"equipment": equipment.duplicate(true),
+		"face_state": face_system.to_dict() if face_system != null else {},
+		"fire_state": fire_system.to_dict() if fire_system != null else {},
 		"flags": flags.duplicate(true),
 		"easter_egg": easter_egg.duplicate(true),
 		"unlocked_achievements": unlocked_achievements.duplicate(),
@@ -659,6 +669,11 @@ func from_dict(d: Dictionary) -> void:
 	breakthrough_count = clampi(int(_num(d.get("breakthrough_count", breakthrough_count), breakthrough_count)), 0, 999999)
 	if d.has("equipment") and d["equipment"] is Dictionary:
 		equipment = (d["equipment"] as Dictionary).duplicate(true)
+	# E1/E2：戏谱/烬谱/火粮容错还原；缺字段回落默认，坏类型由系统层清洗
+	if face_system != null and d.has("face_state") and d["face_state"] is Dictionary:
+		face_system.from_dict(d["face_state"] as Dictionary)
+	if fire_system != null and d.has("fire_state") and d["fire_state"] is Dictionary:
+		fire_system.from_dict(d["fire_state"] as Dictionary)
 	if d.has("flags") and d["flags"] is Dictionary:
 		flags = (d["flags"] as Dictionary).duplicate(true)
 	if d.has("easter_egg") and d["easter_egg"] is Dictionary:
@@ -685,6 +700,10 @@ func from_dict(d: Dictionary) -> void:
 		stats_system.recalc(self)
 	if skill_system != null:
 		skill_system.sanitize()
+	if face_system != null:
+		face_system.sanitize()
+	if fire_system != null:
+		fire_system.sanitize()
 	_sync_level = level
 	hp = clamp(hp, 0.0, max_hp)
 	mp = clamp(mp, 0.0, max_mp)
@@ -920,6 +939,15 @@ func reset() -> void:
 	equipment = {}
 	if equipment_system != null:
 		equipment_system.sanitize()
+	# E1/E2：新游戏复位戏谱/烬谱/火粮与升阶标记
+	if face_system != null:
+		face_system.stage = "basic"
+		face_system.reset_battle()
+	if fire_system != null:
+		fire_system.stage = "basic"
+		fire_system.focus = ""
+		fire_system.grains = 0
+		fire_system.reset_battle()
 	_sync_level = 1
 	_reconcile_attrs()
 	if realm_system != null:

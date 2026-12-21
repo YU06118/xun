@@ -50,6 +50,8 @@ var _slots: Array = []
 ## M4-5：技能栏（3 主动位 + 1 大招位）
 var _skill_bar: HBoxContainer = null
 var _skill_chips: Array = []
+## E1/E2：客座状态行（无面戏 / 吞火戏）
+var _guest_label: Label = null
 var _drink_panel: PanelContainer = null
 var _drink_label: Label
 var _drink_bar: StatBar
@@ -1115,6 +1117,17 @@ func _build_skill_bar() -> void:
 	ult.is_ult = true
 	_skill_bar.add_child(ult)
 	_skill_chips.append(ult)
+	# E1/E2 客座状态行：随职业显示当前脸/戏谱格数、临时位、火粮/烬谱/返还次数
+	_guest_label = UiTheme.make_label("", 13, Color("#D9C9A8"))
+	_guest_label.name = "GuestStatusLabel"
+	_guest_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_guest_label.offset_left = -320.0
+	_guest_label.offset_right = 320.0
+	_guest_label.offset_top = -196.0
+	_guest_label.offset_bottom = -162.0
+	_guest_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_guest_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_guest_label)
 
 
 ## 刷新技能栏数据；技能系统缺失时整条隐藏。
@@ -1148,6 +1161,32 @@ func _refresh_skill_bar() -> void:
 	var uready: bool = bool(ss.call("can_cast", usid).get("ok", false))
 	ult.setup("X", usid, str(urow.get("name", usid)), int(ss.call("level_of", usid)),
 		int(ss.call("mp_cost", usid)), ucd, guide, uready, false, true)
+
+
+## E1/E2 客座状态行：按当前职业显示戏谱/烬谱格数、临时位与火粮/返还次数。
+func _refresh_guest() -> void:
+	if _guest_label == null:
+		return
+	var parts: Array = []
+	var fs: Variant = GameState.get("face_system")
+	var fr: Variant = GameState.get("fire_system")
+	if fs != null and bool(fs.call("is_unlocked")):
+		var entries: int = fs.call("spectrum_entries").size()
+		var loadout: Array = fs.call("temp_loadout")
+		var used := 0
+		for k in loadout:
+			if str(k) != "":
+				used += 1
+		var name: String = DataTables.t("hud.guest.face", "无面戏")
+		parts.append("%s：剩 %d 次 · 戏谱 %d 格 · 临时位 %d/3" % [
+			name, int(fs.changes_left), entries, used])
+	if fr != null and bool(fr.call("is_unlocked")):
+		var entries: int = fr.call("spectrum_entries").size()
+		var name: String = DataTables.t("hud.guest.fire", "吞火戏")
+		parts.append("%s：火粮 %d/%d · 烬谱 %d 格 · 返还 %d" % [
+			name, int(fr.grains), int(fr.grain_cap()), entries, int(fr.huilu_refunds_left)])
+	_guest_label.text = " ｜ ".join(parts)
+	_guest_label.visible = not parts.is_empty()
 
 
 ## 字幕条右侧收尾装饰（小菱形 + 短线）。
@@ -1356,6 +1395,8 @@ func refresh() -> void:
 	_refresh_slots()
 	# M4-5 技能栏
 	_refresh_skill_bar()
+	# E1/E2 客座状态行
+	_refresh_guest()
 	# 边缘效果
 	_overlay.intoxication = intox
 

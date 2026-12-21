@@ -135,3 +135,5 @@ equip.reason_not_found,法宝が存在しない
 equip.refine_cost,錬材：主材 {mat}×{n} + 副材 {common}×{m}
 equip.nourish_cost,養成：金銭 {money} + 霊材 {mat}×{n}
 equip.hint,通常装備は階位と詞条のみ、強化なし。強化できるのは法宝のみ、失敗しても壊れず 1 段階低下。
+hud.guest.face,無面戯
+hud.guest.fire,吞火戯

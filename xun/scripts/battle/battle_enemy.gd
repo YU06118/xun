@@ -35,6 +35,10 @@ var plate_row: int = 0   # 多敌人时名字/血条错层行号（0/1/2），�
 var description: String = ""   # 怪物描述（monsters.csv description），供酒效阵营关键字兜底判定
 var faction: String = "none"  # 阵营（ghost/yinxie/demon/beast/human/none），优先于关键字判定
 var tags: Array = []          # v13 enemy_tags 表标签，供酒类特攻倍率判定
+var burnable: int = 0          # E2：可否收烬（monsters.csv burnable）
+var performable: int = 1       # E1：可否演（faces.csv/monsters.csv performable）
+var trial_id: String = ""     # E3/E4：试炼 Boss id（空=普通怪/主线 Boss）
+var trial: Variant = null      # TrialBoss 机制控制器（仅试炼关底挂接）
 var burn_stacks: int = 0       # 灼烧层数（烧刀子 DoT）
 var burn_time: float = 0.0     # 灼烧剩余秒数，再次命中刷新
 
@@ -87,6 +91,10 @@ func configure(data: Dictionary) -> void:
 	tags = data.get("tags", [])
 	if tags is not Array:
 		tags = []
+	burnable = int(data.get("burnable", 0))
+	performable = int(data.get("performable", 1))
+	trial_id = str(data.get("trial_id", ""))
+	trial = data.get("trial", null)
 	burn_stacks = 0
 	burn_time = 0.0
 	if is_boss:

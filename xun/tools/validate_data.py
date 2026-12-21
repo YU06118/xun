@@ -15,6 +15,7 @@
 退出码：0 全部通过；1 存在错误。
 """
 import csv
+import json
 import os
 import re
 import sys
@@ -24,6 +25,8 @@ NUM_DIR = os.path.join(ROOT, "data", "numbers")
 RULE_DIR = os.path.join(ROOT, "data", "rules")
 STORY_DIR = os.path.join(ROOT, "data", "story")
 LOC_DIR = os.path.join(ROOT, "data", "localization")
+LEGACY_DIR = os.path.join(ROOT, "data", "legacy")
+EVENT_DIR = os.path.join(ROOT, "data", "events")
 
 ERRORS = []
 PASSES = 0
@@ -80,12 +83,14 @@ CONTRACT = {
     "loot.csv": (NUM_DIR, ["id", "name", "type", "rarity", "price", "desc"], None),
     "shop.csv": (NUM_DIR, ["id", "item_id", "price", "stock", "desc"], None),
     "starting_inventory.csv": (NUM_DIR, ["item_id", "type", "count"], 11),
+    "breakthrough_mats.csv": (NUM_DIR, ["realm", "material_id", "count"], 20),
     "attrs.csv": (NUM_DIR, ["attr_id", "cn_name", "category", "allocatable", "per_point",
         "cap", "unit", "base", "desc"], 15),
-    "stats_rules.csv": (NUM_DIR, ["key", "value", "desc"], 11),
+    "stats_rules.csv": (NUM_DIR, ["key", "value", "desc"], 12),
+    "combat_rules.csv": (NUM_DIR, ["key", "value", "desc"], 16),
     "brewing_recipes.csv": (NUM_DIR, ["wine_id", "name", "materials", "ferment_days",
         "initial_known", "desc"], 3),
-    "brewing_config.csv": (NUM_DIR, ["key", "value", "desc"], 10),
+    "brewing_config.csv": (NUM_DIR, ["key", "value", "desc"], 11),
     "rules.csv": (RULE_DIR, ["rule_id", "chapter", "text", "truth_type", "source",
         "trigger_event", "trigger_cond", "delay_sec", "penalty_id", "break_hint",
         "hidden_clause", "boss_rule_lock", "probe_scene", "narrative_role",
@@ -96,7 +101,8 @@ CONTRACT = {
         "frenzy_behavior", "seal_flag"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
-    "zh_CN.csv": (LOC_DIR, ["key", "text"], None),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 136),
+    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
 }
 
 # 八坛残酿 id（ghosts.wine_id 引用，不在 wines.csv 十种战斗酒内）
@@ -136,7 +142,7 @@ def main():
         elif expect is not None:
             ok(f"{fname} 行数 {len(body)}")
         # id 唯一（faces 以 enemy_id+face_id 为键、mech 以 boss_id+phase 为键，不做首列唯一）
-        unique_skip = {"faces.csv", "trial_bosses_mech.csv"}
+        unique_skip = {"faces.csv", "trial_bosses_mech.csv", "breakthrough_mats.csv"}
         ids = [r[0] for r in body if r]
         if fname not in unique_skip and len(ids) != len(set(ids)):
             fail(f"{fname} 首列 id 存在重复")
@@ -211,7 +217,7 @@ def main():
     cfg_h, cfg_b = tables["brewing_config.csv"]
     known_cfg = {"heat_base_half_width", "heat_min_half_width", "heat_max_half_width",
                  "luck_per_point", "luck_cap_points", "premium_mult", "heat_segments",
-                 "heat_cursor_speed", "initial_day", "trial_record_count"}
+                 "heat_cursor_speed", "heat_cursor_amplitude", "initial_day", "trial_record_count"}
     cfg_keys = [r[0] for r in cfg_b]
     if set(cfg_keys) != known_cfg:
         fail(f"brewing_config 键集合不符：{set(cfg_keys) ^ known_cfg}")
@@ -234,6 +240,15 @@ def main():
             fail(f"starting_inventory {iid} 消耗品未命中 loot.csv")
     ok("starting_inventory 酒/材料/消耗品引用齐全")
 
+    # breakthrough_mats 材料引用（M4-4）
+    bm_h, bm_b = tables["breakthrough_mats.csv"]
+    for r in bm_b:
+        if r[bm_h.index("material_id")] not in loot_ids:
+            fail(f"breakthrough_mats {r[0]} 材料未命中 loot.csv: {r[bm_h.index('material_id')]}")
+        if int(r[bm_h.index("count")]) <= 0:
+            fail(f"breakthrough_mats {r[0]} 数量应 >0")
+    ok("breakthrough_mats 材料引用齐全")
+
     # attrs 属性定义与规则校验（M4-2）
     ah, ab = tables["attrs.csv"]
     base_names = {"生命", "灵力", "攻击", "防御", "速度", "暴击", "闪避"}
@@ -251,7 +266,8 @@ def main():
     rh, rb = tables["stats_rules.csv"]
     required_rules = {"initial_attr_points", "attr_points_per_level", "level_max",
                       "total_attr_points_at_60", "wash_return_ratio", "defense_reduction_cap",
-                      "defense_standard_mult", "crit_base", "dodge_base", "base_speed", "base_mp"}
+                      "defense_standard_mult", "crit_base", "dodge_base", "base_speed", "base_mp",
+                      "crit_dmg_cap"}
     rule_keys = {r[0] for r in rb}
     if rule_keys != required_rules:
         fail(f"stats_rules 键集合不符：{rule_keys ^ required_rules}")
@@ -262,6 +278,21 @@ def main():
     if init_p + per_lvl * (level_max - 1) != total:
         fail(f"stats_rules 60 级累计点数不符：{init_p}+{per_lvl}×{level_max-1}≠{total}")
     ok("stats_rules 初始 10 / 每级 5 / 60 级 305 口径一致")
+
+    # combat_rules 战斗公式键集合（M4-7）
+    cr_h, cr_b = tables["combat_rules.csv"]
+    required_combat = {
+        "standard_def_base", "standard_def_per_level", "defense_reduction_cap",
+        "defense_standard_mult", "level_penalty_per_level", "level_penalty_cap",
+        "crit_base_mult", "crit_dmg_cap", "weak_wine_bonus", "variance_pct",
+        "burn_max_stacks", "burn_duration", "burn_dps_per_stack",
+        "poison_max_stacks", "poison_duration", "poison_dps_per_stack",
+    }
+    cr_keys = {r[0] for r in cr_b}
+    if cr_keys != required_combat:
+        fail(f"combat_rules 键集合不符：{cr_keys ^ required_combat}")
+    else:
+        ok("combat_rules 战斗公式键集合齐全（%d）" % len(cr_keys))
 
     # skills 引用
     sh, sb = tables["skills.csv"]
@@ -349,6 +380,70 @@ def main():
         elif r[rh.index("enforceable")] != "false":
             fail(f"{rid} 应为 enforceable=false")
     ok("隐藏条文/伪造规则 enforceable 口径正确")
+
+    # ---- v1.11 雅咪彩蛋：三语雅咪键对齐 / 配置键值与保底字段 ----
+    YAMI_KEYS = [
+        "npc.ya_mimi.name", "npc.ya_mimi.option.hello", "npc.ya_mimi.option.ignore",
+        "npc.ya_mimi.ignore_text", "npc.ya_mimi.revenge_text", "item.ya_mimi_poop.name",
+        "item.ya_mimi_poop.desc", "status.ya_mimi_shield.name", "ach.ya_mimi.hello.name",
+        "ach.ya_mimi.ignore.name",
+    ]
+
+    def loc_keys(fname):
+        h, body = read_csv(LOC_DIR, fname)
+        return [r[0].strip() for r in body if r]
+
+    for fname in ("zh_TW.csv", "en_US.csv"):
+        keys = loc_keys(fname)
+        missing = [k for k in YAMI_KEYS if k not in keys]
+        if missing:
+            fail(f"{fname} 缺 {len(missing)} 个雅咪键：{missing[:5]}")
+        else:
+            ok(f"{fname} 雅咪键齐全（{len(keys)}）")
+
+    ach_ids = [r[0].strip() for r in tables["achievements.csv"][1]]
+    for aid in ("ACH_YA_MIMI_HELLO", "ACH_YA_MIMI_IGNORE"):
+        if aid not in ach_ids:
+            fail(f"成就 {aid} 缺失")
+        else:
+            ok(f"成就 {aid} 存在")
+
+    loot_ids = set(col("loot.csv", "id"))
+    if "item_ya_mimi_poop" not in loot_ids:
+        fail("道具 item_ya_mimi_poop 缺失")
+    else:
+        ok("道具 item_ya_mimi_poop 存在")
+
+    cfg_path = os.path.join(EVENT_DIR, "ya_mimi_config.json")
+    if not os.path.exists(cfg_path):
+        fail("配置文件缺失 events/ya_mimi_config.json")
+    else:
+        with open(cfg_path, encoding="utf-8") as f:
+            cfg = json.load(f)
+        if abs(cfg.get("spawn_rate", -1) - 0.03) > 1e-4:
+            fail("spawn_rate 应为 0.03")
+        else:
+            ok("spawn_rate=0.03")
+        if cfg.get("explore_check_interval_sec") != 90:
+            fail("explore_check_interval_sec 应为 90")
+        else:
+            ok("检查周期 90s")
+        if cfg.get("check_cooldown_sec") != 60:
+            fail("check_cooldown_sec 应为 60")
+        else:
+            ok("检查冷却 60s")
+        if cfg.get("shield_cap") != 2:
+            fail("shield_cap 应为 2")
+        else:
+            ok("护盾上限 2")
+        if len(cfg.get("coat_pool", [])) != 6:
+            fail("coat_pool 应为 6 种花色")
+        else:
+            ok("花色池 6 种")
+        if any("pity" in str(k).lower() for k in cfg):
+            fail("配置不得包含保底（pity）字段")
+        else:
+            ok("配置无保底字段")
 
     print("\nRESULT pass=%d fail=%d" % (PASSES, len(ERRORS)))
     if ERRORS:

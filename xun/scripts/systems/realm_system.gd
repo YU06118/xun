@@ -272,3 +272,182 @@ func apply_breakthrough(gs: Node) -> Dictionary:
 	refresh_base_stats(gs)
 	realm_changed.emit(str(gs.realm))
 	return {"ok": true, "realm": str(gs.realm), "level": int(gs.level)}
+
+
+# ---- M4-4 大境界突破：闸门 / 成功率 / 材料 / 失败冷却 ----
+
+## 首次教学突破：一酌→两盏固定 100% 成功（v1.3 行 759、附录 E 表 73 行 1535）。
+func is_first_breakthrough(gs: Node) -> bool:
+	return str(gs.realm) == "一酌"
+
+
+## 突破材料需求：item_id -> 数量（读 breakthrough_mats.csv；表缺行 / 缺材料 id 回落空字典兜底，
+## 不写死材料名；缺省口径下不校验具体材料，见七.4）。
+func breakthrough_materials(gs: Node) -> Dictionary:
+	var req: Dictionary = {}
+	var realm := str(gs.realm)
+	var dt := _tables()
+	if dt == null:
+		return req
+	for row in dt.get_table("breakthrough_mats"):
+		if str(row.get("realm", "")) != realm:
+			continue
+		var mid := str(row.get("material_id", ""))
+		var n := int(row.get("count", 0))
+		if mid != "" and n > 0:
+			req[mid] = n
+	return req
+
+
+## 预留任务闸门：v1.3 行 749「系统突破任务」的接取 / 完成判定归后续任务模块；
+## 本切片默认视为就绪，后续任务模块可覆写本查询接口接入任务链。
+func breakthrough_quest_ready(_gs: Node) -> bool:
+	return true
+
+
+## 突破成功率：首次教学突破固定 1.0；其余 = clamp(基础成功率 + 悟性加成, 0, 1)。
+## 基础成功率读 realms.csv.break_success；悟性加成复用 StatsSystem 既有口径
+## （点数 × 每点 0.2%，夹到 +20%，表 41 悟性行 / 行 775）。
+func breakthrough_success_rate(gs: Node) -> float:
+	var row := realm_row(str(gs.realm))
+	if row.is_empty():
+		return 0.0
+	if is_first_breakthrough(gs):
+		return 1.0
+	var base := float(row.get("break_success", 0.70))
+	var bonus := 0.0
+	if gs.stats_system != null:
+		bonus = gs.stats_system.insight_breakthrough_bonus(gs)
+	return clampf(base + bonus, 0.0, 1.0)
+
+
+## 突破闸门回执。
+## 回执 {ok, reason, next_realm, materials_required, success_rate, on_cooldown}；
+## reason 枚举：ok / not_ready / no_next_realm / no_materials / on_cooldown / quest_not_ready。
+## 拒绝分支同样带当前境材料需求与成功率，便于任务链 / 调试消费（UI 展示另读境界行与映射表）。
+func breakthrough_ready(gs: Node) -> Dictionary:
+	var row := realm_row(str(gs.realm))
+	if row.is_empty():
+		return _ready_reply(false, "not_ready", "", {}, 0.0, false)
+	var next := str(row.get("break_to", ""))
+	var req := breakthrough_materials(gs)
+	var rate := breakthrough_success_rate(gs)
+	if next == "":
+		return _ready_reply(false, "no_next_realm", "", req, rate, false)
+	if int(gs.level) < int(row.get("level_max", int(gs.level))):
+		return _ready_reply(false, "not_ready", next, req, rate, false)
+	var cd: bool = false
+	if "break_cooldown" in gs:
+		cd = bool(gs.get("break_cooldown"))
+	if cd:
+		return _ready_reply(false, "on_cooldown", next, req, rate, true)
+	if not breakthrough_quest_ready(gs):
+		return _ready_reply(false, "quest_not_ready", next, req, rate, false)
+	if not gs.has_materials(req):
+		return _ready_reply(false, "no_materials", next, req, rate, false)
+	return _ready_reply(true, "ok", next, req, rate, false)
+
+
+func _ready_reply(ok: bool, reason: String, next_realm: String, materials: Dictionary,
+		rate: float, on_cd: bool) -> Dictionary:
+	return {
+		"ok": ok,
+		"reason": reason,
+		"next_realm": next_realm,
+		"materials_required": materials,
+		"success_rate": rate,
+		"on_cooldown": on_cd,
+	}
+
+
+## 完整突破流程：闸门 → 材料校验 → 成功率判定 → 成功切境 / 失败冷却。
+## 参数：
+##   rng   可注入 RandomNumberGenerator（测试复现两路）；null 用系统随机。
+##   roll  直接注入判定随机值 r ∈ [0,1)，≥ 0 时优先使用（确定性复现，不依赖 rng 序列）。
+## 回执 {ok, reason, realm, level, next_realm, success_rate, rolled, materials_consumed, breakthrough_count}。
+## 成功：切境、落新境下限、经验清零，基准刷新后重新应用加点与天赋乘区（stats_system.recalc），
+##       当前 hp/mp 夹取到新上限（半血 / 残灵保留并夹取，原本已满随上限补满，沿用 M4-2 口径）。
+## 失败：等级 / 经验 / 境界不变；材料已扣；置冷却标记，下一场战斗结算（胜 / 负）后解除。
+func attempt_breakthrough(gs: Node, rng = null, roll: float = -1.0) -> Dictionary:
+	var ready := breakthrough_ready(gs)
+	if not bool(ready.get("ok", false)):
+		return {
+			"ok": false,
+			"reason": str(ready.get("reason", "not_ready")),
+			"realm": str(gs.realm),
+			"level": int(gs.level),
+			"next_realm": str(ready.get("next_realm", "")),
+			"success_rate": float(ready.get("success_rate", 0.0)),
+			"rolled": -1.0,
+			"materials_consumed": {},
+		}
+	var req: Dictionary = ready["materials_required"]
+	var rate: float = float(ready["success_rate"])
+	var next_realm := str(ready["next_realm"])
+	var next_row := realm_row(next_realm)
+	if next_row.is_empty():
+		return {
+			"ok": false,
+			"reason": "no_next_realm",
+			"realm": str(gs.realm),
+			"level": int(gs.level),
+			"next_realm": next_realm,
+			"success_rate": rate,
+			"rolled": -1.0,
+			"materials_consumed": {},
+		}
+
+	# 判定：首次教学突破不投随机；其余 r ∈ [0,1)，r < rate 为成功
+	var rolled: float
+	if is_first_breakthrough(gs):
+		rolled = 0.0
+	elif roll >= 0.0:
+		rolled = clampf(roll, 0.0, 1.0)
+	elif rng != null:
+		rolled = float(rng.randf())
+	else:
+		rolled = randf()
+
+	var success: bool = is_first_breakthrough(gs) or (rolled < rate)
+
+	# 材料无论成败都扣（v1.3 行 759：失败材料消耗）；映射缺省 req 为空时不扣具体 id
+	gs.consume_materials(req)
+
+	if success:
+		gs.realm = next_realm
+		gs.level = int(next_row.get("level_min", int(gs.level)))
+		gs.exp = 0
+		# 基准刷新 → 加点 + 天赋静态乘区重新落值（复用 _on_realm_changed → stats_system.recalc 口径）
+		if gs.stats_system != null:
+			gs.stats_system.recalc(gs)
+		# 当前 hp/mp 夹取：原本已满随上限补满；半血 / 残灵保留现状并夹取（recalc 既有口径）
+		gs.hp = clampf(float(gs.hp), 0.0, float(gs.max_hp))
+		gs.mp = clampf(float(gs.mp), 0.0, float(gs.max_mp))
+		gs.hp_changed.emit(gs.hp, gs.max_hp)
+		gs.mp_changed.emit(gs.mp, gs.max_mp)
+		gs.breakthrough_count = int(gs.breakthrough_count) + 1
+		realm_changed.emit(str(gs.realm))
+		return {
+			"ok": true,
+			"reason": "",
+			"realm": str(gs.realm),
+			"level": int(gs.level),
+			"next_realm": next_realm,
+			"success_rate": rate,
+			"rolled": rolled,
+			"materials_consumed": req.duplicate(),
+			"breakthrough_count": int(gs.breakthrough_count),
+		}
+
+	# 失败：等级 / 经验 / 境界不变；扣材料；置冷却；不额外扣浮生钱 / 醉意 / 加点 / 天赋
+	gs.break_cooldown = true
+	return {
+		"ok": false,
+		"reason": "failed",
+		"realm": str(gs.realm),
+		"level": int(gs.level),
+		"next_realm": next_realm,
+		"success_rate": rate,
+		"rolled": rolled,
+		"materials_consumed": req.duplicate(),
+	}

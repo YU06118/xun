@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://dg1lewsj741aj"
+
+[deps]
+
+files=["res://data/numbers/breakthrough_mats.material.translation", "res://data/numbers/breakthrough_mats.count.translation"]
+
+source_file="res://data/numbers/breakthrough_mats.csv"
+dest_files=["res://data/numbers/breakthrough_mats.material.translation", "res://data/numbers/breakthrough_mats.count.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

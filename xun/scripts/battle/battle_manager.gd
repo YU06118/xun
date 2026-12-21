@@ -19,9 +19,6 @@ signal battle_finished(result: Dictionary)
 const FIELD_POS := Vector2(0.0, 0.0)
 const FIELD_SIZE := Vector2(1600.0, 900.0)
 const PLAYER_SPAWN := Vector2(260.0, 450.0)
-const BASE_DEFENSE := 40.0       # 一酌基准防御（设计书 6.7）
-const DEF_PER_LEVEL := 7.5       # 同级标准防御随等级的线性增量（1 级 40，9 级约 100）
-const CRIT_MULT := 2.5           # 基础暴击倍率 250%
 const ATTACK_ARC_DEG := 62.0     # 普攻扇形半角（度）
 const BURN_TICK: float = 0.5     # 灼烧 DoT 结算拍长（秒）
 
@@ -194,6 +191,21 @@ func get_enemies() -> Array:
 		if e != null and is_instance_valid(e) and not e.dead:
 			out.append(e)
 	return out
+
+
+## v1.11 记仇一击中止战斗：清场、不计奖励/次数/门票；不发 battle_finished（由 Main 走黑屏传送流程）。
+func abort_battle() -> void:
+	_finishing = false
+	_active = false
+	_boss_id = ""
+	_kills = 0
+	_total_exp = 0
+	_total_money = 0
+	_drop_items = []
+	_last_player_hp = -1
+	_clear_battle()
+	visible = false
+	set_process(false)
 
 
 ## 开始一场战斗。config = {"enemies": Array[String], "boss": String, "area_id": String}
@@ -609,8 +621,9 @@ func _process(delta: float) -> void:
 		_fx_layer.queue_redraw()
 
 
-func _standard_defense(level: float) -> float:
-	return BASE_DEFENSE + clampf(level - 1.0, 0.0, 59.0) * DEF_PER_LEVEL
+func _standard_defense(level: int) -> float:
+	# M4-7：同级标准防御口径移交 CombatFormula（数值读 combat_rules.csv）
+	return CombatFormula.standard_defense(level)
 
 
 ## 给敌人挂/刷新灼烧：层数封顶 BURN_MAX_STACKS，时长刷新为 BURN_DURATION。
@@ -627,7 +640,8 @@ func _process_burns(tick: float) -> void:
 		if enemy.burn_stacks <= 0:
 			continue
 		enemy.burn_time -= tick
-		var dot: int = maxi(1, int(round(float(enemy.burn_stacks) * WineEffects.BURN_DPS_PER_STACK * tick)))
+		var burn_ratio := CombatFormula.rule("burn_dps_per_stack", WineEffects.BURN_DPS_PER_STACK)
+		var dot: int = maxi(1, int(round(float(enemy.burn_stacks) * burn_ratio * tick)))
 		# DoT 不触发受击闪白/击退，出小额灼烧伤害字（普通字号，非暴击大字）
 		enemy.take_damage(dot, enemy.global_position, false)
 		if not enemy.dead:
@@ -637,7 +651,7 @@ func _process_burns(tick: float) -> void:
 			enemy.burn_time = 0.0
 
 
-## 玩家普攻结算：扇形范围内敌人受伤（契约 4.3 / 设计书 6.7）。
+## 玩家普攻结算：扇形范围内敌人受伤（契约 4.3 / 设计书 6.7；M4-7 公式走 CombatFormula）。
 func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float) -> void:
 	if not _active or _finishing:
 		return
@@ -652,12 +666,15 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 	# 桩玩家没有该方法时回退到 GameState.current_crit_rate()，不重复叠加。
 	var crit_chance: float
 	if _player != null and _player.has_method("get_crit_chance"):
-		crit_chance = float(_player.get_crit_chance())
+		crit_chance = float(_player.get_crit_chance()) / 100.0
 	else:
-		crit_chance = clampf(GameState.current_crit_rate() * 100.0, 0.0, 100.0)
+		crit_chance = GameState.current_crit_rate()
+	crit_chance = clampf(crit_chance, 0.0, 1.0)
 	var player_level: int = GameState.level
 	# 烧刀子：本次普攻预留的灼烧层数（命中至少一个敌人才消耗，挥空不清零）
 	var burn_stacks: int = maxi(0, WineEffects.pending_burn())
+	var active_wine: String = WineEffects.active_wine_id()
+	var attacker_tags: Array = WineEffects.active_tags()
 	var hit_any: bool = false
 	for enemy in _enemies.duplicate():
 		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
@@ -671,16 +688,26 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			in_arc = dir.dot(to_e / dist) >= arc_cos
 		if not in_arc:
 			continue
-		# 普攻伤害 = 攻击（已含酒/醉意加成）× (1 − 减伤率) × 等级压制 × 克制倍率 × 暴击倍率
-		var crit: bool = _rng.randf() * 100.0 < crit_chance
-		var reduce: float = clampf(float(enemy.defense) / (float(enemy.defense) + _standard_defense(float(enemy.level)) * 3.0), 0.0, 0.75)
-		var suppress: float = clampf((float(player_level) - float(enemy.level)) * 0.015, -0.3, 0.3)
-		var value: float = float(base_damage) * (1.0 - reduce) * (1.0 + suppress)
-		if crit:
-			value *= CRIT_MULT
-		# 酒类特攻倍率（雷音阴邪 / 黄泉鬼类，按 enemy_tags 判定）
-		value *= WineEffects.get_damage_multiplier(enemy.tags)
-		var final_damage: int = maxi(1, int(round(value)))
+		# 普攻伤害 = 攻击 × (1 − 减伤率) × 等级压制 × 暴击倍率 × 克制倍率；
+		# 醉意/酒 buff 与天赋动态加成汇总进 extra_mult（沿用既有乘区，不重复叠加）。
+		var wine_mult: float = WineEffects.get_damage_multiplier(enemy.tags)
+		var talent_mult := 1.0
+		if GameState.get("talent_system") != null:
+			talent_mult = GameState.talent_system.dynamic_attack_mult(enemy)
+		var res: Dictionary = CombatFormula.calc_player_hit(
+			float(base_damage), player_level, float(enemy.defense), enemy.level,
+			crit_chance, GameState.crit_dmg,
+			{
+				"weak_wine_id": enemy.weak_wine,
+				"active_wine_id": active_wine,
+				"target_tags": enemy.tags,
+				"attacker_tags": attacker_tags,
+				"extra_mult": wine_mult * talent_mult,
+			})
+		var final_damage: int = res.damage
+		var crit: bool = res.crit
+		# 酒类特攻倍率（雷音阴邪 / 黄泉鬼类，按 enemy_tags 判定）已并入 CombatFormula 克制乘区
+		# M4-3：天赋动态攻击加成（t9 醉意≥60 攻击 +15%；t10 对眩晕/倒地敌人 +20%，控制状态接入前占位）
 		var hit_pos: Vector2 = enemy.global_position
 		var was_alive: bool = not enemy.dead
 		enemy.take_damage(final_damage, origin)
@@ -714,11 +741,19 @@ func _on_enemy_attack_landed(enemy) -> void:
 	var dist: float = pn.global_position.distance_to(enemy.global_position)
 	if dist > float(enemy.attack_range) + 32.0:
 		return  # 前摇期间玩家翻滚离开则落空
-	var player_level: int = GameState.level
-	var pdef: float = GameState.defense
-	var reduce: float = clampf(pdef / (pdef + _standard_defense(float(player_level)) * 3.0), 0.0, 0.75)
-	var suppress: float = clampf((float(enemy.level) - float(player_level)) * 0.015, -0.3, 0.3)
-	var dmg: int = maxi(1, int(round(float(enemy.attack) * (1.0 - reduce) * (1.0 + suppress))))
+	# v1.11：记仇一击（无视护盾/减伤/无敌帧/归魂符，不走普通受伤结算）；其次雅咪护盾抵消本次直接命中。
+	var hit_res: Dictionary = YamiSystem.notify_enemy_hit(_boss_id != "")
+	if bool(hit_res.get("revenge", false)):
+		abort_battle()
+		return
+	if bool(hit_res.get("blocked", false)):
+		_spawn_float_text(pn.global_position + Vector2(0.0, -32.0), "护盾", Color("#7FC8D8"), 15, 0.8, false)
+		_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, false)
+		_shake(0.08, 2.0)
+		return
+	var res: Dictionary = CombatFormula.calc_enemy_hit(
+		float(enemy.attack), enemy.level, GameState.defense, GameState.level)
+	var dmg: int = res.damage
 	if _player.has_method("take_damage"):
 		_player.take_damage(dmg, enemy.global_position)
 	# 敌方攻击命中玩家：落点冲击 + 轻震

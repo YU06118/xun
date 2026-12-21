@@ -1,0 +1,11 @@
+key,text
+npc.ya_mimi.name,一隻傳說中的雅咪
+npc.ya_mimi.option.hello,哈囉
+npc.ya_mimi.option.ignore,無視牠
+npc.ya_mimi.ignore_text,你惹到了某處神祕黑暗勢力並被狠狠記仇了
+npc.ya_mimi.revenge_text,某處神祕黑暗勢力終於動手了
+item.ya_mimi_poop.name,一坨大便
+item.ya_mimi_poop.desc,雅咪送的。別問為什麼，問就是無視的代價。
+status.ya_mimi_shield.name,雅咪的護盾
+ach.ya_mimi.hello.name,哈囉，雅咪
+ach.ya_mimi.ignore.name,死也不哈囉

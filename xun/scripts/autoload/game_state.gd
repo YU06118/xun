@@ -5,6 +5,8 @@
 
 extends Node
 
+const MinigameHub = preload("res://scripts/systems/minigame_hub.gd")
+
 signal hp_changed(hp: float, max_hp: float)
 signal mp_changed(mp: float, max_mp: float)
 signal intox_changed(intox: float)
@@ -103,6 +105,8 @@ var easter_egg: Dictionary = {}
 var unlocked_achievements: Array = []
 ## 其他道具库存：item_id -> 数量（type=other，如一坨大便；堆叠上限 99，无战斗效果）。
 var misc: Dictionary = {}
+## M5 副玩法中枢：钓鱼/种田/酒令骰实例、跨局统计与奖励入账（minigame_hub.gd）
+var minigame_hub: RefCounted = null
 ## 上一次同步到的等级，用于升级差额发点，避免读档重复发放
 var _sync_level: int = 1
 
@@ -130,6 +134,9 @@ func _ready() -> void:
 	talent_system = TalentSystem.new(self, dt)
 	talent_system.sanitize()
 	stats_system.recalc(self)
+	# M5 副玩法中枢：持有钓鱼/种田/酒令骰实例，新档发新手种子
+	minigame_hub = MinigameHub.new()
+	minigame_hub.setup(self)
 
 
 ## 补齐 attrs 中缺失的表41 属性键为 0；既有键保留（兼容 M3a/M3c 直接写值的口径）
@@ -522,6 +529,7 @@ func to_dict() -> Dictionary:
 		"easter_egg": easter_egg.duplicate(true),
 		"unlocked_achievements": unlocked_achievements.duplicate(),
 		"misc": misc.duplicate(true),
+		"minigames": minigame_hub.to_dict() if minigame_hub != null else {},
 	}
 
 
@@ -620,6 +628,10 @@ func from_dict(d: Dictionary) -> void:
 		misc = _coerce_int_dict(d["misc"] as Dictionary)
 	else:
 		misc = {}
+	# M5 副玩法存档：旧档缺 minigames 字段按空档容错重建
+	if minigame_hub != null:
+		var mg: Dictionary = d.get("minigames", {})
+		minigame_hub.from_dict(mg if mg is Dictionary else {})
 
 	# 读档口径：只按还原后的等级/境界重算基准上限与攻防；当前生命/灵力保留存档值并夹到新上限，不强制回满
 	realm_system.recalc_base_only(self)
@@ -844,6 +856,8 @@ func reset() -> void:
 	easter_egg = {}
 	unlocked_achievements = []
 	misc = {}
+	if minigame_hub != null:
+		minigame_hub.reset()
 	_sync_level = 1
 	_reconcile_attrs()
 	if realm_system != null:

@@ -22,6 +22,8 @@ signal enemy_killed_in_world
 signal dummy_exp_granted(amount: int, result: Dictionary)
 ## M3c：酿酒台交互请求（Main 收到后打开酿酒面板）
 signal brew_requested()
+## M5-minigames：世界内副玩法入口（fishing / farming / dice），由 Main 打开对应面板
+signal minigame_requested(kind: String)
 
 @export var area_id: String = "area_01"
 
@@ -137,6 +139,10 @@ const BREW_STATION_DEFAULT := Vector2(500.0, 1060.0)
 const ENCOUNTER_SPOTS: Array = [Vector2(420.0, 1460.0), Vector2(2260.0, 1330.0), Vector2(330.0, 720.0)]
 ## M4-1：历练木桩位置（出生点南侧，靠近土地庙；白盒训练交互点，F 发放本级经验）
 const DUMMY_POS: Vector2 = Vector2(860.0, 1180.0)
+## M5-minigames：钓鱼 / 自留地 / 酒肆骰桌默认位置（占位排布，随 M6 场景落地调整）
+const FISH_SPOT_DEFAULT := Vector2(1980.0, 930.0)
+const FARM_SPOT_DEFAULT := Vector2(300.0, 1500.0)
+const DICE_SPOT_DEFAULT := Vector2(1500.0, 380.0)
 const BOUNDARY_THICKNESS := 60.0
 const EDGE_MARGIN := 32.0
 ## M3b：本区主祟/行当对应章节（第一区对应 ghosts.csv chapter 1）
@@ -386,6 +392,8 @@ func interact() -> bool:
 			_interact_wine()
 		"brew":
 			_interact_brew()
+		"minigame":
+			_interact_minigame(target)
 		"encounter":
 			_interact_encounter(target)
 		"dummy":
@@ -1368,6 +1376,10 @@ func _rebuild_interactables() -> void:
 	_interactables.append({"kind": "wine", "pos": _wine_pos, "key": "wine"})
 	# M3c 酿酒台
 	_interactables.append({"kind": "brew", "pos": _brew_pos, "key": "brew"})
+	# M5-minigames：钓鱼点 / 自留地 / 酒肆骰桌
+	_interactables.append({"kind": "minigame", "pos": FISH_SPOT_DEFAULT, "minigame": "fishing", "key": "mg:fishing"})
+	_interactables.append({"kind": "minigame", "pos": FARM_SPOT_DEFAULT, "minigame": "farming", "key": "mg:farming"})
+	_interactables.append({"kind": "minigame", "pos": DICE_SPOT_DEFAULT, "minigame": "dice", "key": "mg:dice"})
 	for i in range(_encounters.size()):
 		var enc: Dictionary = _encounters[i]
 		_interactables.append({"kind": "encounter", "pos": enc["pos"], "enc": enc, "key": "enc:" + str(enc["id"])})
@@ -1442,6 +1454,12 @@ func _find_nearest() -> Dictionary:
 			hint = "F 酒糟池·饮一瓢浊酒"
 		"brew":
 			hint = "F 酿酒台·开坛酿酒"
+		"minigame":
+			match str(best.get("minigame", "")):
+				"fishing": hint = "F 河边·钓鱼"
+				"farming": hint = "F 自留地·种菜"
+				"dice": hint = "F 酒肆·大话骰"
+				_: hint = "F 小游戏"
 		"encounter":
 			hint = "F 迎战田埂假人"
 		"dummy":
@@ -1633,6 +1651,11 @@ func _interact_wine() -> void:
 ## M3c：酿酒台交互 → 发信号交 Main 打开酿酒面板
 func _interact_brew() -> void:
 	brew_requested.emit()
+
+
+## M5-minigames：转发副玩法种类给 Main 开面板
+func _interact_minigame(target: Dictionary) -> void:
+	minigame_requested.emit(str(target.get("minigame", "")))
 
 
 ## 酿酒台位置（探针/表现层取用）

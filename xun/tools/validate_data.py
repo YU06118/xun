@@ -101,7 +101,7 @@ CONTRACT = {
         "frenzy_behavior", "seal_flag"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 136),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 194),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
 }
 

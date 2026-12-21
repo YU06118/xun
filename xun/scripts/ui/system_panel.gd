@@ -64,6 +64,8 @@ class RuleTextLabel extends Label:
 signal tab_changed(tab_index: int)
 signal opened
 signal closed
+## M5-minigames：从系统面板打开副玩法总面板（fishing / farming / dice）
+signal minigame_open_requested(kind: String)
 
 var _built: bool = false
 var _is_open: bool = false
@@ -153,6 +155,11 @@ func _ensure_built() -> void:
 	quote.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quote.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(quote)
+	var mg_btn := UiTheme.make_button("酒肆小游戏", 18)
+	mg_btn.name = "MinigameEntryButton"
+	mg_btn.custom_minimum_size = Vector2(170, 40)
+	mg_btn.pressed.connect(func(): minigame_open_requested.emit("fishing"))
+	head.add_child(mg_btn)
 	var close_btn := UiTheme.make_button("关闭（Esc）", 18)
 	close_btn.name = "CloseButton"
 	close_btn.custom_minimum_size = Vector2(150, 40)

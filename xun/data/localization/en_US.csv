@@ -94,3 +94,61 @@ item.ya_mimi_poop.desc,"A gift from Ya-Mi. Don't ask. It's the price of ignoring
 status.ya_mimi_shield.name,Ya-Mi's Shield
 ach.ya_mimi.hello.name,"Hello, Ya-Mi"
 ach.ya_mimi.ignore.name,Never Say Hello
+mg.hub.title,Tavern Minigames
+mg.hub.fishing,Fishing
+mg.hub.farming,Farming
+mg.hub.dice,Liar Dice
+mg.hub.close,Leave (Esc)
+mg.fishing.tension,Line Tension
+mg.fishing.progress,Reel Progress
+mg.fishing.stamina,Fish Stamina
+mg.fishing.cast,Cast
+mg.fishing.hook,Hook
+mg.fishing.reel_hold,Hold to Reel
+mg.fishing.status_wait,Waiting for a bite...
+mg.fishing.status_bite,Bite! Hook now!
+mg.fishing.status_struggle,"Fish struggling, slack the line!"
+mg.fishing.status_reeling,Reel while it's loose!
+mg.fishing.escaped,Got Away
+mg.fishing.result_caught,Caught
+mg.fishing.stats,Catch
+mg.fishing.catalog,Catalog
+mg.fishing.status_hooked,Reeling
+mg.fishing.idle,Ready
+mg.fishing.esc_miss,It slipped off
+mg.fishing.esc_snap,Line snapped
+mg.fishing.esc_nofish,No fish here
+mg.farming.plant,Plant
+mg.farming.water,Water
+mg.farming.advance,Rest a Day
+mg.farming.harvest,Harvest
+mg.farming.no_seeds,Not enough seeds
+mg.farming.planted,Planted
+mg.farming.watered,Watered
+mg.farming.not_mature,Not ripe yet
+mg.farming.matured,Matured
+mg.farming.harvested,Stored in inventory
+mg.farming.day,Day %d
+mg.farming.plot,Plot %d
+mg.farming.empty,Empty
+mg.farming.ready,Ripe
+mg.farming.occupied,Already planted
+mg.farming.unknown_crop,Unknown crop
+mg.farming.bad_plot,Plot not found
+mg.farming.water_cap,Enough water
+mg.dice.bid,Bid
+mg.dice.challenge,Open Cups
+mg.dice.win,You win
+mg.dice.lose,You lose
+mg.dice.your_dice,Your dice
+mg.dice.npc_dice,Rival dice
+mg.dice.bid_hint,"No bid yet, you set it"
+mg.dice.current_bid,Current bid
+mg.dice.debt,Debt
+mg.dice.debt_wine,Interest wine
+mg.dice.no_match,Pick a rival first
+mg.dice.not_turn,Not your turn
+mg.dice.qty_bad,Quantity out of range
+mg.dice.face_bad,Face out of range
+mg.dice.bid_low,Bid too low
+mg.dice.no_bid,No bid yet

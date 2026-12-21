@@ -215,6 +215,7 @@ var _warned_missing_player: bool = false
 
 func _ready() -> void:
 	_ensure_input_actions()
+	area_id = _start_area_id()
 	_load_area_config()
 	_load_npcs()
 	_load_notes()
@@ -291,6 +292,86 @@ func get_interactables() -> Array:
 	return _interactables.duplicate(true)
 
 
+# ---- M5 八区：区域 / 探索度 / 封坛 / 切换 ----
+
+## 起始区域：读存档 current_area；缺省回落 @export。
+func _start_area_id() -> String:
+	if has_node("/root/GameState"):
+		var sid := GameState.current_area_id()
+		if sid != "":
+			return sid
+	return area_id
+
+
+func get_area_id() -> String:
+	return area_id
+
+
+## 当前区域表行（areas.csv）；缺表返回空字典。
+func get_area_data() -> Dictionary:
+	if not has_node("/root/DataTables"):
+		return {}
+	return DataTables.get_row("areas", area_id, "area_id")
+
+
+## 探索度进度：{visited, total, ratio, tier, marks}；tier 0 未访 / 1 粗探 / 2 深访 / 3 尽览。
+func explore_progress() -> Dictionary:
+	var visited: Array = GameState.explore_visited(area_id) if has_node("/root/GameState") else []
+	var total := 8
+	var row := get_area_data()
+	if not row.is_empty():
+		total = DataTables.to_int(row.get("explore_points", 8), 8)
+	var n := visited.size()
+	var tier := 0
+	if n >= total:
+		tier = 3
+	elif n >= ceili(total * 0.5):
+		tier = 2
+	elif n >= 1:
+		tier = 1
+	return {
+		"visited": n,
+		"total": total,
+		"ratio": clampf(float(n) / float(maxi(1, total)), 0.0, 1.0),
+		"tier": tier,
+		"marks": visited.duplicate(),
+	}
+
+
+## 封当前区域主祟（Boss 胜利后调用；重复封坛幂等）。
+func seal_current_boss() -> void:
+	if not has_node("/root/GameState"):
+		return
+	var row := get_area_data()
+	var gid := str(row.get("ghost_id", ""))
+	if gid != "":
+		GameState.set_sealed(gid)
+
+
+## 切换区域。区域表缺行 / 同区返回 false；成功后写存档并重载配置、NPC、纸条。
+func switch_area(target: String) -> bool:
+	if target == "" or target == area_id:
+		return false
+	var row: Dictionary = {}
+	if has_node("/root/DataTables"):
+		row = DataTables.get_row("areas", target, "area_id")
+	if row.is_empty():
+		return false
+	area_id = target
+	if has_node("/root/GameState"):
+		GameState.set_current_area(target)
+	_load_area_config()
+	_load_npcs()
+	_load_notes()
+	if _player != null and _player.has_method("reset_state"):
+		_player.call("reset_state", _spawn_point, false)
+	_rebuild_interactables()
+	_update_hint()
+	_queue_all_redraw()
+	queue_redraw()
+	return true
+
+
 ## Main 切换状态时调用：禁用/恢复玩家输入并暂停/恢复世界逻辑（动画、遭遇检测、提示刷新）。
 func set_world_active(active: bool) -> void:
 	_world_active = active
@@ -336,6 +417,11 @@ func on_battle_finished(result: Dictionary) -> void:
 ## 新游戏时 GameState.reset() 已给满血，默认也无需回满。
 func reset_world(preserve_vitals: bool = true) -> void:
 	_read_notes.clear()
+	# M5：按存档当前区域重载配置 / NPC / 纸条（读档恢复旧档缺字段时回落 area_01）。
+	area_id = _start_area_id()
+	_load_area_config()
+	_load_npcs()
+	_load_notes()
 	for i in range(_encounters.size()):
 		var enc: Dictionary = _encounters[i]
 		enc["defeated"] = false

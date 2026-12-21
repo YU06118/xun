@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://51hj4taafc3n"
+
+[deps]
+
+files=["res://data/numbers/areas.chapter.translation", "res://data/numbers/areas.name.translation", "res://data/numbers/areas.title.translation", "res://data/numbers/areas.color.translation", "res://data/numbers/areas.color.translation", "res://data/numbers/areas.color.translation", "res://data/numbers/areas.spawn.translation", "res://data/numbers/areas.spawn.translation", "res://data/numbers/areas.map.translation", "res://data/numbers/areas.map.translation", "res://data/numbers/areas.boss.translation", "res://data/numbers/areas.ghost.translation", "res://data/numbers/areas.wine.translation", "res://data/numbers/areas.role.translation", "res://data/numbers/areas.role.translation", "res://data/numbers/areas.signature.translation", "res://data/numbers/areas.tavern.translation", "res://data/numbers/areas.tavern.translation", "res://data/numbers/areas.explore.translation", "res://data/numbers/areas.description.translation"]
+
+source_file="res://data/numbers/areas.csv"
+dest_files=["res://data/numbers/areas.chapter.translation", "res://data/numbers/areas.name.translation", "res://data/numbers/areas.title.translation", "res://data/numbers/areas.color.translation", "res://data/numbers/areas.color.translation", "res://data/numbers/areas.color.translation", "res://data/numbers/areas.spawn.translation", "res://data/numbers/areas.spawn.translation", "res://data/numbers/areas.map.translation", "res://data/numbers/areas.map.translation", "res://data/numbers/areas.boss.translation", "res://data/numbers/areas.ghost.translation", "res://data/numbers/areas.wine.translation", "res://data/numbers/areas.role.translation", "res://data/numbers/areas.role.translation", "res://data/numbers/areas.signature.translation", "res://data/numbers/areas.tavern.translation", "res://data/numbers/areas.tavern.translation", "res://data/numbers/areas.explore.translation", "res://data/numbers/areas.description.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

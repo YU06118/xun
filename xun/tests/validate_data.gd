@@ -190,7 +190,12 @@ func _init() -> void:
 	_row_count(DATA + "rules/rules.csv", 41, "rules")
 	_row_count(DATA + "rules/ghosts.csv", 8, "ghosts")
 	_row_count(DATA + "story/quests.csv", 3, "quests")
-	_row_count(DATA + "localization/zh_CN.csv", 199, "zh_CN")
+	_row_count(DATA + "story/sidequests.csv", 24, "sidequests")
+	_row_count(DATA + "story/npcs.csv", 33, "npcs")
+	_row_count(DATA + "story/dialogues.csv", 33, "dialogues")
+	_row_count(DATA + "story/notes.csv", 32, "notes")
+	_row_count(DATA + "numbers/areas.csv", 8, "areas")
+	_row_count(DATA + "localization/zh_CN.csv", 214, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
@@ -247,11 +252,11 @@ func _init() -> void:
 	var ghosts := _read_csv(DATA + "rules/ghosts.csv")
 	var ghost_ok := true
 	for r in ghosts:
-		# taboo(5) / action_1(8) / action_2(9) / action_3(10) / press_line(11)
-		if r.size() < 19 or String(r[5]).strip_edges() == "" or String(r[11]).strip_edges() == "":
+		# 21 列：taboo(5) / action_1(8) / action_2(9) / action_3(10) / press_line(11) / boss_id(19)
+		if r.size() != 21 or String(r[5]).strip_edges() == "" or String(r[11]).strip_edges() == "" or String(r[19]).strip_edges() == "":
 			ghost_ok = false
 			break
-	_check(ghost_ok, "ghosts 忌讳/压祟句非空")
+	_check(ghost_ok, "ghosts 21 列/忌讳/压祟句/boss_id 非空")
 
 	var wines := _read_csv(DATA + "numbers/wines.csv")
 	var wine_ok := true

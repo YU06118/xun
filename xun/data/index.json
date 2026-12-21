@@ -11,6 +11,7 @@
     "rules": "res://data/rules/rules.csv",
     "penalties": "res://data/rules/penalties.csv",
     "quests": "res://data/story/quests.csv",
+    "sidequests": "res://data/story/sidequests.csv",
     "dialogues": "res://data/story/dialogues.csv",
     "npcs": "res://data/story/npcs.csv",
     "notes": "res://data/story/notes.csv"

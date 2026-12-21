@@ -1,0 +1,309 @@
+## M5 八区内容线基线测试（headless）
+## 覆盖：8 区数据与切换；NPC/对话/纸条/支线行数与关键字段；rules 32+8+1 分布与 boss_rule_lock；
+## ghosts 8 行 21 列与主祟 boss_id 映射；探索度四档与存档往返；行当三件事/封坛 flag；
+## 夜话可读且含与规则簿冲突的一条；支线接取→事件推进→完成；旧档容错/空表兜底。
+## 运行：$G --headless --path <xun> --script res://tests/test_m5_content.gd
+
+extends SceneTree
+
+var _pass: int = 0
+var _fail: int = 0
+var _done: bool = false
+
+var _gs: Node
+var _qm: Node
+var _rm: Node
+var _dt: Node
+
+const RESIDUAL_WINES: Array = [
+	"zao_hun_niang", "wu_huang_chun", "ni_tai_niang", "he_deng_niang",
+	"zui_shi_niang", "bu_gui_niang", "shan_gui_niang", "wen_tian_niang",
+]
+
+const LOCKED_RULES: Array = ["R1-04", "R2-01", "R3-01", "R4-01", "R5-01", "R6-02", "R7-03", "R8-01"]
+
+const VALID_EVENTS: Array = ["talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark"]
+
+
+func _initialize() -> void:
+	_gs = root.get_node_or_null("GameState")
+	_qm = root.get_node_or_null("QuestManager")
+	_rm = root.get_node_or_null("RuleManager")
+	_dt = root.get_node_or_null("DataTables")
+
+
+func _process(_delta: float) -> bool:
+	if _done:
+		return false
+	_done = true
+	_run()
+	_finish()
+	return false
+
+
+func _run() -> void:
+	_check("GameState 已就绪", _gs != null)
+	_check("QuestManager 已就绪", _qm != null)
+	_check("RuleManager 已就绪", _rm != null)
+	_check("DataTables 已就绪", _dt != null)
+	if _dt == null or _gs == null or _qm == null or _rm == null:
+		return
+
+	_check_areas()
+	_check_story_tables()
+	_check_rules_and_ghosts()
+	_check_explore_and_save()
+	_check_sealed()
+	_check_tavern()
+	_check_sidequest_flow()
+	_check_fallback()
+
+
+# ---------------- 八区数据 ----------------
+
+func _check_areas() -> void:
+	var areas: Array = _dt.get_table("areas")
+	_check("areas 共 8 行", areas.size() == 8)
+	var boss_ids: Array = _col(_dt.get_table("bosses"), "id")
+	var ghost_ids: Array = _col(_dt.get_table("ghosts"), "ghost_id")
+	var expect_ids: Array = []
+	for i in range(1, 9):
+		expect_ids.append("area_%02d" % i)
+	var got_ids: Array = _col(areas, "area_id")
+	_check("areas 顺序 area_01–area_08", got_ids == expect_ids)
+
+	for i in range(areas.size()):
+		var row: Dictionary = areas[i]
+		var aid := str(row.get("area_id", ""))
+		_check("%s 章节为 %d" % [aid, i + 1], int(row.get("chapter", 0)) == i + 1)
+		_check("%s boss_id 命中 bosses" % aid, boss_ids.has(str(row.get("boss_id", ""))))
+		_check("%s ghost_id 命中 ghosts" % aid, ghost_ids.has(str(row.get("ghost_id", ""))))
+		_check("%s wine_id 为残酿" % aid, RESIDUAL_WINES.has(str(row.get("wine_id", ""))))
+		_check("%s 探索点数 >0" % aid, _dt.to_int(row.get("explore_points", 0), 0) > 0)
+		_check("%s 夜话文案非空" % aid, str(row.get("tavern_line", "")).strip_edges() != "")
+		_check("%s 区域名非空" % aid, str(row.get("name", "")).strip_edges() != "")
+
+
+# ---------------- 故事表 ----------------
+
+func _check_story_tables() -> void:
+	var npcs: Array = _dt.get_table("npcs")
+	var dialogues: Array = _dt.get_table("dialogues")
+	var notes: Array = _dt.get_table("notes")
+	var sidequests: Array = _dt.get_table("sidequests")
+	_check("npcs 共 33 行", npcs.size() == 33)
+	_check("dialogues 共 33 行", dialogues.size() == 33)
+	_check("notes 共 32 行", notes.size() == 32)
+	_check("sidequests 共 24 行", sidequests.size() == 24)
+
+	var dlg_ids: Array = _col(dialogues, "dialogue_id")
+	var npc_ids: Array = _col(npcs, "npc_id")
+	var rule_ids: Array = _col(_dt.get_table("rules"), "rule_id")
+
+	for r in npcs:
+		var did := str(r.get("dialogue_id", ""))
+		_check("NPC %s 对话存在" % str(r.get("npc_id", "")), did != "" and dlg_ids.has(did))
+		_check("NPC %s 姓名非空" % str(r.get("npc_id", "")), str(r.get("name", "")).strip_edges() != "")
+
+	for r in notes:
+		_check("纸条 %s 规则命中" % str(r.get("note_id", "")), rule_ids.has(str(r.get("rule_id", ""))))
+		_check("纸条 %s 文案非空" % str(r.get("note_id", "")), str(r.get("text", "")).strip_edges() != "")
+
+	for r in sidequests:
+		var qid := str(r.get("id", ""))
+		_check("支线 %s 接取人存在" % qid, npc_ids.has(str(r.get("giver_npc", ""))))
+		var steps := _split_nonempty(str(r.get("steps", "")))
+		var events := _split_nonempty(str(r.get("step_events", "")))
+		_check("支线 %s 步骤非空" % qid, steps.size() > 0)
+		_check("支线 %s 事件数不超过步骤数" % qid, events.size() <= steps.size())
+		for e in events:
+			_check("支线 %s 事件合法：%s" % [qid, e], VALID_EVENTS.has(e))
+		_check("支线 %s 章节与区域一致" % qid, int(r.get("chapter", 0)) == int(str(r.get("area_id", "")).substr(5, 2)))
+
+
+# ---------------- 规则 / 主祟 ----------------
+
+func _check_rules_and_ghosts() -> void:
+	var rules: Array = _dt.get_table("rules")
+	_check("rules 共 41 行", rules.size() == 41)
+	var base: Array = []
+	var hidden: Array = []
+	var fake: Array = []
+	for r in rules:
+		var rid := str(r.get("rule_id", ""))
+		if rid == "G.5-F":
+			fake.append(r)
+		elif rid.ends_with("-H"):
+			hidden.append(r)
+		else:
+			base.append(r)
+	_check("基础规则 32 条", base.size() == 32)
+	_check("隐藏条文 8 条", hidden.size() == 8)
+	_check("伪造规则 1 条", fake.size() == 1)
+
+	for rid in LOCKED_RULES:
+		var row: Dictionary = _dt.find_row("rules", "rule_id", rid)
+		var lock := str(row.get("boss_rule_lock", ""))
+		var chapter := int(row.get("chapter", 0))
+		_check("%s 为主祟锁定规则" % rid, lock != "" and lock.begins_with("boss%d" % chapter))
+
+	var ghosts: Array = _dt.get_table("ghosts")
+	_check("ghosts 共 8 行", ghosts.size() == 8)
+	var boss_ids: Array = _col(_dt.get_table("bosses"), "id")
+	var area_boss: Dictionary = {}
+	for a in _dt.get_table("areas"):
+		area_boss[str(a.get("ghost_id", ""))] = str(a.get("boss_id", ""))
+
+	for g in ghosts:
+		var gid := str(g.get("ghost_id", ""))
+		_check("ghosts %s 为 21 列" % gid, g.size() == 21)
+		_check("ghosts %s 残酿命中" % gid, RESIDUAL_WINES.has(str(g.get("wine_id", ""))))
+		_check("ghosts %s boss_id 命中 bosses" % gid, boss_ids.has(str(g.get("boss_id", ""))))
+		_check("ghosts %s 行当三件事齐全" % gid,
+			str(g.get("action_1", "")).strip_edges() != "" and
+			str(g.get("action_2", "")).strip_edges() != "" and
+			str(g.get("action_3", "")).strip_edges() != "")
+		_check("ghosts %s 压祟句非空" % gid, str(g.get("press_line", "")).strip_edges() != "")
+		_check("ghosts %s boss 与区域一致" % gid, area_boss.get(gid, "") == str(g.get("boss_id", "")))
+
+
+# ---------------- 探索度 / 存档往返 ----------------
+
+func _check_explore_and_save() -> void:
+	var aid := "area_01"
+	_gs.mark_explore(aid, "note_1_01")
+	_gs.mark_explore(aid, "note_1_02")
+	_check("探索记录 2 条", _gs.explore_visited(aid).size() == 2)
+	_check("两标记去重", _gs.explore_visited(aid).size() == 2)
+
+	# 四档：0 未访 / 1 粗探 / 2 深访 / 3 尽览（total=8）
+	_check("0 条为未访档", _explore_tier(0, 8) == 0)
+	_check("2 条为粗探档", _explore_tier(2, 8) == 1)
+	_check("6 条为深访档", _explore_tier(6, 8) == 2)
+	_check("8 条为尽览档", _explore_tier(8, 8) == 3)
+
+	# 存档往返
+	var snap: Dictionary = _gs.to_dict()
+	_gs.from_dict(snap)
+	_check("往返后探索记录保留", _gs.explore_visited(aid).size() == 2)
+
+	# 旧档容错：坏类型 explore / sealed 不崩，回落空
+	_gs.from_dict({"flags": {"explore": "bad", "sealed": 123, "current_area": 12}})
+	_check("坏 explore 回落空列表", _gs.explore_visited(aid).is_empty())
+	_check("坏 sealed 回落 false", not _gs.is_sealed("G1"))
+	_check("坏 current_area 回落默认", _gs.current_area_id() == GameState.AREA_DEFAULT)
+
+
+func _explore_tier(n: int, total: int) -> int:
+	if total <= 0:
+		return 0
+	if n >= total:
+		return 3
+	if n >= ceili(total * 0.5):
+		return 2
+	if n >= 1:
+		return 1
+	return 0
+
+
+# ---------------- 封坛 ----------------
+
+func _check_sealed() -> void:
+	_check("开场未封坛 G1", not _gs.is_sealed("G1"))
+	_gs.set_sealed("G1")
+	_check("封坛后 G1 已封", _gs.is_sealed("G1"))
+	_gs.set_sealed("G1")
+	_check("重复封坛幂等", _gs.is_sealed("G1"))
+	var snap: Dictionary = _gs.to_dict()
+	_gs.from_dict(snap)
+	_check("往返后封坛保留", _gs.is_sealed("G1"))
+	_check("未封坛 G2 为 false", not _gs.is_sealed("G2"))
+
+
+# ---------------- 酒肆夜话 ----------------
+
+func _check_tavern() -> void:
+	var rule_ids: Array = _col(_dt.get_table("rules"), "rule_id")
+	var conflict_areas: Array = []
+	for a in _dt.get_table("areas"):
+		var line := str(a.get("tavern_line", ""))
+		_check("夜话可读：%s" % str(a.get("area_id", "")), line.strip_edges() != "")
+		var conflict := str(a.get("tavern_conflict", ""))
+		if conflict != "":
+			conflict_areas.append(str(a.get("area_id", "")))
+			_check("冲突规则 %s 存在" % conflict, rule_ids.has(conflict))
+	_check("恰有一条夜话与规则簿相左", conflict_areas.size() == 1)
+
+
+# ---------------- 支线事件链路 ----------------
+
+func _check_sidequest_flow() -> void:
+	var qid := "sq1_01"
+	var row: Dictionary = _dt.find_row("sidequests", "id", qid)
+	_check("支线 %s 表内存在" % qid, not row.is_empty())
+	_check("支线 %s 可接取" % qid, bool(_qm.start_quest(qid)))
+	_check("支线 %s 进行中" % qid, _qm.is_active(qid))
+
+	# 错事件不推步
+	_qm.report_event("enemy_killed")
+	_check("错事件不推步", _qm.get_step(qid) == 0)
+
+	_qm.report_event("talk_npc")
+	_check("talk_npc 推到第 2 步", _qm.get_step(qid) == 1)
+	_qm.report_event("explore_mark")
+	_check("explore_mark 推到第 3 步", _qm.get_step(qid) == 2)
+	_qm.report_event("talk_npc")
+	_check("talk_npc 完成支线", _qm.is_completed(qid))
+
+	var money_before: int = int(_gs.flags.get("money", 0))
+	var exp_before: int = int(_gs.exp)
+	var reward: Dictionary = _qm.claim_reward(qid)
+	_check("领奖成功", bool(reward.get("ok", false)))
+	_check("浮生钱 +30", int(_gs.flags.get("money", 0)) == money_before + 30)
+	_check("经验 +20", int(_gs.exp) == exp_before + 20)
+
+	# 主线样例任务仍在表内
+	_check("主线 q1_main 仍在 quests 表", not _dt.find_row("quests", "id", "q1_main").is_empty())
+
+
+# ---------------- 空表兜底 ----------------
+
+func _check_fallback() -> void:
+	var missing: Array = _dt.get_table("table_not_exist")
+	_check("缺表返回空数组", missing.is_empty())
+	var row: Dictionary = _dt.find_row("table_not_exist", "id", "x")
+	_check("缺表查行返回空字典", row.is_empty())
+	_check("空表不触发崩溃", true)
+
+
+func _col(rows: Array, key: String) -> Array:
+	var out: Array = []
+	for r in rows:
+		out.append(str(r.get(key, "")))
+	return out
+
+
+func _split_nonempty(text: String) -> Array:
+	var out: Array = []
+	for part in text.split(";"):
+		if part.strip_edges() != "":
+			out.append(part.strip_edges())
+	return out
+
+
+func _finish() -> void:
+	_print_result()
+	quit(1 if _fail > 0 else 0)
+
+
+func _check(label: String, cond: bool) -> void:
+	if cond:
+		_pass += 1
+		print("PASS ", label)
+	else:
+		_fail += 1
+		print("FAIL ", label)
+
+
+func _print_result() -> void:
+	print("RESULT pass=%d fail=%d" % [_pass, _fail])

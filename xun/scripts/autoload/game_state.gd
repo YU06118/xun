@@ -934,6 +934,71 @@ func set_flag(k: String, v: Variant) -> void:
 	flags[k] = v
 
 
+# ---- M5 八区：当前区域 / 探索度 / 封坛（存 flags，随存档往返；旧档缺字段容错）----
+
+const AREA_DEFAULT: String = "area_01"
+
+## 当前区域 id；旧档缺 current_area 或类型错回落 area_01。
+func current_area_id() -> String:
+	var v: Variant = flags.get("current_area", AREA_DEFAULT)
+	if v is String and str(v) != "":
+		return str(v)
+	return AREA_DEFAULT
+
+
+func set_current_area(area_id: String) -> void:
+	if area_id != "":
+		flags["current_area"] = area_id
+
+
+## 某区域探索记录字典；类型错回落空字典。
+func explore_dict(area_id: String) -> Dictionary:
+	var exp: Variant = flags.get("explore", {})
+	if not (exp is Dictionary):
+		return {}
+	var per: Variant = (exp as Dictionary).get(area_id, {})
+	return per if per is Dictionary else {}
+
+
+## 已探索标记列表（npc/note/隐藏物等去重记录）。
+func explore_visited(area_id: String) -> Array:
+	var visited: Array = explore_dict(area_id).get("visited", [])
+	return visited.duplicate() if visited is Array else []
+
+
+func mark_explore(area_id: String, mark: String) -> void:
+	if area_id == "" or mark == "":
+		return
+	if not flags.has("explore") or not (flags["explore"] is Dictionary):
+		flags["explore"] = {}
+	var exp: Dictionary = flags["explore"]
+	if not exp.has(area_id) or not (exp[area_id] is Dictionary):
+		exp[area_id] = {"visited": []}
+	var per: Dictionary = exp[area_id]
+	var visited: Array = per.get("visited", [])
+	if not visited.has(mark):
+		visited.append(mark)
+	per["visited"] = visited
+
+
+## 主祟是否已封坛（Boss 胜利后写位；重复封坛幂等）。
+func is_sealed(ghost_id: String) -> bool:
+	if ghost_id == "":
+		return false
+	var sealed: Variant = flags.get("sealed", {})
+	if not (sealed is Dictionary):
+		return false
+	return bool((sealed as Dictionary).get(ghost_id, false))
+
+
+func set_sealed(ghost_id: String) -> void:
+	if ghost_id == "":
+		return
+	if not flags.has("sealed") or not (flags["sealed"] is Dictionary):
+		flags["sealed"] = {}
+	(flags["sealed"] as Dictionary)[ghost_id] = true
+
+
 func slot_wine_id(slot: int) -> String:
 	if slot < 0 or slot >= wine_slots.size():
 		return ""

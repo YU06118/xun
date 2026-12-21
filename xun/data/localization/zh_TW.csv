@@ -72,3 +72,18 @@ equip.reason_not_found,法寶不存在
 equip.refine_cost,煉器消耗：主材 {mat}×{n} + 副材 {common}×{m}
 equip.nourish_cost,蘊養消耗：浮生錢 {money} + 靈材 {mat}×{n}
 equip.hint,普通裝備只分品階與詞條，不強化；只有法寶可強化，失敗掉 1 級不碎
+ui.region_panel.title,區域總覽
+ui.region_panel.area,前往
+ui.region_panel.explore,探索度
+ui.region_panel.role,行當
+ui.region_panel.tavern,酒肆夜話
+ui.region_panel.rules,規則收錄
+ui.region_panel.sealed,封罈
+ui.region_panel.close_hint,Esc 關閉
+ui.hud.area,區域
+ui.explore.tier.0,未到訪
+ui.explore.tier.1,粗探
+ui.explore.tier.2,深訪
+ui.explore.tier.3,盡覽
+ui.region_panel.locked,未開放
+ui.tavern.conflict_hint,夜話與規則簿記載相左

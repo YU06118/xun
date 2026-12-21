@@ -198,3 +198,18 @@ equip.reason_not_found,法宝不存在
 equip.refine_cost,炼器消耗：主材 {mat}×{n} + 副材 {common}×{m}
 equip.nourish_cost,蕴养消耗：浮生钱 {money} + 灵材 {mat}×{n}
 equip.hint,普通装备只分品阶与词条，不强化；只有法宝可强化，失败掉 1 级不碎
+ui.region_panel.title,区域总览
+ui.region_panel.area,前往
+ui.region_panel.explore,探索度
+ui.region_panel.role,行当
+ui.region_panel.tavern,酒肆夜话
+ui.region_panel.rules,规则收录
+ui.region_panel.sealed,封坛
+ui.region_panel.close_hint,Esc 关闭
+ui.hud.area,区域
+ui.explore.tier.0,未到访
+ui.explore.tier.1,粗探
+ui.explore.tier.2,深访
+ui.explore.tier.3,尽览
+ui.region_panel.locked,未开放
+ui.tavern.conflict_hint,夜话与规则簿记载相左

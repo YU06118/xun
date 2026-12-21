@@ -108,10 +108,21 @@ CONTRACT = {
     "ghosts.csv": (RULE_DIR, ["ghost_id", "chapter", "name", "wine_id", "role", "taboo",
         "taboo_event", "taboo_cond", "action_1", "action_2", "action_3", "press_line",
         "press_effect", "domain_anomaly", "true_anchor", "rule_id", "frenzy_threshold",
-        "frenzy_behavior", "seal_flag"], 8),
+        "frenzy_behavior", "seal_flag", "boss_id", "relic_text"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 199),
+    "areas.csv": (NUM_DIR, ["area_id", "chapter", "name", "title", "color_bg", "color_ground",
+        "color_accent", "spawn_x", "spawn_y", "map_width", "map_height", "boss_id", "ghost_id",
+        "wine_id", "role_name", "role_class", "signature_wine", "tavern_line", "tavern_conflict",
+        "explore_points", "description"], 8),
+    "npcs.csv": (STORY_DIR, ["npc_id", "area_id", "chapter", "name", "role", "x", "y",
+        "dialogue_id", "quest_id", "description"], 33),
+    "dialogues.csv": (STORY_DIR, ["dialogue_id", "speaker", "lines", "next_id"], 33),
+    "notes.csv": (STORY_DIR, ["note_id", "area_id", "x", "y", "rule_id", "title", "text",
+        "description"], 32),
+    "sidequests.csv": (STORY_DIR, ["id", "chapter", "area_id", "giver_npc", "title", "objective",
+        "steps", "step_events", "reward", "next_id", "cp_flag", "desc"], 24),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 214),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
 }
@@ -435,6 +446,71 @@ def main():
             if not r[gh.index(f)].strip():
                 fail(f"ghosts {r[0]} 缺少 {f}")
     ok("ghosts 忌讳/三件事/压祟句齐全")
+
+    # M5 八区/角色/对话/纸条/支线引用与口径
+    ghost_ids = {r[0] for r in gb}
+    gh_row = tables["ghosts.csv"][0]
+    gh_boss = {r[gh_row.index("boss_id")] for r in gb}
+    chapter_boss = {r[bh.index("id")] for r in bb if int(r[bh.index("chapter", 0)]) in range(1, 9)}
+    if not gh_boss <= boss_ids:
+        fail(f"ghosts boss_id 存在未命中 bosses.csv: {gh_boss - boss_ids}")
+    elif gh_boss != chapter_boss:
+        fail(f"ghosts boss_id 与八章主祟不符：{gh_boss ^ chapter_boss}")
+    else:
+        ok("ghosts 主祟 boss_id 一一映射")
+
+    ah, ab = tables["areas.csv"]
+    area_ids = [r[ah.index("area_id")] for r in ab]
+    if area_ids != ["area_%02d" % i for i in range(1, 9)]:
+        fail(f"areas 区域顺序不符：{area_ids}")
+    else:
+        ok("areas 八区 area_01–area_08 齐全有序")
+    for r in ab:
+        if r[ah.index("boss_id")] not in boss_ids:
+            fail(f"areas {r[0]} boss_id 未命中 bosses.csv")
+        if r[ah.index("ghost_id")] not in ghost_ids:
+            fail(f"areas {r[0]} ghost_id 未命中 ghosts.csv")
+        if r[ah.index("wine_id")] not in RESIDUAL_WINES:
+            fail(f"areas {r[0]} wine_id 非残酿 id: {r[ah.index('wine_id')]}")
+        if int(r[ah.index("explore_points")]) <= 0:
+            fail(f"areas {r[0]} explore_points 应 >0")
+
+    nh, nb = tables["npcs.csv"]
+    npc_ids = {r[nh.index("npc_id")] for r in nb}
+    dh, db = tables["dialogues.csv"]
+    dlg_ids = {r[dh.index("dialogue_id")] for r in db}
+    qh, qb = tables["quests.csv"]
+    quest_ids = {r[qh.index("id")] for r in qb}
+    for r in nb:
+        did = r[nh.index("dialogue_id")]
+        if did and did not in dlg_ids:
+            fail(f"npcs {r[0]} dialogue_id 未命中 dialogues.csv: {did}")
+        qid = r[nh.index("quest_id")]
+        if qid and qid not in quest_ids:
+            fail(f"npcs {r[0]} quest_id 未命中 quests.csv: {qid}")
+    ok("npcs 对话/任务引用齐全")
+
+    notes_h, notes_b = tables["notes.csv"]
+    for r in notes_b:
+        if r[notes_h.index("rule_id")] not in rule_ids:
+            fail(f"notes {r[0]} rule_id 未命中 rules.csv: {r[notes_h.index('rule_id')]}")
+    ok("notes 规则引用齐全（32 条基础规则）")
+
+    sh, sb = tables["sidequests.csv"]
+    VALID_EVENTS = {"talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark"}
+    for r in sb:
+        if r[sh.index("giver_npc")] not in npc_ids:
+            fail(f"sidequests {r[0]} giver_npc 未命中 npcs.csv: {r[sh.index('giver_npc')]}")
+        events = [e for e in r[sh.index("step_events")].split(";") if e]
+        bad = [e for e in events if e not in VALID_EVENTS]
+        if bad:
+            fail(f"sidequests {r[0]} 事件非法: {bad}")
+        steps = [s for s in r[sh.index("steps")].split(";") if s]
+        if len(events) > len(steps):
+            fail(f"sidequests {r[0]} 事件数超过步骤数")
+        if not steps:
+            fail(f"sidequests {r[0]} 步骤为空")
+    ok("sidequests 接取人/事件/步骤口径正确（24 条）")
 
     # rules 校验
     rh, rb = tables["rules.csv"]

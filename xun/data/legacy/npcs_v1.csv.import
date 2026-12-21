@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://cpia7vvs3vmid"
+
+[deps]
+
+files=["res://data/legacy/npcs_v1.name.translation", "res://data/legacy/npcs_v1.role.translation", "res://data/legacy/npcs_v1.x.translation", "res://data/legacy/npcs_v1.y.translation", "res://data/legacy/npcs_v1.area.translation", "res://data/legacy/npcs_v1.dialogue.translation", "res://data/legacy/npcs_v1.quest.translation", "res://data/legacy/npcs_v1.description.translation"]
+
+source_file="res://data/legacy/npcs_v1.csv"
+dest_files=["res://data/legacy/npcs_v1.name.translation", "res://data/legacy/npcs_v1.role.translation", "res://data/legacy/npcs_v1.x.translation", "res://data/legacy/npcs_v1.y.translation", "res://data/legacy/npcs_v1.area.translation", "res://data/legacy/npcs_v1.dialogue.translation", "res://data/legacy/npcs_v1.quest.translation", "res://data/legacy/npcs_v1.description.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

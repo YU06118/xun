@@ -90,7 +90,7 @@ npc.ya_mimi.option.ignore,Ignore it
 npc.ya_mimi.ignore_text,"You have offended a mysterious dark force, and it holds a grudge."
 npc.ya_mimi.revenge_text,The mysterious dark force has finally struck.
 item.ya_mimi_poop.name,A Pile of Poop
-item.ya_mimi_poop.desc,"A gift from Ya-Mi. Don't ask. It's the price of ignoring her."
+item.ya_mimi_poop.desc,A gift from Ya-Mi. Don't ask. It's the price of ignoring her.
 status.ya_mimi_shield.name,Ya-Mi's Shield
 ach.ya_mimi.hello.name,"Hello, Ya-Mi"
 ach.ya_mimi.ignore.name,Never Say Hello
@@ -157,3 +157,18 @@ equip.reason_not_found,Artifact not found
 equip.refine_cost,Refine: main {mat}×{n} + common {common}×{m}
 equip.nourish_cost,Nurture: money {money} + material {mat}×{n}
 equip.hint,"Ordinary gear has rank and affixes only, no enhancement. Only artifacts can be enhanced; failure drops 1 level but never breaks."
+ui.region_panel.title,Region Overview
+ui.region_panel.area,Go
+ui.region_panel.explore,Exploration
+ui.region_panel.role,Role
+ui.region_panel.tavern,Tavern Talk
+ui.region_panel.rules,Rule Entries
+ui.region_panel.sealed,Sealed
+ui.region_panel.close_hint,Esc to close
+ui.hud.area,Area
+ui.explore.tier.0,Not visited
+ui.explore.tier.1,Briefly explored
+ui.explore.tier.2,Explored deeply
+ui.explore.tier.3,Fully explored
+ui.region_panel.locked,Locked
+ui.tavern.conflict_hint,Tavern tale contradicts the rulebook

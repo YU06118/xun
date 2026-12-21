@@ -837,7 +837,7 @@ func _open_panel() -> void:
 	_panel.call("open")
 	if not _first_panel_shown:
 		_first_panel_shown = true
-		_hud.call("show_toast", "系统面板：Tab 关闭 · 底部五页签可切换", 2.5)
+		_hud.call("show_toast", "系统面板：Tab 关闭 · 底部七页签可切换", 2.5)
 
 
 func _close_panel() -> void:

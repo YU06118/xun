@@ -28,6 +28,11 @@ func _run() -> void:
 	_main = packed.instantiate()
 	root.add_child(_main)
 	await create_timer(0.6).timeout
+	# 固定性：关闭 v1.11 雅咪彩蛋随机刷新（新档开场必遇一次会弹层，遮住 F 交互）
+	if root.has_node("YamiSystem"):
+		var ys: Node = root.get_node("YamiSystem")
+		ys.set("forced_roll", 0.99)
+		root.get_node("GameState").call("ya_mimi_node")["ya_mimi_start_met"] = true
 	_main.call("_on_start_requested")
 	await create_timer(0.6).timeout
 

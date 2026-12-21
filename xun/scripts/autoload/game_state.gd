@@ -200,6 +200,14 @@ func sub_stage() -> String:
 func realm_level_cap() -> int:
 	return realm_system.level_cap(realm)
 
+## 当前是否已达本境上限（等待突破）
+func is_at_cap() -> bool:
+	return realm_system.is_at_cap(self)
+
+## 本级经验预算（未封顶为本境每级经验；封顶为本境累计经验）
+func exp_budget() -> float:
+	return realm_system.exp_budget(self)
+
 
 ## 醉意档位：0 清醒 / 1 微醺 / 2 半醉 / 3 大醉 / 4 醉生（§8.4 阈值 20/40/60/85）
 func intox_tier() -> int:

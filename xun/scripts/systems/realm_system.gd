@@ -116,32 +116,69 @@ func exp_per_level(row: Dictionary) -> float:
 	return float(exp_total(row)) / float(count)
 
 
-## 由等级取基准生命/攻击/防御。
-## 优先派生表 realm_levels.csv（build_data.py 按 realms.csv 区间线性插值生成）；
-## 派生表缺行时兜底按 realms.csv 区间线性插值。端点口径见表47。
+## 读 stats_rules.csv 规则值；表缺失或类型错回落 fallback（首版默认值口径见表41）。
+func _rule_num(key: String, fallback: float) -> float:
+	var dt := _tables()
+	if dt == null:
+		return fallback
+	for row in dt.get_table("stats_rules"):
+		if str(row.get("key", "")) == key:
+			var v: Variant = row.get("value", fallback)
+			if v is float or v is int:
+				return float(v)
+			if v is String and (v as String).is_valid_float():
+				return float(v)
+			break
+	return fallback
+
+
+## 当前是否已达本境等级上限（等待突破）。
+func is_at_cap(gs: Node) -> bool:
+	return int(gs.level) >= level_cap(str(gs.realm))
+
+
+## 本级经验预算：未封顶为本境每级经验；封顶时返回本境累计经验（界面显示“等待突破”）。
+func exp_budget(gs: Node) -> float:
+	var row := realm_row(str(gs.realm))
+	if row.is_empty():
+		return 0.0
+	if is_at_cap(gs):
+		return float(exp_total(row))
+	return exp_per_level(row)
+
+
+## 由等级取基准三围：生命/灵力/攻击/防御/速度/暴击/闪避。
+## 生命/攻击/防御优先派生表 realm_levels.csv（build_data.py 按 realms.csv 区间线性插值生成），
+## 派生表缺行时兜底按 realms.csv 区间线性插值；端点口径见表47。
+## 灵力/速度/暴击/闪避取 stats_rules.csv 首版默认基准（表41 行 768–772），加点叠加归 StatsSystem。
 func base_attrs(level: int) -> Dictionary:
 	var lvl := clampi(level, 1, LEVEL_MAX)
+	var base := {
+		"hp": 0.0, "mp": _rule_num("base_mp", 100.0),
+		"atk": 0.0, "def": 0.0,
+		"speed": _rule_num("base_speed", 220.0),
+		"crit": _rule_num("crit_base", 0.05),
+		"dodge": _rule_num("dodge_base", 0.0),
+	}
 	var dt := _tables()
 	if dt != null:
 		for row in dt.get_table("realm_levels"):
 			if int(row.get("level", 0)) == lvl:
-				return {
-					"hp": float(row.get("hp", 0)),
-					"atk": float(row.get("atk", 0)),
-					"def": float(row.get("def", 0)),
-				}
+				base["hp"] = float(row.get("hp", 0))
+				base["atk"] = float(row.get("atk", 0))
+				base["def"] = float(row.get("def", 0))
+				return base
 	var row := row_for_level(lvl)
 	if row.is_empty():
-		return {"hp": 0.0, "atk": 0.0, "def": 0.0}
+		return base
 	var lmin := int(row.get("level_min", lvl))
 	var lmax := int(row.get("level_max", lvl))
 	var span: int = maxi(lmax - lmin, 1)
 	var t: float = float(lvl - lmin) / float(span)
-	return {
-		"hp": float(row.get("hp_min", 0)) + (float(row.get("hp_max", 0)) - float(row.get("hp_min", 0))) * t,
-		"atk": float(row.get("atk_min", 0)) + (float(row.get("atk_max", 0)) - float(row.get("atk_min", 0))) * t,
-		"def": float(row.get("def_min", 0)) + (float(row.get("def_max", 0)) - float(row.get("def_min", 0))) * t,
-	}
+	base["hp"] = float(row.get("hp_min", 0)) + (float(row.get("hp_max", 0)) - float(row.get("hp_min", 0))) * t
+	base["atk"] = float(row.get("atk_min", 0)) + (float(row.get("atk_max", 0)) - float(row.get("atk_min", 0))) * t
+	base["def"] = float(row.get("def_min", 0)) + (float(row.get("def_max", 0)) - float(row.get("def_min", 0))) * t
+	return base
 
 
 # ---- 经验与成长 ----

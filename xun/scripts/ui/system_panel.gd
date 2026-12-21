@@ -432,7 +432,9 @@ func _build_attr_tab() -> void:
 	var gs := get_node_or_null("/root/GameState")
 	var level: int = 1
 	var realm_text: String = "—"
+	var stage_text: String = "—"
 	var exp_text: String = "0"
+	var budget_text: String = "0"
 	var hp_text: String = "0 / 0"
 	var mp_text: String = "0 / 0"
 	var atk_raw: Variant = 0
@@ -443,6 +445,7 @@ func _build_attr_tab() -> void:
 	var points_raw: Variant = 0
 	var money_raw: Variant = 0
 	var attrs: Dictionary = {}
+	var base: Dictionary = {}
 	var intox: float = 0.0
 	var intox_tier_name: String = "—"
 	var affinity_tier: String = "—"
@@ -450,7 +453,9 @@ func _build_attr_tab() -> void:
 	if gs != null:
 		level = int(gs.level)
 		realm_text = str(gs.realm)
+		stage_text = str(gs.sub_stage())
 		exp_text = _fmt_raw(gs.exp)
+		budget_text = _fmt_raw(gs.exp_budget())
 		hp_text = "%s / %s" % [_fmt_raw(gs.hp), _fmt_raw(gs.max_hp)]
 		mp_text = "%s / %s" % [_fmt_raw(gs.mp), _fmt_raw(gs.max_mp)]
 		atk_raw = gs.attack
@@ -461,6 +466,7 @@ func _build_attr_tab() -> void:
 		points_raw = gs.attr_points
 		money_raw = gs.flags.get("money", 0)
 		attrs = gs.attrs
+		base = gs.base_attrs()
 		intox = float(gs.intox)
 		var tier: int = int(gs.intox_tier())
 		var names: Array = ["清醒", "微醺", "半醉", "大醉", "醉生"]
@@ -486,8 +492,9 @@ func _build_attr_tab() -> void:
 	var pairs: Array = [
 		["姓名", name_text],
 		["境界", realm_text],
+		["小阶", stage_text],
 		["等级", "Lv.%d" % level],
-		["本级经验", exp_text],
+		["本级经验", "%s / %s" % [exp_text, budget_text]],
 		["生命", hp_text],
 		["灵力", mp_text],
 		["醉意", "%d（%s）" % [int(round(intox)), intox_tier_name]],
@@ -514,6 +521,30 @@ func _build_attr_tab() -> void:
 			_pair_label(grid, str(pairs[i + 1][0]), str(pairs[i + 1][1]))
 		else:
 			_pair_label(grid, "", "")
+
+	# 基准三围（按等级/境界，未叠加自由属性点；生命/灵力/攻击/防御/速度/暴击/闪避）
+	_section_title("基准三围 · 按等级", UiTheme.TEAL)
+	var base_card := _card(Color(UiTheme.GOLD, 0.30), Color(0.04, 0.04, 0.038, 0.66))
+	var base_grid := GridContainer.new()
+	base_grid.columns = 4
+	base_grid.add_theme_constant_override("h_separation", 22)
+	base_grid.add_theme_constant_override("v_separation", 10)
+	base_card.add_child(base_grid)
+	var base_pairs: Array = [
+		["基准生命", _fmt_raw(base.get("hp", 0.0))],
+		["基准灵力", _fmt_raw(base.get("mp", 0.0))],
+		["基准攻击", _fmt_raw(base.get("atk", 0.0))],
+		["基准防御", _fmt_raw(base.get("def", 0.0))],
+		["基准速度", _fmt_raw(base.get("speed", 0.0))],
+		["基准暴击", _fmt_percent(float(base.get("crit", 0.0)), true)],
+		["基准闪避", _fmt_percent(float(base.get("dodge", 0.0)), true)],
+	]
+	for i in range(0, base_pairs.size(), 2):
+		_pair_label(base_grid, str(base_pairs[i][0]), str(base_pairs[i][1]))
+		if i + 1 < base_pairs.size():
+			_pair_label(base_grid, str(base_pairs[i + 1][0]), str(base_pairs[i + 1][1]))
+		else:
+			_pair_label(base_grid, "", "")
 
 	# 醉意档位与加成
 	_section_title("醉意 · 当前档位", Color("#D0A070"))

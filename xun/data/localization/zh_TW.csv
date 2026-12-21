@@ -72,3 +72,71 @@ equip.reason_not_found,法寶不存在
 equip.refine_cost,煉器消耗：主材 {mat}×{n} + 副材 {common}×{m}
 equip.nourish_cost,蘊養消耗：浮生錢 {money} + 靈材 {mat}×{n}
 equip.hint,普通裝備只分品階與詞條，不強化；只有法寶可強化，失敗掉 1 級不碎
+mg.hub.title,酒肆小遊戲
+mg.hub.entry,酒肆小遊戲
+mg.hub.tab_fishing,釣魚
+mg.hub.tab_farming,種田
+mg.hub.tab_dice,酒令骰
+mg.hub.close,離開（Esc）
+mg.hub.fish_count,漁獲 {n} 條 · 圖鑑 {m} 種
+mg.hub.day,第 {n} 天
+mg.fish.cast,拋竿
+mg.fish.hook,起竿
+mg.fish.reeling,按住收線
+mg.fish.progress,進度
+mg.fish.tension,張力
+mg.fish.stamina,體力
+mg.fish.phase_idle,待竿
+mg.fish.phase_waiting,等待咬鉤
+mg.fish.phase_bite,咬鉤了！提竿
+mg.fish.phase_hooked,拉扯中
+mg.fish.phase_caught,釣起
+mg.fish.phase_escaped,跑魚
+mg.fish.caught,{name}（{rarity}）浮生錢 +{money} ×{qty}
+mg.fish.escaped_missed,錯過咬鉤，魚跑了
+mg.fish.escaped_snap,張力崩斷，線脫了
+mg.fish.escaped_nofish,水裡沒魚
+mg.fish.rarity_common,常見
+mg.fish.rarity_uncommon,少見
+mg.fish.rarity_rare,稀有
+mg.fish.rarity_epic,珍品
+mg.fish.rarity_legendary,傳說
+mg.farm.choose_seed,選種子
+mg.farm.plant,播種
+mg.farm.water,澆水
+mg.farm.advance,歇一日
+mg.farm.harvest,收穫
+mg.farm.plot_empty,空地
+mg.farm.plot_growing,{name} 生長 {g}/{d}
+mg.farm.plot_ready,{name} 已成熟
+mg.farm.reject_no_seeds,種子不夠
+mg.farm.harvest_ok,收穫入庫：{name}×{n}
+mg.farm.reject_plot,地塊越界
+mg.farm.reject_unknown,未知作物
+mg.farm.reject_occupied,這塊地已經種了
+mg.farm.reject_empty,這塊地是空的
+mg.farm.reject_not_mature,還沒熟，不能收
+mg.farm.reject_water_cap,澆水已到上限
+mg.dice.quantity,個數
+mg.dice.face,點數
+mg.dice.start,開局
+mg.dice.bid,喊價
+mg.dice.challenge,開盅
+mg.dice.bet,賭注 {n}
+mg.dice.your_dice,你的骰
+mg.dice.bid_text,{q} 個 {f} 點
+mg.dice.turn_you,輪到你
+mg.dice.turn_npc,輪到對方
+mg.dice.win,你贏了，浮生錢 +{n}
+mg.dice.lose,你輸了，浮生錢 -{n}
+mg.dice.debt,欠債 {n} 浮生錢 · 利酒 {m} 罈
+mg.dice.interest,利息一罈酒已記賬
+mg.dice.locked,已輸滿三次，離桌吧
+mg.dice.no_match,還沒開局
+mg.dice.reject_quantity,個數越界
+mg.dice.reject_face,點數越界
+mg.dice.reject_low,喊法不夠大
+mg.dice.reject_no_bid,還沒人喊價
+mg.dice.reject_unknown_npc,對手不存在
+mg.dice.reject_bet,賭注非法
+mg.dice.reject_mode,模式非法

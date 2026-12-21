@@ -157,3 +157,71 @@ equip.reason_not_found,Artifact not found
 equip.refine_cost,Refine: main {mat}×{n} + common {common}×{m}
 equip.nourish_cost,Nurture: money {money} + material {mat}×{n}
 equip.hint,"Ordinary gear has rank and affixes only, no enhancement. Only artifacts can be enhanced; failure drops 1 level but never breaks."
+mg.hub.title,Tavern Minigames
+mg.hub.entry,Tavern Minigames
+mg.hub.tab_fishing,Fishing
+mg.hub.tab_farming,Farming
+mg.hub.tab_dice,Liars Dice
+mg.hub.close,Leave (Esc)
+mg.hub.fish_count,Catches {n} · Codex {m}
+mg.hub.day,Day {n}
+mg.fish.cast,Cast
+mg.fish.hook,Hook
+mg.fish.reeling,Hold to reel
+mg.fish.progress,Progress
+mg.fish.tension,Tension
+mg.fish.stamina,Stamina
+mg.fish.phase_idle,Ready
+mg.fish.phase_waiting,Waiting for bite
+mg.fish.phase_bite,Bite! Hook now
+mg.fish.phase_hooked,Fighting
+mg.fish.phase_caught,Caught
+mg.fish.phase_escaped,Escaped
+mg.fish.caught,{name} ({rarity}) coins +{money} x{qty}
+mg.fish.escaped_missed,"Too late, the fish got away"
+mg.fish.escaped_snap,Line snapped under tension
+mg.fish.escaped_nofish,No fish here
+mg.fish.rarity_common,Common
+mg.fish.rarity_uncommon,Uncommon
+mg.fish.rarity_rare,Rare
+mg.fish.rarity_epic,Epic
+mg.fish.rarity_legendary,Legendary
+mg.farm.choose_seed,Seed
+mg.farm.plant,Plant
+mg.farm.water,Water
+mg.farm.advance,Rest a day
+mg.farm.harvest,Harvest
+mg.farm.plot_empty,Empty plot
+mg.farm.plot_growing,{name} {g}/{d}
+mg.farm.plot_ready,{name} ready
+mg.farm.reject_no_seeds,Not enough seeds
+mg.farm.harvest_ok,Harvested: {name}x{n}
+mg.farm.reject_plot,Plot out of range
+mg.farm.reject_unknown,Unknown crop
+mg.farm.reject_occupied,Plot already occupied
+mg.farm.reject_empty,Plot is empty
+mg.farm.reject_not_mature,Not ripe yet
+mg.farm.reject_water_cap,Watering capped
+mg.dice.quantity,Count
+mg.dice.face,Face
+mg.dice.start,Start
+mg.dice.bid,Bid
+mg.dice.challenge,Call
+mg.dice.bet,Bet {n}
+mg.dice.your_dice,Your dice
+mg.dice.bid_text,{q} x {f}s
+mg.dice.turn_you,Your turn
+mg.dice.turn_npc,Opponent turn
+mg.dice.win,"You win, coins +{n}"
+mg.dice.lose,"You lose, coins -{n}"
+mg.dice.debt,Debt {n} coins · wine debt {m} jars
+mg.dice.interest,One jar of wine interest recorded
+mg.dice.locked,"Three losses, leave the table"
+mg.dice.no_match,No active match
+mg.dice.reject_quantity,Count out of range
+mg.dice.reject_face,Face out of range
+mg.dice.reject_low,Bid too low
+mg.dice.reject_no_bid,No bid yet
+mg.dice.reject_unknown_npc,Opponent not found
+mg.dice.reject_bet,Invalid bet
+mg.dice.reject_mode,Invalid mode

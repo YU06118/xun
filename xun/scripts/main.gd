@@ -11,6 +11,7 @@ const HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
 const DIALOGUE_SCRIPT := preload("res://scripts/ui/dialogue_box.gd")
 const PANEL_SCRIPT := preload("res://scripts/ui/system_panel.gd")
 const BREW_PANEL_SCRIPT := preload("res://scripts/ui/brewing_panel.gd")
+const MINIGAME_PANEL_SCRIPT := preload("res://scripts/ui/minigame_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
 const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
 const WineEffects = preload("res://scripts/systems/wine_effects.gd")
@@ -29,7 +30,7 @@ const SYSTEM_LINE_SHRINE := "香火钱老子替你欠着。身上那点晦气，
 const DRINK_ACTION_TIME := 0.6
 const SLOT_KEY_ACTIONS := ["item_1", "item_2", "item_3", "item_4"]
 
-enum State { MENU, WORLD, BATTLE, DIALOGUE, PANEL, PAUSE, BREW }
+enum State { MENU, WORLD, BATTLE, DIALOGUE, PANEL, PAUSE, BREW, MINIGAME }
 
 var _state: int = State.MENU
 var _menu: CanvasLayer = null
@@ -39,6 +40,7 @@ var _hud: CanvasLayer = null
 var _dialogue: CanvasLayer = null
 var _panel: CanvasLayer = null
 var _brew_panel: CanvasLayer = null
+var _minigame_panel: CanvasLayer = null
 var _pause: CanvasLayer = null
 var _fx: CanvasLayer = null
 
@@ -105,12 +107,21 @@ func _build_nodes() -> void:
 	_panel = PANEL_SCRIPT.new() as CanvasLayer
 	_panel.name = "SystemPanel"
 	add_child(_panel)
+	_panel.connect("minigame_open_requested", Callable(self, "_on_minigame_requested"))
 
 	# M3c 酿酒面板（CanvasLayer，PROCESS_MODE_ALWAYS；打开时树暂停）
 	_brew_panel = BREW_PANEL_SCRIPT.new() as CanvasLayer
 	_brew_panel.name = "BrewingPanel"
 	add_child(_brew_panel)
 	_brew_panel.connect("panel_closed", Callable(self, "_close_brew"))
+
+	# M5-S5 副玩法总面板（钓鱼 / 种田 / 酒令骰）
+	_minigame_panel = MINIGAME_PANEL_SCRIPT.new() as CanvasLayer
+	_minigame_panel.name = "MinigamePanel"
+	add_child(_minigame_panel)
+	_minigame_panel.connect("panel_closed", Callable(self, "_close_minigame"))
+	if GameState.minigame_hub != null:
+		_minigame_panel.setup(GameState.minigame_hub)
 
 	_pause = PAUSE_SCRIPT.new() as CanvasLayer
 	_pause.name = "PauseMenu"
@@ -133,6 +144,8 @@ func _connect_signals() -> void:
 	_world.connect("dummy_exp_granted", Callable(self, "_on_dummy_exp_granted"))
 	# M3c 酿酒台交互
 	_world.connect("brew_requested", Callable(self, "_on_brew_requested"))
+	# M5-S5 副玩法世界交互点
+	_world.connect("minigame_requested", Callable(self, "_on_minigame_requested"))
 
 	# 战斗
 	_battle.connect("battle_finished", Callable(self, "_on_battle_finished"))
@@ -172,6 +185,8 @@ func _enter_menu() -> void:
 	_panel.close()
 	if _brew_panel != null:
 		_brew_panel.call("close_panel")
+	if _minigame_panel != null:
+		_minigame_panel.call("close_panel")
 	_dialogue.hide_box()
 	_world.visible = false
 	_world.call("set_world_active", false)
@@ -815,6 +830,8 @@ func _handle_escape() -> void:
 			_close_panel()
 		State.BREW:
 			_close_brew()
+		State.MINIGAME:
+			_close_minigame()
 		State.DIALOGUE:
 			# 关闭对话（不触发 dialogue_finished，由这里恢复世界）
 			_dialogue.call("hide_box")
@@ -873,5 +890,36 @@ func _close_brew() -> void:
 		return
 	_state = State.WORLD
 	_brew_panel.call("close_panel")
+	_hud.call("set_dimmed", false)
+	_resume_world()
+
+
+# ——————————————————————————————— M5-S5 副玩法面板 ———————————————————————————————
+
+func _on_minigame_requested(kind: String = "fishing") -> void:
+	if _state != State.WORLD:
+		return
+	_open_minigame(kind)
+
+
+func _open_minigame(kind: String) -> void:
+	if _state != State.WORLD:
+		return
+	_cancel_drink()
+	_state = State.MINIGAME
+	_world.call("set_world_active", false)
+	_fx.call("set_mode", "panel")
+	_hud.call("set_dimmed", true)
+	_hud.call("set_interact_hint", "")
+	if GameState.minigame_hub != null:
+		_minigame_panel.setup(GameState.minigame_hub)
+	_minigame_panel.call("open_panel", kind)
+
+
+func _close_minigame() -> void:
+	if _state != State.MINIGAME:
+		return
+	_state = State.WORLD
+	_minigame_panel.call("close_panel")
 	_hud.call("set_dimmed", false)
 	_resume_world()

@@ -912,12 +912,17 @@ func _build_quest_tab() -> void:
 
 func _build_achievement_tab() -> void:
 	var dt := get_node_or_null("/root/DataTables")
+	var gs := get_node_or_null("/root/GameState")
 	var rows: Array = []
 	if dt != null:
 		var rv: Variant = dt.call("get_table", "achievements")
 		if rv is Array:
 			rows = rv
-	_section_title("成就（已达成 0 / %d）" % rows.size())
+	var unlocked_total: int = 0
+	for row_v in rows:
+		if row_v is Dictionary and gs != null and bool(gs.call("has_achievement", str((row_v as Dictionary).get("achievement_id", "")))):
+			unlocked_total += 1
+	_section_title("成就（已达成 %d / %d）" % [unlocked_total, rows.size()])
 	if rows.is_empty():
 		_body_label("（暂无成就数据）", 20, UiTheme.MIST)
 		return
@@ -950,6 +955,8 @@ func _build_achievement_tab() -> void:
 		_section_title("%s（%d）" % [cat_name, list.size()], UiTheme.TEAL)
 		for row_v in list:
 			var row: Dictionary = row_v
+			var ach_id := str(row.get("achievement_id", ""))
+			var is_unlocked: bool = gs != null and bool(gs.call("has_achievement", ach_id))
 			var line := HBoxContainer.new()
 			line.add_theme_constant_override("separation", 12)
 			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -957,13 +964,14 @@ func _build_achievement_tab() -> void:
 			var box := Control.new()
 			box.custom_minimum_size = Vector2(26, 26)
 			box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-			box.draw.connect(_draw_empty_check.bind(box))
+			box.draw.connect(_draw_check.bind(box, is_unlocked))
 			line.add_child(box)
 			var v := VBoxContainer.new()
 			v.add_theme_constant_override("separation", 0)
 			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			line.add_child(v)
-			var name_l := UiTheme.make_label("%s　·　未达成" % str(row.get("name", "未命名成就")), 21, Color(UiTheme.MIST, 0.9))
+			var name_text := "%s　·　已达成" % str(row.get("name", "未命名成就")) if is_unlocked else "%s　·　未达成" % str(row.get("name", "未命名成就"))
+			var name_l := UiTheme.make_label(name_text, 21, UiTheme.GOLD_BRIGHT if is_unlocked else Color(UiTheme.MIST, 0.9))
 			name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(name_l)
 			var desc: String = str(row.get("description", "")).strip_edges()
@@ -977,8 +985,13 @@ func _build_achievement_tab() -> void:
 				v.add_child(sub_l)
 
 
-func _draw_empty_check(box: Control) -> void:
-	box.draw_rect(Rect2(4.0, 4.0, 18.0, 18.0), Color(UiTheme.MIST, 0.55), false, 2.0)
+func _draw_check(box: Control, unlocked: bool) -> void:
+	if unlocked:
+		box.draw_rect(Rect2(4.0, 4.0, 18.0, 18.0), Color(UiTheme.GOLD, 0.9), false, 2.0)
+		box.draw_line(Vector2(8.0, 13.0), Vector2(12.0, 17.0), UiTheme.GOLD_BRIGHT, 2.0)
+		box.draw_line(Vector2(12.0, 17.0), Vector2(19.0, 9.0), UiTheme.GOLD_BRIGHT, 2.0)
+	else:
+		box.draw_rect(Rect2(4.0, 4.0, 18.0, 18.0), Color(UiTheme.MIST, 0.55), false, 2.0)
 
 
 # ============================================================ 页签：图鉴
@@ -1057,6 +1070,61 @@ func _build_codex_tab() -> void:
 				var q := UiTheme.make_label("「" + quote + "」", 17, Color(UiTheme.MIST, 0.8))
 				q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				card.add_child(q)
+
+	_build_misc_section()
+
+
+## v1.11 其他道具（misc）：无战斗效果、不可使用/出售/交任务，可丢弃；丢弃不影响成就与记仇。
+func _build_misc_section() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var dt := get_node_or_null("/root/DataTables")
+	var misc: Dictionary = {}
+	if gs != null and gs.misc is Dictionary:
+		misc = gs.misc
+	if misc.is_empty():
+		return
+	_section_title("其他道具（%d）" % misc.size())
+	for id_v in misc.keys():
+		var item_id := str(id_v)
+		var count: int = int(misc.get(item_id, 0))
+		if count <= 0:
+			continue
+		var name := item_id
+		var desc := ""
+		if dt != null:
+			var loot: Array = dt.call("get_table", "loot")
+			for row in loot:
+				if row is Dictionary and str(row.get("id", "")) == item_id:
+					name = str(row.get("name", item_id))
+					desc = str(row.get("desc", ""))
+					break
+		var loc_name := DataTables.t("item.%s.name" % item_id, name)
+		var loc_desc := DataTables.t("item.%s.desc" % item_id, desc)
+		var card := _card(Color(UiTheme.WINE, 0.5), Color(0.04, 0.03, 0.03, 0.55))
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 12)
+		card.add_child(head)
+		var name_l := UiTheme.make_label("%s ×%d" % [loc_name, count], 23, UiTheme.MOON)
+		head.add_child(name_l)
+		var sp := Control.new()
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(sp)
+		var drop_btn := UiTheme.make_button("丢弃", 17)
+		drop_btn.custom_minimum_size = Vector2(90, 34)
+		drop_btn.pressed.connect(_on_drop_misc.bind(item_id))
+		head.add_child(drop_btn)
+		if loc_desc != "":
+			var d := UiTheme.make_label(loc_desc, 18, Color(UiTheme.MOON, 0.86))
+			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(d)
+
+
+func _on_drop_misc(item_id: String) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	if gs.call("consume_misc", item_id):
+		refresh()
 
 
 func _monster_kind_name(kind: String) -> String:

@@ -92,6 +92,12 @@ var talent_confirmed: bool = false
 var debug_mode: bool = false
 var equipment: Dictionary = {}
 var flags: Dictionary = {}
+## v1.11 彩蛋节点：`ya_mimi` 子字典存哈喽/无视/护盾/已领节点/初遇标记；坏类型容错不崩。
+var easter_egg: Dictionary = {}
+## 已解锁成就稳定 ID 列表（账号层，随存档往返；Demo 骨架无独立账号库，落在这里）。
+var unlocked_achievements: Array = []
+## 其他道具库存：item_id -> 数量（type=other，如一坨大便；堆叠上限 99，无战斗效果）。
+var misc: Dictionary = {}
 ## 上一次同步到的等级，用于升级差额发点，避免读档重复发放
 var _sync_level: int = 1
 
@@ -488,6 +494,9 @@ func to_dict() -> Dictionary:
 		"talent_confirmed": talent_confirmed,
 		"equipment": equipment.duplicate(true),
 		"flags": flags.duplicate(true),
+		"easter_egg": easter_egg.duplicate(true),
+		"unlocked_achievements": unlocked_achievements.duplicate(),
+		"misc": misc.duplicate(true),
 	}
 
 
@@ -570,6 +579,18 @@ func from_dict(d: Dictionary) -> void:
 		equipment = (d["equipment"] as Dictionary).duplicate(true)
 	if d.has("flags") and d["flags"] is Dictionary:
 		flags = (d["flags"] as Dictionary).duplicate(true)
+	if d.has("easter_egg") and d["easter_egg"] is Dictionary:
+		easter_egg = _coerce_easter_egg(d["easter_egg"] as Dictionary)
+	else:
+		easter_egg = {}
+	if d.has("unlocked_achievements") and d["unlocked_achievements"] is Array:
+		unlocked_achievements = _coerce_string_array(d["unlocked_achievements"] as Array)
+	else:
+		unlocked_achievements = []
+	if d.has("misc") and d["misc"] is Dictionary:
+		misc = _coerce_int_dict(d["misc"] as Dictionary)
+	else:
+		misc = {}
 
 	# 读档口径：只按还原后的等级/境界重算基准上限与攻防；当前生命/灵力保留存档值并夹到新上限，不强制回满
 	realm_system.recalc_base_only(self)
@@ -644,6 +665,87 @@ func _coerce_int_dict(src: Dictionary) -> Dictionary:
 	return out
 
 
+## 彩蛋节点容错：只保留 ya_mimi 子字典与约定字段；类型错回落默认。
+func _coerce_easter_egg(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	if src.has("ya_mimi") and src["ya_mimi"] is Dictionary:
+		var ym: Dictionary = src["ya_mimi"]
+		var ym_out: Dictionary = {}
+		ym_out["ya_mimi_hellos"] = clampi(int(_num(ym.get("ya_mimi_hellos", 0), 0.0)), 0, 999999)
+		ym_out["ya_mimi_ignores"] = clampi(int(_num(ym.get("ya_mimi_ignores", 0), 0.0)), 0, 999999)
+		ym_out["ya_mimi_shields"] = clampi(int(_num(ym.get("ya_mimi_shields", 0), 0.0)), 0, 2)
+		var start_met: Variant = ym.get("ya_mimi_start_met", false)
+		ym_out["ya_mimi_start_met"] = bool(start_met) if start_met is bool else (int(_num(start_met, 0.0)) != 0)
+		ym_out["ya_mimi_claimed_rewards"] = _coerce_string_array(ym.get("ya_mimi_claimed_rewards", []))
+		out["ya_mimi"] = ym_out
+	return out
+
+
+## 字符串数组容错：去重、丢弃空串。
+func _coerce_string_array(src: Array) -> Array:
+	var out: Array = []
+	for v in src:
+		var s := str(v)
+		if s != "" and not out.has(s):
+			out.append(s)
+	return out
+
+
+# ---- v1.11 彩蛋 / 成就 / 其他道具 ----
+
+## 雅咪彩蛋节点（缺字段自动补默认；坏类型容错不崩）。
+func ya_mimi_node() -> Dictionary:
+	if not easter_egg.has("ya_mimi") or not (easter_egg["ya_mimi"] is Dictionary):
+		easter_egg["ya_mimi"] = {}
+	var ym: Dictionary = easter_egg["ya_mimi"] as Dictionary
+	if not ym.has("ya_mimi_hellos"):
+		ym["ya_mimi_hellos"] = 0
+	if not ym.has("ya_mimi_ignores"):
+		ym["ya_mimi_ignores"] = 0
+	if not ym.has("ya_mimi_shields"):
+		ym["ya_mimi_shields"] = 0
+	if not ym.has("ya_mimi_start_met"):
+		ym["ya_mimi_start_met"] = false
+	if not ym.has("ya_mimi_claimed_rewards"):
+		ym["ya_mimi_claimed_rewards"] = []
+	return ym
+
+
+## 解锁成就；已解锁返回 false。
+func unlock_achievement(id: String) -> bool:
+	if id == "" or unlocked_achievements.has(id):
+		return false
+	unlocked_achievements.append(id)
+	return true
+
+
+func has_achievement(id: String) -> bool:
+	return unlocked_achievements.has(id)
+
+
+func misc_count(id: String) -> int:
+	return int(_num(misc.get(id, 0.0), 0.0))
+
+
+## 增补其他道具 n 个；堆叠上限 99。
+func add_misc(id: String, n: int = 1) -> void:
+	if id == "" or n <= 0:
+		return
+	misc[id] = clampi(misc_count(id) + n, 0, 99)
+
+
+## 丢弃 1 个其他道具；无库存返回 false。
+func consume_misc(id: String) -> bool:
+	if misc_count(id) <= 0:
+		return false
+	var left := misc_count(id) - 1
+	if left <= 0:
+		misc.erase(id)
+	else:
+		misc[id] = left
+	return true
+
+
 ## 在酿状态容错：字段类型错回落默认；阶段取值非法回落 ferment
 func _coerce_active_brew(src: Dictionary) -> Dictionary:
 	if src.is_empty():
@@ -708,6 +810,9 @@ func reset() -> void:
 	attr_points = 10
 	attrs = {}
 	consumables = {}
+	easter_egg = {}
+	unlocked_achievements = []
+	misc = {}
 	_sync_level = 1
 	_reconcile_attrs()
 	if realm_system != null:

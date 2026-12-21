@@ -106,3 +106,13 @@ talent.reason_locked,天赋已确认锁定，只能用忘忧散更换
 talent.reason_not_full,未选满 3 个，无法确认
 talent.confirm,确认天赋
 talent.confirmed,已锁定 · 忘忧散一次换一
+npc.ya_mimi.name,一只传说中的雅咪
+npc.ya_mimi.option.hello,哈喽
+npc.ya_mimi.option.ignore,无视它
+npc.ya_mimi.ignore_text,你惹到了某处神秘黑暗势力并被狠狠记仇了
+npc.ya_mimi.revenge_text,某处神秘黑暗势力终于动手了
+item.ya_mimi_poop.name,一坨大便
+item.ya_mimi_poop.desc,雅咪送的。别问为什么，问就是无视的代价。
+status.ya_mimi_shield.name,雅咪的护盾
+ach.ya_mimi.hello.name,哈喽，雅咪
+ach.ya_mimi.ignore.name,死也不哈喽

@@ -1640,6 +1640,34 @@ func get_brew_station_pos() -> Vector2:
 	return _brew_pos
 
 
+## v1.11 雅咪合法安全点：土地庙/道路/林间/屋檐下多点分布；排除 Boss 房、剧情强制战、规则锁点、池心与遭遇点。
+func get_ya_mimi_safe_points() -> Array:
+	var pts: Array = []
+	pts.append(_spawn_point)
+	pts.append(_shrine_pos)
+	pts.append(_well_pos)
+	pts.append(_tree_pos)
+	pts.append(_brew_pos)
+	for h in _houses:
+		var hp: Vector2 = h["pos"]
+		pts.append(hp + Vector2(0.0, 26.0))
+	# 道路中段取点（每条路取 1/3、2/3 处）
+	for road in _roads:
+		if road.size() >= 3:
+			pts.append(road[road.size() / 3])
+			pts.append(road[2 * road.size() / 3])
+	# 去重并夹回边界
+	var seen: Dictionary = {}
+	var out: Array = []
+	for p in pts:
+		var q := _clamp_point(p, 90.0)
+		var key := "%d,%d" % [int(q.x), int(q.y)]
+		if not seen.has(key):
+			seen[key] = true
+			out.append(q)
+	return out
+
+
 ## 酒池位置（探针/表现层取用）
 func get_wine_station_pos() -> Vector2:
 	return _wine_pos

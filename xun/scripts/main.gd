@@ -57,6 +57,10 @@ var _drink_interruptible: bool = false
 ## 最近一次饮酒结算回执（测试/探针读取品质与倍率；非业务存储）
 var _last_drink_result: Dictionary = {}
 
+## v1.11 雅咪黑屏演出层（记仇斩杀 / 无视记仇配文）
+var _black_overlay: CanvasLayer = null
+var _black_label: Label = null
+
 
 func _ready() -> void:
 	# 暂停时仍需接收 Esc 等按键，因此 Main 始终处理输入
@@ -146,6 +150,12 @@ func _connect_signals() -> void:
 	RuleManager.mark_added.connect(Callable(self, "_on_mark_added"))
 	RuleManager.marks_cleared.connect(Callable(self, "_on_marks_cleared"))
 
+	# v1.11 雅咪彩蛋
+	YamiSystem.toast.connect(Callable(self, "_on_yami_toast"))
+	YamiSystem.achievement_unlocked.connect(Callable(self, "_on_yami_achievement"))
+	YamiSystem.revenge_kill_triggered.connect(Callable(self, "_on_revenge_kill"))
+	YamiSystem.ignore_resolved.connect(Callable(self, "_on_ignore_resolved"))
+
 
 # ——————————————————————————————— 状态切换 ———————————————————————————————
 
@@ -178,6 +188,8 @@ func _enter_world(fresh_game: bool) -> void:
 	_hud.set_interact_hint("")
 	_world.visible = true
 	_world.call("reset_world")
+	YamiSystem.bind_world(_world)
+	YamiSystem.on_world_entered(fresh_game)
 	if fresh_game:
 		QuestManager.accept(FIRST_QUEST_ID)
 	_state = State.WORLD
@@ -268,6 +280,7 @@ func _on_shrine_used() -> void:
 	if _state != State.WORLD:
 		return
 	SaveManager.save_game(SaveManager.AUTO_SLOT)
+	YamiSystem.on_rest()
 	_hud.call("show_toast", SHRINE_HINT, 3.5)
 	_hud.call("show_system_line", SYSTEM_LINE_SHRINE, 3.0)
 	_hud.call("refresh")
@@ -369,6 +382,9 @@ func try_drink_slot(slot: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _state == State.WORLD:
+		YamiSystem.tick(delta)
+		YamiSystem.update_proximity(_current_player())
 	if not _drink_active:
 		return
 	# 暂停态兜底：进程树暂停时动作计时不走（进入暂停已在 _open_pause 取消动作）
@@ -522,6 +538,7 @@ func _on_battle_requested(config: Dictionary) -> void:
 	# 跨状态切换：取消进行中的饮酒动作，避免旧玩家基线/输入锁残留（P1-2）
 	_cancel_drink()
 	_battle_config = config.duplicate(true)
+	YamiSystem.on_battle_entered(_battle_config)
 	_state = State.BATTLE
 	_world.call("set_world_active", false)
 	_world.visible = false
@@ -560,7 +577,86 @@ func _on_battle_finished(result: Dictionary) -> void:
 	_fx.call("set_mode", "world")
 	_hud.call("set_intox_visible", true)
 	_hud.call("refresh")
+	YamiSystem.on_area_changed()
 	SaveManager.save_game(SaveManager.AUTO_SLOT)
+
+
+# ============================================================ v1.11 雅咪彩蛋
+
+func _on_yami_toast(text: String, dur: float) -> void:
+	if _hud != null:
+		_hud.call("show_toast", text, dur)
+
+
+func _on_yami_achievement(ach_id: String) -> void:
+	var key := "ach.ya_mimi.hello.name" if ach_id == "ACH_YA_MIMI_HELLO" else "ach.ya_mimi.ignore.name"
+	var name := DataTables.t(key, ach_id)
+	if _hud != null:
+		_hud.call("show_toast", "成就解锁：%s" % name, 3.0)
+
+
+## 记仇一击：中止战斗 → 黑屏配文 1.2 秒 → 回出生点重置 Boss 房；不扣道具/钱/经验/次数。
+func _on_revenge_kill() -> void:
+	if _state != State.BATTLE:
+		return
+	_battle.call("abort_battle")
+	_show_black_overlay(DataTables.t("npc.ya_mimi.revenge_text", "某处神秘黑暗势力终于动手了"))
+	await get_tree().create_timer(1.2).timeout
+	_hide_black_overlay()
+	_respawn_at_spawn()
+	_state = State.WORLD
+	_world.call("set_world_active", true)
+	_fx.call("set_mode", "world")
+	_hud.call("set_intox_visible", true)
+	_hud.call("refresh")
+
+
+## 无视分支：翻脸特写后黑屏配文 1.5 秒 → 回出生点；玩家立即恢复操作。
+func _on_ignore_resolved() -> void:
+	if _state != State.WORLD:
+		return
+	_show_black_overlay(DataTables.t("npc.ya_mimi.ignore_text", "你惹到了某处神秘黑暗势力并被狠狠记仇了"))
+	await get_tree().create_timer(1.5).timeout
+	_hide_black_overlay()
+	_respawn_at_spawn()
+	_hud.call("refresh")
+
+
+func _respawn_at_spawn() -> void:
+	var player: Node = _world.call("get_player")
+	if player != null and player.has_method("reset_state"):
+		player.call("reset_state", _spawn_position(), false)
+
+
+func _show_black_overlay(text: String) -> void:
+	_ensure_black_overlay()
+	_black_label.text = text
+	_black_overlay.visible = true
+
+
+func _hide_black_overlay() -> void:
+	if _black_overlay != null:
+		_black_overlay.visible = false
+
+
+func _ensure_black_overlay() -> void:
+	if _black_overlay != null:
+		return
+	_black_overlay = CanvasLayer.new()
+	_black_overlay.name = "BlackOverlay"
+	_black_overlay.layer = 20
+	add_child(_black_overlay)
+	var rect := ColorRect.new()
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.color = Color(0.02, 0.02, 0.02, 0.98)
+	_black_overlay.add_child(rect)
+	_black_label = Label.new()
+	_black_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_black_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_black_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_black_label.add_theme_font_size_override("font_size", 30)
+	_black_label.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80))
+	_black_overlay.add_child(_black_label)
 
 
 func _spawn_position() -> Vector2:
@@ -660,6 +756,7 @@ func _on_loaded(slot: String) -> void:
 	_hud.call("set_intox_visible", true)
 	# 读档后把玩家放回出生点，并按 GameState 重新同步生命/灵力
 	_world.call("reset_world")
+	YamiSystem.on_reload()
 	_ensure_tracked_quest()
 	_state = State.WORLD
 	_world.call("set_world_active", true)

@@ -25,6 +25,8 @@ var _intox_bar: IntoxBar
 var _intox_tier_label: Label
 var _intox_value_label: Label
 var _armor_label: Label
+## v1.11 雅咪护盾计数（0–2，不占背包）
+var _shield_label: Label
 var _gourd: GourdIcon
 var _revive_cells: ReviveCells
 var _intox_panel: PanelContainer = null
@@ -830,6 +832,11 @@ func _build_intox_panel() -> void:
 	_intox_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(_intox_bar)
 
+	_shield_label = UiTheme.make_label("", 16, Color("#7FC8D8"))
+	_shield_label.add_theme_font_override("font", UiTheme.font_bold())
+	UiTheme.add_outline(_shield_label, 4)
+	v.add_child(_shield_label)
+
 	# 快捷栏 1–4 酒槽（计划书 §5.3）
 	_slot_box = HBoxContainer.new()
 	_slot_box.add_theme_constant_override("separation", 6)
@@ -1442,6 +1449,11 @@ func _process(delta: float) -> void:
 		armor = bool(pl.call("is_super_armor"))
 	if _armor_label != null:
 		_armor_label.visible = armor
+	if _shield_label != null:
+		var ys := get_node_or_null("/root/YamiSystem")
+		var shields: int = int(ys.call("shields")) if ys != null else 0
+		_shield_label.text = "%s  %d" % [DataTables.t("status.ya_mimi_shield.name", "雅咪的护盾"), shields]
+		_shield_label.visible = shields > 0
 	if has_ret:
 		_ret_label.visible = true
 		_ret_panel.visible = true

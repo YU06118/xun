@@ -101,3 +101,7 @@ talent.reason_no_wangsan,没有忘忧散，无法更换
 talent.reason_remove_not_selected,该天赋未在已选槽位
 talent.reason_add_already_selected,要换上的天赋已在槽位中
 talent.reason_same_talent,不能与原天赋相同
+talent.reason_locked,天赋已确认锁定，只能用忘忧散更换
+talent.reason_not_full,未选满 3 个，无法确认
+talent.confirm,确认天赋
+talent.confirmed,已锁定 · 忘忧散一次换一

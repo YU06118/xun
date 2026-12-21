@@ -956,17 +956,29 @@ func _build_talent_tab() -> void:
 		DataTables.t("talent.wangsan", "忘忧散 {count}").replace("{count}", str(wangsan)),
 	])
 
-	# 摘要与白盒调试入口
+	# 摘要；确认锁定状态 / 确认按钮；白盒调试入口仅调试开关打开时显示（P2-3）
 	var info_card := _card(Color(UiTheme.GOLD, 0.35), Color(0.04, 0.04, 0.038, 0.66))
 	var avail: String = DataTables.t("talent.available", "剩余槽位 {left}/{max}").replace("{left}", str(max_sel - used)).replace("{max}", str(max_sel))
 	var info_line := UiTheme.make_label(avail + "　｜　" + DataTables.t("talent.hint", "10 选 3"), 19, UiTheme.MIST)
 	info_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_card.add_child(info_line)
-	var give_btn := UiTheme.make_button(DataTables.t("talent.give_wangsan", "补充忘忧散 +1（调试）"), 18)
-	give_btn.custom_minimum_size = Vector2(230, 40)
-	give_btn.name = "GiveWangsanBtn"
-	give_btn.pressed.connect(_on_give_wangsan)
-	info_card.add_child(give_btn)
+	var confirmed: bool = ts != null and ts.is_confirmed()
+	if confirmed:
+		var lock_l := UiTheme.make_label(DataTables.t("talent.confirmed", "已锁定 · 忘忧散一次换一"), 18, UiTheme.GOLD_BRIGHT)
+		lock_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info_card.add_child(lock_l)
+	elif used >= max_sel:
+		var confirm_btn := UiTheme.make_button(DataTables.t("talent.confirm", "确认天赋"), 18)
+		confirm_btn.custom_minimum_size = Vector2(230, 40)
+		confirm_btn.name = "ConfirmTalentBtn"
+		confirm_btn.pressed.connect(_on_confirm_talent)
+		info_card.add_child(confirm_btn)
+	if gs != null and bool(gs.get("debug_mode")):
+		var give_btn := UiTheme.make_button(DataTables.t("talent.give_wangsan", "补充忘忧散 +1（调试）"), 18)
+		give_btn.custom_minimum_size = Vector2(230, 40)
+		give_btn.name = "GiveWangsanBtn"
+		give_btn.pressed.connect(_on_give_wangsan)
+		info_card.add_child(give_btn)
 
 	if _talent_status != "":
 		var st_color: Color = UiTheme.GOLD_BRIGHT if _talent_status_ok else WARN_COLOR
@@ -1081,6 +1093,19 @@ func _on_give_wangsan() -> void:
 	_rebuild(true)
 
 
+func _on_confirm_talent() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null or gs.get("talent_system") == null:
+		return
+	var ts = gs.talent_system
+	var res: Dictionary = ts.confirm()
+	if res.get("ok", false):
+		_set_status("天赋已确认锁定，后续更换需消耗忘忧散", true)
+	else:
+		_set_status(_talent_reason_text(str(res.get("reason", ""))), false)
+	_rebuild(true)
+
+
 func _talent_name(id: String) -> String:
 	var dt := get_node_or_null("/root/DataTables")
 	if dt == null:
@@ -1105,6 +1130,10 @@ func _talent_reason_text(reason: String) -> String:
 			return DataTables.t("talent.reason_add_already_selected", "要换上的天赋已在槽位中")
 		"same_talent":
 			return DataTables.t("talent.reason_same_talent", "不能与原天赋相同")
+		"locked":
+			return DataTables.t("talent.reason_locked", "天赋已确认锁定，只能用忘忧散更换")
+		"not_full":
+			return DataTables.t("talent.reason_not_full", "未选满 3 个，无法确认")
 		_:
 			return reason
 

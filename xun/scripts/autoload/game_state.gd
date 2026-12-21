@@ -84,6 +84,10 @@ var consumables: Dictionary = {}
 var talents: Array = []
 ## M4-3：已使用的忘忧散计数（随存档往返；库存余量见 consumables[wangyou_san]）
 var talent_wangsan_used: int = 0
+## M4-3：天赋是否已确认锁定（v1.3 行781：确认前可重选，确认后忘忧散一次换一）
+var talent_confirmed: bool = false
+## 调试开关：白盒道具入口仅在开关打开时显示；不随存档往返
+var debug_mode: bool = false
 var equipment: Dictionary = {}
 var flags: Dictionary = {}
 ## 上一次同步到的等级，用于升级差额发点，避免读档重复发放
@@ -110,6 +114,7 @@ func _ready() -> void:
 	_sync_level = level
 	# M4-3：天赋系统；已选 id 已在 talents 字段，效果由 stats_system 重算与醉意结算落点
 	talent_system = TalentSystem.new(self, dt)
+	talent_system.sanitize()
 	stats_system.recalc(self)
 
 
@@ -401,6 +406,18 @@ func consume_consumable(id: String) -> bool:
 	return true
 
 
+## 天赋选择/卸下/替换后立刻重算三围并刷新 HUD/面板（P1-1）；避免落到下一次读档/升级/加点才刷新
+func recalc_after_talent_change() -> void:
+	if stats_system != null:
+		stats_system.recalc(self)
+	hp = clamp(hp, 0.0, max_hp)
+	mp = clamp(mp, 0.0, max_mp)
+	hp_changed.emit(hp, max_hp)
+	mp_changed.emit(mp, max_mp)
+	attrs_changed.emit()
+	state_changed.emit()
+
+
 ## M4-1 升级回执：按新旧等级差额补发属性点；读档/突破不走这里，避免重复发放
 func _on_realm_level_changed(new_level: int) -> void:
 	if stats_system != null:
@@ -446,6 +463,7 @@ func to_dict() -> Dictionary:
 		"consumables": consumables.duplicate(true),
 		"talents": talents.duplicate(),
 		"talent_wangsan_used": talent_wangsan_used,
+		"talent_confirmed": talent_confirmed,
 		"equipment": equipment.duplicate(true),
 		"flags": flags.duplicate(true),
 	}
@@ -524,6 +542,8 @@ func from_dict(d: Dictionary) -> void:
 	if d.has("talents") and d["talents"] is Array:
 		talents = _coerce_talents(d["talents"] as Array)
 	talent_wangsan_used = clampi(int(_num(d.get("talent_wangsan_used", talent_wangsan_used), talent_wangsan_used)), 0, 999999)
+	var _cf: Variant = d.get("talent_confirmed", talent_confirmed)
+	talent_confirmed = bool(_cf) if _cf is bool else (int(_num(_cf, 0.0)) != 0)
 	if d.has("equipment") and d["equipment"] is Dictionary:
 		equipment = (d["equipment"] as Dictionary).duplicate(true)
 	if d.has("flags") and d["flags"] is Dictionary:
@@ -577,11 +597,15 @@ func _coerce_talents(src: Array) -> Array:
 	if dt != null:
 		for r in dt.get_table("talents"):
 			known[str(r.get("id", ""))] = true
+	# 表缺失降级路径：按契约 VALID_IDS 兜底，不保留表外未知 id（P2-6）
+	if known.is_empty():
+		for vid in TalentSystem.VALID_IDS:
+			known[str(vid)] = true
 	for v in src:
 		var id := str(v)
 		if id == "" or out.has(id):
 			continue
-		if not known.is_empty() and not known.has(id):
+		if not known.has(id):
 			continue
 		out.append(id)
 	return out.slice(0, TalentSystem.MAX_SELECTED)

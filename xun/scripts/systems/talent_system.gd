@@ -15,6 +15,8 @@ signal talents_changed(selected: Array)
 const MAX_SELECTED: int = 3
 ## 忘忧散道具 id（loot.csv consumable，行 8）
 const WANGYOU_ID: String = "wangyou_san"
+## 契约内有效天赋 id（talents.csv 10 行）；表缺失降级路径兜底用，避免保留表外 id
+const VALID_IDS: Array = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10"]
 
 var _gs: Node = null
 var _dt: Node = null
@@ -86,8 +88,31 @@ func _value(id: String) -> float:
 
 # ---- 选择 / 卸下 / 替换 ----
 
-## 未满状态下直接选入。拒绝原因：unknown / already_selected / slots_full。
+## 是否已确认锁定（确认后直选/直卸拒绝，只能走忘忧散换一）
+func is_confirmed() -> bool:
+	if _gs == null:
+		return false
+	var v: Variant = _gs.get("talent_confirmed")
+	if v is bool:
+		return v
+	return int(_num(v, 0.0)) != 0
+
+
+## 确认天赋：必须选满 3 个；确认后锁定，后续更换消耗忘忧散一次换一。
+## 拒绝原因：not_full。
+func confirm() -> Dictionary:
+	if selected_count() < MAX_SELECTED:
+		return {"ok": false, "reason": "not_full"}
+	_gs.set("talent_confirmed", true)
+	_emit_changed()
+	_refresh_gs()
+	return {"ok": true, "reason": ""}
+
+
+## 未满状态下直接选入。拒绝原因：unknown / already_selected / slots_full / locked。
 func select(id: String) -> Dictionary:
+	if is_confirmed():
+		return {"ok": false, "reason": "locked"}
 	if row(id).is_empty():
 		return {"ok": false, "reason": "unknown"}
 	if has(id):
@@ -96,15 +121,19 @@ func select(id: String) -> Dictionary:
 		return {"ok": false, "reason": "slots_full"}
 	_append(id)
 	_emit_changed()
+	_refresh_gs()
 	return {"ok": true, "reason": ""}
 
 
-## 直接卸下（未满重选用；满员更换走 replace）。拒绝原因：remove_not_selected。
+## 直接卸下（确认前重选用；确认后/满员更换走 replace）。拒绝原因：remove_not_selected / locked。
 func unselect(id: String) -> Dictionary:
+	if is_confirmed():
+		return {"ok": false, "reason": "locked"}
 	if not has(id):
 		return {"ok": false, "reason": "remove_not_selected"}
 	_remove(id)
 	_emit_changed()
+	_refresh_gs()
 	return {"ok": true, "reason": ""}
 
 
@@ -132,7 +161,30 @@ func replace(remove_id: String, add_id: String) -> Dictionary:
 	var used: int = int(_num(_gs.get("talent_wangsan_used"), 0.0))
 	_gs.set("talent_wangsan_used", used + 1)
 	_emit_changed()
+	_refresh_gs()
 	return {"ok": true, "reason": ""}
+
+
+## 变更后通知 GameState 重算三围并刷新 HUD/面板（P1-1）
+func _refresh_gs() -> void:
+	if _gs != null and _gs.has_method("recalc_after_talent_change"):
+		_gs.recalc_after_talent_change()
+
+
+## 清洗已选列表：去重、丢弃表外未知 id、夹到 3 个；表缺失时按 VALID_IDS 兜底（P2-6）
+func sanitize() -> void:
+	var known: Array = []
+	for r in rows():
+		known.append(str(r.get("id", "")))
+	if known.is_empty():
+		known = VALID_IDS.duplicate()
+	var out: Array = []
+	for v in selected():
+		var id := str(v)
+		if id == "" or out.has(id) or not known.has(id):
+			continue
+		out.append(id)
+	_gs.set("talents", out.slice(0, MAX_SELECTED))
 
 
 func _append(id: String) -> void:

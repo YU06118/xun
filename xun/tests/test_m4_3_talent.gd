@@ -57,6 +57,10 @@ func _run() -> void:
 	_test_t10_cc_placeholder()
 	_test_save_roundtrip()
 	_test_tolerance()
+	_test_instant_recalc()
+	_test_confirm_gate()
+	_test_sanitize_unknown()
+	_test_coerce_dt_null()
 
 
 ## 1) talents.csv 10 行齐全，id/名称/效果/数值/描述非空
@@ -303,3 +307,85 @@ func _test_tolerance() -> void:
 	var g3 := _fresh_gs()
 	g3.from_dict({"talents": "不是数组"})
 	_check("坏档类型错保留空列表", g3.talent_system.selected().is_empty())
+
+
+## 14) P1-1：选/卸/换天赋后立刻重算三围，不等到读档/升级/加点
+func _test_instant_recalc() -> void:
+	var g := _fresh_gs()
+	var base_atk: float = g.attack
+	var base_def: float = g.defense
+	var base_hp: float = g.max_hp
+	var base_crit: float = g.crit_rate
+
+	g.talent_system.select("t1")
+	_check("选 t1 后攻击即时落值 ×1.12", absf(g.attack - base_atk * 1.12) < 0.01)
+	g.talent_system.select("t3")
+	_check("选 t3 后防御即时落值 ×1.15", absf(g.defense - base_def * 1.15) < 0.01)
+	g.talent_system.select("t4")
+	_check("选 t4 后生命即时落值 ×1.20", absf(g.max_hp - base_hp * 1.20) < 0.01)
+
+	g.talent_system.unselect("t1")
+	_check("卸下 t1 后攻击恢复基准", absf(g.attack - base_atk) < 0.01)
+	_check("卸下 t1 后防御仍含 t3", absf(g.defense - base_def * 1.15) < 0.01)
+
+	g.add_consumable(TalentSystem.WANGYOU_ID, 1)
+	g.talent_system.replace("t3", "t5")
+	_check("换入 t5 后暴击即时 +0.08", absf(g.crit_rate - (base_crit + 0.08)) < 0.0001)
+	_check("换下 t3 后防御恢复基准", absf(g.defense - base_def) < 0.01)
+
+
+## 15) P2-4 确认闸门：未满不能确认；确认后直选/直卸锁定，忘忧散换一仍允许；存档往返保留锁定
+func _test_confirm_gate() -> void:
+	var g := _fresh_gs()
+	var ts = g.talent_system
+	_check("初始未确认", not ts.is_confirmed())
+
+	ts.select("t1")
+	var early: Dictionary = ts.confirm()
+	_check("未满 3 个确认被拒（not_full）", not bool(early.get("ok", false)) and str(early.get("reason", "")) == "not_full")
+	ts.select("t2")
+	ts.select("t3")
+	var ok: Dictionary = ts.confirm()
+	_check("选满 3 个确认成功", bool(ok.get("ok", false)))
+	_check("确认后锁定", ts.is_confirmed())
+
+	var locked_sel: Dictionary = ts.select("t4")
+	_check("锁定后直选被拒（locked）", not bool(locked_sel.get("ok", false)) and str(locked_sel.get("reason", "")) == "locked")
+	var locked_off: Dictionary = ts.unselect("t1")
+	_check("锁定后直卸被拒（locked）", not bool(locked_off.get("ok", false)) and str(locked_off.get("reason", "")) == "locked")
+	_check("锁定后 t1 仍在槽", ts.has("t1"))
+
+	g.add_consumable(TalentSystem.WANGYOU_ID, 1)
+	var rep: Dictionary = ts.replace("t1", "t4")
+	_check("锁定后忘忧散换一成功", bool(rep.get("ok", false)))
+	_check("换后 t4 入槽", ts.has("t4"))
+
+	var data: Dictionary = g.to_dict()
+	var g2 := _fresh_gs()
+	g2.from_dict(data)
+	_check("往返后仍锁定", g2.talent_system.is_confirmed())
+	_check("往返后已选 t2/t3/t4", g2.talent_system.has("t2") and g2.talent_system.has("t3") and g2.talent_system.has("t4"))
+
+	var g3 := _fresh_gs()
+	g3.from_dict({"talent_confirmed": "x"})
+	_check("坏档 confirmed 容错为 false", not bool(g3.get("talent_confirmed")))
+
+
+## 16) P2-6：sanitize 剔除表外未知 id 并去重
+func _test_sanitize_unknown() -> void:
+	var g := _fresh_gs()
+	g.set("talents", ["ghost_id", "t1", "ghost_id"])
+	g.talent_system.sanitize()
+	_check("sanitize 剔除表外未知 id", g.talent_system.selected() == ["t1"])
+
+
+## 17) P2-6：数据表缺失的降级路径，_coerce_talents 按 VALID_IDS 兜底，剔除表外 id
+func _test_coerce_dt_null() -> void:
+	var g := _fresh_gs()
+	var dt := root.get_node_or_null("DataTables")
+	if dt != null:
+		root.remove_child(dt)
+	var coerced: Array = g._coerce_talents(["ghost_id", "t1", "t1", 5])
+	_check("降级路径未知 id 被剔除", coerced == ["t1"])
+	if dt != null:
+		root.add_child(dt)

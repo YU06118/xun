@@ -52,7 +52,8 @@ func _step() -> void:
 		"world":
 			if _stage_frame >= 25:
 				var gs := root.get_node_or_null("GameState")
-				print("STEP[world] state=%d level=%d realm=%s" % [_state(), int(gs.level), str(gs.realm)])
+				gs.debug_mode = true
+				print("STEP[world] state=%d level=%d realm=%s debug=%s" % [_state(), int(gs.level), str(gs.realm), str(gs.debug_mode)])
 				_check("开场为 1 级", int(gs.level) == 1)
 				_check("开场境界一酌", str(gs.realm) == "一酌")
 				_next("panel")
@@ -93,12 +94,29 @@ func _step() -> void:
 			else:
 				var gs := root.get_node_or_null("GameState")
 				if _stage_frame >= 6:
-					print("STEP[full3] 已选 %d 个：%s" % [
-						gs.talent_system.selected_count(), str(gs.talent_system.selected())])
+					print("STEP[full3] 已选 %d 个：%s attack=%.2f defense=%.2f max_hp=%.1f crit=%.3f" % [
+						gs.talent_system.selected_count(), str(gs.talent_system.selected()),
+						gs.attack, gs.defense, gs.max_hp, gs.crit_rate])
 					_check("选满 3 个", gs.talent_system.selected_count() == 3)
 					_check("已含 t1/t2/t3", gs.talent_system.has("t1") and gs.talent_system.has("t2") and gs.talent_system.has("t3"))
+					# P1-1：选后三围即时落值，不等读档/升级/加点（基准 120/40/3000/0.05）
+					_check("t1 攻击即时 ×1.12 ≈134.4", absf(gs.attack - 134.4) < 0.01)
+					_check("t3 防御即时 ×1.15 ≈46", absf(gs.defense - 46.0) < 0.01)
+					_check("未选 t4 生命保持 3000", absf(gs.max_hp - 3000.0) < 0.01)
+					_check("未选 t5 暴击保持 0.05", absf(gs.crit_rate - 0.05) < 0.0001)
 					_capture("talent_full_3")
-					_next("replace_give")
+					_next("confirm")
+		"confirm":
+			var panel: Node = _main.get_node_or_null("SystemPanel")
+			if _stage_frame == 6 and panel != null:
+				var cbtn := panel.find_child("ConfirmTalentBtn", true, false)
+				if cbtn != null:
+					_click(cbtn)
+					print("STEP[confirm] 点击确认天赋")
+			if _stage_frame >= 14:
+				var gs := root.get_node_or_null("GameState")
+				_check("确认后天赋锁定", gs.talent_system.is_confirmed())
+				_next("replace_give")
 		"replace_give":
 			var panel: Node = _main.get_node_or_null("SystemPanel")
 			if _stage_frame == 6 and panel != null:
@@ -140,6 +158,7 @@ func _step() -> void:
 				_check("替换后 t4 入槽", gs.talent_system.has("t4"))
 				_check("替换后 t1 离槽", not gs.talent_system.has("t1"))
 				_check("替换后仍是 3 个", gs.talent_system.selected_count() == 3)
+				_check("替换后仍锁定", gs.talent_system.is_confirmed())
 				_check("忘忧散换一扣到 0", gs.consumable_count(TalentSystem.WANGYOU_ID) == 0)
 				_check("已用忘忧散记账 1", int(gs.get("talent_wangsan_used")) == 1)
 				_capture("talent_after_replace")

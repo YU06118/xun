@@ -87,6 +87,16 @@ CONTRACT = {
     "attrs.csv": (NUM_DIR, ["attr_id", "cn_name", "category", "allocatable", "per_point",
         "cap", "unit", "base", "desc"], 15),
     "stats_rules.csv": (NUM_DIR, ["key", "value", "desc"], 12),
+    "ranks.csv": (NUM_DIR, ["rank", "label", "color", "affix_min", "affix_max", "base_mult", "desc"], 5),
+    "affixes.csv": (NUM_DIR, ["id", "attr", "value", "rank_min", "rank_max", "name", "desc"], 10),
+    "equipments.csv": (NUM_DIR, ["id", "slot", "name", "rank", "set_id", "affixes", "base_hp",
+        "base_mp", "base_atk", "base_def", "base_speed", "crit_add", "dodge_add", "desc"], 19),
+    "sets.csv": (NUM_DIR, ["set_id", "name", "two_attr", "two_value", "four_attr", "four_value", "desc"], 2),
+    "artifacts.csv": (NUM_DIR, ["id", "name", "craft_material", "craft_count", "base_hp", "base_mp",
+        "base_atk", "base_def", "base_speed", "crit_add", "dodge_add", "max_level", "has_spirit",
+        "spirit_name", "spirit_atk", "spirit_def", "desc"], 6),
+    "artifact_enhance.csv": (NUM_DIR, ["phase", "level_min", "level_max", "success_rate", "fail_result", "desc"], 4),
+    "equipment_rules.csv": (NUM_DIR, ["key", "value", "desc"], 10),
     "brewing_recipes.csv": (NUM_DIR, ["wine_id", "name", "materials", "ferment_days",
         "initial_known", "desc"], 3),
     "brewing_config.csv": (NUM_DIR, ["key", "value", "desc"], 11),
@@ -100,7 +110,7 @@ CONTRACT = {
         "frenzy_behavior", "seal_flag"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 136),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 187),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
 }
 
@@ -247,6 +257,67 @@ def main():
         if int(r[bm_h.index("count")]) <= 0:
             fail(f"breakthrough_mats {r[0]} 数量应 >0")
     ok("breakthrough_mats 材料引用齐全")
+
+    # 装备/法宝引用与口径（M4-6）
+    rank_ids = {r[0] for r in tables["ranks.csv"][1]}
+    affix_ids = {r[0] for r in tables["affixes.csv"][1]}
+    set_ids = {r[0] for r in tables["sets.csv"][1]}
+    gear_slots = {"weapon", "armor", "helmet", "boots", "accessory"}
+    stat_attrs = {"hp", "mp", "atk", "def", "speed", "crit", "dodge"}
+    gh, gb = tables["equipments.csv"]
+    for r in gb:
+        gid = r[gh.index("id")]
+        if r[gh.index("slot")] not in gear_slots:
+            fail(f"equipments {gid} slot 非法: {r[gh.index('slot')]}")
+        if r[gh.index("rank")] not in rank_ids:
+            fail(f"equipments {gid} rank 未命中 ranks.csv: {r[gh.index('rank')]}")
+        sid = r[gh.index("set_id")]
+        if sid and sid not in set_ids:
+            fail(f"equipments {gid} set_id 未命中 sets.csv: {sid}")
+        for part in r[gh.index("affixes")].split(";"):
+            p = part.strip()
+            if p and p not in affix_ids:
+                fail(f"equipments {gid} 词条未命中 affixes.csv: {p}")
+    ok("equipments 五格/品阶/套装/词条引用齐全")
+
+    sh, sb = tables["sets.csv"]
+    for r in sb:
+        if r[sh.index("two_attr")] not in stat_attrs:
+            fail(f"sets {r[0]} two_attr 非法: {r[sh.index('two_attr')]}")
+        if r[sh.index("four_attr")] not in stat_attrs:
+            fail(f"sets {r[0]} four_attr 非法: {r[sh.index('four_attr')]}")
+    ok("sets 2/4 件套属性键合法")
+
+    ah, ab = tables["artifacts.csv"]
+    for r in ab:
+        aid = r[ah.index("id")]
+        if r[ah.index("craft_material")] not in loot_ids:
+            fail(f"artifacts {aid} 主材未命中 loot.csv: {r[ah.index('craft_material')]}")
+        if r[ah.index("has_spirit")] not in ("0", "1"):
+            fail(f"artifacts {aid} has_spirit 应为 0/1")
+        if int(r[ah.index("max_level")]) <= 0:
+            fail(f"artifacts {aid} max_level 应 >0")
+    ok("artifacts 主材/器灵/蕴养等级口径正确")
+
+    eh, eb = tables["artifact_enhance.csv"]
+    for r in eb:
+        rate = float(r[eh.index("success_rate")])
+        if not 0.0 <= rate <= 1.0:
+            fail(f"artifact_enhance {r[0]} 成功率越界: {rate}")
+        if r[eh.index("fail_result")] not in ("none", "drop_one"):
+            fail(f"artifact_enhance {r[0]} fail_result 非法: {r[eh.index('fail_result')]}")
+    ok("artifact_enhance 成功率/失败口径正确")
+
+    rh, rb = tables["equipment_rules.csv"]
+    required_rules = {"artifact_slot_min", "artifact_slot_max", "artifact_enhance_max",
+                      "artifact_enhance_stat_pct", "artifact_nourish_growth",
+                      "artifact_nourish_money_base", "artifact_nourish_material",
+                      "artifact_nourish_material_count", "refine_common_material",
+                      "refine_common_count"}
+    rule_keys = {r[0] for r in rb}
+    if not required_rules <= rule_keys:
+        fail(f"equipment_rules 缺键: {required_rules - rule_keys}")
+    ok("equipment_rules 规则键齐全")
 
     # attrs 属性定义与规则校验（M4-2）
     ah, ab = tables["attrs.csv"]

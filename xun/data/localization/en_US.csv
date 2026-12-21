@@ -94,3 +94,54 @@ item.ya_mimi_poop.desc,"A gift from Ya-Mi. Don't ask. It's the price of ignoring
 status.ya_mimi_shield.name,Ya-Mi's Shield
 ach.ya_mimi.hello.name,"Hello, Ya-Mi"
 ach.ya_mimi.ignore.name,Never Say Hello
+panel.tab_equip,Equipment & Artifacts
+equip.section_gear,Equipment
+equip.section_artifact,Artifacts ({used}/{max})
+equip.artifact_owned,Artifacts
+equip.section_set,Sets
+equip.slot_weapon,Weapon
+equip.slot_armor,Armor
+equip.slot_helmet,Helmet
+equip.slot_boots,Boots
+equip.slot_accessory,Accessory
+equip.empty_slot,Empty
+equip.wear,Equip
+equip.unequip,Unequip
+equip.rank,Rank
+equip.affix,Affix
+equip.set_name,"Set ""{name}"""
+equip.set_bonus_2,2-piece
+equip.set_bonus_4,4-piece
+equip.nourish,Nurture
+equip.enhance,Enhance
+equip.refine,Refine
+equip.nourish_lv,Nurture Lv.{lv}
+equip.enhance_lv,Enhance +{lv}
+equip.spirit,Spirit · {name}
+equip.spirit_asleep,Spirit not awakened
+equip.stat_atk,ATK {v}
+equip.stat_def,DEF {v}
+equip.stat_hp,HP {v}
+equip.stat_mp,MP {v}
+equip.stat_speed,SPD {v}
+equip.stat_crit,Crit {v}
+equip.stat_dodge,Dodge {v}
+equip.ok_wear,"Equipped ""{name}"""
+equip.ok_unequip,"Removed ""{name}"""
+equip.ok_nourish,Nurtured to Lv.{lv}
+equip.ok_spirit,"Spirit ""{name}"" awakened"
+equip.ok_enhance,Enhanced to +{lv}
+equip.ok_enhance_fail,"Enhance failed, dropped 1 level (+{lv})"
+equip.ok_refine,"Refined: obtained ""{name}"""
+equip.reason_unknown,Equipment not found
+equip.reason_already_equipped,Already worn
+equip.reason_empty_slot,Slot is empty
+equip.reason_slots_full,Artifact slots full ({max})
+equip.reason_not_equipped,Artifact not carried
+equip.reason_no_material,Not enough materials
+equip.reason_no_money,Not enough money
+equip.reason_max_level,At max level
+equip.reason_not_found,Artifact not found
+equip.refine_cost,Refine: main {mat}×{n} + common {common}×{m}
+equip.nourish_cost,Nurture: money {money} + material {mat}×{n}
+equip.hint,"Ordinary gear has rank and affixes only, no enhancement. Only artifacts can be enhanced; failure drops 1 level but never breaks."

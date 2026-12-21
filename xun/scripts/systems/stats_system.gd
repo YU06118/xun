@@ -229,7 +229,7 @@ func defense_reduction(defense: float, standard_def: float) -> float:
 
 
 ## 由 attrs + 等级/境界基准重算最终 max_hp/max_mp/attack/defense/速度/暴击/闪避。
-## 装备加成（M4-6 以后）暂未接入；本模块只叠境界基准与加点。
+## 天赋乘区之后叠 M4-6 装备/法宝追加（扁平加区 + 器灵乘区）；无装备时加区全 0、乘区全 1，既有口径不变。
 func recalc(gs: Node) -> Dictionary:
 	var base: Dictionary = {}
 	if gs.realm_system != null:
@@ -258,16 +258,23 @@ func recalc(gs: Node) -> Dictionary:
 		def_mult = ts.defense_mult()
 		crit_add = ts.crit_add()
 		dodge_add = ts.dodge_add()
+	# M4-6：装备/法宝追加（扁平加区）与器灵乘区；系统缺省回落全 0 / 全 1
+	var es: Variant = gs.get("equipment_system")
+	var eq_flat: Dictionary = {"hp": 0.0, "mp": 0.0, "atk": 0.0, "def": 0.0, "speed": 0.0, "crit": 0.0, "dodge": 0.0}
+	var eq_mult: Dictionary = {"hp": 1.0, "atk": 1.0, "def": 1.0}
+	if es != null:
+		eq_flat = es.flat_bonuses(gs)
+		eq_mult = es.mult_bonuses()
 
-	# 基准 + 加点 → 再叠天赋乘区（合并口径：升级/突破重算后加点与天赋均保留）
-	gs.max_hp = (_num(base.get("hp", 0.0), 0.0) + hp_p * attr_per_point("生命")) * hp_mult
-	gs.max_mp = rule("base_mp", 100.0) + mp_p * attr_per_point("灵力")
-	gs.attack = (_num(base.get("atk", 0.0), 0.0) + atk_p * attr_per_point("攻击")) * atk_mult
-	gs.defense = (_num(base.get("def", 0.0), 0.0) + def_p * attr_per_point("防御")) * def_mult
-	gs.speed = rule("base_speed", 220.0) + spd_p * attr_per_point("速度")
-	gs.crit_rate = clampf(rule("crit_base", 0.05) + crit_p * attr_per_point("暴击") + crit_add,
+	# 基准 + 加点 → 天赋乘区 → 器灵乘区 → 装备扁平加区
+	gs.max_hp = (_num(base.get("hp", 0.0), 0.0) + hp_p * attr_per_point("生命")) * hp_mult * _num(eq_mult.get("hp", 1.0), 1.0) + _num(eq_flat.get("hp", 0.0), 0.0)
+	gs.max_mp = rule("base_mp", 100.0) + mp_p * attr_per_point("灵力") + _num(eq_flat.get("mp", 0.0), 0.0)
+	gs.attack = (_num(base.get("atk", 0.0), 0.0) + atk_p * attr_per_point("攻击")) * atk_mult * _num(eq_mult.get("atk", 1.0), 1.0) + _num(eq_flat.get("atk", 0.0), 0.0)
+	gs.defense = (_num(base.get("def", 0.0), 0.0) + def_p * attr_per_point("防御")) * def_mult * _num(eq_mult.get("def", 1.0), 1.0) + _num(eq_flat.get("def", 0.0), 0.0)
+	gs.speed = rule("base_speed", 220.0) + spd_p * attr_per_point("速度") + _num(eq_flat.get("speed", 0.0), 0.0)
+	gs.crit_rate = clampf(rule("crit_base", 0.05) + crit_p * attr_per_point("暴击") + crit_add + _num(eq_flat.get("crit", 0.0), 0.0),
 		0.0, attr_cap("暴击"))
-	gs.dodge_rate = clampf(rule("dodge_base", 0.0) + dodge_p * attr_per_point("闪避") + dodge_add,
+	gs.dodge_rate = clampf(rule("dodge_base", 0.0) + dodge_p * attr_per_point("闪避") + dodge_add + _num(eq_flat.get("dodge", 0.0), 0.0),
 		0.0, attr_cap("闪避"))
 
 	gs.hp = clampf(float(gs.hp), 0.0, gs.max_hp)

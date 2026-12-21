@@ -135,3 +135,54 @@ item.ya_mimi_poop.desc,雅咪送的。别问为什么，问就是无视的代价
 status.ya_mimi_shield.name,雅咪的护盾
 ach.ya_mimi.hello.name,哈喽，雅咪
 ach.ya_mimi.ignore.name,死也不哈喽
+panel.tab_equip,装备法宝
+equip.section_gear,装备
+equip.section_artifact,法宝（{used}/{max}）
+equip.artifact_owned,法宝
+equip.section_set,套装
+equip.slot_weapon,武器
+equip.slot_armor,衣服
+equip.slot_helmet,头盔
+equip.slot_boots,鞋
+equip.slot_accessory,饰品
+equip.empty_slot,空槽
+equip.wear,装备
+equip.unequip,卸下
+equip.rank,品阶
+equip.affix,词条
+equip.set_name,套装「{name}」
+equip.set_bonus_2,二件套
+equip.set_bonus_4,四件套
+equip.nourish,蕴养
+equip.enhance,强化
+equip.refine,炼器
+equip.nourish_lv,蕴养 Lv.{lv}
+equip.enhance_lv,强化 +{lv}
+equip.spirit,器灵·{name}
+equip.spirit_asleep,器灵未觉醒
+equip.stat_atk,攻击 {v}
+equip.stat_def,防御 {v}
+equip.stat_hp,生命 {v}
+equip.stat_mp,灵力 {v}
+equip.stat_speed,速度 {v}
+equip.stat_crit,暴击 {v}
+equip.stat_dodge,闪避 {v}
+equip.ok_wear,已穿上「{name}」
+equip.ok_unequip,已卸下「{name}」
+equip.ok_nourish,蕴养至 Lv.{lv}
+equip.ok_spirit,器灵「{name}」已觉醒
+equip.ok_enhance,强化至 +{lv}
+equip.ok_enhance_fail,强化失败，掉 1 级（+{lv}）
+equip.ok_refine,炼器成功，得「{name}」
+equip.reason_unknown,装备不存在
+equip.reason_already_equipped,该装备已在身上
+equip.reason_empty_slot,槽位为空
+equip.reason_slots_full,法宝槽位已满（{max} 件）
+equip.reason_not_equipped,法宝未携带
+equip.reason_no_material,材料不足
+equip.reason_no_money,浮生钱不足
+equip.reason_max_level,已达上限
+equip.reason_not_found,法宝不存在
+equip.refine_cost,炼器消耗：主材 {mat}×{n} + 副材 {common}×{m}
+equip.nourish_cost,蕴养消耗：浮生钱 {money} + 灵材 {mat}×{n}
+equip.hint,普通装备只分品阶与词条，不强化；只有法宝可强化，失败掉 1 级不碎

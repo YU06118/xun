@@ -147,13 +147,20 @@ func _init() -> void:
 	_row_count(DATA + "rules/rules.csv", 41, "rules")
 	_row_count(DATA + "rules/ghosts.csv", 8, "ghosts")
 	_row_count(DATA + "story/quests.csv", 3, "quests")
-	_row_count(DATA + "localization/zh_CN.csv", 136, "zh_CN")
+	_row_count(DATA + "localization/zh_CN.csv", 187, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
 	_row_count(DATA + "numbers/breakthrough_mats.csv", 20, "breakthrough_mats")
 	_row_count(DATA + "numbers/attrs.csv", 15, "attrs")
 	_row_count(DATA + "numbers/stats_rules.csv", 12, "stats_rules")
+	_row_count(DATA + "numbers/ranks.csv", 5, "ranks")
+	_row_count(DATA + "numbers/affixes.csv", 10, "affixes")
+	_row_count(DATA + "numbers/equipments.csv", 19, "equipments")
+	_row_count(DATA + "numbers/sets.csv", 2, "sets")
+	_row_count(DATA + "numbers/artifacts.csv", 6, "artifacts")
+	_row_count(DATA + "numbers/artifact_enhance.csv", 4, "artifact_enhance")
+	_row_count(DATA + "numbers/equipment_rules.csv", 10, "equipment_rules")
 
 	# ---- v1.11 雅咪彩蛋：成就 / 道具 / 三语 / 配置 ----
 	var achievements := _read_csv(DATA + "legacy/achievements.csv")
@@ -209,6 +216,77 @@ func _init() -> void:
 			wine_ok = false
 			break
 	_check(wine_ok, "wines 名称/效果类型非空")
+
+	# ---- M4-6 装备/法宝引用抽查 ----
+	var rank_rows := _read_csv(DATA + "numbers/ranks.csv")
+	var rank_ids: Array = []
+	for r in rank_rows:
+		if r.size() >= 1:
+			rank_ids.append(String(r[0]).strip_edges())
+	var affix_rows := _read_csv(DATA + "numbers/affixes.csv")
+	var affix_ids: Array = []
+	for r in affix_rows:
+		if r.size() >= 1:
+			affix_ids.append(String(r[0]).strip_edges())
+	var set_rows := _read_csv(DATA + "numbers/sets.csv")
+	var set_ids: Array = []
+	for r in set_rows:
+		if r.size() >= 1:
+			set_ids.append(String(r[0]).strip_edges())
+	var gear_rows := _read_csv(DATA + "numbers/equipments.csv")
+	var gear_ok := true
+	var gear_slots := ["weapon", "armor", "helmet", "boots", "accessory"]
+	for r in gear_rows:
+		if r.size() < 14:
+			gear_ok = false
+			break
+		if not gear_slots.has(String(r[1]).strip_edges()):
+			gear_ok = false
+			break
+		if not rank_ids.has(String(r[3]).strip_edges()):
+			gear_ok = false
+			break
+		var sid := String(r[4]).strip_edges()
+		if sid != "" and not set_ids.has(sid):
+			gear_ok = false
+			break
+		for part in String(r[5]).split(";"):
+			var p := part.strip_edges()
+			if p != "" and not affix_ids.has(p):
+				gear_ok = false
+				break
+		if not gear_ok:
+			break
+	_check(gear_ok, "equipments 五格/品阶/套装/词条引用齐全")
+
+	var art_rows := _read_csv(DATA + "numbers/artifacts.csv")
+	var art_ok := true
+	for r in art_rows:
+		if r.size() < 17:
+			art_ok = false
+			break
+		if not loot_ids.has(String(r[2]).strip_edges()):
+			art_ok = false
+			break
+		if String(r[12]).strip_edges() not in ["0", "1"]:
+			art_ok = false
+			break
+	_check(art_ok, "artifacts 主材/器灵口径正确")
+
+	var enh_rows := _read_csv(DATA + "numbers/artifact_enhance.csv")
+	var enh_ok := true
+	for r in enh_rows:
+		if r.size() < 6:
+			enh_ok = false
+			break
+		var rate := float(String(r[3]))
+		if rate < 0.0 or rate > 1.0:
+			enh_ok = false
+			break
+		if String(r[4]).strip_edges() not in ["none", "drop_one"]:
+			enh_ok = false
+			break
+	_check(enh_ok, "artifact_enhance 成功率/失败口径正确")
 
 	print("RESULT pass=%d fail=%d" % [_pass, _fail])
 	quit(1 if _fail > 0 else 0)

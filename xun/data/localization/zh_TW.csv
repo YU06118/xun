@@ -9,3 +9,54 @@ item.ya_mimi_poop.desc,雅咪送的。別問為什麼，問就是無視的代價
 status.ya_mimi_shield.name,雅咪的護盾
 ach.ya_mimi.hello.name,哈囉，雅咪
 ach.ya_mimi.ignore.name,死也不哈囉
+panel.tab_equip,裝備法寶
+equip.section_gear,裝備
+equip.section_artifact,法寶（{used}/{max}）
+equip.artifact_owned,法寶
+equip.section_set,套裝
+equip.slot_weapon,武器
+equip.slot_armor,衣服
+equip.slot_helmet,頭盔
+equip.slot_boots,鞋
+equip.slot_accessory,飾品
+equip.empty_slot,空槽
+equip.wear,裝備
+equip.unequip,卸下
+equip.rank,品階
+equip.affix,詞條
+equip.set_name,套裝「{name}」
+equip.set_bonus_2,兩件套
+equip.set_bonus_4,四件套
+equip.nourish,蘊養
+equip.enhance,強化
+equip.refine,煉器
+equip.nourish_lv,蘊養 Lv.{lv}
+equip.enhance_lv,強化 +{lv}
+equip.spirit,器靈·{name}
+equip.spirit_asleep,器靈未覺醒
+equip.stat_atk,攻擊 {v}
+equip.stat_def,防禦 {v}
+equip.stat_hp,生命 {v}
+equip.stat_mp,靈力 {v}
+equip.stat_speed,速度 {v}
+equip.stat_crit,暴擊 {v}
+equip.stat_dodge,閃避 {v}
+equip.ok_wear,已穿上「{name}」
+equip.ok_unequip,已卸下「{name}」
+equip.ok_nourish,蘊養至 Lv.{lv}
+equip.ok_spirit,器靈「{name}」已覺醒
+equip.ok_enhance,強化至 +{lv}
+equip.ok_enhance_fail,強化失敗，掉 1 級（+{lv}）
+equip.ok_refine,煉器成功，得「{name}」
+equip.reason_unknown,裝備不存在
+equip.reason_already_equipped,該裝備已在身上
+equip.reason_empty_slot,槽位為空
+equip.reason_slots_full,法寶槽位已滿（{max} 件）
+equip.reason_not_equipped,法寶未攜帶
+equip.reason_no_material,材料不足
+equip.reason_no_money,浮生錢不足
+equip.reason_max_level,已達上限
+equip.reason_not_found,法寶不存在
+equip.refine_cost,煉器消耗：主材 {mat}×{n} + 副材 {common}×{m}
+equip.nourish_cost,蘊養消耗：浮生錢 {money} + 靈材 {mat}×{n}
+equip.hint,普通裝備只分品階與詞條，不強化；只有法寶可強化，失敗掉 1 級不碎

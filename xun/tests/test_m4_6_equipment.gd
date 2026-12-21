@@ -77,6 +77,10 @@ func _test_table_loaded() -> void:
 	_check("法宝表 6 行", es.artifact_rows().size() == 6)
 	_check("强化规则表可查", absf(es.rule("artifact_slot_max", 3.0) - 3.0) < 0.001)
 	_check("法宝槽上限读 CSV", es.artifact_capacity() == 3)
+	# P2-4：烟霞佩闪避值落在 dodge_add，暴击列应为 0
+	var charm: Dictionary = es.equip_row("yx_charm")
+	_check("烟霞佩闪避列=0.02", absf(float(charm.get("dodge_add", 0.0)) - 0.02) < 0.001)
+	_check("烟霞佩暴击列=0", float(charm.get("crit_add", 0.0)) == 0.0)
 
 
 ## 2) 五格穿/卸：木剑入武器槽，卸下后空槽
@@ -206,6 +210,20 @@ func _test_refine() -> void:
 	_check("副材已扣", gs.material_count("dao_sui") == 0)
 	var unk: Dictionary = es.refine_artifact("ghost_art")
 	_check("未知法宝炼器被拒（unknown）", not bool(unk.get("ok", false)) and str(unk.get("reason", "")) == "unknown")
+	# P1-1：满 3 件后炼器第 4 件被拒（slots_full），材料 / 金钱一件不扣
+	var gf := _fresh_gs()
+	var ef = gf.equipment_system
+	ef.equip_artifact("tingwu")
+	ef.equip_artifact("niwan")
+	ef.equip_artifact("yinlu_deng")
+	gf.materials["jiushi_dan"] = 1
+	gf.materials["dao_sui"] = 1
+	gf.flags["money"] = 1000
+	var full: Dictionary = ef.refine_artifact("xingjiu_shi")
+	_check("满员炼器被拒（slots_full）", not bool(full.get("ok", false)) and str(full.get("reason", "")) == "slots_full")
+	_check("满员后法宝仍 3 件", ef.artifact_count() == 3)
+	_check("满员炼器主材未扣", gf.material_count("jiushi_dan") == 1)
+	_check("满员炼器副材未扣", gf.material_count("dao_sui") == 1)
 
 
 ## 9) 蕴养与器灵：听雾蕴养满级觉醒器灵；泥丸满级无器灵
@@ -316,6 +334,7 @@ func _test_tolerance() -> void:
 			"artifacts": [
 				{"id": "ghost_art"},
 				{"id": "tingwu", "level": 99, "enhance": 50, "spirit": true},
+				{"id": "duanqi", "level": 1, "enhance": 0, "spirit": true},
 				25,
 			],
 			"bag": ["ghost_id", "wp_wood_sword", "wp_wood_sword"],
@@ -325,10 +344,15 @@ func _test_tolerance() -> void:
 	_check("坏档未知槽位装备被剔除", es.slot_equipped("weapon").is_empty())
 	_check("坏档合法装备保留", str(es.slot_equipped("armor").get("id", "")) == "wp_wood_sword")
 	_check("坏档非法槽位类型被剔除", es.slot_equipped("boots").is_empty())
-	_check("坏档法宝只保留合法 1 件", es.artifact_count() == 1)
+	_check("坏档法宝只保留合法 2 件", es.artifact_count() == 2)
 	var inst: Dictionary = es._artifact_inst("tingwu")
 	_check("坏档蕴养等级夹到 5", int(inst.get("level", 1)) == 5)
 	_check("坏档强化夹到 10", int(inst.get("enhance", 0)) == 10)
+	_check("满级器灵坏值保留", bool(inst.get("spirit", false)))
+	# P2-2：低等级却带器灵标志的坏值应被清除，等级保留
+	var dq: Dictionary = es._artifact_inst("duanqi")
+	_check("低等级器灵坏值被清除", not bool(dq.get("spirit", false)))
+	_check("低等级等级保留 1", int(dq.get("level", 1)) == 1)
 	_check("坏档 bag 去重且剔表外", es.bag_list() == ["wp_wood_sword"])
 	# 空字典读档不崩
 	var g0 := _fresh_gs()

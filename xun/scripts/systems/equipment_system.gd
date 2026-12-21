@@ -246,13 +246,15 @@ func unequip_artifact(id: String) -> Dictionary:
 
 ## 炼器：消耗 Boss 主材（artifact 行 craft_material）× craft_count + 普通副材 × refine_common_count，
 ## 生成 1 件新法宝（蕴养 1 级、强化 +0、未觉醒器灵）。
-## 拒绝原因：unknown / no_material；材料不足一件不扣。
+## 拒绝原因：unknown / already_equipped / slots_full / no_material；材料不足或满员一件不扣。
 func refine_artifact(id: String) -> Dictionary:
 	var row := artifact_row(id)
 	if row.is_empty():
 		return {"ok": false, "reason": "unknown"}
 	if artifact_has(id):
 		return {"ok": false, "reason": "already_equipped"}
+	if artifact_count() >= artifact_capacity():
+		return {"ok": false, "reason": "slots_full"}
 	var main_mat := str(row.get("craft_material", ""))
 	var main_cnt := int(_num(row.get("craft_count", 1.0), 1.0))
 	var common_mat := str(rule_str("refine_common_material", "dao_sui"))
@@ -481,7 +483,7 @@ func sanitize() -> void:
 			var max_lv := int(_num(arow.get("max_level", 1.0), 1.0))
 			var lv := clampi(int(_num(v.get("level", 1.0), 1.0)), 1, max_lv)
 			var eh := clampi(int(_num(v.get("enhance", 0.0), 0.0)), 0, max_enh)
-			var sp: bool = bool(v.get("spirit", false)) and int(_num(arow.get("has_spirit", 0.0), 0.0)) == 1
+			var sp: bool = bool(v.get("spirit", false)) and int(_num(arow.get("has_spirit", 0.0), 0.0)) == 1 and lv >= max_lv
 			clean_art.append({"id": aid, "level": lv, "enhance": eh, "spirit": sp})
 
 	var clean_bag: Array = []

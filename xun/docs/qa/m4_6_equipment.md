@@ -3,7 +3,7 @@
 - 模块：M4-6 装备与法宝（五格普通装备 / 五品阶词条 / 2·4 件套 / 法宝炼器·蕴养·器灵·强化，复用 M4-1 等级境界、M4-2 属性加点、M4-3 天赋乘区、M4-4 突破口径）
 - 工作目录：`D:\文档\游戏文件\游戏骨架\_wt\m4-6-equipment\xun`（worktree `feat/m4-6-equipment`，起点 bfe28a4，已合入 M4-1~M4-4 与 v1.11 雅咪彩蛋）
 - 探针存档：仅用槽 4，跑完 `SaveManager.clear_slot(4)` 清理；未触碰全局旧存档、未 kill 其他 Godot 进程；未执行任何 git 写操作（提交在本报告之后）。
-- 本轮结论：通过，无 P0 / P1；3 条 P2 遗留见 §8。
+- 首轮结论：通过，无 P0；复验整改轮处置 P1-1 及 3 条顺带项，复验后全绿。遗留 P2 见 §8。
 
 ## 1. 口径与依据
 
@@ -33,7 +33,7 @@
 | `data/numbers/artifact_enhance.csv` | 强化阶段表 4 行：+1~3 / +4~6 / +7~9 / +10 成功率与失败结果 |
 | `data/numbers/equipment_rules.csv` | 规则表 10 行：法宝槽位上下限、强化上限、强化每级百分比、蕴养成长/金钱基数/灵材、普通炼器副材 |
 | `scripts/systems/equipment_system.gd` | `class_name EquipmentSystem`，RefCounted 模式；穿卸/替换、词条品阶加成汇总、套装判定、法宝入槽/卸下、炼器、蕴养、器灵觉醒、强化成功/失败降级、存档清洗容错、加成汇总接口 |
-| `tests/test_m4_6_equipment.gd` | headless 测试，147 条断言（覆盖见 §5.1） |
+| `tests/test_m4_6_equipment.gd` | headless 测试，156 条断言（覆盖见 §5.1） |
 | `tests/capture_m4_6_equipment.gd` | 真实窗口探针（opengl3，1920×1080） |
 | `docs/qa/screenshots_m4_6/` | 3 张实拍截图（见 §6） |
 | `docs/qa/m4_6_equipment.md` | 本报告 |
@@ -49,6 +49,7 @@
 | `data/localization/en_US.csv`、`ja_JP.csv`、`zh_TW.csv` | 同步补本切片新键；既有旧键缺失 backlog 沿用既有，未在本切片补 |
 | `tools/validate_data.py` | 新增七表契约（表头 / 行数）、装备·套装·法宝·强化·规则引用校验；zh_CN 期望行数 186 → 187 |
 | `tests/validate_data.gd` | 七表行数与引用抽查；zh_CN 行数 186 → 187 |
+| `scripts/main.gd` | 复验 R-7：首开面板 toast「五页签」改为「七页签」（纯文案） |
 
 ### 自动生成产物（import 产物，非手写）
 
@@ -83,6 +84,7 @@
 ### 3.5 炼器
 
 - 消耗法宝行 `craft_material × craft_count` + 规则表普通副材 `refine_common_material × refine_common_count`；主材 / 副材任一不足拒绝 `no_material`，一件不扣。
+- 满员（已携 `artifact_slot_max` 件）拒绝 `slots_full`，与入槽同口径，材料 / 金钱一件不扣。
 - 炼器成功生成新法宝入槽；已携法宝不可重复炼器（`already_equipped`）。
 
 ### 3.6 蕴养与器灵
@@ -131,21 +133,21 @@ crit/dodge = 基础 + 加点 + 既有词条追加 + 装备扁平加区（夹取�
 
 | 门禁 | 本次结果 | 说明 |
 | --- | --- | --- |
-| `pwsh -File tests/run_regression.ps1` | **1214 pass / 0 fail / 0 script_error** | 新增 `test_m4_6_equipment.gd` 147 条断言；既有 `test_*.gd` 未改弱未删 |
+| `pwsh -File tests/run_regression.ps1` | **1223 pass / 0 fail / 0 script_error** | `test_m4_6_equipment.gd` 156 条断言；既有 `test_*.gd` 未改弱未删 |
 | `python tools/validate_data.py` | **116 pass / 0 fail** | 七表契约、引用校验、zh_CN 行数同步 |
 | `tests/validate_data.gd`（回归内） | **47 pass / 0 fail** | 七表行数与引用抽查、zh_CN 行数同步 |
-| `tests/test_m4_6_equipment.gd`（headless） | **147 pass / 0 fail** | 单切片断言，见 §5.1 |
+| `tests/test_m4_6_equipment.gd`（headless） | **156 pass / 0 fail** | 单切片断言，见 §5.1 |
 
-### 5.1 新增 headless 测试覆盖（test_m4_6_equipment.gd，147 断言）
+### 5.1 新增 headless 测试覆盖（test_m4_6_equipment.gd，156 断言）
 
-- 表加载：七表可读、品阶 / 词条 / 套装 / 法宝 / 强化 / 规则行在位。
+- 表加载：七表可读、品阶 / 词条 / 套装 / 法宝 / 强化 / 规则行在位；烟霞佩闪避值在 `dodge_add`、暴击列为 0（复验 P2-4）。
 - 五格穿卸：穿上入槽、卸下回 bag、同槽替换旧件回收、重复穿拒绝、空槽卸下拒绝。
 - 拒绝分支：未知装备、已装备、空槽、法宝已满、法宝未携带、材料不足、金钱不足、满级、未知法宝。
 - 品阶词条：基础值按品阶倍率、词条进对应加区、闪避 / 暴击追加。
 - 套装：2 件触发二件套、4 件触发四件套、不足件数不激活。
 - 法宝槽：容量上限 3、已满拒绝、重复携带拒绝。
-- 炼器：主材 + 副材足量成功入槽、不足不扣材料。
-- 蕴养与器灵：升级、金钱 / 灵材消耗、满级觉醒器灵、无器灵法宝不觉醒。
+- 炼器：主材 + 副材足量成功入槽、不足不扣材料；满 3 件后炼器第 4 件返回 `slots_full`，法宝数与材料 / 金钱均不变（复验 P1-1）。
+- 蕴养与器灵：升级、金钱 / 灵材消耗、满级觉醒器灵、无器灵法宝不觉醒；低等级却带器灵标志的坏值经 `sanitize()` 清除（复验 P2-2）。
 - 强化：注入 roll 成功 +1 / 失败 −1、0 级下限保护、封顶 +10 拒绝。
 - 容错：旧档缺字段、类型错、等级 / 强化越界、表外 id 清洗后不崩。
 - 存档往返：to_dict/from_dict 字段一致；坏档回落默认。
@@ -181,10 +183,14 @@ crit/dodge = 基础 + 加点 + 既有词条追加 + 装备扁平加区（夹取�
 - **P2-5 旧语言键 backlog**：en_US / ja_JP 既有 talent / breakthrough / yami 等旧键缺失为既有 backlog，本切片未补；本切片新增键已在四语言表同步。
 - 未做：装备 / 法宝图标与水墨风立绘、穿戴与炼器演出动画、套装 / 器灵被动在战斗内的实际触发表现（数值已进面板属性，战斗联动待战斗模块核对）。
 
-## 9. 本轮整改记录
+## 9. 整改记录
 
 | 编号 | 问题 | 处置 | 验证 |
 | --- | --- | --- | --- |
-| R-1 | 法宝分区标题复用了带 `{used}/{max}` 占位符的 `equip.section_artifact`，未替换导致占位符直出 | 拆出新键 `equip.artifact_owned`（纯「法宝」），概览标题仍用带占位符的键并在调用处替换；四语言表补键，测试键列表同步 | 截图 `artifact_panel.png` 标题显示「法宝」；概览标题 `法宝（0/3）` 占位符已替换；单测 147 断言通过 |
+| R-1 | 法宝分区标题复用了带 `{used}/{max}` 占位符的 `equip.section_artifact`，未替换导致占位符直出 | 拆出新键 `equip.artifact_owned`（纯「法宝」），概览标题仍用带占位符的键并在调用处替换；四语言表补键，测试键列表同步 | 截图 `artifact_panel.png` 标题显示「法宝」；概览标题 `法宝（0/3）` 占位符已替换；单测通过 |
 | R-2 | GDScript 类型推断：`es` 为 Variant，`:= es.xxx()` 推断不出类型触发 Parse Error，连带拖垮面板实例化相关旧测试 | 面板 / 探针 / 测试内相关变量改显式 `Dictionary` / `Array` / `bool` / `String` / `int` / `VScrollBar` 类型 | 回归 0 script_error，m3b / m3c / m4-4 / yami 旧测试全部恢复 |
 | R-3 | 探针点击长列表底部按钮不触发 pressed（按钮被 ScrollContainer 裁切） | 法宝动作改走面板处理器直调；穿戴阶段木剑按钮在可视区，保留真实点击 | 探针 9 项检查通过，0 SCRIPT ERROR |
+| R-4（复验 P1-1） | 炼器 `refine_artifact()` 绕过法宝槽上限，满 3 件后可炼出第 4 件；原只查未知 / 已携 / 材料 | 入槽前补与 `equip_artifact()` 同口径容量判定，满员返回 `slots_full`；闸门在材料 / 金钱校验之前，失败一件不扣 | 单测：满 3 件炼器醒酒石返回 `slots_full`，法宝数仍 3、主材 / 副材未扣；回归 0 fail |
+| R-5（复验 P2-4） | `equipments.csv` 烟霞佩 `0.02` 错落在 `crit_add` 列、`dodge_add=0` | 数值挪回 `dodge_add`，`crit_add=0` | 单测：烟霞佩闪避列 0.02、暴击列 0；数据校验通过 |
+| R-6（复验 P2-2） | `sanitize()` 器灵标志只查 `has_spirit=1`，不校验 `level>=max`，低等级 `spirit=true` 坏值残留 | 器灵清洗追加 `lv >= max_lv` 条件；低等级坏值清除、等级保留 | 单测：断旗 Lv.1 带器灵标志的坏档清洗后 `spirit=false`、等级 1；听雾满级器灵保留 |
+| R-7（复验 P2-6） | `main.gd` 首开面板 toast「底部五页签」过时，现 7 页签 | 文案改为「底部七页签」 | 回归 0 script_error；纯文案改动 |

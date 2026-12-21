@@ -17,4 +17,4 @@ yx_fan,weapon,烟霞扇,qing,yanxia,fx_atk_1;fx_spd_1,0,0,14,0,6,0,0,扇面如�
 yx_robe,armor,烟霞袍,zi,yanxia,fx_hp_1;fx_hp_2;fx_mp_1,320,10,0,8,0,0,0,薄纱长袍，沾着霞色。
 yx_band,helmet,霞绡抹额,qing,yanxia,fx_mp_1;fx_hp_1,100,10,0,0,0,0,0,绡抹额，束发凝神。
 yx_shoes,boots,蹑云履,zi,yanxia,fx_spd_1,0,0,0,0,18,0,0,步履轻如蹑云。
-yx_charm,accessory,烟霞佩,qing,yanxia,fx_dodge_1;fx_def_1,0,0,0,6,0,0.02,0,霞色玉佩。
+yx_charm,accessory,烟霞佩,qing,yanxia,fx_dodge_1;fx_def_1,0,0,0,6,0,0,0.02,霞色玉佩。

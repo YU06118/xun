@@ -830,24 +830,29 @@ func _cast_skill(skill_id: String) -> Dictionary:
 	return res
 
 
-## 技能伤害结算：攻击 × 技能倍率 × 减伤 × 等级压制 × 暴击 × 酒类特攻 × 天赋加成（口径同普攻）
+## 技能伤害结算：走 M4-7 统一公式 CombatFormula（攻击 × 技能倍率 × 减伤 × 等级压制 × 暴击 × 克制 × extra）。
 func _skill_damage(enemy, mult: float) -> int:
-	var base: float = GameState.attack * mult
 	var crit_chance: float
 	if _player != null and _player.has_method("get_crit_chance"):
-		crit_chance = float(_player.get_crit_chance())
+		crit_chance = clampf(float(_player.get_crit_chance()) / 100.0, 0.0, 1.0)
 	else:
-		crit_chance = clampf(GameState.current_crit_rate() * 100.0, 0.0, 100.0)
-	var crit: bool = _rng.randf() * 100.0 < crit_chance
-	var reduce: float = clampf(float(enemy.defense) / (float(enemy.defense) + _standard_defense(float(enemy.level)) * 3.0), 0.0, 0.75)
-	var suppress: float = clampf((float(GameState.level) - float(enemy.level)) * 0.015, -0.3, 0.3)
-	var value: float = base * (1.0 - reduce) * (1.0 + suppress)
-	if crit:
-		value *= CRIT_MULT
-	value *= WineEffects.get_damage_multiplier(enemy.tags)
+		crit_chance = clampf(GameState.current_crit_rate(), 0.0, 1.0)
+	var wine_mult: float = WineEffects.get_damage_multiplier(enemy.tags)
+	var talent_mult := 1.0
 	if GameState.get("talent_system") != null:
-		value *= GameState.talent_system.dynamic_attack_mult(enemy)
-	return maxi(1, int(round(value)))
+		talent_mult = GameState.talent_system.dynamic_attack_mult(enemy)
+	var res: Dictionary = CombatFormula.calc_player_hit(
+		float(GameState.attack), GameState.level, float(enemy.defense), int(enemy.level),
+		crit_chance, GameState.crit_dmg,
+		{
+			"skill_mult": mult,
+			"weak_wine_id": enemy.weak_wine,
+			"active_wine_id": WineEffects.active_wine_id(),
+			"target_tags": enemy.tags,
+			"attacker_tags": WineEffects.active_tags(),
+			"extra_mult": wine_mult * talent_mult,
+		})
+	return int(res.damage)
 
 
 func _show_skill_reason(reason: String) -> void:

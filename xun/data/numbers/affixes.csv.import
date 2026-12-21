@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://b5e5p3sc8n45g"
+
+[deps]
+
+files=["res://data/numbers/affixes.attr.translation", "res://data/numbers/affixes.value.translation", "res://data/numbers/affixes.rank.translation", "res://data/numbers/affixes.rank.translation", "res://data/numbers/affixes.name.translation", "res://data/numbers/affixes.desc.translation"]
+
+source_file="res://data/numbers/affixes.csv"
+dest_files=["res://data/numbers/affixes.attr.translation", "res://data/numbers/affixes.value.translation", "res://data/numbers/affixes.rank.translation", "res://data/numbers/affixes.rank.translation", "res://data/numbers/affixes.name.translation", "res://data/numbers/affixes.desc.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

@@ -5,7 +5,7 @@ extends CanvasLayer
 ## Tab 键由 Main 调用 toggle()；open()、close()、is_open()。全部代码构建，不依赖 tscn。
 
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
-const TABS: Array = ["属性境界", "任务", "成就", "图鉴", "规矩", "天赋", "技能"]
+const TABS: Array = ["属性境界", "任务", "成就", "图鉴", "规矩", "天赋", "技能", "装备法宝"]
 const TAB_ATTR: int = 0
 const TAB_QUEST: int = 1
 const TAB_ACHIEVE: int = 2
@@ -13,6 +13,7 @@ const TAB_CODEX: int = 3
 const TAB_RULES: int = 4
 const TAB_TALENT: int = 5
 const TAB_SKILL: int = 6
+const TAB_EQUIP: int = 7
 
 const MARK_ORDER: Array = ["unverified", "doubt", "followed", "crossed"]
 const MARK_LABELS: Dictionary = {
@@ -95,6 +96,9 @@ var _breakthrough_status_ok: bool = false
 ## M4-4：突破确认弹窗节点与闸门回执缓存
 var _breakthrough_overlay: Control = null
 var _breakthrough_ready_info: Dictionary = {}
+## M4-6：装备/法宝操作结果提示（成功金 / 失败红）
+var _equip_status: String = ""
+var _equip_status_ok: bool = false
 
 
 func _ready() -> void:
@@ -174,7 +178,10 @@ func _ensure_built() -> void:
 	for i in range(TABS.size()):
 		var tb := Button.new()
 		tb.name = "Tab%d" % i
-		tb.text = str(TABS[i])
+		var tab_text := str(TABS[i])
+		if i == TAB_EQUIP:
+			tab_text = DataTables.t("panel.tab_equip", tab_text)
+		tb.text = tab_text
 		UiTheme.style_button(tb, 24, false, 50.0)
 		tb.custom_minimum_size = Vector2(176, 50)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -414,6 +421,8 @@ func _rebuild(reset_scroll: bool) -> void:
 			_build_talent_tab()
 		TAB_SKILL:
 			_build_skill_tab()
+		TAB_EQUIP:
+			_build_equipment_tab()
 	if reset_scroll:
 		_scroll.set_deferred("scroll_vertical", 0)
 	_rebuilding = false
@@ -2145,3 +2154,419 @@ func _to_int(value: Variant, default_value: int = 0) -> int:
 		if text.is_valid_float():
 			return int(round(text.to_float()))
 	return default_value
+
+
+# ============================================================ 页签：装备法宝（M4-6）
+
+func _build_equipment_tab() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var es: Variant = gs.get("equipment_system") if gs != null else null
+	var dt := get_node_or_null("/root/DataTables")
+	var used := 0
+	var art_used := 0
+	var art_max := 3
+	if es != null:
+		used = es.equipped_ids().size()
+		art_used = es.artifact_count()
+		art_max = es.artifact_capacity()
+	var art_title: String = DataTables.t("equip.section_artifact", "法宝（{used}/{max}）")
+	art_title = art_title.replace("{used}", str(art_used)).replace("{max}", str(art_max))
+	_section_title("%s（%s %d/5 · %s）" % [
+		DataTables.t("panel.tab_equip", "装备法宝"),
+		DataTables.t("equip.section_gear", "装备"),
+		used,
+		art_title,
+	])
+	var hint_card := _card(Color(UiTheme.MIST, 0.25), Color(0.03, 0.03, 0.03, 0.5))
+	var hint := UiTheme.make_label(DataTables.t("equip.hint", ""), 17, Color(UiTheme.MIST, 0.85))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_card.add_child(hint)
+
+	if _equip_status != "":
+		var st_color: Color = UiTheme.GOLD_BRIGHT if _equip_status_ok else WARN_COLOR
+		var st := UiTheme.make_label(_equip_status, 19, st_color)
+		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_content.add_child(st)
+
+	for slot in EquipmentSystem.SLOT_IDS:
+		_build_equip_slot_row(es, str(slot))
+
+	var rows: Array = []
+	if dt != null:
+		rows = dt.get_table("equipments")
+	for row_v in rows:
+		if row_v is Dictionary:
+			_build_gear_card(es, row_v as Dictionary)
+
+	var summary: Dictionary = es.set_summary() if es != null else {}
+	if not summary.is_empty():
+		_section_title(DataTables.t("equip.section_set", "套装"), UiTheme.TEAL)
+		for sid in summary:
+			var info: Dictionary = summary[sid]
+			var card := _card(Color(UiTheme.TEAL, 0.35), Color(0.03, 0.03, 0.03, 0.55))
+			var line := "%s　·　%d/5" % [str(info.get("name", sid)), int(info.get("count", 0))]
+			var two := DataTables.t("equip.set_bonus_2", "二件套") + (" ✓" if bool(info.get("two_active", false)) else " —")
+			var four := DataTables.t("equip.set_bonus_4", "四件套") + (" ✓" if bool(info.get("four_active", false)) else " —")
+			var l := UiTheme.make_label(line + "　｜　" + two + "　｜　" + four, 19, UiTheme.MOON)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(l)
+
+	_section_title(DataTables.t("equip.artifact_owned", "法宝"), UiTheme.GOLD)
+	if es != null:
+		for inst in es.artifacts_list():
+			if inst is Dictionary:
+				_build_artifact_card(es, inst as Dictionary)
+	var art_rows: Array = []
+	if dt != null:
+		art_rows = dt.get_table("artifacts")
+	for row_v in art_rows:
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v
+		var aid := str(row.get("id", ""))
+		if aid != "" and not es.artifact_has(aid):
+			_build_refine_card(es, row)
+
+
+func _build_equip_slot_row(es: Variant, slot: String) -> void:
+	var inst: Dictionary = es.slot_equipped(slot) if es != null else {}
+	var row: Dictionary = es.equip_row(str(inst.get("id", ""))) if es != null else {}
+	var card := _card(Color(UiTheme.MIST, 0.30), Color(0.03, 0.03, 0.03, 0.5))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	card.add_child(head)
+	var slot_l := UiTheme.make_label(_equip_slot_label(slot), 19, UiTheme.MIST)
+	slot_l.custom_minimum_size = Vector2(96, 0)
+	head.add_child(slot_l)
+	if row.is_empty():
+		var empty_l := UiTheme.make_label(DataTables.t("equip.empty_slot", "空槽"), 19, Color(UiTheme.MIST, 0.6))
+		head.add_child(empty_l)
+		return
+	var name_l := UiTheme.make_label(str(row.get("name", "")), 21, UiTheme.MOON)
+	head.add_child(name_l)
+	var rank_row: Dictionary = es.rank_row(str(row.get("rank", "")))
+	if not rank_row.is_empty():
+		var rank_l := UiTheme.make_label("%s·%s" % [DataTables.t("equip.rank", "品阶"), str(rank_row.get("label", ""))], 17, Color("#D9C48A"))
+		head.add_child(rank_l)
+	var affix_names := _affix_names(str(row.get("affixes", "")))
+	if affix_names != "":
+		var aff_l := UiTheme.make_label(DataTables.t("equip.affix", "词条") + "：" + affix_names, 17, Color(UiTheme.TEAL.lightened(0.2)))
+		aff_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(aff_l)
+	var stat_line := _gear_stat_line(row)
+	if stat_line != "":
+		var stat_l := UiTheme.make_label(stat_line, 18, Color(UiTheme.MOON, 0.85))
+		stat_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(stat_l)
+	var btn := UiTheme.make_button(DataTables.t("equip.unequip", "卸下"), 18)
+	btn.custom_minimum_size = Vector2(120, 38)
+	btn.name = "EquipUnequip_%s" % slot
+	btn.pressed.connect(_on_equip_unequip.bind(slot))
+	card.add_child(btn)
+
+
+func _build_gear_card(es: Variant, row: Dictionary) -> void:
+	var id := str(row.get("id", ""))
+	if id == "":
+		return
+	var equipped: bool = es != null and es.has_equipment(id)
+	var border := UiTheme.GOLD if equipped else Color(UiTheme.MIST, 0.30)
+	var card := _card(border, Color(0.03, 0.03, 0.03, 0.55))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	card.add_child(head)
+	var badge := "●" if equipped else "○"
+	var badge_l := UiTheme.make_label(badge, 17, UiTheme.GOLD_BRIGHT if equipped else Color(UiTheme.MIST, 0.7))
+	head.add_child(badge_l)
+	var name_l := UiTheme.make_label(str(row.get("name", id)), 21, UiTheme.MOON)
+	head.add_child(name_l)
+	var slot_l := UiTheme.make_label(_equip_slot_label(str(row.get("slot", ""))), 17, UiTheme.MIST)
+	head.add_child(slot_l)
+	var rank_row: Dictionary = es.rank_row(str(row.get("rank", ""))) if es != null else {}
+	if not rank_row.is_empty():
+		var rank_l := UiTheme.make_label(str(rank_row.get("label", "")), 17, Color("#D9C48A"))
+		head.add_child(rank_l)
+	var set_id := str(row.get("set_id", ""))
+	if set_id != "":
+		var srow: Dictionary = es.set_row(set_id) if es != null else {}
+		if not srow.is_empty():
+			var set_l := UiTheme.make_label(DataTables.t("equip.set_name", "套装「{name}」").replace("{name}", str(srow.get("name", set_id))), 17, Color("#D9C48A"))
+			card.add_child(set_l)
+	var stat_line := _gear_stat_line(row)
+	if stat_line != "":
+		var stat_l := UiTheme.make_label(stat_line, 18, Color(UiTheme.MOON, 0.85))
+		stat_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(stat_l)
+	var affix_names := _affix_names(str(row.get("affixes", "")))
+	if affix_names != "":
+		var aff_l := UiTheme.make_label(DataTables.t("equip.affix", "词条") + "：" + affix_names, 17, Color(UiTheme.TEAL.lightened(0.2)))
+		aff_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(aff_l)
+	var btn := UiTheme.make_button(DataTables.t("equip.unequip" if equipped else "equip.wear", "卸下" if equipped else "装备"), 18)
+	btn.custom_minimum_size = Vector2(120, 38)
+	btn.name = "GearBtn_%s" % id
+	btn.pressed.connect(_on_equip_wear.bind(id) if not equipped else _on_gear_card_unequip.bind(id))
+	card.add_child(btn)
+
+
+func _build_artifact_card(es: Variant, inst: Dictionary) -> void:
+	var aid := str(inst.get("id", ""))
+	var row: Dictionary = es.artifact_row(aid) if es != null else {}
+	if row.is_empty():
+		return
+	var card := _card(UiTheme.GOLD, Color(0.04, 0.035, 0.03, 0.6))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	card.add_child(head)
+	var name_l := UiTheme.make_label(str(row.get("name", aid)), 21, UiTheme.MOON)
+	head.add_child(name_l)
+	var lv := int(_to_int(inst.get("level", 1), 1))
+	var eh := int(_to_int(inst.get("enhance", 0), 0))
+	var lv_l := UiTheme.make_label(DataTables.t("equip.nourish_lv", "蕴养 Lv.{lv}").replace("{lv}", str(lv)), 17, Color("#D9C48A"))
+	head.add_child(lv_l)
+	var eh_l := UiTheme.make_label(DataTables.t("equip.enhance_lv", "强化 +{lv}").replace("{lv}", str(eh)), 17, Color("#D9C48A"))
+	head.add_child(eh_l)
+	if bool(inst.get("spirit", false)):
+		var sp_l := UiTheme.make_label(DataTables.t("equip.spirit", "器灵·{name}").replace("{name}", str(row.get("spirit_name", ""))), 17, UiTheme.GOLD_BRIGHT)
+		card.add_child(sp_l)
+	else:
+		var sp_l := UiTheme.make_label(DataTables.t("equip.spirit_asleep", "器灵未觉醒"), 17, Color(UiTheme.MIST, 0.7))
+		card.add_child(sp_l)
+	var stat_line := _gear_stat_line(row)
+	if stat_line != "":
+		var stat_l := UiTheme.make_label(stat_line, 18, Color(UiTheme.MOON, 0.85))
+		stat_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(stat_l)
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 10)
+	card.add_child(btns)
+	var nour_btn := UiTheme.make_button(DataTables.t("equip.nourish", "蕴养"), 18)
+	nour_btn.custom_minimum_size = Vector2(120, 38)
+	nour_btn.name = "ArtifactNourish_%s" % aid
+	nour_btn.pressed.connect(_on_artifact_action.bind(aid, "nourish"))
+	btns.add_child(nour_btn)
+	var enh_btn := UiTheme.make_button(DataTables.t("equip.enhance", "强化"), 18)
+	enh_btn.custom_minimum_size = Vector2(120, 38)
+	enh_btn.name = "ArtifactEnhance_%s" % aid
+	enh_btn.pressed.connect(_on_artifact_action.bind(aid, "enhance"))
+	btns.add_child(enh_btn)
+	var un_btn := UiTheme.make_button(DataTables.t("equip.unequip", "卸下"), 18)
+	un_btn.custom_minimum_size = Vector2(120, 38)
+	un_btn.name = "ArtifactUnequip_%s" % aid
+	un_btn.pressed.connect(_on_artifact_action.bind(aid, "unequip"))
+	btns.add_child(un_btn)
+
+
+func _build_refine_card(es: Variant, row: Dictionary) -> void:
+	var aid := str(row.get("id", ""))
+	if aid == "":
+		return
+	var card := _card(Color(UiTheme.MIST, 0.30), Color(0.03, 0.03, 0.03, 0.55))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	card.add_child(head)
+	var name_l := UiTheme.make_label(str(row.get("name", aid)), 21, UiTheme.MOON)
+	head.add_child(name_l)
+	var desc := str(row.get("desc", ""))
+	if desc != "":
+		var desc_l := UiTheme.make_label(desc, 17, Color(UiTheme.MOON, 0.82))
+		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(desc_l)
+	var mat := str(row.get("craft_material", ""))
+	var n := int(_to_int(row.get("craft_count", 1), 1))
+	var common: String = es.rule_str("refine_common_material", "dao_sui") if es != null else "dao_sui"
+	var m: int = int(es.rule("refine_common_count", 1.0)) if es != null else 1
+	var cost_l := UiTheme.make_label(DataTables.t("equip.refine_cost", "炼器消耗：主材 {mat}×{n} + 副材 {common}×{m}")\
+		.replace("{mat}", mat).replace("{n}", str(n)).replace("{common}", common).replace("{m}", str(m)), 17, Color(UiTheme.MIST, 0.85))
+	cost_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(cost_l)
+	var btn := UiTheme.make_button(DataTables.t("equip.refine", "炼器"), 18)
+	btn.custom_minimum_size = Vector2(120, 38)
+	btn.name = "RefineBtn_%s" % aid
+	btn.pressed.connect(_on_artifact_action.bind(aid, "refine"))
+	card.add_child(btn)
+
+
+# ---- 回调 ----
+
+func _set_equip_status(text: String, ok: bool) -> void:
+	_equip_status = text
+	_equip_status_ok = ok
+
+
+func _on_equip_wear(id: String) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var es: Variant = gs.get("equipment_system") if gs != null else null
+	if es == null:
+		return
+	var res: Dictionary = es.equip(id)
+	if res.get("ok", false):
+		_set_equip_status(DataTables.t("equip.ok_wear", "已穿上「{name}」").replace("{name}", _gear_name(id)), true)
+	else:
+		_set_equip_status(_equip_reason(str(res.get("reason", ""))), false)
+	_rebuild(true)
+
+
+func _on_gear_card_unequip(id: String) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var es: Variant = gs.get("equipment_system") if gs != null else null
+	if es == null:
+		return
+	for slot in EquipmentSystem.SLOT_IDS:
+		if str(es.slot_equipped(str(slot)).get("id", "")) == id:
+			es.unequip(str(slot))
+			_set_equip_status(DataTables.t("equip.ok_unequip", "已卸下「{name}」").replace("{name}", _gear_name(id)), true)
+			break
+	_rebuild(true)
+
+
+func _on_equip_unequip(slot: String) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var es: Variant = gs.get("equipment_system") if gs != null else null
+	if es == null:
+		return
+	var inst: Dictionary = es.slot_equipped(slot)
+	var res: Dictionary = es.unequip(slot)
+	if res.get("ok", false):
+		_set_equip_status(DataTables.t("equip.ok_unequip", "已卸下「{name}」").replace("{name}", _gear_name(str(inst.get("id", "")))), true)
+	else:
+		_set_equip_status(_equip_reason(str(res.get("reason", ""))), false)
+	_rebuild(true)
+
+
+func _on_artifact_action(id: String, action: String) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var es: Variant = gs.get("equipment_system") if gs != null else null
+	if es == null:
+		return
+	match action:
+		"nourish":
+			var res: Dictionary = es.nourish(id)
+			if res.get("ok", false):
+				if bool(res.get("spirit", false)):
+					var row: Dictionary = es.artifact_row(id)
+					_set_equip_status(DataTables.t("equip.ok_spirit", "器灵「{name}」已觉醒").replace("{name}", str(row.get("spirit_name", ""))), true)
+				else:
+					_set_equip_status(DataTables.t("equip.ok_nourish", "蕴养至 Lv.{lv}").replace("{lv}", str(res.get("level", 1))), true)
+			else:
+				_set_equip_status(_equip_reason(str(res.get("reason", ""))), false)
+		"enhance":
+			var res: Dictionary = es.enhance(id)
+			if res.get("ok", false):
+				if bool(res.get("success", false)):
+					_set_equip_status(DataTables.t("equip.ok_enhance", "强化至 +{lv}").replace("{lv}", str(res.get("level", 0))), true)
+				else:
+					_set_equip_status(DataTables.t("equip.ok_enhance_fail", "强化失败，掉 1 级（+{lv}）").replace("{lv}", str(res.get("level", 0))), false)
+			else:
+				_set_equip_status(_equip_reason(str(res.get("reason", ""))), false)
+		"unequip":
+			var res: Dictionary = es.unequip_artifact(id)
+			if res.get("ok", false):
+				_set_equip_status(DataTables.t("equip.ok_unequip", "已卸下「{name}」").replace("{name}", _artifact_name(id)), true)
+			else:
+				_set_equip_status(_equip_reason(str(res.get("reason", ""))), false)
+		"refine":
+			var res: Dictionary = es.refine_artifact(id)
+			if res.get("ok", false):
+				_set_equip_status(DataTables.t("equip.ok_refine", "炼器成功，得「{name}」").replace("{name}", _artifact_name(id)), true)
+			else:
+				_set_equip_status(_equip_reason(str(res.get("reason", ""))), false)
+	_rebuild(true)
+
+
+# ---- 文案辅助 ----
+
+func _equip_slot_label(slot: String) -> String:
+	match slot:
+		"weapon":
+			return DataTables.t("equip.slot_weapon", "武器")
+		"armor":
+			return DataTables.t("equip.slot_armor", "衣服")
+		"helmet":
+			return DataTables.t("equip.slot_helmet", "头盔")
+		"boots":
+			return DataTables.t("equip.slot_boots", "鞋")
+		"accessory":
+			return DataTables.t("equip.slot_accessory", "饰品")
+	return slot
+
+
+func _gear_name(id: String) -> String:
+	var dt := get_node_or_null("/root/DataTables")
+	if dt == null:
+		return id
+	var row: Dictionary = dt.find_row("equipments", "id", id)
+	return str(row.get("name", id)) if not row.is_empty() else id
+
+
+func _artifact_name(id: String) -> String:
+	var dt := get_node_or_null("/root/DataTables")
+	if dt == null:
+		return id
+	var row: Dictionary = dt.find_row("artifacts", "id", id)
+	return str(row.get("name", id)) if not row.is_empty() else id
+
+
+func _affix_names(ids: String) -> String:
+	var dt := get_node_or_null("/root/DataTables")
+	if dt == null or ids.strip_edges() == "":
+		return ""
+	var parts: Array = []
+	for part in ids.split(";"):
+		var p := part.strip_edges()
+		if p == "":
+			continue
+		var row: Dictionary = dt.find_row("affixes", "id", p)
+		if not row.is_empty():
+			parts.append(str(row.get("name", p)))
+	return "、".join(parts)
+
+
+func _gear_stat_line(row: Dictionary) -> String:
+	var parts: Array = []
+	_push_stat(parts, row.get("base_atk", 0.0), "equip.stat_atk")
+	_push_stat(parts, row.get("base_def", 0.0), "equip.stat_def")
+	_push_stat(parts, row.get("base_hp", 0.0), "equip.stat_hp")
+	_push_stat(parts, row.get("base_mp", 0.0), "equip.stat_mp")
+	_push_stat(parts, row.get("base_speed", 0.0), "equip.stat_speed")
+	_push_stat(parts, row.get("crit_add", 0.0), "equip.stat_crit")
+	_push_stat(parts, row.get("dodge_add", 0.0), "equip.stat_dodge")
+	return "　｜　".join(parts)
+
+
+func _push_stat(parts: Array, v: Variant, loc_key: String) -> void:
+	var n := _to_float(v, 0.0)
+	if n <= 0.0:
+		return
+	var shown := str(int(round(n))) if absf(n - round(n)) < 1e-6 else "%.2f" % n
+	parts.append(DataTables.t(loc_key, "{v}").replace("{v}", shown))
+
+
+func _equip_reason(reason: String) -> String:
+	var max := 3
+	var gs := get_node_or_null("/root/GameState")
+	var es: Variant = gs.get("equipment_system") if gs != null else null
+	if es != null:
+		max = es.artifact_capacity()
+	match reason:
+		"unknown":
+			return DataTables.t("equip.reason_unknown", "装备不存在")
+		"already_equipped":
+			return DataTables.t("equip.reason_already_equipped", "该装备已在身上")
+		"empty_slot":
+			return DataTables.t("equip.reason_empty_slot", "槽位为空")
+		"slots_full":
+			return DataTables.t("equip.reason_slots_full", "法宝槽位已满（{max} 件）").replace("{max}", str(max))
+		"not_equipped":
+			return DataTables.t("equip.reason_not_equipped", "法宝未携带")
+		"no_material":
+			return DataTables.t("equip.reason_no_material", "材料不足")
+		"no_money":
+			return DataTables.t("equip.reason_no_money", "浮生钱不足")
+		"max_level":
+			return DataTables.t("equip.reason_max_level", "已达上限")
+		"not_found":
+			return DataTables.t("equip.reason_not_found", "法宝不存在")
+		_:
+			return reason

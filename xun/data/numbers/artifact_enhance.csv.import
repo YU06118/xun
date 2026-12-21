@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://5uxhadjq74f5"
+
+[deps]
+
+files=["res://data/numbers/artifact_enhance.level.translation", "res://data/numbers/artifact_enhance.level.translation", "res://data/numbers/artifact_enhance.success.translation", "res://data/numbers/artifact_enhance.fail.translation", "res://data/numbers/artifact_enhance.desc.translation"]
+
+source_file="res://data/numbers/artifact_enhance.csv"
+dest_files=["res://data/numbers/artifact_enhance.level.translation", "res://data/numbers/artifact_enhance.level.translation", "res://data/numbers/artifact_enhance.success.translation", "res://data/numbers/artifact_enhance.fail.translation", "res://data/numbers/artifact_enhance.desc.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

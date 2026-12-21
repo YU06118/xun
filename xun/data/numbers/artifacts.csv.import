@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://crj1w6gtblu7y"
+
+[deps]
+
+files=["res://data/numbers/artifacts.name.translation", "res://data/numbers/artifacts.craft.translation", "res://data/numbers/artifacts.craft.translation", "res://data/numbers/artifacts.base.translation", "res://data/numbers/artifacts.base.translation", "res://data/numbers/artifacts.base.translation", "res://data/numbers/artifacts.base.translation", "res://data/numbers/artifacts.base.translation", "res://data/numbers/artifacts.crit.translation", "res://data/numbers/artifacts.dodge.translation", "res://data/numbers/artifacts.max.translation", "res://data/numbers/artifacts.has.translation", "res://data/numbers/artifacts.spirit.translation", "res://data/numbers/artifacts.spirit.translation", "res://data/numbers/artifacts.spirit.translation", "res://data/numbers/artifacts.desc.translation"]
+
+source_file="res://data/numbers/artifacts.csv"
+dest_files=["res://data/numbers/artifacts.name.translation", "res://data/numbers/artifacts.craft.translation", "res://data/numbers/artifacts.craft.translation", "res://data/numbers/artifacts.base.translation", "res://data/numbers/artifacts.base.translation", "res://data/numbers/artifacts.base.translation", "res://data/numbers/artifacts.base.translation", "res://data/numbers/artifacts.base.translation", "res://data/numbers/artifacts.crit.translation", "res://data/numbers/artifacts.dodge.translation", "res://data/numbers/artifacts.max.translation", "res://data/numbers/artifacts.has.translation", "res://data/numbers/artifacts.spirit.translation", "res://data/numbers/artifacts.spirit.translation", "res://data/numbers/artifacts.spirit.translation", "res://data/numbers/artifacts.desc.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

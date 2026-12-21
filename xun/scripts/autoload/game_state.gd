@@ -85,6 +85,8 @@ var sect: String = "jianxiu"
 var skill_learned: Dictionary = {}
 ## 上阵主动位：skill_id 列表，上限 3
 var skill_loadout: Array = []
+## M4-6 装备与法宝系统（equipment_system.gd）；五格装备 / 词条品阶 / 2·4 件套 / 法宝炼器蕴养器灵强化
+var equipment_system: EquipmentSystem
 ## 可用自由属性点：初始 10，每级 +5，60 级累计 305（§6.3 行779）
 var attr_points: int = 10
 ## 已加点数：表41 中文属性名 -> 点数（酒量/气运键名沿用 M3a/M3c 既有口径）
@@ -140,6 +142,9 @@ func _ready() -> void:
 	# M4-5：技能系统；清洗表外/越界技能与上阵位
 	skill_system = SkillSystem.new(self, dt)
 	skill_system.sanitize()
+	# M4-6：装备与法宝系统；旧档坏值清洗后重算三围（装备加成计入最终面板）
+	equipment_system = EquipmentSystem.new(self, dt)
+	equipment_system.sanitize()
 	stats_system.recalc(self)
 
 
@@ -485,6 +490,18 @@ func recalc_after_talent_change() -> void:
 	state_changed.emit()
 
 
+## M4-6：装备/法宝穿卸、炼器、蕴养、器灵、强化后立刻重算三围并刷新 HUD/面板
+func recalc_after_equipment_change() -> void:
+	if stats_system != null:
+		stats_system.recalc(self)
+	hp = clamp(hp, 0.0, max_hp)
+	mp = clamp(mp, 0.0, max_mp)
+	hp_changed.emit(hp, max_hp)
+	mp_changed.emit(mp, max_mp)
+	attrs_changed.emit()
+	state_changed.emit()
+
+
 ## M4-1 升级回执：按新旧等级差额补发属性点，再按基准 + 加点重算三围（加点加成不在同会话丢失）；读档/突破不走这里，避免重复发放
 func _on_realm_level_changed(new_level: int) -> void:
 	if stats_system != null:
@@ -661,6 +678,9 @@ func from_dict(d: Dictionary) -> void:
 	realm_system.recalc_base_only(self)
 	# M4-2：补齐缺失属性键、按基准 + 加点重算最终三围；等级同步到存档值，不再补发点数
 	_reconcile_attrs()
+	# M4-6：装备/法宝旧档清洗（表外 id 剔除、等级与强化夹取、器灵折算）后再重算
+	if equipment_system != null:
+		equipment_system.sanitize()
 	if stats_system != null:
 		stats_system.recalc(self)
 	if skill_system != null:
@@ -897,6 +917,9 @@ func reset() -> void:
 	sect = "jianxiu"
 	skill_learned = {}
 	skill_loadout = []
+	equipment = {}
+	if equipment_system != null:
+		equipment_system.sanitize()
 	_sync_level = 1
 	_reconcile_attrs()
 	if realm_system != null:

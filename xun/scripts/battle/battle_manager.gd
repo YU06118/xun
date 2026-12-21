@@ -196,6 +196,21 @@ func get_enemies() -> Array:
 	return out
 
 
+## v1.11 记仇一击中止战斗：清场、不计奖励/次数/门票；不发 battle_finished（由 Main 走黑屏传送流程）。
+func abort_battle() -> void:
+	_finishing = false
+	_active = false
+	_boss_id = ""
+	_kills = 0
+	_total_exp = 0
+	_total_money = 0
+	_drop_items = []
+	_last_player_hp = -1
+	_clear_battle()
+	visible = false
+	set_process(false)
+
+
 ## 开始一场战斗。config = {"enemies": Array[String], "boss": String, "area_id": String}
 func start_battle(config: Dictionary) -> void:
 	_clear_battle()
@@ -680,6 +695,11 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			value *= CRIT_MULT
 		# 酒类特攻倍率（雷音阴邪 / 黄泉鬼类，按 enemy_tags 判定）
 		value *= WineEffects.get_damage_multiplier(enemy.tags)
+		# M4-3：天赋动态攻击加成（t9 醉意≥60 攻击 +15%；t10 对眩晕/倒地敌人 +20%，控制状态接入前占位）
+		var talent_mult := 1.0
+		if GameState.get("talent_system") != null:
+			talent_mult = GameState.talent_system.dynamic_attack_mult(enemy)
+		value *= talent_mult
 		var final_damage: int = maxi(1, int(round(value)))
 		var hit_pos: Vector2 = enemy.global_position
 		var was_alive: bool = not enemy.dead
@@ -714,6 +734,16 @@ func _on_enemy_attack_landed(enemy) -> void:
 	var dist: float = pn.global_position.distance_to(enemy.global_position)
 	if dist > float(enemy.attack_range) + 32.0:
 		return  # 前摇期间玩家翻滚离开则落空
+	# v1.11：记仇一击（无视护盾/减伤/无敌帧/归魂符，不走普通受伤结算）；其次雅咪护盾抵消本次直接命中。
+	var hit_res: Dictionary = YamiSystem.notify_enemy_hit(_boss_id != "")
+	if bool(hit_res.get("revenge", false)):
+		abort_battle()
+		return
+	if bool(hit_res.get("blocked", false)):
+		_spawn_float_text(pn.global_position + Vector2(0.0, -32.0), "护盾", Color("#7FC8D8"), 15, 0.8, false)
+		_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, false)
+		_shake(0.08, 2.0)
+		return
 	var player_level: int = GameState.level
 	var pdef: float = GameState.defense
 	var reduce: float = clampf(pdef / (pdef + _standard_defense(float(player_level)) * 3.0), 0.0, 0.75)

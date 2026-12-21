@@ -80,6 +80,58 @@ func _min_count(path: String, min: int, label: String) -> Array:
 	_check(rows.size() >= min, "%s 行数=%d（期望 ≥%d）" % [label, rows.size(), min])
 	return rows
 
+
+## 雅咪三语键：三语表都必须逐字包含；现有 107 条中文键本轮未翻译，缺失时运行时回落 zh_CN。
+const YAMI_KEYS: Array = [
+	"npc.ya_mimi.name", "npc.ya_mimi.option.hello", "npc.ya_mimi.option.ignore",
+	"npc.ya_mimi.ignore_text", "npc.ya_mimi.revenge_text", "item.ya_mimi_poop.name",
+	"item.ya_mimi_poop.desc", "status.ya_mimi_shield.name", "ach.ya_mimi.hello.name",
+	"ach.ya_mimi.ignore.name",
+]
+
+
+## 校验其他语言表包含全部雅咪键（缺键即失败）。
+func _check_locale_parity(base_path: String, other_path: String) -> void:
+	var other_rows := _read_csv(DATA + other_path)
+	var other_keys: Array = []
+	for r in other_rows:
+		if r.size() >= 1:
+			other_keys.append(String(r[0]).strip_edges())
+	var missing: Array = []
+	for k in YAMI_KEYS:
+		if not other_keys.has(k):
+			missing.append(k)
+	_check(missing.is_empty(), "雅咪三语键对齐 %s（缺 %d 个：%s）" % [other_path, missing.size(), ", ".join(missing)])
+
+
+## 雅咪配置：键与默认值正确，且不含任何保底（pity）字段。
+func _check_ya_mimi_config() -> void:
+	var path := DATA + "events/ya_mimi_config.json"
+	if not FileAccess.file_exists(path):
+		_check(false, "配置文件存在: " + path)
+		return
+	var fa := FileAccess.open(path, FileAccess.READ)
+	if fa == null:
+		_check(false, "打开: " + path)
+		return
+	var parsed: Variant = JSON.parse_string(fa.get_as_text())
+	fa.close()
+	_check(parsed is Dictionary, "雅咪配置可解析为字典")
+	if not (parsed is Dictionary):
+		return
+	var cfg: Dictionary = parsed
+	_check(absf(float(cfg.get("spawn_rate", -1.0)) - 0.03) < 0.0001, "spawn_rate=0.03")
+	_check(int(cfg.get("explore_check_interval_sec", -1)) == 90, "explore_check_interval_sec=90")
+	_check(int(cfg.get("check_cooldown_sec", -1)) == 60, "check_cooldown_sec=60")
+	_check(int(cfg.get("shield_cap", -1)) == 2, "shield_cap=2")
+	var pool: Array = cfg.get("coat_pool", [])
+	_check(pool.size() == 6, "coat_pool 6 种花色")
+	var has_pity := false
+	for k in cfg.keys():
+		if String(k).to_lower().contains("pity"):
+			has_pity = true
+	_check(not has_pity, "配置不含保底（pity）字段")
+
 func _init() -> void:
 	# 契约行数
 	_row_count(DATA + "numbers/realms.csv", 7, "realms")
@@ -95,12 +147,34 @@ func _init() -> void:
 	_row_count(DATA + "rules/rules.csv", 41, "rules")
 	_row_count(DATA + "rules/ghosts.csv", 8, "ghosts")
 	_row_count(DATA + "story/quests.csv", 3, "quests")
-	_row_count(DATA + "localization/zh_CN.csv", 85, "zh_CN")
+	_row_count(DATA + "localization/zh_CN.csv", 136, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
-	_row_count(DATA + "numbers/brewing_config.csv", 10, "brewing_config")
+	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
+	_row_count(DATA + "numbers/breakthrough_mats.csv", 20, "breakthrough_mats")
 	_row_count(DATA + "numbers/attrs.csv", 15, "attrs")
-	_row_count(DATA + "numbers/stats_rules.csv", 11, "stats_rules")
+	_row_count(DATA + "numbers/stats_rules.csv", 12, "stats_rules")
+
+	# ---- v1.11 雅咪彩蛋：成就 / 道具 / 三语 / 配置 ----
+	var achievements := _read_csv(DATA + "legacy/achievements.csv")
+	_check(achievements.size() == 44, "achievements 行数=%d（期望 44）" % achievements.size())
+	var ach_ids: Array = []
+	for r in achievements:
+		if r.size() >= 1:
+			ach_ids.append(String(r[0]).strip_edges())
+	_check(ach_ids.has("ACH_YA_MIMI_HELLO"), "成就 ACH_YA_MIMI_HELLO 存在")
+	_check(ach_ids.has("ACH_YA_MIMI_IGNORE"), "成就 ACH_YA_MIMI_IGNORE 存在")
+
+	var loot := _read_csv(DATA + "numbers/loot.csv")
+	var loot_ids: Array = []
+	for r in loot:
+		if r.size() >= 1:
+			loot_ids.append(String(r[0]).strip_edges())
+	_check(loot_ids.has("item_ya_mimi_poop"), "道具 item_ya_mimi_poop 存在")
+
+	_check_locale_parity("localization/zh_CN.csv", "localization/zh_TW.csv")
+	_check_locale_parity("localization/zh_CN.csv", "localization/en_US.csv")
+	_check_ya_mimi_config()
 
 	# 关键字段非空抽查
 	var monsters := _read_csv(DATA + "numbers/monsters.csv")

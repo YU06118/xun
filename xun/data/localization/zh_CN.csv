@@ -66,6 +66,7 @@ brew.reason_no_active,当前没有在酿的酒
 brew.trial_note,同一配方试错两次后自动记下
 brew.ferment_days,天数
 brew.distill_placeholder,蒸馏占位过场（M5 接真实表现）
+brew.ferment_day_suffix,天
 attr.stage,小阶
 attr.atk,攻击
 attr.def,防御
@@ -84,3 +85,53 @@ attr.group_adv,进阶属性
 attr.group_special,特色属性
 attr.give_dan,授予洗尘丹（调试）
 rulebook.rules_summary,本区规矩 · 共 {total} 条 · 已收录 {collected} 条
+panel.tab_talent,天赋
+talent.slot,已选 {used}/{max}
+talent.wangsan,忘忧散 {count}
+talent.select,选择
+talent.replace,替换
+talent.unselect,卸下
+talent.give_wangsan,补充忘忧散 +1（调试）
+talent.pick_to_replace,已满员：先点要换上的天赋，再点一个已选天赋换下（消耗忘忧散）
+talent.available,剩余槽位 {left}/{max}
+talent.hint,10 选 3；确认前可重选，之后用忘忧散一次换一个。
+talent.reason_unknown,天赋不存在
+talent.reason_already_selected,该天赋已在槽位中
+talent.reason_slots_full,天赋已满 3 个，需用忘忧散更换
+talent.reason_no_wangsan,没有忘忧散，无法更换
+talent.reason_remove_not_selected,该天赋未在已选槽位
+talent.reason_add_already_selected,要换上的天赋已在槽位中
+talent.reason_same_talent,不能与原天赋相同
+talent.reason_locked,天赋已确认锁定，只能用忘忧散更换
+talent.reason_not_full,未选满 3 个，无法确认
+talent.confirm,确认天赋
+talent.confirmed,已锁定 · 忘忧散一次换一
+attr.breakthrough_title,大境界突破
+attr.breakthrough_btn,突破
+attr.breakthrough_confirm,确认突破
+attr.breakthrough_success,突破成功，已入「{realm}」
+attr.breakthrough_failed,突破失败，材料已耗，需再经历一场战斗
+attr.breakthrough_no_material,材料不足
+attr.breakthrough_on_cooldown,冷却中，需再经历一场战斗
+attr.breakthrough_max_realm,已至终境，无可突破
+attr.breakthrough_not_ready,未满级，需达到 Lv.{level}
+attr.breakthrough_quest_not_ready,突破任务尚未就绪
+attr.breakthrough_rate,成功率 {rate}%
+attr.breakthrough_rate_first,天机必成
+attr.breakthrough_rate_insight,悟性 +{bonus}%
+attr.breakthrough_materials,突破材料
+attr.breakthrough_missing_note,材料清单未定稿，默认不校验材料
+attr.breakthrough_target,目标境界
+attr.breakthrough_confirm_title,确认突破
+attr.breakthrough_confirm_materials,本次消耗材料
+attr.breakthrough_held,持有 {held}/{need}
+npc.ya_mimi.name,一只传说中的雅咪
+npc.ya_mimi.option.hello,哈喽
+npc.ya_mimi.option.ignore,无视它
+npc.ya_mimi.ignore_text,你惹到了某处神秘黑暗势力并被狠狠记仇了
+npc.ya_mimi.revenge_text,某处神秘黑暗势力终于动手了
+item.ya_mimi_poop.name,一坨大便
+item.ya_mimi_poop.desc,雅咪送的。别问为什么，问就是无视的代价。
+status.ya_mimi_shield.name,雅咪的护盾
+ach.ya_mimi.hello.name,哈喽，雅咪
+ach.ya_mimi.ignore.name,死也不哈喽

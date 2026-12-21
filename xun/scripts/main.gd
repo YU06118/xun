@@ -10,6 +10,7 @@ const MAIN_MENU_SCRIPT := preload("res://scripts/ui/main_menu.gd")
 const HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
 const DIALOGUE_SCRIPT := preload("res://scripts/ui/dialogue_box.gd")
 const PANEL_SCRIPT := preload("res://scripts/ui/system_panel.gd")
+const BREW_PANEL_SCRIPT := preload("res://scripts/ui/brewing_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
 const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
 const WineEffects = preload("res://scripts/systems/wine_effects.gd")
@@ -28,7 +29,7 @@ const SYSTEM_LINE_SHRINE := "香火钱老子替你欠着。身上那点晦气，
 const DRINK_ACTION_TIME := 0.6
 const SLOT_KEY_ACTIONS := ["item_1", "item_2", "item_3", "item_4"]
 
-enum State { MENU, WORLD, BATTLE, DIALOGUE, PANEL, PAUSE }
+enum State { MENU, WORLD, BATTLE, DIALOGUE, PANEL, PAUSE, BREW }
 
 var _state: int = State.MENU
 var _menu: CanvasLayer = null
@@ -37,6 +38,7 @@ var _battle: Node2D = null
 var _hud: CanvasLayer = null
 var _dialogue: CanvasLayer = null
 var _panel: CanvasLayer = null
+var _brew_panel: CanvasLayer = null
 var _pause: CanvasLayer = null
 var _fx: CanvasLayer = null
 
@@ -52,6 +54,12 @@ var _drink_wine_id: String = ""
 var _drink_timer: float = 0.0
 var _drink_hp_at_start: int = 0
 var _drink_interruptible: bool = false
+## 最近一次饮酒结算回执（测试/探针读取品质与倍率；非业务存储）
+var _last_drink_result: Dictionary = {}
+
+## v1.11 雅咪黑屏演出层（记仇斩杀 / 无视记仇配文）
+var _black_overlay: CanvasLayer = null
+var _black_label: Label = null
 
 
 func _ready() -> void:
@@ -98,6 +106,12 @@ func _build_nodes() -> void:
 	_panel.name = "SystemPanel"
 	add_child(_panel)
 
+	# M3c 酿酒面板（CanvasLayer，PROCESS_MODE_ALWAYS；打开时树暂停）
+	_brew_panel = BREW_PANEL_SCRIPT.new() as CanvasLayer
+	_brew_panel.name = "BrewingPanel"
+	add_child(_brew_panel)
+	_brew_panel.connect("panel_closed", Callable(self, "_close_brew"))
+
 	_pause = PAUSE_SCRIPT.new() as CanvasLayer
 	_pause.name = "PauseMenu"
 	add_child(_pause)
@@ -117,6 +131,8 @@ func _connect_signals() -> void:
 	_world.connect("drink_wine_requested", Callable(self, "_on_drink_wine_requested"))
 	_world.connect("rule_note_read", Callable(self, "_on_rule_note_read"))
 	_world.connect("dummy_exp_granted", Callable(self, "_on_dummy_exp_granted"))
+	# M3c 酿酒台交互
+	_world.connect("brew_requested", Callable(self, "_on_brew_requested"))
 
 	# 战斗
 	_battle.connect("battle_finished", Callable(self, "_on_battle_finished"))
@@ -134,6 +150,12 @@ func _connect_signals() -> void:
 	RuleManager.mark_added.connect(Callable(self, "_on_mark_added"))
 	RuleManager.marks_cleared.connect(Callable(self, "_on_marks_cleared"))
 
+	# v1.11 雅咪彩蛋
+	YamiSystem.toast.connect(Callable(self, "_on_yami_toast"))
+	YamiSystem.achievement_unlocked.connect(Callable(self, "_on_yami_achievement"))
+	YamiSystem.revenge_kill_triggered.connect(Callable(self, "_on_revenge_kill"))
+	YamiSystem.ignore_resolved.connect(Callable(self, "_on_ignore_resolved"))
+
 
 # ——————————————————————————————— 状态切换 ———————————————————————————————
 
@@ -148,6 +170,8 @@ func _enter_menu() -> void:
 	_hud.set_interact_hint("")
 	_pause.close()
 	_panel.close()
+	if _brew_panel != null:
+		_brew_panel.call("close_panel")
 	_dialogue.hide_box()
 	_world.visible = false
 	_world.call("set_world_active", false)
@@ -164,6 +188,8 @@ func _enter_world(fresh_game: bool) -> void:
 	_hud.set_interact_hint("")
 	_world.visible = true
 	_world.call("reset_world")
+	YamiSystem.bind_world(_world)
+	YamiSystem.on_world_entered(fresh_game)
 	if fresh_game:
 		QuestManager.accept(FIRST_QUEST_ID)
 	_state = State.WORLD
@@ -187,6 +213,7 @@ func _on_start_requested() -> void:
 	GameState.reset()
 	QuestManager.reset()
 	RuleManager.reset()
+	GhostManager.reset()
 	_first_battle_shown = false
 	_first_panel_shown = false
 	_first_wine_shown = false
@@ -253,6 +280,7 @@ func _on_shrine_used() -> void:
 	if _state != State.WORLD:
 		return
 	SaveManager.save_game(SaveManager.AUTO_SLOT)
+	YamiSystem.on_rest()
 	_hud.call("show_toast", SHRINE_HINT, 3.5)
 	_hud.call("show_system_line", SYSTEM_LINE_SHRINE, 3.0)
 	_hud.call("refresh")
@@ -280,11 +308,17 @@ func _on_drink_wine_requested(wine_id: String) -> void:
 		return
 	var wine_name: String = str(row.get("name", wine_id))
 	var player: Node = _world.call("get_player")
+	# 扣库存（优先上品）；无库存则不生效。品质透传到 WineEffects ctx.premium，上品效果 ×1.10
+	var quality: String = GameState.consume_wine(wine_id)
+	if quality == "":
+		_hud.call("show_toast", "身上已无「%s」" % wine_name, 2.5)
+		return
 	# 十种酒数值与 buff 统一由 WineEffects 结算（回复/解毒/持续 buff/灼烧层数）
-	var result: Dictionary = WineEffects.apply_wine_compat(wine_id, player, 1.0)
+	var result: Dictionary = WineEffects.apply_wine_compat(wine_id, player, quality)
 	if str(result.get("error", "")) != "":
 		_hud.call("show_toast", str(result["error"]), 2.5)
 		return
+	_last_drink_result = result
 
 	# 醉意（酒量属性在 GameState.add_intox 内自动折算；醉意增量不受品质影响）
 	var intox_gain: float = DataTables.to_number(row.get("intox_gain", 0), 0.0)
@@ -317,6 +351,10 @@ func try_drink_slot(slot: int) -> void:
 		return
 	if _drink_active:
 		return  # 动作期间不可再次饮酒
+	# 祟醒失控态：玩家不能控制，主动饮酒被拒绝（§3.5.9 行 283 / §8.3.3 行 1002）
+	if _gm_in_frenzy():
+		_hud.call("show_toast", "祟醒中，喝不了酒", 1.6)
+		return
 	if slot < 0 or slot >= GameState.WINE_SLOT_COUNT:
 		return
 	var wine_id: String = GameState.slot_wine_id(slot)
@@ -344,6 +382,9 @@ func try_drink_slot(slot: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _state == State.WORLD:
+		YamiSystem.tick(delta)
+		YamiSystem.update_proximity(_current_player())
 	if not _drink_active:
 		return
 	# 暂停态兜底：进程树暂停时动作计时不走（进入暂停已在 _open_pause 取消动作）
@@ -383,9 +424,10 @@ func _finish_drink() -> void:
 		_hud.call("show_toast", validate_err, 2.5)
 		return
 	# 动作结束才结算（§8.4）：扣数量，效果统一走 WineEffects.apply_wine
-	if not GameState.consume_slot(slot):
+	var quality: String = GameState.consume_slot_with_quality(slot)
+	if quality == "":
 		return
-	_settle_slot_drink(wine_id, player, slot)
+	_settle_slot_drink(wine_id, player, slot, quality)
 
 
 ## 校验酒表行存在且 effect_type 非空；未知类型由 WineEffects.apply_wine 返回失败。
@@ -435,6 +477,15 @@ func _current_player() -> Node:
 	return null
 
 
+func _gm() -> Node:
+	return get_tree().root.get_node_or_null("GhostManager")
+
+
+func _gm_in_frenzy() -> bool:
+	var gm := _gm()
+	return gm != null and bool(gm.call("is_in_frenzy"))
+
+
 func _player_hp(player: Node) -> int:
 	if player == null:
 		return 0
@@ -453,16 +504,17 @@ func _wine_name(wine_id: String) -> String:
 
 ## 饮酒结算：扣槽位数量 + WineEffects 统一结算（回复/解毒/buff/灼烧）+ 醉意 + 任务事件。
 ## 动作结束后才调用；被打断时不走这里（不扣数量、不生效）。
-func _settle_slot_drink(wine_id: String, player: Node, slot: int) -> void:
+func _settle_slot_drink(wine_id: String, player: Node, slot: int, quality: String = "common") -> void:
 	var row: Dictionary = DataTables.get_row("wines", wine_id, "id")
 	if row.is_empty():
 		_hud.call("show_toast", "酒表里没有：%s" % wine_id, 2.5)
 		return
 	var wine_name: String = str(row.get("name", wine_id))
-	var result: Dictionary = WineEffects.apply_wine_compat(wine_id, player, 1.0)
+	var result: Dictionary = WineEffects.apply_wine_compat(wine_id, player, quality)
 	if str(result.get("error", "")) != "":
 		_hud.call("show_toast", str(result["error"]), 2.5)
 		return
+	_last_drink_result = result
 	var intox_gain: float = DataTables.to_number(row.get("intox_gain", 0), 0.0)
 	if intox_gain > 0.0:
 		GameState.add_intox(intox_gain)
@@ -486,6 +538,7 @@ func _on_battle_requested(config: Dictionary) -> void:
 	# 跨状态切换：取消进行中的饮酒动作，避免旧玩家基线/输入锁残留（P1-2）
 	_cancel_drink()
 	_battle_config = config.duplicate(true)
+	YamiSystem.on_battle_entered(_battle_config)
 	_state = State.BATTLE
 	_world.call("set_world_active", false)
 	_world.visible = false
@@ -503,6 +556,10 @@ func _on_battle_finished(result: Dictionary) -> void:
 		return
 	_cancel_drink()
 	GameState.in_battle = false
+	# M4-4：战斗结算（胜 / 负均解除）后解除突破失败冷却
+	GameState.clear_breakthrough_cooldown()
+	# 跨战复位：压祟句标记每场 Boss 一次，换场/重开清掉（§3.5.10 行 261 / §8.3.4 行 1004）
+	GhostManager.reset_battle_marks()
 	var victory: bool = bool(result.get("victory", false))
 	_world.visible = true
 	_world.call("on_battle_finished", result)
@@ -522,7 +579,86 @@ func _on_battle_finished(result: Dictionary) -> void:
 	_fx.call("set_mode", "world")
 	_hud.call("set_intox_visible", true)
 	_hud.call("refresh")
+	YamiSystem.on_area_changed()
 	SaveManager.save_game(SaveManager.AUTO_SLOT)
+
+
+# ============================================================ v1.11 雅咪彩蛋
+
+func _on_yami_toast(text: String, dur: float) -> void:
+	if _hud != null:
+		_hud.call("show_toast", text, dur)
+
+
+func _on_yami_achievement(ach_id: String) -> void:
+	var key := "ach.ya_mimi.hello.name" if ach_id == "ACH_YA_MIMI_HELLO" else "ach.ya_mimi.ignore.name"
+	var name := DataTables.t(key, ach_id)
+	if _hud != null:
+		_hud.call("show_toast", "成就解锁：%s" % name, 3.0)
+
+
+## 记仇一击：中止战斗 → 黑屏配文 1.2 秒 → 回出生点重置 Boss 房；不扣道具/钱/经验/次数。
+func _on_revenge_kill() -> void:
+	if _state != State.BATTLE:
+		return
+	_battle.call("abort_battle")
+	_show_black_overlay(DataTables.t("npc.ya_mimi.revenge_text", "某处神秘黑暗势力终于动手了"))
+	await get_tree().create_timer(1.2).timeout
+	_hide_black_overlay()
+	_respawn_at_spawn()
+	_state = State.WORLD
+	_world.call("set_world_active", true)
+	_fx.call("set_mode", "world")
+	_hud.call("set_intox_visible", true)
+	_hud.call("refresh")
+
+
+## 无视分支：翻脸特写后黑屏配文 1.5 秒 → 回出生点；玩家立即恢复操作。
+func _on_ignore_resolved() -> void:
+	if _state != State.WORLD:
+		return
+	_show_black_overlay(DataTables.t("npc.ya_mimi.ignore_text", "你惹到了某处神秘黑暗势力并被狠狠记仇了"))
+	await get_tree().create_timer(1.5).timeout
+	_hide_black_overlay()
+	_respawn_at_spawn()
+	_hud.call("refresh")
+
+
+func _respawn_at_spawn() -> void:
+	var player: Node = _world.call("get_player")
+	if player != null and player.has_method("reset_state"):
+		player.call("reset_state", _spawn_position(), false)
+
+
+func _show_black_overlay(text: String) -> void:
+	_ensure_black_overlay()
+	_black_label.text = text
+	_black_overlay.visible = true
+
+
+func _hide_black_overlay() -> void:
+	if _black_overlay != null:
+		_black_overlay.visible = false
+
+
+func _ensure_black_overlay() -> void:
+	if _black_overlay != null:
+		return
+	_black_overlay = CanvasLayer.new()
+	_black_overlay.name = "BlackOverlay"
+	_black_overlay.layer = 20
+	add_child(_black_overlay)
+	var rect := ColorRect.new()
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.color = Color(0.02, 0.02, 0.02, 0.98)
+	_black_overlay.add_child(rect)
+	_black_label = Label.new()
+	_black_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_black_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_black_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_black_label.add_theme_font_size_override("font_size", 30)
+	_black_label.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80))
+	_black_overlay.add_child(_black_label)
 
 
 func _spawn_position() -> Vector2:
@@ -622,6 +758,7 @@ func _on_loaded(slot: String) -> void:
 	_hud.call("set_intox_visible", true)
 	# 读档后把玩家放回出生点，并按 GameState 重新同步生命/灵力
 	_world.call("reset_world")
+	YamiSystem.on_reload()
 	_ensure_tracked_quest()
 	_state = State.WORLD
 	_world.call("set_world_active", true)
@@ -676,6 +813,8 @@ func _handle_escape() -> void:
 			_open_pause()
 		State.PANEL:
 			_close_panel()
+		State.BREW:
+			_close_brew()
 		State.DIALOGUE:
 			# 关闭对话（不触发 dialogue_finished，由这里恢复世界）
 			_dialogue.call("hide_box")
@@ -705,5 +844,34 @@ func _close_panel() -> void:
 	if _state != State.PANEL:
 		return
 	_panel.call("close")
+	_hud.call("set_dimmed", false)
+	_resume_world()
+
+
+# ——————————————————————————————— M3c 酿酒面板 ———————————————————————————————
+
+func _on_brew_requested() -> void:
+	if _state != State.WORLD:
+		return
+	_open_brew()
+
+
+func _open_brew() -> void:
+	if _state != State.WORLD:
+		return
+	_cancel_drink()
+	_state = State.BREW
+	_world.call("set_world_active", false)
+	_fx.call("set_mode", "panel")
+	_hud.call("set_dimmed", true)
+	_hud.call("set_interact_hint", "")
+	_brew_panel.call("open_panel")
+
+
+func _close_brew() -> void:
+	if _state != State.BREW:
+		return
+	_state = State.WORLD
+	_brew_panel.call("close_panel")
 	_hud.call("set_dimmed", false)
 	_resume_world()

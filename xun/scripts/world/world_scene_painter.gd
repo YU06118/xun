@@ -507,6 +507,8 @@ static func _prop_static(ci: CanvasItem, w, prop: Dictionary) -> void:
 			_firewood(ci, pos, s)
 		"grindstone":
 			_grindstone(ci, pos, s)
+		"brew_station":
+			_brew_station(ci, w, pos, s)
 		"vat":
 			_vat(ci, pos, s)
 		"clothesline":
@@ -626,6 +628,49 @@ static func _vat(ci: CanvasItem, pos: Vector2, s: float) -> void:
 	U.draw_leaf(ci, pos + Vector2(6.0, -27.0) * s, 3.6 * s, 0.5, Color(0.3, 0.42, 0.28, 0.9))
 	# 缸沿青苔
 	U.fill_ellipse(ci, pos + Vector2(-12.0, -29.0) * s, 4.4 * s, 2.0 * s, Color(0.2, 0.31, 0.23, 0.8), 8)
+
+
+# M3c 酿酒台：灶釜 + 酒坛 + 晾架（程序化绘制，配色沿用旧 Demo 水墨木器/石器/漆器）
+static func _brew_station(ci: CanvasItem, w, pos: Vector2, s: float) -> void:
+	# 落地阴影与石台
+	U.shadow_ellipse(ci, pos + Vector2(0.0, 3.0), 46.0 * s, 12.0 * s, 0.46)
+	U.fill_ellipse(ci, pos + Vector2(0.0, -2.0) * s, 40.0 * s, 9.0 * s, Color(0.12, 0.13, 0.13, 0.95), 16)
+
+	# 左侧灶釜：石灶基座 + 陶釜
+	var stove := pos + Vector2(-24.0, 0.0) * s
+	ci.draw_rect(Rect2(stove.x - 18.0 * s, stove.y - 16.0 * s, 36.0 * s, 16.0 * s), U.STONE_DARK, true)
+	ci.draw_rect(Rect2(stove.x - 18.0 * s, stove.y - 16.0 * s, 36.0 * s, 3.0 * s), U.STONE, true)
+	# 陶釜腹
+	U.fill_ellipse(ci, stove + Vector2(0.0, -26.0) * s, 17.0 * s, 15.0 * s, Color(0.07, 0.06, 0.055, 1.0), 18)
+	U.fill_ellipse(ci, stove + Vector2(0.0, -26.0) * s, 15.2 * s, 13.2 * s, Color(0.30, 0.22, 0.18, 1.0), 18)
+	U.fill_ellipse(ci, stove + Vector2(-5.0, -30.0) * s, 5.0 * s, 8.0 * s, Color(0.42, 0.32, 0.26, 0.7), 10)
+	# 釜口
+	U.fill_ellipse(ci, stove + Vector2(0.0, -38.0) * s, 13.0 * s, 4.4 * s, Color(0.06, 0.055, 0.05, 1.0), 14)
+	# 蒸汽（静态细弧线，淡月白）
+	for k in range(2):
+		var sx := stove.x + (-4.0 + 8.0 * float(k)) * s
+		var steam := PackedVector2Array([
+			Vector2(sx, stove.y - 40.0 * s),
+			Vector2(sx - 3.0 * s, stove.y - 50.0 * s),
+			Vector2(sx + 2.0 * s, stove.y - 58.0 * s),
+		])
+		ci.draw_polyline(steam, Color(0.88, 0.86, 0.8, 0.28), 1.2 * s, true)
+
+	# 中间酒坛
+	P.jar(ci, pos + Vector2(10.0, 0.0) * s, 0.9 * s, 27)
+
+	# 右侧晾架：双柱 + 横竿
+	var rack_l := pos + Vector2(30.0, 0.0) * s
+	var rack_r := pos + Vector2(56.0, 0.0) * s
+	for foot in [rack_l, rack_r]:
+		U.shadow_ellipse(ci, foot + Vector2(1.0, 1.0), 8.0, 3.2, 0.4)
+		ci.draw_line(foot, foot + Vector2(0.0, -52.0) * s, Color(0.06, 0.05, 0.04, 1.0), 4.0 * s, true)
+		ci.draw_line(foot, foot + Vector2(0.0, -52.0) * s, Color(0.36, 0.27, 0.18, 1.0), 2.4 * s, true)
+	ci.draw_line(rack_l + Vector2(0.0, -52.0) * s, rack_r + Vector2(0.0, -52.0) * s, Color(0.06, 0.05, 0.04, 1.0), 3.2 * s, true)
+	ci.draw_line(rack_l + Vector2(0.0, -52.0) * s, rack_r + Vector2(0.0, -52.0) * s, Color(0.56, 0.44, 0.26, 1.0), 1.6 * s, true)
+	# 晾着的麯块/布巾
+	ci.draw_rect(Rect2(rack_l.x + 4.0 * s, rack_l.y - 48.0 * s, 10.0 * s, 14.0 * s), Color(0.32, 0.26, 0.17, 0.92), true)
+	ci.draw_rect(Rect2(rack_l.x + 18.0 * s, rack_l.y - 48.0 * s, 10.0 * s, 11.0 * s), Color(0.28, 0.3, 0.24, 0.9), true)
 
 
 static func _clothesline(ci: CanvasItem, pos: Vector2, s: float, seed_id: int) -> void:

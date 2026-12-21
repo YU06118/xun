@@ -1,0 +1,12 @@
+{
+  "spawn_rate": 0.03,
+  "explore_check_interval_sec": 90,
+  "check_cooldown_sec": 60,
+  "spawn_scope": "current_region_safe_points",
+  "hello_shield_milestones": [26, 51],
+  "ignore_poop_milestones": [10, 30, 60, 100],
+  "ignore_achievement_milestone": 100,
+  "boss_kill_rate_per_100": 0.01,
+  "shield_cap": 2,
+  "coat_pool": ["orange", "tortoiseshell", "tabby", "calico", "white", "black"]
+}

@@ -605,7 +605,16 @@ func _ensure_built() -> void:
 	UiTheme.add_outline(_hint_label, 3, Color(0.02, 0.02, 0.02, 0.6))
 	_root.add_child(_hint_label)
 
-	var version := UiTheme.make_label("M1 画质升级版 v0.2", 15, Color(UiTheme.MIST, 0.62))
+	var credits := UiTheme.make_label("彩蛋 NPC 原案：雅", 15, Color(UiTheme.MIST, 0.62))
+	credits.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	credits.offset_left = -260.0
+	credits.offset_top = -76.0
+	credits.offset_bottom = -56.0
+	credits.offset_right = -44.0
+	credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_root.add_child(credits)
+
+	var version := UiTheme.make_label("v1.11 雅咪彩蛋版", 15, Color(UiTheme.MIST, 0.62))
 	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	version.offset_left = -260.0
 	version.offset_top = -52.0

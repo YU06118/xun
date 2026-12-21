@@ -125,3 +125,13 @@ attr.breakthrough_target,目标境界
 attr.breakthrough_confirm_title,确认突破
 attr.breakthrough_confirm_materials,本次消耗材料
 attr.breakthrough_held,持有 {held}/{need}
+npc.ya_mimi.name,一只传说中的雅咪
+npc.ya_mimi.option.hello,哈喽
+npc.ya_mimi.option.ignore,无视它
+npc.ya_mimi.ignore_text,你惹到了某处神秘黑暗势力并被狠狠记仇了
+npc.ya_mimi.revenge_text,某处神秘黑暗势力终于动手了
+item.ya_mimi_poop.name,一坨大便
+item.ya_mimi_poop.desc,雅咪送的。别问为什么，问就是无视的代价。
+status.ya_mimi_shield.name,雅咪的护盾
+ach.ya_mimi.hello.name,哈喽，雅咪
+ach.ya_mimi.ignore.name,死也不哈喽

@@ -84,3 +84,13 @@ attr.group_adv,Advanced Stats
 attr.group_special,Special Stats
 attr.give_dan,Grant Cleansing Pill (Debug)
 rulebook.rules_summary,Rules in this area - {total} total - {collected} collected
+npc.ya_mimi.name,A Legendary Ya-Mi
+npc.ya_mimi.option.hello,Hello
+npc.ya_mimi.option.ignore,Ignore it
+npc.ya_mimi.ignore_text,"You have offended a mysterious dark force, and it holds a grudge."
+npc.ya_mimi.revenge_text,The mysterious dark force has finally struck.
+item.ya_mimi_poop.name,A Pile of Poop
+item.ya_mimi_poop.desc,"A gift from Ya-Mi. Don't ask. It's the price of ignoring her."
+status.ya_mimi_shield.name,Ya-Mi's Shield
+ach.ya_mimi.hello.name,Hello, Ya-Mi
+ach.ya_mimi.ignore.name,Never Say Hello

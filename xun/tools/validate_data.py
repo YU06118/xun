@@ -15,6 +15,7 @@
 退出码：0 全部通过；1 存在错误。
 """
 import csv
+import json
 import os
 import re
 import sys
@@ -24,6 +25,8 @@ NUM_DIR = os.path.join(ROOT, "data", "numbers")
 RULE_DIR = os.path.join(ROOT, "data", "rules")
 STORY_DIR = os.path.join(ROOT, "data", "story")
 LOC_DIR = os.path.join(ROOT, "data", "localization")
+LEGACY_DIR = os.path.join(ROOT, "data", "legacy")
+EVENT_DIR = os.path.join(ROOT, "data", "events")
 
 ERRORS = []
 PASSES = 0
@@ -97,7 +100,8 @@ CONTRACT = {
         "frenzy_behavior", "seal_flag"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
-    "zh_CN.csv": (LOC_DIR, ["key", "text"], 126),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 136),
+    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
 }
 
 # 八坛残酿 id（ghosts.wine_id 引用，不在 wines.csv 十种战斗酒内）
@@ -360,6 +364,70 @@ def main():
         elif r[rh.index("enforceable")] != "false":
             fail(f"{rid} 应为 enforceable=false")
     ok("隐藏条文/伪造规则 enforceable 口径正确")
+
+    # ---- v1.11 雅咪彩蛋：三语雅咪键对齐 / 配置键值与保底字段 ----
+    YAMI_KEYS = [
+        "npc.ya_mimi.name", "npc.ya_mimi.option.hello", "npc.ya_mimi.option.ignore",
+        "npc.ya_mimi.ignore_text", "npc.ya_mimi.revenge_text", "item.ya_mimi_poop.name",
+        "item.ya_mimi_poop.desc", "status.ya_mimi_shield.name", "ach.ya_mimi.hello.name",
+        "ach.ya_mimi.ignore.name",
+    ]
+
+    def loc_keys(fname):
+        h, body = read_csv(LOC_DIR, fname)
+        return [r[0].strip() for r in body if r]
+
+    for fname in ("zh_TW.csv", "en_US.csv"):
+        keys = loc_keys(fname)
+        missing = [k for k in YAMI_KEYS if k not in keys]
+        if missing:
+            fail(f"{fname} 缺 {len(missing)} 个雅咪键：{missing[:5]}")
+        else:
+            ok(f"{fname} 雅咪键齐全（{len(keys)}）")
+
+    ach_ids = [r[0].strip() for r in tables["achievements.csv"][1]]
+    for aid in ("ACH_YA_MIMI_HELLO", "ACH_YA_MIMI_IGNORE"):
+        if aid not in ach_ids:
+            fail(f"成就 {aid} 缺失")
+        else:
+            ok(f"成就 {aid} 存在")
+
+    loot_ids = set(col("loot.csv", "id"))
+    if "item_ya_mimi_poop" not in loot_ids:
+        fail("道具 item_ya_mimi_poop 缺失")
+    else:
+        ok("道具 item_ya_mimi_poop 存在")
+
+    cfg_path = os.path.join(EVENT_DIR, "ya_mimi_config.json")
+    if not os.path.exists(cfg_path):
+        fail("配置文件缺失 events/ya_mimi_config.json")
+    else:
+        with open(cfg_path, encoding="utf-8") as f:
+            cfg = json.load(f)
+        if abs(cfg.get("spawn_rate", -1) - 0.03) > 1e-4:
+            fail("spawn_rate 应为 0.03")
+        else:
+            ok("spawn_rate=0.03")
+        if cfg.get("explore_check_interval_sec") != 90:
+            fail("explore_check_interval_sec 应为 90")
+        else:
+            ok("检查周期 90s")
+        if cfg.get("check_cooldown_sec") != 60:
+            fail("check_cooldown_sec 应为 60")
+        else:
+            ok("检查冷却 60s")
+        if cfg.get("shield_cap") != 2:
+            fail("shield_cap 应为 2")
+        else:
+            ok("护盾上限 2")
+        if len(cfg.get("coat_pool", [])) != 6:
+            fail("coat_pool 应为 6 种花色")
+        else:
+            ok("花色池 6 种")
+        if any("pity" in str(k).lower() for k in cfg):
+            fail("配置不得包含保底（pity）字段")
+        else:
+            ok("配置无保底字段")
 
     print("\nRESULT pass=%d fail=%d" % (PASSES, len(ERRORS)))
     if ERRORS:

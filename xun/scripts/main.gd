@@ -187,6 +187,7 @@ func _on_start_requested() -> void:
 	GameState.reset()
 	QuestManager.reset()
 	RuleManager.reset()
+	GhostManager.reset()
 	_first_battle_shown = false
 	_first_panel_shown = false
 	_first_wine_shown = false
@@ -317,6 +318,10 @@ func try_drink_slot(slot: int) -> void:
 		return
 	if _drink_active:
 		return  # 动作期间不可再次饮酒
+	# 祟醒失控态：玩家不能控制，主动饮酒被拒绝（§3.5.9 行 283 / §8.3.3 行 1002）
+	if _gm_in_frenzy():
+		_hud.call("show_toast", "祟醒中，喝不了酒", 1.6)
+		return
 	if slot < 0 or slot >= GameState.WINE_SLOT_COUNT:
 		return
 	var wine_id: String = GameState.slot_wine_id(slot)
@@ -435,6 +440,15 @@ func _current_player() -> Node:
 	return null
 
 
+func _gm() -> Node:
+	return get_tree().root.get_node_or_null("GhostManager")
+
+
+func _gm_in_frenzy() -> bool:
+	var gm := _gm()
+	return gm != null and bool(gm.call("is_in_frenzy"))
+
+
 func _player_hp(player: Node) -> int:
 	if player == null:
 		return 0
@@ -503,6 +517,8 @@ func _on_battle_finished(result: Dictionary) -> void:
 		return
 	_cancel_drink()
 	GameState.in_battle = false
+	# 跨战复位：压祟句标记每场 Boss 一次，换场/重开清掉（§3.5.10 行 261 / §8.3.4 行 1004）
+	GhostManager.reset_battle_marks()
 	var victory: bool = bool(result.get("victory", false))
 	_world.visible = true
 	_world.call("on_battle_finished", result)

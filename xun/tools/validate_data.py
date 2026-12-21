@@ -82,7 +82,7 @@ CONTRACT = {
     "starting_inventory.csv": (NUM_DIR, ["item_id", "type", "count"], 11),
     "attrs.csv": (NUM_DIR, ["attr_id", "cn_name", "category", "allocatable", "per_point",
         "cap", "unit", "base", "desc"], 15),
-    "stats_rules.csv": (NUM_DIR, ["key", "value", "desc"], 11),
+    "stats_rules.csv": (NUM_DIR, ["key", "value", "desc"], 12),
     "brewing_recipes.csv": (NUM_DIR, ["wine_id", "name", "materials", "ferment_days",
         "initial_known", "desc"], 3),
     "brewing_config.csv": (NUM_DIR, ["key", "value", "desc"], 11),
@@ -251,7 +251,8 @@ def main():
     rh, rb = tables["stats_rules.csv"]
     required_rules = {"initial_attr_points", "attr_points_per_level", "level_max",
                       "total_attr_points_at_60", "wash_return_ratio", "defense_reduction_cap",
-                      "defense_standard_mult", "crit_base", "dodge_base", "base_speed", "base_mp"}
+                      "defense_standard_mult", "crit_base", "dodge_base", "base_speed", "base_mp",
+                      "crit_dmg_cap"}
     rule_keys = {r[0] for r in rb}
     if rule_keys != required_rules:
         fail(f"stats_rules 键集合不符：{rule_keys ^ required_rules}")

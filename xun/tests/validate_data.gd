@@ -100,7 +100,7 @@ func _init() -> void:
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
 	_row_count(DATA + "numbers/attrs.csv", 15, "attrs")
-	_row_count(DATA + "numbers/stats_rules.csv", 11, "stats_rules")
+	_row_count(DATA + "numbers/stats_rules.csv", 12, "stats_rules")
 
 	# 关键字段非空抽查
 	var monsters := _read_csv(DATA + "numbers/monsters.csv")

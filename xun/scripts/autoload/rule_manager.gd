@@ -398,6 +398,9 @@ func get_damage_taken_multiplier() -> float:
 
 ## 旧接口：直接对某条规则入账暗记。v13 走 on_event(event, ctx)；此处保留兜底：收录 + 叠一条暗记。
 func report_violation(rule_id: String, _delayed_mark: bool = false) -> bool:
+	# 祟醒期间不判规则违规、不叠暗记（§3.5.9 行 283 / §8.3.3 行 1002）
+	if _frenzy_active():
+		return false
 	if not collect_rule(rule_id):
 		# 已收录也继续叠记
 		pass

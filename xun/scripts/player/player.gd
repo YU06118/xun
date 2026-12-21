@@ -42,6 +42,8 @@ const DUST_SPAWN_INTERVAL := 0.026
 
 # —— 外部可读状态 ——
 var input_enabled: bool = true
+## 角色状态：idle / frenzy（祟醒失控模板，M3b）
+var state: String = "idle"
 var hp: int = 1000
 var max_hp: int = 1000
 var mp: int = 120
@@ -63,6 +65,12 @@ var _hit_flash := 0.0
 var _hit_stun := 0.0
 var _knockback_velocity := Vector2.ZERO
 var _facing := Vector2.DOWN
+# —— 祟醒失控（M3b）——
+var _frenzy: bool = false
+var _frenzy_origin: Vector2 = Vector2.ZERO
+var _frenzy_target: Vector2 = Vector2.ZERO
+var _frenzy_action_done: bool = false
+var _frenzy_behavior: String = ""
 # —— 霸体 / 醉步派生（M3-3）——
 var super_armor_timer: float = 0.0        # >0 即处于霸体（3 秒）
 var last_attack_variant: String = ""      # 最近一次普攻的招式派生标识（""=普攻）
@@ -117,6 +125,13 @@ func _ready() -> void:
 		GameState.hp_changed.connect(_on_state_changed)
 	if not GameState.state_changed.is_connected(_on_state_changed):
 		GameState.state_changed.connect(_on_state_changed)
+	# M3b：接入祟醒失控模板（GM 信号 → 自动走位/结束回原位）
+	var gm := get_node_or_null("/root/GhostManager")
+	if gm != null:
+		if not gm.frenzy_action_requested.is_connected(_on_frenzy_started):
+			gm.frenzy_action_requested.connect(_on_frenzy_started)
+		if not gm.frenzy_ended.is_connected(_on_frenzy_ended):
+			gm.frenzy_ended.connect(_on_frenzy_ended)
 	queue_redraw()
 
 
@@ -125,6 +140,13 @@ func _physics_process(delta: float) -> void:
 	if _dead:
 		velocity = Vector2.ZERO
 		_moving = false
+		queue_redraw()
+		return
+
+	# —— 祟醒失控：玩家不可控，自动走向本区忌讳物执行一次动作（§3.5.9 行 283）——
+	if _frenzy:
+		_process_frenzy(delta)
+		move_and_slide()
 		queue_redraw()
 		return
 
@@ -338,6 +360,9 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	_facing = Vector2.DOWN
 	_moving = false
 	self_modulate = Color.WHITE
+	_frenzy = false
+	state = "idle"
+	_frenzy_action_done = false
 	_load_from_state()
 	if hp <= 0:
 		# 新游戏/重置：回满；读档保真（preserve_vitals）时至少留 1 点，避免读档即死
@@ -369,7 +394,7 @@ func get_crit_chance() -> float:
 ## 返回是否成功出手（冷却中 / 死亡返回 false）。
 ## 半醉及以上、翻滚结束窗口内出手走「醉步追斩」派生：倍率/范围更高，其余结算流程一致。
 func try_attack() -> bool:
-	if _dead or _attack_cooldown > 0.0:
+	if _dead or _attack_cooldown > 0.0 or _frenzy:
 		return false
 	var combo: bool = _dodge_combo_window > 0.0 and GameState.intox_tier() >= 2
 	var damage: int = get_attack_damage()
@@ -396,7 +421,7 @@ func try_attack() -> bool:
 
 ## 翻滚：0.22s 位移 + 无敌帧，冷却 0.7s（从触发时计）。返回是否成功。
 func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
-	if _dead or _dodge_cooldown > 0.0 or _dodge_timer > 0.0:
+	if _dead or _dodge_cooldown > 0.0 or _dodge_timer > 0.0 or _frenzy:
 		return false
 	var dir: Vector2 = direction
 	if dir.length() < 0.01:
@@ -419,6 +444,64 @@ func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 
 func is_dodging() -> bool:
 	return _dodge_timer > 0.0
+
+
+# ---- M3b 祟醒失控模板 ----
+
+func _on_frenzy_started(chapter: int, behavior: String) -> void:
+	if _dead or _frenzy:
+		return
+	_frenzy = true
+	state = "frenzy"
+	_frenzy_behavior = behavior
+	_frenzy_origin = global_position
+	_frenzy_action_done = false
+	_resolve_frenzy_target()
+	input_enabled = false
+
+
+func _resolve_frenzy_target() -> void:
+	var world := _world_node()
+	if world != null and world.has_method("get_frenzy_target_position"):
+		_frenzy_target = world.get_frenzy_target_position()
+	else:
+		_frenzy_target = global_position
+
+
+func _process_frenzy(_delta: float) -> void:
+	if not _frenzy:
+		return
+	var dist: float = global_position.distance_to(_frenzy_target)
+	if dist <= 14.0:
+		velocity = Vector2.ZERO
+		_moving = false
+		if not _frenzy_action_done:
+			_frenzy_action_done = true
+			# 朝本区忌讳物执行一次动作（占位：发一次朝向目标的挥砍请求）
+			var dir: Vector2 = (_frenzy_target - global_position)
+			attack_requested.emit(global_position, dir.normalized() if dir.length() > 0.01 else Vector2.DOWN, 0, ATTACK_REACH)
+	else:
+		var dir: Vector2 = (_frenzy_target - global_position).normalized()
+		velocity = dir * move_speed * 0.8
+		_facing = dir
+		_moving = true
+
+
+func _on_frenzy_ended(_chapter: int) -> void:
+	# 结束回到原位，战斗可继续（§3.5.9 行 283）
+	global_position = _frenzy_origin
+	velocity = Vector2.ZERO
+	_frenzy = false
+	state = "idle"
+	input_enabled = not _dead
+	_frenzy_action_done = false
+
+
+func _world_node() -> Node:
+	var p := get_parent()
+	if p != null and p.has_method("get_frenzy_target_position"):
+		return p
+	return null
 
 
 func is_invincible() -> bool:
@@ -448,6 +531,13 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
 	if _rm != null and _rm.has_method("get_damage_taken_multiplier"):
 		multiplier = float(_rm.call("get_damage_taken_multiplier"))
 	var applied: int = int(round(float(amount) * multiplier))
+	# 祟醒失控：生命不低于 1，不硬直/击退，不掉到死亡（§3.5.9 行 283 / §8.3.3 行 1002）
+	if GameState.frenzy_protect:
+		hp = maxi(1, hp - applied)
+		GameState.hp = hp
+		GameState.hp_changed.emit(GameState.hp, GameState.max_hp)
+		health_changed.emit(hp, max_hp)
+		return
 	hp = clampi(hp - applied, 0, max_hp)
 	if super_armor_timer > 0.0:
 		# 霸体：伤害照常结算，不产生硬直/击退/受击闪白，也不打断饮酒动作（M3-3）

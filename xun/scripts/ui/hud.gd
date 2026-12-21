@@ -26,6 +26,7 @@ var _intox_tier_label: Label
 var _intox_value_label: Label
 var _armor_label: Label
 var _gourd: GourdIcon
+var _revive_cells: ReviveCells
 var _intox_panel: PanelContainer = null
 var _quest_panel: PanelContainer
 var _quest_title: Label
@@ -226,6 +227,8 @@ class IntoxBar extends Control:
 ## 酒葫芦图标：葫芦内酒液随醉意上升，金线描边、红绳系腰、木塞、高光与晃动。
 class GourdIcon extends Control:
 	var fill_ratio: float = 0.0
+	## 复苏度 ≥1：葫芦边缘渗酒渍（表 53 行 996）
+	var stain: bool = false
 	var time: float = 0.0
 
 	func _init() -> void:
@@ -316,6 +319,50 @@ class GourdIcon extends Control:
 				var sx: float = cx + sin(ph) * 5.0
 				var sy: float = cy_small - r_small - h * 0.22 - float(i) * 3.0
 				draw_circle(Vector2(sx, sy - fposmod(time * 8.0 + float(i) * 6.0, 12.0)), 2.4 + float(i) * 0.4, Color(0.95, 0.80, 0.55, 0.20 * t_a))
+		# 复苏度酒渍：暗红褐斑点压在葫芦两端外侧
+		if stain:
+			draw_circle(Vector2(cx - r_big * 0.74, cy_big + r_big * 0.10), r_big * 0.26, Color(0.38, 0.13, 0.10, 0.85))
+			draw_circle(Vector2(cx + r_big * 0.74, cy_big - r_big * 0.10), r_big * 0.22, Color(0.38, 0.13, 0.10, 0.75))
+
+
+## 复苏度三格（M3b）：酒葫芦右侧挂三格；入戏描金边，祟醒随葫芦抖动。
+## 口径：§5.3 行 713、§8.3.3 表 53 行 994–998。
+class ReviveCells extends Control:
+	var revive: int = 0
+	var revive_max: int = 3
+	var in_role: bool = false
+	var frenzy: bool = false
+	var _time: float = 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(120, 54)
+
+	func _process(delta: float) -> void:
+		_time += delta
+		if frenzy:
+			queue_redraw()
+
+	func _draw() -> void:
+		var font := get_theme_default_font()
+		var cell_w := 30.0
+		var cell_h := 30.0
+		var gap := 8.0
+		var jit := Vector2.ZERO
+		if frenzy:
+			jit = Vector2(sin(_time * 40.0), cos(_time * 34.0)) * 4.0
+		for i in revive_max:
+			var cell := Rect2(jit.x + i * (cell_w + gap), jit.y, cell_w, cell_h)
+			var filled := i < revive
+			var c: Color = Color(0.55, 0.13, 0.13) if filled else Color(0.15, 0.14, 0.17)
+			if frenzy:
+				c = Color(0.72, 0.10, 0.10)
+			draw_rect(cell, c, true)
+			var border: Color = UiTheme.GOLD if in_role else Color(0.40, 0.36, 0.42)
+			draw_rect(cell, border, false, 3.0 if in_role else 1.6)
+		# 标签放在三格下方，避免与右侧醉意标题横向叠压
+		draw_string(font, Vector2(jit.x, jit.y + cell_h + 20.0), "复苏",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.60, 0.56, 0.55))
 
 
 ## 菸劇字幕左侧小葫芦图标（剪影 + 金线 + 酒气）。
@@ -517,6 +564,8 @@ class Vignette extends Control:
 	var time: float = 0.0
 	var intoxication: float = 0.0
 	var retribution: bool = false
+	## 复苏度（格）：≥2 时屏幕边缘水痕加深（表 53 行 997）
+	var revive_water: int = 0
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -560,6 +609,14 @@ class Vignette extends Control:
 			_edge(Color(0.62, 0.12, 0.14, 0.20 + 0.22 * pulse2), 0.12, 16)
 			_edge(Color(0.85, 0.22, 0.18, 0.10 + 0.14 * pulse2), 0.06, 10)
 			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.55, 0.10, 0.12, 0.035 + 0.035 * pulse2))
+		# 复苏度 2 格：屏幕边缘水痕加深（半透青蓝，比酒渍范围更大、更深）
+		if revive_water >= 2:
+			var water := Color(0.18, 0.34, 0.42, 0.32)
+			var edge := 42.0
+			draw_rect(Rect2(0, 0, w, edge), water, true)
+			draw_rect(Rect2(0, h - edge, w, edge), water, true)
+			draw_rect(Rect2(0, 0, edge, h), water, true)
+			draw_rect(Rect2(w - edge, 0, edge, h), water, true)
 
 
 # ============================================================ 生命周期
@@ -737,6 +794,10 @@ func _build_intox_panel() -> void:
 	_gourd = GourdIcon.new()
 	_gourd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_gourd)
+
+	_revive_cells = ReviveCells.new()
+	_revive_cells.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_revive_cells)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
@@ -1334,6 +1395,17 @@ func _process(delta: float) -> void:
 	_overlay.time = _clock
 	_overlay.intoxication = intox
 	_overlay.retribution = has_ret
+	# M3b：复苏度三格 / 酒渍 / 祟醒抖动 / 2 格水痕
+	var gm := get_node_or_null("/root/GhostManager")
+	if gm != null:
+		var rh: Dictionary = gm.call("get_revive_hud_state")
+		_revive_cells.revive = int(rh.get("revive", 0))
+		_revive_cells.revive_max = int(rh.get("max", 3))
+		_revive_cells.in_role = bool(rh.get("in_role", false))
+		_revive_cells.frenzy = bool(rh.get("frenzy", false))
+		_gourd.stain = _revive_cells.revive >= 1
+		_overlay.revive_water = _revive_cells.revive
+	_revive_cells.queue_redraw()
 	_overlay.queue_redraw()
 	# 醉意自然消退不发信号（避免每帧重建面板），HUD 每帧直接同步醉意条与数值
 	if _intox_bar != null and is_instance_valid(_intox_bar):

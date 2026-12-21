@@ -135,6 +135,18 @@ func _load_starting_inventory() -> void:
 				consumables[item_id] = int(consumables.get(item_id, 0)) + n
 
 
+## 新游戏播种初始已知配方：brewing_recipes.csv initial_known=1（§1024 初始口径）
+func _seed_initial_recipes() -> void:
+	if get_tree() == null:
+		return
+	var dt := get_tree().root.get_node_or_null("DataTables")
+	if dt == null:
+		return
+	for row in dt.get_table("brewing_recipes"):
+		if int(row.get("initial_known", 0)) == 1:
+			known_recipes.append(str(row.get("wine_id", "")))
+
+
 func take_damage(amount: float) -> void:
 	if amount < 0.0:
 		amount = 0.0
@@ -605,6 +617,15 @@ func reset() -> void:
 	in_battle = false
 	_slot_cooldowns.clear()
 	flags = {}
+	# M3c 酿酒状态复位：新游戏不带在酿/材料余料/上品计数/试错记录；材料按起始库存表重新装载
+	materials.clear()
+	wine_premium.clear()
+	known_recipes.clear()
+	_seed_initial_recipes()
+	trial_fails.clear()
+	active_brew = {}
+	day = 1
+	_load_starting_inventory()
 	wines = {"zhuojiu": 3, "qingmeiniang": 2, "gaoliangshao": 2, "shaodaozi": 1}
 	wine_slots = ["zhuojiu", "qingmeiniang", "gaoliangshao", "shaodaozi"]
 
@@ -633,11 +654,14 @@ func set_slot_cooldown(slot: int, cd: float) -> void:
 
 
 func consume_slot(slot: int) -> bool:
+	return consume_slot_with_quality(slot) != ""
+
+## 消耗槽位一坛酒（优先上品），返回品质 "premium"/"common"；无库存返回空串。
+func consume_slot_with_quality(slot: int) -> String:
 	var id := slot_wine_id(slot)
 	if id == "" or slot_count(slot) <= 0:
-		return false
-	consume_wine(id)
-	return true
+		return ""
+	return consume_wine(id)
 
 
 func bump_wasted_drink() -> void:

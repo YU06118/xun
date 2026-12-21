@@ -85,7 +85,7 @@ CONTRACT = {
     "stats_rules.csv": (NUM_DIR, ["key", "value", "desc"], 11),
     "brewing_recipes.csv": (NUM_DIR, ["wine_id", "name", "materials", "ferment_days",
         "initial_known", "desc"], 3),
-    "brewing_config.csv": (NUM_DIR, ["key", "value", "desc"], 10),
+    "brewing_config.csv": (NUM_DIR, ["key", "value", "desc"], 11),
     "rules.csv": (RULE_DIR, ["rule_id", "chapter", "text", "truth_type", "source",
         "trigger_event", "trigger_cond", "delay_sec", "penalty_id", "break_hint",
         "hidden_clause", "boss_rule_lock", "probe_scene", "narrative_role",
@@ -211,7 +211,7 @@ def main():
     cfg_h, cfg_b = tables["brewing_config.csv"]
     known_cfg = {"heat_base_half_width", "heat_min_half_width", "heat_max_half_width",
                  "luck_per_point", "luck_cap_points", "premium_mult", "heat_segments",
-                 "heat_cursor_speed", "initial_day", "trial_record_count"}
+                 "heat_cursor_speed", "heat_cursor_amplitude", "initial_day", "trial_record_count"}
     cfg_keys = [r[0] for r in cfg_b]
     if set(cfg_keys) != known_cfg:
         fail(f"brewing_config 键集合不符：{set(cfg_keys) ^ known_cfg}")

@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://dsj2aip7d8kgs"
+
+[deps]
+
+files=["res://data/numbers/equipments.slot.translation", "res://data/numbers/equipments.name.translation", "res://data/numbers/equipments.rank.translation", "res://data/numbers/equipments.set.translation", "res://data/numbers/equipments.affixes.translation", "res://data/numbers/equipments.base.translation", "res://data/numbers/equipments.base.translation", "res://data/numbers/equipments.base.translation", "res://data/numbers/equipments.base.translation", "res://data/numbers/equipments.base.translation", "res://data/numbers/equipments.crit.translation", "res://data/numbers/equipments.dodge.translation", "res://data/numbers/equipments.desc.translation"]
+
+source_file="res://data/numbers/equipments.csv"
+dest_files=["res://data/numbers/equipments.slot.translation", "res://data/numbers/equipments.name.translation", "res://data/numbers/equipments.rank.translation", "res://data/numbers/equipments.set.translation", "res://data/numbers/equipments.affixes.translation", "res://data/numbers/equipments.base.translation", "res://data/numbers/equipments.base.translation", "res://data/numbers/equipments.base.translation", "res://data/numbers/equipments.base.translation", "res://data/numbers/equipments.base.translation", "res://data/numbers/equipments.crit.translation", "res://data/numbers/equipments.dodge.translation", "res://data/numbers/equipments.desc.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

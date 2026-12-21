@@ -84,3 +84,54 @@ attr.group_adv,上級属性
 attr.group_special,特色属性
 attr.give_dan,洗塵丹を付与（デバッグ）
 rulebook.rules_summary,この区域の掟 - 全 {total} 条 - 収録済み {collected} 条
+panel.tab_equip,装備・法宝
+equip.section_gear,装備
+equip.section_artifact,法宝（{used}/{max}）
+equip.artifact_owned,法宝
+equip.section_set,セット
+equip.slot_weapon,武器
+equip.slot_armor,衣
+equip.slot_helmet,兜
+equip.slot_boots,靴
+equip.slot_accessory,装身具
+equip.empty_slot,空き
+equip.wear,装備
+equip.unequip,外す
+equip.rank,階位
+equip.affix,詞条
+equip.set_name,セット「{name}」
+equip.set_bonus_2,2 件套
+equip.set_bonus_4,4 件套
+equip.nourish,養成
+equip.enhance,強化
+equip.refine,錬器
+equip.nourish_lv,養成 Lv.{lv}
+equip.enhance_lv,強化 +{lv}
+equip.spirit,器霊・{name}
+equip.spirit_asleep,器霊は未覚醒
+equip.stat_atk,攻撃 {v}
+equip.stat_def,防御 {v}
+equip.stat_hp,生命 {v}
+equip.stat_mp,霊力 {v}
+equip.stat_speed,速度 {v}
+equip.stat_crit,会心率 {v}
+equip.stat_dodge,回避 {v}
+equip.ok_wear,「{name}」を装備した
+equip.ok_unequip,「{name}」を外した
+equip.ok_nourish,Lv.{lv} まで養成
+equip.ok_spirit,器霊「{name}」が覚醒した
+equip.ok_enhance,+{lv} まで強化
+equip.ok_enhance_fail,強化失敗、1 段階低下（+{lv}）
+equip.ok_refine,錬器成功、「{name}」を得た
+equip.reason_unknown,装備が存在しない
+equip.reason_already_equipped,既に装備中
+equip.reason_empty_slot,スロットが空
+equip.reason_slots_full,法宝スロット満杯（{max}）
+equip.reason_not_equipped,法宝を携帯していない
+equip.reason_no_material,材料が足りない
+equip.reason_no_money,金銭が足りない
+equip.reason_max_level,上限に達した
+equip.reason_not_found,法宝が存在しない
+equip.refine_cost,錬材：主材 {mat}×{n} + 副材 {common}×{m}
+equip.nourish_cost,養成：金銭 {money} + 霊材 {mat}×{n}
+equip.hint,通常装備は階位と詞条のみ、強化なし。強化できるのは法宝のみ、失敗しても壊れず 1 段階低下。

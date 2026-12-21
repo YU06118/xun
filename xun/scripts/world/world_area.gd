@@ -18,6 +18,8 @@ signal wine_available(wine_id: String)
 signal drink_wine_requested(wine_id: String)
 signal rule_note_read(rule_id: String, title: String, text: String)
 signal enemy_killed_in_world
+## M3c：酿酒台交互请求（Main 收到后打开酿酒面板）
+signal brew_requested()
 
 @export var area_id: String = "area_01"
 
@@ -128,6 +130,8 @@ const WINE_POINT_DEFAULT := Vector2(1800.0, 760.0)
 const WELL_DEFAULT := Vector2(1080.0, 620.0)
 const TREE_DEFAULT := Vector2(260.0, 1220.0)
 const HALL_DEFAULT := Vector2(1350.0, 400.0)
+## M3c 酿酒台默认位置（出生点西侧空地）
+const BREW_STATION_DEFAULT := Vector2(500.0, 1060.0)
 const ENCOUNTER_SPOTS: Array = [Vector2(420.0, 1460.0), Vector2(2260.0, 1330.0), Vector2(330.0, 720.0)]
 const BOUNDARY_THICKNESS := 60.0
 const EDGE_MARGIN := 32.0
@@ -154,6 +158,8 @@ var _wine_id: String = ""
 var _well_pos: Vector2 = WELL_DEFAULT
 var _tree_pos: Vector2 = TREE_DEFAULT
 var _hall_pos: Vector2 = HALL_DEFAULT
+## M3c 酿酒台位置
+var _brew_pos: Vector2 = BREW_STATION_DEFAULT
 
 # —— 装饰数据 ——
 var _patches: Array = []
@@ -367,6 +373,8 @@ func interact() -> bool:
 			_interact_shrine()
 		"wine":
 			_interact_wine()
+		"brew":
+			_interact_brew()
 		"encounter":
 			_interact_encounter(target)
 		_:
@@ -406,6 +414,7 @@ func _load_area_config() -> void:
 	_well_pos = _clamp_point(WELL_DEFAULT, 70.0)
 	_tree_pos = _clamp_point(TREE_DEFAULT, 90.0)
 	_hall_pos = _clamp_point(HALL_DEFAULT, 220.0)
+	_brew_pos = _clamp_point(BREW_STATION_DEFAULT, 70.0)
 
 
 func _resolve_wine_id(signature_wine: String) -> void:
@@ -926,6 +935,8 @@ func _build_props() -> void:
 	# 土地庙前水缸与石灯
 	_props_static.append({"kind": "vat", "pos": Vector2(790.0, 928.0), "s": 0.86, "seed": 25})
 	_props_static.append({"kind": "stone", "pos": Vector2(600.0, 1024.0), "s": 0.9, "seed": 26})
+	# M3c 酿酒台：灶釜 + 酒坛 + 晾架（程序化绘制见 world_scene_painter）
+	_props_static.append({"kind": "brew_station", "pos": _brew_pos, "s": 1.0, "seed": 27})
 
 
 ## 动态光源/氛围数据：灯柱、祈愿红布条、萤光点、斜射光柱。
@@ -1325,6 +1336,8 @@ func _rebuild_interactables() -> void:
 		_interactables.append({"kind": "npc", "pos": npc["pos"], "npc": npc, "key": "npc:" + str(npc["npc_id"])})
 	_interactables.append({"kind": "shrine", "pos": _shrine_pos, "key": "shrine"})
 	_interactables.append({"kind": "wine", "pos": _wine_pos, "key": "wine"})
+	# M3c 酿酒台
+	_interactables.append({"kind": "brew", "pos": _brew_pos, "key": "brew"})
 	for i in range(_encounters.size()):
 		var enc: Dictionary = _encounters[i]
 		_interactables.append({"kind": "encounter", "pos": enc["pos"], "enc": enc, "key": "enc:" + str(enc["id"])})
@@ -1365,6 +1378,8 @@ func _find_nearest() -> Dictionary:
 			hint = "F 土地庙·上香（回满/消账）"
 		"wine":
 			hint = "F 酒糟池·饮一瓢浊酒"
+		"brew":
+			hint = "F 酿酒台·开坛酿酒"
 		"encounter":
 			hint = "F 迎战田埂假人"
 	best["hint"] = hint
@@ -1454,6 +1469,16 @@ func _interact_wine() -> void:
 		return
 	wine_available.emit(_wine_id)
 	drink_wine_requested.emit(_wine_id)
+
+
+## M3c：酿酒台交互 → 发信号交 Main 打开酿酒面板
+func _interact_brew() -> void:
+	brew_requested.emit()
+
+
+## 酿酒台位置（探针/表现层取用）
+func get_brew_station_pos() -> Vector2:
+	return _brew_pos
 
 
 func _interact_encounter(target: Dictionary) -> void:

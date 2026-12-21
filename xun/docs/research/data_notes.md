@@ -113,5 +113,63 @@
 ```
 monsters 40 | bosses 8 | wines 10 | skills 56 | realms 7 | areas 8 | talents 10 | achievements 42
 rules 41（基础 32 + 隐藏 8 + 伪造 1） | penalties 8 | quests 9 | dialogues 11 | npcs 5 | notes 4
-合计 259 行，14 张表；Python 校验 0 错误 0 警告；Godot headless 校验 0 错误。
+attrs 15 | stats_rules 12
+合计 286 行，16 张表；Python 校验 0 错误 0 警告；Godot headless 校验 0 错误。
 ```
+
+## 7. M4-2 属性体系表（2026-12-21 补）
+
+### 7.1 `data/numbers/attrs.csv`（15 行）
+
+列：`attr_id, cn_name, category, allocatable, per_point, cap, unit, base, desc`。
+- `category`：`base`（七项基础，可加点）/ `adv`（四项进阶）/ `special`（四项特色）；`allocatable=1` 仅七项基础。
+- `unit`：`point`（点数/数值）、`ratio`（百分比，界面按 % 显示）、`layer`（层数，界面按「层」显示）。
+- `cap=999999` 为表内「不限」占位，界面显示「不限」，不把大数字抛出。
+- `base` 为未加点时的初始值；最终值由 `StatsSystem.recalc()` 叠境界基准与加点。
+
+七项基础（`allocatable=1`）：
+
+| attr_id | 名称 | 每点效果 | 上限 | 基础值 |
+| --- | --- | ---: | ---: | ---: |
+| hp | 生命 | +50 | 不限 | 3000 |
+| mp | 灵力 | +10 | 不限 | 100 |
+| atk | 攻击 | +4 | 不限 | 120 |
+| def | 防御 | +2 | 不限 | 40 |
+| speed | 速度 | +5 | 300 | 220 |
+| crit | 暴击 | +1% | 60% | 5% |
+| dodge | 闪避 | +1% | 30% | 0% |
+
+进阶 / 特色（只读，由派生口径换算，不可加点）：
+
+| attr_id | 名称 | 类别 | 每点效果 | 上限 |
+| --- | --- | --- | ---: | ---: |
+| pierce | 破甲 | adv | +1% | 50% |
+| tenacity | 韧性 | adv | +1% | 60% |
+| lifesteal | 吸血 | adv | +0.5% | 20% |
+| stance | 霸体 | adv | +1 层 | 3 层 |
+| liquor | 酒量 | special | +0.5% | 50% |
+| insight | 悟性 | special | +0.2% | 20% |
+| luck | 气运 | special | +0.3% | 20% |
+| charm | 魅力 | special | +0.5% | 10% |
+
+### 7.2 `data/numbers/stats_rules.csv`（12 行）
+
+列：`key, value, desc`。规则键由 `StatsSystem.rule(key, fallback)` 读取，脚本不写死规则数值。
+
+| key | value | 口径 |
+| --- | ---: | --- |
+| initial_attr_points | 10 | 初始自由属性点（§6.3 行 779） |
+| attr_points_per_level | 5 | 每升 1 级发放属性点（§6.3 行 779） |
+| level_max | 60 | 全局等级上限（§6.1 行 749、表 73 行 1529） |
+| total_attr_points_at_60 | 305 | 60 级累计 = 10 + 5×59（§6.3 行 779、表 73 行 1530） |
+| wash_return_ratio | 1.0 | 洗尘丹洗点全额返还比例（§6.3 行 780） |
+| defense_reduction_cap | 0.75 | 防御减伤率上限 75%（§6.7 行 866、表 73 行 1533） |
+| defense_standard_mult | 3 | 减伤公式同级标准防御倍数（§6.7 行 866） |
+| crit_base | 0.05 | 暴击基础概率（表 41 行 768） |
+| dodge_base | 0.0 | 闪避基础概率（表 41 行 769） |
+| base_speed | 220 | 未加点基础速度（计划书未写死，首版默认） |
+| base_mp | 100 | 未加点基础灵力（计划书未写死，首版默认） |
+| crit_dmg_cap | 4.0 | 暴伤封顶倍率（§6.7 行 868；基础 250%、封顶 400%） |
+
+减伤率公式：`减伤率 = 防御 /（防御 + 同级标准防御 × 3）`，夹到 75% 上限；防御或标准防御为 0 时返回 0。
+暴伤封顶取规则键 `crit_dmg_cap=4.0`（400%）；装备/天赋对暴伤上限的加成未接入，归 M4-7。

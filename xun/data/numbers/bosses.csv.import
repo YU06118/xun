@@ -2,11 +2,10 @@
 
 importer="keep"
 
-source_file="res://data/numbers/bosses.csv"
+source_file="res://data/numbers\bosses.csv"
 
 [deps]
 
 
 [params]
-
 

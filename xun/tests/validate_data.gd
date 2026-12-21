@@ -154,6 +154,7 @@ func _init() -> void:
 	_row_count(DATA + "numbers/breakthrough_mats.csv", 20, "breakthrough_mats")
 	_row_count(DATA + "numbers/attrs.csv", 15, "attrs")
 	_row_count(DATA + "numbers/stats_rules.csv", 12, "stats_rules")
+	_row_count(DATA + "numbers/combat_rules.csv", 16, "combat_rules")
 
 	# ---- v1.11 雅咪彩蛋：成就 / 道具 / 三语 / 配置 ----
 	var achievements := _read_csv(DATA + "legacy/achievements.csv")

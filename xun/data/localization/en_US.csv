@@ -1,0 +1,86 @@
+key,text
+panel.tab_attr,Attributes & Realm
+panel.tab_quest,Quests
+panel.tab_achievement,Achievements
+panel.tab_album,Codex
+panel.tab_rules,Rules
+hud.hp,HP
+hud.mp,Spirit
+hud.combo,Combo
+hud.intox,Intoxication
+hud.revive,Revival
+hud.level,Level
+hud.realm,Realm
+pause.title,Paused
+pause.resume,Resume
+pause.quit,Quit
+settings.title,Settings
+settings.intox_filter,Intoxication Filter
+rulebook.title,Rulebook
+rulebook.note_unknown,Unverified
+rulebook.note_doubt,Doubtful
+rulebook.note_done,Followed
+rulebook.note_crossed,Crossed Out
+ghost.role,Role
+ghost.taboo,Taboo
+ghost.scene,Scene
+ghost.press_line,Blight-Press Line
+ghost.role_claim,Claim Role
+ghost.mechanic,Remnant Art
+ghost.hidden,Hidden Thing
+ghost.retort_l1,"Look at you, steady as can be. Nothing's going to happen."
+ghost.frenzy_line,The light's out. Don't turn back toward the sound.
+ghost.hidden_found,Something seems to be hidden here.
+quest.track,Track
+common.confirm,Confirm
+common.cancel,Cancel
+common.back,Back
+trial.face,Faceless Play
+trial.fire,Fire-Swallowing Play
+wine.brew,Brew
+shrine.offer,Offer Wine
+brew.station,Brewing Station
+brew.title,Brewing
+brew.page_select,Ingredients
+brew.page_ferment,Fermentation
+brew.page_distill,Distillation
+brew.page_heat,Heat
+brew.page_result,Bottling
+brew.advance_day,Rest One Day
+brew.start_distill,Begin Distillation
+brew.start_heat,Watch the Fire
+brew.confirm,Stop Heat
+brew.close,Seal Jar & Leave
+brew.ferment_progress,Fermentation Progress
+brew.materials,Materials
+brew.heat_segment,Heat Stage
+brew.quality_premium,Premium
+brew.quality_common,Common
+brew.result_added,A jar has been added to storage.
+brew.reason_unknown_wine,This wine cannot be home-brewed.
+brew.reason_unknown_recipe,Recipe not yet recorded.
+brew.reason_no_material,Not enough materials.
+brew.reason_not_ready,Fermentation is not yet complete.
+brew.reason_busy,A jar is already brewing.
+brew.reason_no_active,No wine is currently brewing.
+brew.trial_note,A recipe is recorded automatically after two failed attempts.
+brew.ferment_days,Days
+brew.distill_placeholder,Distillation placeholder (M5: real visuals)
+attr.stage,Stage
+attr.atk,ATK
+attr.def,DEF
+attr.exp,EXP
+attr.dummy,Training Dummy
+attr.free_points,Stat Points Available
+attr.wash,Respec (Cleansing Pill)
+attr.wash_ok,Respec complete. All stat points refunded.
+attr.wash_no_item,No Cleansing Pill - cannot respec.
+attr.wash_no_points,No points allocated yet - nothing to reset.
+attr.alloc_not_enough,Not enough stat points.
+attr.alloc_over_cap,This stat is already at its cap.
+attr.alloc_not_allocatable,This stat cannot be increased.
+attr.group_base,Base Stats
+attr.group_adv,Advanced Stats
+attr.group_special,Special Stats
+attr.give_dan,Grant Cleansing Pill (Debug)
+rulebook.rules_summary,Rules in this area - {total} total - {collected} collected

@@ -96,7 +96,7 @@ CONTRACT = {
         "frenzy_behavior", "seal_flag"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
-    "zh_CN.csv": (LOC_DIR, ["key", "text"], None),
+    "zh_CN.csv": (LOC_DIR, ["key", "text"], 102),
 }
 
 # 八坛残酿 id（ghosts.wine_id 引用，不在 wines.csv 十种战斗酒内）

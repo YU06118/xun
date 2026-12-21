@@ -5,12 +5,13 @@ extends CanvasLayer
 ## Tab 键由 Main 调用 toggle()；open()、close()、is_open()。全部代码构建，不依赖 tscn。
 
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
-const TABS: Array = ["属性境界", "任务", "成就", "图鉴", "规矩"]
+const TABS: Array = ["属性境界", "任务", "成就", "图鉴", "规矩", "天赋"]
 const TAB_ATTR: int = 0
 const TAB_QUEST: int = 1
 const TAB_ACHIEVE: int = 2
 const TAB_CODEX: int = 3
 const TAB_RULES: int = 4
+const TAB_TALENT: int = 5
 
 const MARK_ORDER: Array = ["unverified", "doubt", "followed", "crossed"]
 const MARK_LABELS: Dictionary = {
@@ -78,6 +79,12 @@ var _tab_buttons: Array = []
 var _scroll: ScrollContainer
 var _content: VBoxContainer
 var _ret_label: Label = null
+## M4-3：满员替换流程中待换上的天赋 id（空串表示未进入替换选择）
+var _replace_pick: String = ""
+## M4-3：最近一次选择/替换结果提示（失败原因或成功文案）
+var _talent_status: String = ""
+## M4-3：上一次结果是否成功（成功金 / 失败红）
+var _talent_status_ok: bool = false
 
 
 func _ready() -> void:
@@ -381,6 +388,8 @@ func _rebuild(reset_scroll: bool) -> void:
 			_build_codex_tab()
 		TAB_RULES:
 			_build_rules_tab()
+		TAB_TALENT:
+			_build_talent_tab()
 	if reset_scroll:
 		_scroll.set_deferred("scroll_vertical", 0)
 	_rebuilding = false
@@ -923,6 +932,181 @@ func _build_rules_tab() -> void:
 		if not (entry_v is Dictionary):
 			continue
 		_add_rule_card(entry_v as Dictionary)
+
+
+# ============================================================ 页签：天赋（M4-3）
+
+func _build_talent_tab() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var ts: Variant = gs.get("talent_system") if gs != null else null
+	var rows: Array = []
+	var dt := get_node_or_null("/root/DataTables")
+	if dt != null:
+		rows = dt.get_table("talents")
+	var used: int = 0
+	var wangsan: int = 0
+	if ts != null:
+		used = ts.selected_count()
+		wangsan = gs.consumable_count(TalentSystem.WANGYOU_ID)
+	var max_sel := TalentSystem.MAX_SELECTED
+
+	_section_title("%s（%s · %s）" % [
+		DataTables.t("panel.tab_talent", "天赋"),
+		DataTables.t("talent.slot", "已选 {used}/{max}").replace("{used}", str(used)).replace("{max}", str(max_sel)),
+		DataTables.t("talent.wangsan", "忘忧散 {count}").replace("{count}", str(wangsan)),
+	])
+
+	# 摘要与白盒调试入口
+	var info_card := _card(Color(UiTheme.GOLD, 0.35), Color(0.04, 0.04, 0.038, 0.66))
+	var avail: String = DataTables.t("talent.available", "剩余槽位 {left}/{max}").replace("{left}", str(max_sel - used)).replace("{max}", str(max_sel))
+	var info_line := UiTheme.make_label(avail + "　｜　" + DataTables.t("talent.hint", "10 选 3"), 19, UiTheme.MIST)
+	info_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_card.add_child(info_line)
+	var give_btn := UiTheme.make_button(DataTables.t("talent.give_wangsan", "补充忘忧散 +1（调试）"), 18)
+	give_btn.custom_minimum_size = Vector2(230, 40)
+	give_btn.name = "GiveWangsanBtn"
+	give_btn.pressed.connect(_on_give_wangsan)
+	info_card.add_child(give_btn)
+
+	if _talent_status != "":
+		var st_color: Color = UiTheme.GOLD_BRIGHT if _talent_status_ok else WARN_COLOR
+		var st := UiTheme.make_label(_talent_status, 19, st_color)
+		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_content.add_child(st)
+	if _replace_pick != "":
+		var pick_l := UiTheme.make_label(DataTables.t("talent.pick_to_replace", "已满员：先选要换上的天赋，再点一个已选天赋换下"), 18, UiTheme.GOLD_BRIGHT)
+		pick_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pick_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_content.add_child(pick_l)
+
+	for row_v in rows:
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v
+		var id: String = str(row.get("id", ""))
+		if id == "":
+			continue
+		var name: String = str(row.get("name", id))
+		var eff: String = str(row.get("effect", ""))
+		var desc: String = str(row.get("desc", ""))
+		var selected: bool = ts != null and ts.has(id)
+		var full: bool = ts != null and ts.is_full()
+		var border: Color = UiTheme.GOLD if selected else Color(UiTheme.MIST, 0.35)
+		var card := _card(border, Color(0.03, 0.03, 0.03, 0.6))
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 12)
+		card.add_child(head)
+		var badge := "● 已选" if selected else "○ 未选"
+		var badge_l := UiTheme.make_label(badge, 17, UiTheme.GOLD_BRIGHT if selected else Color(UiTheme.MIST, 0.7))
+		head.add_child(badge_l)
+		var name_l := UiTheme.make_label(name, 23, UiTheme.MOON)
+		head.add_child(name_l)
+		var eff_l := UiTheme.make_label(eff, 19, Color("#D9C48A"))
+		eff_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(eff_l)
+		if desc != "":
+			var desc_l := UiTheme.make_label(desc, 17, Color(UiTheme.MOON, 0.82))
+			desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(desc_l)
+		var btn := Button.new()
+		if selected:
+			if full:
+				btn.text = DataTables.t("talent.replace", "换下")
+			else:
+				btn.text = DataTables.t("talent.unselect", "卸下")
+		else:
+			btn.text = DataTables.t("talent.replace", "替换") if full else DataTables.t("talent.select", "选择")
+		UiTheme.style_button(btn, 18, selected, 38.0)
+		btn.custom_minimum_size = Vector2(120, 38)
+		btn.name = "TalentBtn_%s" % id
+		btn.pressed.connect(_on_talent_pressed.bind(id))
+		card.add_child(btn)
+
+
+func _set_status(text: String, ok: bool) -> void:
+	_talent_status = text
+	_talent_status_ok = ok
+
+
+func _on_talent_pressed(id: String) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null or gs.get("talent_system") == null:
+		return
+	var ts = gs.talent_system
+	var selected: bool = ts.has(id)
+	if selected:
+		if ts.is_full():
+			# 满员：该卡只能作为被换下对象；须先在未选卡里选定要换上的天赋
+			if _replace_pick == "":
+				_set_status(DataTables.t("talent.reason_slots_full", "天赋已满 3 个，需用忘忧散更换"), false)
+				_rebuild(true)
+				return
+			var res: Dictionary = ts.replace(id, _replace_pick)
+			if res.get("ok", false):
+				_set_status("已用忘忧散换下「%s」，换上「%s」" % [_talent_name(id), _talent_name(_replace_pick)], true)
+			else:
+				_set_status(_talent_reason_text(str(res.get("reason", ""))), false)
+			_replace_pick = ""
+		else:
+			var res: Dictionary = ts.unselect(id)
+			if res.get("ok", false):
+				_set_status("已卸下「%s」" % _talent_name(id), true)
+			else:
+				_set_status(_talent_reason_text(str(res.get("reason", ""))), false)
+	else:
+		if ts.is_full():
+			# 满员：进入/取消替换选择，待换上目标记到 _replace_pick
+			if _replace_pick == id:
+				_replace_pick = ""
+				_set_status("已取消替换选择", true)
+			else:
+				_replace_pick = id
+				_set_status("", true)
+		else:
+			var res: Dictionary = ts.select(id)
+			if res.get("ok", false):
+				_set_status("已选「%s」" % _talent_name(id), true)
+			else:
+				_set_status(_talent_reason_text(str(res.get("reason", ""))), false)
+	_rebuild(true)
+
+
+func _on_give_wangsan() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	gs.add_consumable(TalentSystem.WANGYOU_ID, 1)
+	_set_status("忘忧散 +1（白盒调试入口，正式获取归酒馆/悬赏）", true)
+	_rebuild(true)
+
+
+func _talent_name(id: String) -> String:
+	var dt := get_node_or_null("/root/DataTables")
+	if dt == null:
+		return id
+	var row: Dictionary = dt.find_row("talents", "id", id)
+	return str(row.get("name", id))
+
+
+func _talent_reason_text(reason: String) -> String:
+	match reason:
+		"unknown":
+			return DataTables.t("talent.reason_unknown", "天赋不存在")
+		"already_selected":
+			return DataTables.t("talent.reason_already_selected", "该天赋已在槽位中")
+		"slots_full":
+			return DataTables.t("talent.reason_slots_full", "天赋已满 3 个，需用忘忧散更换")
+		"no_wangsan":
+			return DataTables.t("talent.reason_no_wangsan", "没有忘忧散，无法更换")
+		"remove_not_selected":
+			return DataTables.t("talent.reason_remove_not_selected", "该天赋未在已选槽位")
+		"add_already_selected":
+			return DataTables.t("talent.reason_add_already_selected", "要换上的天赋已在槽位中")
+		"same_talent":
+			return DataTables.t("talent.reason_same_talent", "不能与原天赋相同")
+		_:
+			return reason
 
 
 func _update_ret_label() -> void:

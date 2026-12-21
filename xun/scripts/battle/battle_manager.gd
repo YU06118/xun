@@ -680,6 +680,11 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			value *= CRIT_MULT
 		# 酒类特攻倍率（雷音阴邪 / 黄泉鬼类，按 enemy_tags 判定）
 		value *= WineEffects.get_damage_multiplier(enemy.tags)
+		# M4-3：天赋动态攻击加成（t9 醉意≥60 攻击 +15%；t10 对眩晕/倒地敌人 +20%，控制状态接入前占位）
+		var talent_mult := 1.0
+		if GameState.get("talent_system") != null:
+			talent_mult = GameState.talent_system.dynamic_attack_mult(enemy)
+		value *= talent_mult
 		var final_damage: int = maxi(1, int(round(value)))
 		var hit_pos: Vector2 = enemy.global_position
 		var was_alive: bool = not enemy.dead

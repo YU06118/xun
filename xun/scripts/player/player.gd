@@ -207,7 +207,12 @@ func _tick_timers(delta: float) -> void:
 		_dodge_combo_window = maxf(0.0, _dodge_combo_window - delta)
 	# 翻滚结束沿检测：本轮不再翻滚且上一轮在翻滚 → 打开派生窗口
 	if _was_dodging and not is_dodging() and GameState.intox_tier() >= 2:
-		_dodge_combo_window = DODGE_COMBO_WINDOW
+		# M4-3：t2 手快连击窗口 +0.3 秒
+		var combo_add := 0.0
+		var ts: Variant = GameState.get("talent_system")
+		if ts != null:
+			combo_add = ts.combo_window_add()
+		_dodge_combo_window = DODGE_COMBO_WINDOW + combo_add
 	_was_dodging = is_dodging()
 	# 跨档进入大醉 → 触发一次 3 秒霸体；离开后再进可再次触发
 	var cur_tier: int = GameState.intox_tier()
@@ -388,7 +393,12 @@ func try_attack() -> bool:
 	dir = dir.normalized()
 	_facing = dir
 	_attack_dir = dir
-	_attack_cooldown = ATTACK_COOLDOWN
+	# M4-3：t2 手快攻速 +12%（冷却按攻速倍率折算）
+	var atk_speed_mult := 1.0
+	var ts: Variant = GameState.get("talent_system")
+	if ts != null:
+		atk_speed_mult = ts.attack_speed_mult()
+	_attack_cooldown = ATTACK_COOLDOWN / maxf(atk_speed_mult, 0.01)
 	_attack_swing = ATTACK_SWING_TIME
 	attack_requested.emit(global_position, dir, damage, reach)
 	return true

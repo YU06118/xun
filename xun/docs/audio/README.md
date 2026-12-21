@@ -37,12 +37,11 @@ xun/tools/audio/check_audio_manifest.py  校验脚本
 ## 4. 生成与校验
 
 ```bash
-cd xun
-python tools/audio/generate_audio.py
-python tools/audio/check_audio_manifest.py
+python xun/tools/audio/generate_audio.py
+python xun/tools/audio/check_audio_manifest.py
 ```
 
-`generate_audio.py` 仅用标准库 `wave/math/random/csv/os/array`，按固定随机种子生成，结果可复现。它会重写 manifest 并按实测时长填入 `duration_sec`。`check_audio_manifest.py` 为只读校验，输出 `AUDIO CHECK pass=N fail=M`。
+`generate_audio.py` 仅用标准库 `wave/math/random/csv/hashlib/os/array`，种子由文件名经 MD5 派生固定值，不依赖内置 `hash()`，结果跨进程可复现。写盘前对波形做 tanh 膝点软限幅，峰值归一化到 -1.50 dBFS 以内，无硬削波。它会重写 manifest 并按实测时长填入 `duration_sec`。`check_audio_manifest.py` 为只读校验，输出 `AUDIO CHECK pass=N fail=M`。
 
 ## 5. 需要主线接线的事项（不改 AudioManager，仅列出待新增接口）
 

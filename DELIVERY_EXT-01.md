@@ -4,8 +4,8 @@
 - 外部 Agent 标识（名称或 ID）：ext01-audio
 - 分支：ext/audio-pack
 - 基于的提交：4d0db8d
-- 最终提交：0764a79b07aa1b00c3f4ecfa7f32ab7e222aae9e（短 SHA 0764a79，音频素材交付提交）
-- 是否已 push：是（后续仅有一次 doc-only 提交用于回填本 SHA）
+- 首版交付提交：0764a79b07aa1b00c3f4ecfa7f32ab7e222aae9e（短 SHA 0764a79），其后 d564ea0 为 doc-only 回填 SHA
+- 本轮整改：在 `ext/audio-pack` 本地分支提交，**未 push、未合并**，等待主线总审
 
 ## 0. 实际数量
 
@@ -28,8 +28,8 @@
 | xun/assets/audio/sfx/battle/*.wav | 新增 | 60 条战斗音效 |
 | xun/assets/audio/sfx/ui/*.wav | 新增 | 28 条 UI 音效 |
 | xun/data/numbers/audio_manifest.csv | 新增 | 112 行索引，表头固定，UTF-8，时长实测 |
-| xun/tools/audio/generate_audio.py | 新增 | 标准库程序化合成脚本，无注释 |
-| xun/tools/audio/check_audio_manifest.py | 新增 | 只读 manifest 校验脚本，无注释 |
+| xun/tools/audio/generate_audio.py | 新增 | 标准库程序化合成脚本 |
+| xun/tools/audio/check_audio_manifest.py | 新增 | 只读 manifest 校验脚本 |
 | xun/docs/audio/README.md | 新增 | 素材结构/命名/用途/循环/接线建议 |
 | xun/docs/audio/licenses.md | 新增 | 自制素材来源与授权清单 |
 | DELIVERY_EXT-01.md | 新增 | 本交付说明 |
@@ -41,38 +41,60 @@
 | 验收项 | 结果（通过/未通过/部分） | 证据路径或测试名 |
 | --- | --- | --- |
 | manifest 每行 file 存在、id 唯一、kind/loop/source/license/attribution/used_in 无空缺 | 通过 | `python xun/tools/audio/check_audio_manifest.py` → `AUDIO CHECK pass=112 fail=0` |
-| duration_sec 为实测且 >0，与 WAV 实际时长一致（±0.05s） | 通过 | 校验脚本含 WAV 帧数复核；bgm 32.0–35.3s，ambient 18.0s |
+| duration_sec 为实测且 >0，与 WAV 实际时长一致（±0.05s） | 通过 | 校验脚本含 WAV 帧数复核；bgm 32.000–35.294s，ambient 18.000s |
 | BGM ≥8 / ambient ≥4 / battle ≥30 / ui ≥15 有真实音频 | 通过 | 16 / 8 / 60 / 28，脚本统计 |
 | 有结构音乐片段，非单音哔声 | 通过 | `make_bgm()` 五声音阶旋律+低音线+和声+鼓点；README 第 2 节 |
 | 循环点无爆音 | 通过 | `fade_edges()` 首尾 4–8ms 淡入淡出；BGM/ambient `loop=1` |
 | 非静音、格式可被 Godot 识别 | 通过 | 112 文件均 16-bit PCM/22050Hz/单声道，`bad_format=0`、`near_silent=0` |
+| 峰值留余量、无硬削波 | 通过 | 112 文件峰值 ≤ -1.50 dBFS，满刻度（±32767）削波样本 0；膝点之上用 tanh 软限幅，不做 ±1.0 硬削波 |
+| 生成结果可跨进程复现 | 通过 | 种子由文件名经 MD5 派生（固定），不依赖 Python 内置 `hash()`；不同 `PYTHONHASHSEED` 下多次生成字节一致 |
 | 授权清单完整、无版权风险 | 通过 | `xun/docs/audio/licenses.md`：全部自制，无第三方素材 |
 | 只改允许路径 | 通过 | 未触碰禁止路径；见第 1 节清单 |
 | 总提交体积 ≤80MB | 通过 | 31.00 MB |
 
+### 2.1 实测峰值与余量统计（本轮重生成后）
+
+| 类别 | 数量 | 体积（字节） | 时长区间（秒） | 峰值（dBFS） | 峰值余量 |
+| --- | --- | --- | --- | --- | --- |
+| bgm | 16 | 23,937,438 | 32.000–35.294 | -3.74 | ≥3.74 dB |
+| ambient | 8 | 6,350,752 | 18.000–18.000 | -2.78 | ≥2.78 dB |
+| sfx_battle | 60 | 1,773,248 | 0.140–1.360 | -1.50 | ≥1.50 dB |
+| sfx_ui | 28 | 444,870 | 0.080–0.980 | -4.25 | ≥4.25 dB |
+
+全量 112 文件：格式 `22050 Hz / 16-bit PCM / 单声道`，满刻度样本 0，无近静音文件。
+
 ## 3. 执行的验证命令与结果
 
-- 命令：`cd /tmp/xun_full && python xun/tools/audio/generate_audio.py`
+命令均在仓库根目录（即包含 `xun/` 目录的目录）下执行；脚本按自身路径定位 `xun/`，不依赖固定临时目录。
+
+- 命令：`python xun/tools/audio/generate_audio.py`
 - 结果：`AUDIO GENERATE rows=112 bgm=16 ambient=8 battle=60 ui=28 total_bytes=32506308`
 
-- 命令：`cd /tmp/xun_full && python xun/tools/audio/check_audio_manifest.py`
+- 命令：`python xun/tools/audio/check_audio_manifest.py`
 - 结果：`AUDIO CHECK pass=112 fail=0`
 
-- 命令：Python 遍历 `xun/assets/audio` 校验 WAV 格式与非静音
-- 结果：`files_checked=112 bad_format=0 near_silent=0`
+- 命令：Python 遍历 `xun/assets/audio` 校验 WAV 格式、峰值与非静音
+- 结果：`files_checked=112 bad_format=0 near_silent=0 full_scale_samples=0`；各类峰值见第 2.1 节
 
-- 命令：Python 统计 manifest 各类数量与体积
-- 结果：`counts: {'bgm': 16, 'ambient': 8, 'sfx_battle': 60, 'sfx_ui': 28} total_rows: 112`；`bgm bytes=23937438`、`ambient bytes=6350752`、`sfx_battle bytes=1773248`、`sfx_ui bytes=444870`、`total_bytes=32506308 total_MB=31.00`；`bgm_duration_min=32.000 max=35.294`、`amb_duration_min=18.000 max=18.000`
+- 可复现性：分别以 `PYTHONHASHSEED=0`、`PYTHONHASHSEED=12345`、`PYTHONHASHSEED=777` 启动独立进程重新生成，112 个 WAV 与 `audio_manifest.csv` 的 MD5 全部一致（字节级相同）。
+
+- 体积与时长统计：`bgm bytes=23937438`、`ambient bytes=6350752`、`sfx_battle bytes=1773248`、`sfx_ui bytes=444870`、`total_bytes=32506308 total_MB=31.00`；`bgm_duration_min=32.000 max=35.294`、`amb_duration_min=18.000 max=18.000`。
 
 - 证据路径：`xun/data/numbers/audio_manifest.csv`、`xun/docs/audio/README.md`、`xun/docs/audio/licenses.md`
 
 ## 4. 与计划书或任务卡的偏差 / 未完成项
 
 - 格式偏差：任务卡优先 `.ogg`、也可 `.wav`。Python 标准库无 OGG 编码器，且 MCP 提交工具只支持 UTF-8 文本、无法提交二进制，故四类素材统一用 `.wav`（16-bit PCM/22050Hz/单声道），符合任务卡“也可 .wav”的许可，总体积 31MB 远低于 80MB。
-- 提交方式偏差：任务卡写 `git push origin HEAD:ext/audio-pack`，本包通过 git 命令行提交二进制（MCP 不支持二进制），已在主线记录，属必要偏离。
+- 提交方式偏差：任务卡写 `git push origin HEAD:ext/audio-pack`，本包通过 git 命令行提交二进制（MCP 不支持二进制），属必要偏离；本轮整改提交仅落在本地分支，未 push、未合并。
 - 素材性质：全部为**程序化合成试听版**，非录音/正式配乐成品；有结构、可播放、可循环、非静音，满足首版合入门槛，但不等于最终艺术成品。此项已在 README 标注。
 - 未接入游戏逻辑：按任务卡要求不改 `audio_manager.gd`，接线需求列在 README 第 5 节，由主线完成。
 - 无未完成项；四类数量与 manifest 检查均达标。
+
+### 4.1 本轮整改记录（对应独立复验 P1/P2）
+
+- P1-1 削波：首版 20 个战斗音效在 0 dBFS 满刻度硬削波（重度：`heavy_strike` 9.24%、`boss_down` 6.42%、`execute` 5.61%、`guard_break` 4.88% 样本满刻度）。本轮在 `generate_audio.py` 加入 tanh 膝点软限幅并按 -1.50 dBFS 目标峰值归一化后重生成；重生成后满刻度样本 0，战斗类峰值 -1.50 dBFS。
+- P2 种子不可复现：首版 battle/ui 音效种子取 `hash(文件名) % 100000`，受进程哈希随机化（`PYTHONHASHSEED`）影响，同输入跨进程结果不一致。本轮改为 MD5 摘要派生固定种子，跨进程生成字节一致。
+- P2 交付路径：首版文档生成命令写死 `/tmp/xun_full` 临时路径；本轮改为仓库相对路径命令（见第 3 节），可直接复制执行。
 
 ## 5. 需要主线接线的事项
 

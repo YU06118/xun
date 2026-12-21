@@ -4,10 +4,10 @@
 
 本包 112 个音频文件（16 BGM / 8 ambient / 60 战斗 / 28 UI）**全部为自制程序合成素材**，未使用任何第三方下载素材、商业游戏/影视/流行音频或未经授权的音源。授权口径统一为 `自制免限制`，可在本项目内自由再分发与修改。
 
-- 生成工具/脚本：`xun/tools/audio/generate_audio.py`（Python 3 标准库：`wave` / `math` / `random` / `csv` / `os` / `array`）。
-- 生成方式：确定性算法（固定随机种子），正弦/三角波、五声音阶音符序列、噪声与包络合成；无外部样本文件、无网络下载。
+- 生成工具/脚本：`xun/tools/audio/generate_audio.py`（Python 3 标准库：`wave` / `math` / `random` / `csv` / `hashlib` / `os` / `array`）。
+- 生成方式：确定性算法（MD5 派生固定随机种子，不依赖内置 `hash()`），正弦/三角波、五声音阶音符序列、噪声与包络合成；写盘前 tanh 软限幅到 -1.50 dBFS 以内；无外部样本文件、无网络下载。
 - 逐条索引：`xun/data/numbers/audio_manifest.csv` 中每行的 `source=generated`、`license=自制免限制`、`attribution=自制·ext01-audio`，`file` 指向真实文件，`duration_sec` 为脚本实测值。
-- 复现命令：`cd xun && python tools/audio/generate_audio.py`。
+- 复现命令：在仓库根目录执行 `python xun/tools/audio/generate_audio.py`。
 
 ## 按类别可追溯性
 

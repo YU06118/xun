@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import math
 import os
 import random
@@ -13,13 +14,32 @@ MANIFEST = os.path.join(XUN, "data", "numbers", "audio_manifest.csv")
 HEADER = ["id", "kind", "file", "title", "loop", "duration_sec", "source", "license", "attribution", "used_in", "notes"]
 ROWS = []
 
+# 目标峰值余量：所有 WAV 峰值不高于 -1.5 dBFS（约 0.841 满刻度），留 1.5 dB 以上余量
+PEAK_TARGET_DBFS = -1.5
+PEAK_TARGET = 10 ** (PEAK_TARGET_DBFS / 20.0)
 
-def clamp(v):
-    if v < -1.0:
-        return -1.0
-    if v > 1.0:
-        return 1.0
-    return v
+
+def stable_seed(key):
+    # 用 MD5 摘要派生种子，不依赖 Python 内置 hash()（后者受 PYTHONHASHSEED 随机化影响，跨进程不可复现）
+    return int(hashlib.md5(key.encode("utf-8")).hexdigest()[:8], 16) % 100000
+
+
+def soft_limit(buf):
+    # 软限幅：膝点之上用 tanh 渐变压缩，不做 ±1.0 硬削波；峰值超目标时归一化到目标余量
+    peak = max(abs(v) for v in buf)
+    if peak <= 1e-9 or peak <= PEAK_TARGET:
+        return buf
+    knee = PEAK_TARGET * 0.9
+    out = []
+    for v in buf:
+        if abs(v) > knee:
+            v = knee * math.tanh(v / knee)
+        out.append(v)
+    limited = max(abs(v) for v in out)
+    if limited > 1e-9:
+        scale = PEAK_TARGET / limited
+        out = [v * scale for v in out]
+    return out
 
 
 def blank(dur):
@@ -39,7 +59,11 @@ def write_wav(path, buf):
     folder = os.path.dirname(path)
     if folder and not os.path.isdir(folder):
         os.makedirs(folder)
-    pcm = array("h", (int(clamp(v) * 32767.0) for v in buf))
+    buf = soft_limit(buf)
+    peak = max(abs(v) for v in buf)
+    if peak >= 0.999:
+        raise RuntimeError("audio peak over ceiling: %.4f" % peak)
+    pcm = array("h", (int(max(-1.0, min(1.0, v)) * 32767.0) for v in buf))
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -454,17 +478,17 @@ def main():
         dur = write_wav(os.path.join(XUN, rel.replace("/", os.sep)), buf)
         emit("amb_%s" % spec[0], "ambient", rel, spec[1], 1, dur, spec[3], "程序化环境底噪·可循环")
     for spec in BATTLE_SPECS:
-        buf = render(spec[2], seed=abs(hash(spec[0])) % 100000)
+        buf = render(spec[2], seed=stable_seed(spec[0]))
         rel = "assets/audio/sfx/battle/%s.wav" % spec[0]
         dur = write_wav(os.path.join(XUN, rel.replace("/", os.sep)), buf)
         emit("sfx_battle_%s" % spec[0], "sfx_battle", rel, spec[1], 0, dur, spec[3], "程序化短音效·试听版")
     for spec in UI_SPECS:
-        buf = render(spec[2], seed=abs(hash(spec[0])) % 100000)
+        buf = render(spec[2], seed=stable_seed(spec[0]))
         rel = "assets/audio/sfx/ui/%s.wav" % spec[0]
         dur = write_wav(os.path.join(XUN, rel.replace("/", os.sep)), buf)
         emit("sfx_ui_%s" % spec[0], "sfx_ui", rel, spec[1], 0, dur, spec[3], "程序化短音效·试听版")
     with open(MANIFEST, "w", encoding="utf-8", newline="") as f:
-        writer = csv.writer(f)
+        writer = csv.writer(f, lineterminator="\n")
         writer.writerow(HEADER)
         writer.writerows(ROWS)
     counts = {}

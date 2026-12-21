@@ -3,9 +3,9 @@
 - 任务编号 / 名称：EXT-04 · Steam 商店文案、成就文案与 M8 QA 矩阵
 - 外部 Agent 标识（名称或 ID）：ext04-release-qa
 - 分支：ext/release-copy-qa
-- 基于的提交：4d0db8d（任务卡给定基线；本环境禁用 git 命令行，未本地执行 rev-parse，以任务卡口径为准）
-- 最终提交：以 GitHub MCP `create_or_update_file` 实际返回的 commit sha 为准（本环境禁用 git 命令行，无法本地 rev-parse）
-- 是否已 push：分支已存在，通过 GitHub MCP 直接写入 `ext/release-copy-qa`（未使用 git push）
+- 基于的提交：4d0db8d（任务卡给定基线，亦为分支起点，已本地 rev-parse 确认）
+- 最终提交：1f20c1312aa88d1247be55d3bbda1a2b25edd3c9（git commit 已本地执行并 push）
+- 是否已 push：是，已 git push 到 `ext/release-copy-qa`（MCP 写权限 403 阻断后经 team-lead 授权改用 git）
 
 ## 1. 交付文件清单
 
@@ -72,7 +72,7 @@ RESULT achievements=42 pass=True qa>=80 pass=True p0>=25 pass=True
 - 隐藏成就：计划书未逐条标注隐藏状态，默认"否"，仅 26/27/42 标"建议隐藏，待主线核对"。
 - 胶囊图尺寸：业界常见规格草案，已逐项标注"以 Steamworks 官方为准、上传前复核"，非官方承诺。
 - 日文文案：按任务卡为精简版并标注待补全，非完整本地化。
-- 生成器械：本环境禁用 git 命令行，无法本地 `rev-parse` 与 `git diff --name-only`；改用 GitHub MCP 直接写入目标分支，写入范围严格限于任务卡允许路径。
+- 生成器械：GitHub MCP `create_or_update_file`/`push_files` 均返回 403（集成 token 无 contents 写权限），经 team-lead 授权改用 git clone/commit/push；`git diff --name-only 4d0db8d...HEAD` 仅 7 个允许路径文件。
 - E1–E6 与多数 M4/M5/M6/M7/M8 用例当前工程未实装，状态均标"待测（待主线实装核对）"，未写"已通过"。
 
 ## 5. 需要主线接线的事项

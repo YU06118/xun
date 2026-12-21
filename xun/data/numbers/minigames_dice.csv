@@ -1,0 +1,6 @@
+npc_id,display_name,dice_count,starting_coins,bet_coins,prefers_wild,taunt_lines
+npc_wine_clerk,酒肆掌柜,5,120,10,0,这杯酒你敢喝|再来一坛
+npc_boatman,渡口船夫,5,90,8,1,江上风大|手别抖
+npc_old_fisher,老渔翁,5,100,12,0,鱼我是懂的|骰子也懂
+npc_gambler,赌坊常客,5,150,20,1,押大押小|敢不敢跟
+npc_taoist,云游道人,5,110,15,0,天机不可泄露|贫道让你三招

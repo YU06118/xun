@@ -4,8 +4,8 @@
 - 外部 Agent 标识（名称或 ID，可自行填写）：ext03-minigames
 - 分支：ext/minigames
 - 基于的提交：4d0db8d（任务卡给定基线；docs/ext-handoff 解析 SHA 4d0db8dd22a18036a9c6a8bede9e9126991e7bf3）
-- 最终提交：未通过 GitHub MCP 直接取得提交 SHA（写入工具不返回 commit SHA）；分支 ext/minigames 的实际 HEAD 以 GitHub 为准，不虚构
-- 是否已 push：**否（阻塞）**。GitHub MCP `create_or_update_file` 对 `ext/minigames` 写入返回 `403 Resource not accessible by integration`（读操作 `get_file_contents` / `get_me` 正常，认证用户为 YU06118）；`list_branches` 一度返回 401，连接器状态为 `connecting`，重连在本轮已被请求过且工具拒绝重复请求。全部文件已完整暂存于本地 `ext03_stage/`，待授权恢复后按同一路径清单提交。未使用 git 命令行。
+- 最终提交：主体提交 `3d40dec`（`feat(ext-03): fishing farming liar_dice logic + tests`）；本说明状态更新提交见分支 `ext/minigames` 的 HEAD
+- 是否已 push：是。主体提交 `3d40dec` 已 push 到 `ext/minigames`（`4d0db8d..3d40dec`）。过程说明：GitHub MCP `create_or_update_file` 写入返回 `403 Resource not accessible by integration`（读操作正常、认证用户 YU06118），经 team-lead 解除「只用 MCP」限制后改用 git 提交成功；git 命令按 team-lead 要求带 `env -u HTTPS_PROXY -u HTTP_PROXY -u https_proxy -u http_proxy` 前缀与 `-c http.version=HTTP/1.1`。
 
 ## 1. 交付文件清单
 
@@ -84,7 +84,7 @@ godot --headless --path xun --script res://tests/test_ext_minigames_dice.gd
 - 大话骰 NPC 自动喊骰/质疑 AI 未实现：任务卡只要求校验与结算接口，出价由上层驱动。
 - 借款利息采用「每次借款记 1 坛酒」的简化计数；还款周期与具体酒种由主线定义。
 - 最终提交 SHA 未通过 MCP 取得（工具不返回），未虚构。
-- 远程提交被 GitHub MCP 的 403 权限错误阻塞，尚未落到 `ext/minigames` 分支；这是当前最主要的未完成项。
+- GitHub MCP 写入权限 403 属集成 token 缺写权限（team-lead 确认全局问题），已改用 git 提交成功，不视为交付偏差。
 
 ## 5. 需要主线接线的事项
 

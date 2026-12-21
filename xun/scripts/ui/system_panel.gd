@@ -503,14 +503,6 @@ func _build_attr_tab() -> void:
 		["速度", _fmt_raw(spd_raw)],
 		["暴击", _fmt_percent(crit_raw, true)],
 		["闪避", _fmt_percent(dodge_raw, true)],
-		["破甲", _fmt_raw(attrs.get("破甲", 0))],
-		["韧性", _fmt_raw(attrs.get("韧性", 0))],
-		["吸血", _fmt_raw(attrs.get("吸血", 0))],
-		["霸体", _fmt_raw(attrs.get("霸体", 0))],
-		["酒量", _fmt_raw(attrs.get("酒量", 0))],
-		["悟性", _fmt_raw(attrs.get("悟性", 0))],
-		["气运", _fmt_raw(attrs.get("气运", 0))],
-		["魅力", _fmt_raw(attrs.get("魅力", 0))],
 		["可用属性点", _fmt_raw(points_raw)],
 		["浮生钱", _fmt_raw(money_raw)],
 		["系统好感", affinity_tier],
@@ -545,6 +537,9 @@ func _build_attr_tab() -> void:
 			_pair_label(base_grid, str(base_pairs[i + 1][0]), str(base_pairs[i + 1][1]))
 		else:
 			_pair_label(base_grid, "", "")
+
+	# 属性加点：七项基础可加点（真实按钮），四项进阶 + 四项特色只读（M4-2 表41）
+	_build_attr_allocation(gs, int(points_raw))
 
 	# 醉意档位与加成
 	_section_title("醉意 · 当前档位", Color("#D0A070"))
@@ -596,6 +591,192 @@ func _build_attr_tab() -> void:
 			var chip_l := UiTheme.make_label(ab_name, 20, UiTheme.MOON)
 			chip.add_child(chip_l)
 			flow.add_child(chip)
+
+
+# ============================================================ M4-2 属性加点区
+
+## 属性加点区：可用点 / 洗尘丹计数 + 七项基础加点按钮 + 进阶/特色只读行；洗点与调试授予按钮。
+func _build_attr_allocation(gs: Node, free_points: int) -> void:
+	var st: StatsSystem = gs.stats_system if gs != null else null
+	var dan_count: int = gs.consumable_count("xichen_dan") if gs != null else 0
+
+	_section_title("属性加点", UiTheme.GOLD)
+	var card := _card(Color(UiTheme.GOLD, 0.35), Color(0.04, 0.04, 0.038, 0.66))
+
+	# 头部：可用点 · 洗尘丹 · 洗点 / 调试授予
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	card.add_child(head)
+	var free_l := UiTheme.make_label("%s：%d" % [DataTables.t("attr.free_points", "可用属性点"), free_points], 21, UiTheme.MOON)
+	head.add_child(free_l)
+	var dan_l := UiTheme.make_label("洗尘丹 ×%d" % dan_count, 19, UiTheme.MIST)
+	head.add_child(dan_l)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sp)
+	var wash_btn := UiTheme.make_button(DataTables.t("attr.wash", "洗点（洗尘丹）"), 18)
+	wash_btn.name = "WashButton"
+	wash_btn.custom_minimum_size = Vector2(196, 40)
+	wash_btn.disabled = (st == null) or st.allocated_total(gs) <= 0
+	wash_btn.pressed.connect(_on_wash_pressed)
+	head.add_child(wash_btn)
+	var give_btn := UiTheme.make_button(DataTables.t("attr.give_dan", "授予洗尘丹（调试）"), 17)
+	give_btn.name = "GiveDanButton"
+	give_btn.custom_minimum_size = Vector2(190, 40)
+	give_btn.pressed.connect(_on_give_dan_pressed)
+	head.add_child(give_btn)
+
+	if st == null:
+		_body_label("（属性规则表未加载）", 19, UiTheme.MIST)
+		return
+
+	var defs: Dictionary = st.attr_defs()
+	var base_names: Array[String] = st.allocatable_names()
+	var adv_names: Array[String] = []
+	var special_names: Array[String] = []
+	for cn in defs:
+		if st.is_allocatable(cn):
+			continue
+		if str(defs[cn].get("category", "")) == "adv":
+			adv_names.append(cn)
+		else:
+			special_names.append(cn)
+
+	var base_lbl := UiTheme.make_label(DataTables.t("attr.group_base", "基础属性"), 18, UiTheme.GOLD_BRIGHT)
+	card.add_child(base_lbl)
+	for cn in base_names:
+		card.add_child(_build_attr_row(gs, st, cn, free_points, true))
+
+	var adv_lbl := UiTheme.make_label(DataTables.t("attr.group_adv", "进阶属性"), 18, UiTheme.TEAL)
+	card.add_child(adv_lbl)
+	for cn in adv_names:
+		card.add_child(_build_attr_row(gs, st, cn, free_points, false))
+
+	var special_lbl := UiTheme.make_label(DataTables.t("attr.group_special", "特色属性"), 18, UiTheme.MIST)
+	card.add_child(special_lbl)
+	for cn in special_names:
+		card.add_child(_build_attr_row(gs, st, cn, free_points, false))
+
+
+func _build_attr_row(gs: Node, st: StatsSystem, cn: String, free_points: int, allocatable: bool) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var name_l := UiTheme.make_label(cn, 20, UiTheme.MOON)
+	name_l.custom_minimum_size = Vector2(96, 0)
+	row.add_child(name_l)
+
+	var row_def: Dictionary = st.attr_row(cn)
+	var per: float = st.attr_per_point(cn)
+	var cap: float = st.attr_cap(cn)
+	var unit := str(row_def.get("unit", "point"))
+	var points: int = int(gs.attrs.get(cn, 0)) if gs != null else 0
+	var info: String
+	if allocatable:
+		info = "当前 %s　每点 %s　加点 %d / %s" % [
+			_attr_current_text(gs, cn, unit), _fmt_per_point(per, unit), points, _fmt_cap(cap, unit)]
+	else:
+		info = "当前 %s　每点 %s　上限 %s" % [
+			_attr_current_text(gs, cn, unit), _fmt_per_point(per, unit), _fmt_cap(cap, unit)]
+	var info_l := UiTheme.make_label(info, 19, Color(UiTheme.MIST, 0.9))
+	info_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(info_l)
+
+	if allocatable:
+		var max_p: int = st.max_points(cn)
+		var btn := UiTheme.make_button("+1", 18)
+		btn.name = "Alloc_%s" % str(row_def.get("attr_id", cn))
+		btn.custom_minimum_size = Vector2(72, 38)
+		btn.disabled = free_points <= 0 or points >= max_p
+		btn.pressed.connect(_on_allocate_pressed.bind(cn))
+		row.add_child(btn)
+	return row
+
+
+func _attr_current_text(gs: Node, cn: String, unit: String) -> String:
+	match cn:
+		"生命": return _fmt_raw(gs.max_hp)
+		"灵力": return _fmt_raw(gs.max_mp)
+		"攻击": return _fmt_raw(gs.attack)
+		"防御": return _fmt_raw(gs.defense)
+		"速度": return _fmt_raw(gs.speed)
+		"暴击": return _fmt_percent(gs.crit_rate, true)
+		"闪避": return _fmt_percent(gs.dodge_rate, true)
+		_:
+			var v: float = gs.stats_system.derived_value(gs, cn)
+			return _fmt_percent(v, unit == "ratio")
+
+
+func _fmt_per_point(per: float, unit: String) -> String:
+	if unit == "ratio":
+		return "+%s%%" % _fmt_raw(per * 100.0)
+	if unit == "layer":
+		return "+%s 层" % _fmt_raw(per)
+	return "+%s" % _fmt_raw(per)
+
+
+func _fmt_cap(cap: float, unit: String) -> String:
+	if unit == "ratio":
+		return "%s%%" % _fmt_raw(cap * 100.0)
+	if unit == "layer":
+		return "%s 层" % _fmt_raw(cap)
+	# point 属性 999999 为表内「不限」占位，不把大数字甩到界面上
+	if cap >= 999999.0:
+		return "不限"
+	return _fmt_raw(cap)
+
+
+func _on_allocate_pressed(cn: String) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null or gs.stats_system == null:
+		return
+	var res: Dictionary = gs.stats_system.allocate(gs, cn, 1)
+	if bool(res.get("ok", false)):
+		UiTheme.play_click(self)
+		_dirty = false
+		_rebuild(false)
+	else:
+		_toast(_attr_reason_text(str(res.get("reason", ""))))
+
+
+func _on_wash_pressed() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null or gs.stats_system == null:
+		return
+	var res: Dictionary = gs.stats_system.wash(gs)
+	if bool(res.get("ok", false)):
+		UiTheme.play_click(self)
+		_toast(DataTables.t("attr.wash_ok", "洗点完成，属性点已全额返还"))
+		_dirty = false
+		_rebuild(false)
+	else:
+		_toast(_attr_reason_text(str(res.get("reason", ""))))
+
+
+func _on_give_dan_pressed() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	gs.add_consumable("xichen_dan", 1)
+	UiTheme.play_click(self)
+	_dirty = false
+	_rebuild(false)
+
+
+func _attr_reason_text(reason: String) -> String:
+	match reason:
+		"not_enough": return DataTables.t("attr.alloc_not_enough", "可用属性点不足")
+		"over_cap": return DataTables.t("attr.alloc_over_cap", "已达该项上限")
+		"not_allocatable", "attr_unknown": return DataTables.t("attr.alloc_not_allocatable", "该项不可加点")
+		"no_item": return DataTables.t("attr.wash_no_item", "没有洗尘丹，无法洗点")
+		"no_points": return DataTables.t("attr.wash_no_points", "尚未加点，无需洗点")
+		_: return "操作未生效"
+
+
+func _toast(text: String) -> void:
+	var hud := get_node_or_null("/root/Hud")
+	if hud != null and hud.has_method("show_toast"):
+		hud.call("show_toast", text, 2.5)
 
 
 ## 属性页醉意档位刻度条（五段色带 + 游标）。

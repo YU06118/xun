@@ -600,6 +600,8 @@ func reset() -> void:
 	defense = 40.0
 	speed = 220.0
 	crit_rate = 0.05
+	crit_dmg = 2.5
+	dodge_rate = 0.0
 	intox = 0.0
 	poison_stacks = 0
 	in_battle = false
@@ -607,6 +609,19 @@ func reset() -> void:
 	flags = {}
 	wines = {"zhuojiu": 3, "qingmeiniang": 2, "gaoliangshao": 2, "shaodaozi": 1}
 	wine_slots = ["zhuojiu", "qingmeiniang", "gaoliangshao", "shaodaozi"]
+	# M4-1/M4-2：新游戏重置等级、境界、经验、属性点与加点；读档不经过这里，不会重复发点
+	level = 1
+	exp = 0
+	realm = "一酌"
+	attr_points = 10
+	attrs = {}
+	consumables = {}
+	_sync_level = 1
+	_reconcile_attrs()
+	if realm_system != null:
+		realm_system.refresh_base_stats(self)
+	if stats_system != null:
+		stats_system.recalc(self)
 
 
 func set_flag(k: String, v: Variant) -> void:

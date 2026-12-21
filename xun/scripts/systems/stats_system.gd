@@ -281,6 +281,30 @@ func panel_summary(gs: Node) -> Dictionary:
 	return out
 
 
+# ---- 后续模块复用口径（M4-4 悟性突破 / M4-5 灵力·暴击 / M4-7 减伤·暴伤上限）----
+
+## 悟性·突破成功率加成：加点 × 每点 0.2%，夹到 +20%（表41 悟性行）。M4-4 突破判定取本值。
+func insight_breakthrough_bonus(gs: Node) -> float:
+	return clampf(float(_points(gs, "悟性")) * attr_per_point("悟性"), 0.0, attr_cap("悟性"))
+
+
+## 暴伤上限：基础 250%，封顶 400%（§6.7 行868）。本模块只给封顶口径，M4-7 伤害结算复用；
+## 装备/天赋对暴伤上限的加成未接入，故返回封顶值。
+func crit_damage_cap() -> float:
+	return rule("crit_dmg_cap", 4.0)
+
+
+## 进阶/特色属性换算值（比率夹到上限；层数/点数原样返回）。基础属性走 gs 最终字段。
+func derived_value(gs: Node, cn: String) -> float:
+	var row := attr_row(cn)
+	if row.is_empty():
+		return 0.0
+	var v := float(_points(gs, cn)) * attr_per_point(cn)
+	if str(row.get("unit", "point")) == "ratio":
+		return clampf(v, 0.0, attr_cap(cn))
+	return v
+
+
 func _points(gs: Node, cn: String) -> int:
 	return int(_num(gs.attrs.get(cn, 0), 0.0))
 

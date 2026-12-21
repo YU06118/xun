@@ -106,3 +106,22 @@ talent.reason_locked,天赋已确认锁定，只能用忘忧散更换
 talent.reason_not_full,未选满 3 个，无法确认
 talent.confirm,确认天赋
 talent.confirmed,已锁定 · 忘忧散一次换一
+attr.breakthrough_title,大境界突破
+attr.breakthrough_btn,突破
+attr.breakthrough_confirm,确认突破
+attr.breakthrough_success,突破成功，已入「{realm}」
+attr.breakthrough_failed,突破失败，材料已耗，需再经历一场战斗
+attr.breakthrough_no_material,材料不足
+attr.breakthrough_on_cooldown,冷却中，需再经历一场战斗
+attr.breakthrough_max_realm,已至终境，无可突破
+attr.breakthrough_not_ready,未满级，需达到 Lv.{level}
+attr.breakthrough_quest_not_ready,突破任务尚未就绪
+attr.breakthrough_rate,成功率 {rate}%
+attr.breakthrough_rate_first,天机必成
+attr.breakthrough_rate_insight,悟性 +{bonus}%
+attr.breakthrough_materials,突破材料
+attr.breakthrough_missing_note,材料清单未定稿，默认不校验材料
+attr.breakthrough_target,目标境界
+attr.breakthrough_confirm_title,确认突破
+attr.breakthrough_confirm_materials,本次消耗材料
+attr.breakthrough_held,持有 {held}/{need}

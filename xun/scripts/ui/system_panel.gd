@@ -85,6 +85,12 @@ var _replace_pick: String = ""
 var _talent_status: String = ""
 ## M4-3：上一次结果是否成功（成功金 / 失败红）
 var _talent_status_ok: bool = false
+## M4-4：突破提交结果提示（成功金 / 失败红）
+var _breakthrough_status: String = ""
+var _breakthrough_status_ok: bool = false
+## M4-4：突破确认弹窗节点与闸门回执缓存
+var _breakthrough_overlay: Control = null
+var _breakthrough_ready_info: Dictionary = {}
 
 
 func _ready() -> void:
@@ -267,6 +273,7 @@ func close() -> void:
 		return
 	_is_open = false
 	visible = false
+	_close_breakthrough_confirm()
 	closed.emit()
 
 
@@ -523,6 +530,9 @@ func _build_attr_tab() -> void:
 		else:
 			_pair_label(grid, "", "")
 
+	# M4-4：大境界突破区块（条件闸门 / 成功率 / 材料 / 按钮态）
+	_build_breakthrough_card(gs)
+
 	# 基准三围（按等级/境界，未叠加自由属性点；生命/灵力/攻击/防御/速度/暴击/闪避）
 	_section_title("基准三围 · 按等级", UiTheme.TEAL)
 	var base_card := _card(Color(UiTheme.GOLD, 0.30), Color(0.04, 0.04, 0.038, 0.66))
@@ -600,6 +610,270 @@ func _build_attr_tab() -> void:
 			var chip_l := UiTheme.make_label(ab_name, 20, UiTheme.MOON)
 			chip.add_child(chip_l)
 			flow.add_child(chip)
+
+
+# ============================================================ M4-4 大境界突破区
+
+## 突破区块：当前境 → 目标境、成功率（含悟性加成）、材料需求 vs 持有量、按钮态与拒绝原因。
+## 展示信息直接读境界行 / 材料映射 / 成功率，不依赖闸门回执（闸门拒绝时仍展示目标境、成功率与材料）；
+## 按钮态复用既有漆器金框主题，不出现默认灰黑控件。
+func _build_breakthrough_card(gs: Node) -> void:
+	var ready: Dictionary = {}
+	if gs != null:
+		ready = gs.breakthrough_ready()
+	var reason: String = str(ready.get("reason", "not_ready"))
+	var can_ok: bool = bool(ready.get("ok", false))
+	var realm_text: String = str(gs.realm) if gs != null else "—"
+
+	# 展示用数据：境界行 / 目标境 / 材料映射 / 成功率（与闸门回执解耦）
+	var row: Dictionary = {}
+	var next_realm: String = ""
+	var req: Dictionary = {}
+	var rate: float = 0.0
+	if gs != null:
+		row = gs.realm_system.realm_row(realm_text)
+		if not row.is_empty():
+			next_realm = str(row.get("break_to", ""))
+			req = gs.realm_system.breakthrough_materials(gs)
+			rate = gs.realm_system.breakthrough_success_rate(gs)
+
+	_section_title(DataTables.t("attr.breakthrough_title", "大境界突破"), UiTheme.GOLD)
+	var card := _card(Color(UiTheme.GOLD, 0.38), Color(0.045, 0.043, 0.040, 0.70))
+
+	if reason == "no_next_realm" or (next_realm == "" and row.is_empty()):
+		var end_l := UiTheme.make_label(DataTables.t("attr.breakthrough_max_realm", "已至终境，无可突破"), 20, UiTheme.MIST)
+		end_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(end_l)
+		return
+
+	# 当前境 → 目标境
+	var route := HBoxContainer.new()
+	route.add_theme_constant_override("separation", 12)
+	card.add_child(route)
+	var from_l := UiTheme.make_label(realm_text, 22, UiTheme.MOON)
+	from_l.add_theme_font_override("font", UiTheme.font_bold())
+	route.add_child(from_l)
+	var arrow_l := UiTheme.make_label("→", 22, UiTheme.GOLD_BRIGHT)
+	route.add_child(arrow_l)
+	var to_l := UiTheme.make_label(next_realm, 22, UiTheme.GOLD_BRIGHT)
+	to_l.add_theme_font_override("font", UiTheme.font_bold())
+	route.add_child(to_l)
+
+	# 成功率：首次教学突破「天机必成」；其余显示百分比 + 悟性加成
+	var rate_text: String
+	if realm_text == "一酌":
+		rate_text = DataTables.t("attr.breakthrough_rate_first", "天机必成")
+	else:
+		var bonus: float = 0.0
+		if gs != null and gs.stats_system != null:
+			bonus = gs.stats_system.insight_breakthrough_bonus(gs)
+		if bonus > 0.0001:
+			rate_text = DataTables.t("attr.breakthrough_rate", "成功率 {rate}%").replace("{rate}", str(int(round(rate * 100.0))))
+			rate_text += "（" + DataTables.t("attr.breakthrough_rate_insight", "悟性 +{bonus}%")\
+				.replace("{bonus}", str(int(round(bonus * 100.0)))) + "）"
+		else:
+			rate_text = DataTables.t("attr.breakthrough_rate", "成功率 {rate}%").replace("{rate}", str(int(round(rate * 100.0))))
+	var rate_l := UiTheme.make_label(rate_text, 21, UiTheme.MOON)
+	rate_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(rate_l)
+
+	# 材料需求 vs 持有量；不足项标语义色；映射缺省提示兜底说明
+	if req.is_empty():
+		var miss_l := UiTheme.make_label(DataTables.t("attr.breakthrough_missing_note", "材料清单未定稿，默认不校验材料"), 18, UiTheme.MIST)
+		miss_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(miss_l)
+	else:
+		var mat_head := UiTheme.make_label(DataTables.t("attr.breakthrough_materials", "突破材料"), 18, UiTheme.MIST)
+		card.add_child(mat_head)
+		for mat_id in req:
+			var need: int = int(req[mat_id])
+			var held: int = gs.material_count(str(mat_id)) if gs != null else 0
+			var name := _material_name(str(mat_id))
+			var held_text: String = DataTables.t("attr.breakthrough_held", "持有 {held}/{need}")\
+				.replace("{held}", str(held)).replace("{need}", str(need))
+			var mat_l := UiTheme.make_label("· %s　%s" % [name, held_text], 19,
+				WARN_COLOR if held < need else Color(UiTheme.MOON, 0.92))
+			mat_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(mat_l)
+
+	# 操作行：可突破 → 可用；拒绝态禁用并写明原因（原因独占一行，避免挤压成竖排）
+	var op_row := HBoxContainer.new()
+	op_row.add_theme_constant_override("separation", 14)
+	card.add_child(op_row)
+	var btn_text := DataTables.t("attr.breakthrough_btn", "突破")
+	var btn := UiTheme.make_button(btn_text, 18)
+	btn.name = "BreakthroughBtn"
+	btn.custom_minimum_size = Vector2(176, 40)
+	btn.disabled = not can_ok
+	btn.pressed.connect(_on_breakthrough_pressed)
+	op_row.add_child(btn)
+
+	var reason_l := ""
+	if not can_ok:
+		match reason:
+			"not_ready":
+				var cap: int = gs.realm_level_cap() if gs != null else 0
+				reason_l = DataTables.t("attr.breakthrough_not_ready", "未满级，需达到 Lv.{level}").replace("{level}", str(cap))
+			"no_materials":
+				reason_l = DataTables.t("attr.breakthrough_no_material", "材料不足")
+			"on_cooldown":
+				reason_l = DataTables.t("attr.breakthrough_on_cooldown", "冷却中，需再经历一场战斗")
+			"quest_not_ready":
+				reason_l = DataTables.t("attr.breakthrough_quest_not_ready", "突破任务尚未就绪")
+			_:
+				reason_l = "操作未生效"
+	if reason_l != "":
+		var rl := UiTheme.make_label(reason_l, 18, WARN_COLOR if reason != "on_cooldown" else Color("#D9BE86"))
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_child(rl)
+
+	# 最近一次突破结果反馈（成功金 / 失败红）
+	if _breakthrough_status != "":
+		var st_color: Color = UiTheme.GOLD_BRIGHT if _breakthrough_status_ok else WARN_COLOR
+		var st := UiTheme.make_label(_breakthrough_status, 19, st_color)
+		st.name = "BreakthroughStatusLabel"
+		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_child(st)
+
+
+## 材料名查 loot.csv；未命中回落材料 id。
+func _material_name(id: String) -> String:
+	var dt := get_node_or_null("/root/DataTables")
+	if dt != null:
+		for row in dt.get_table("loot"):
+			if str(row.get("id", "")) == id:
+				return str(row.get("name", id))
+	return id
+
+
+func _on_breakthrough_pressed() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	var ready: Dictionary = gs.breakthrough_ready()
+	if not bool(ready.get("ok", false)):
+		_toast(_breakthrough_reason_text(str(ready.get("reason", ""))))
+		return
+	UiTheme.play_click(self)
+	_open_breakthrough_confirm(ready)
+
+
+## 确认弹窗：金框卡片 + 本次消耗材料与成功率复述；取消不扣材料。
+func _open_breakthrough_confirm(ready: Dictionary) -> void:
+	_close_breakthrough_confirm()
+	_breakthrough_ready_info = ready
+	var overlay := Control.new()
+	overlay.name = "BreakthroughConfirmOverlay"
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(overlay)
+	_breakthrough_overlay = overlay
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.025, 0.026, 0.72)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(dim)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 420)
+	margin.add_theme_constant_override("margin_right", 420)
+	margin.add_theme_constant_override("margin_top", 260)
+	margin.add_theme_constant_override("margin_bottom", 260)
+	overlay.add_child(margin)
+
+	var panel := UiTheme.make_decor_panel_container(Color(0.062, 0.058, 0.055, 0.97), Color(UiTheme.GOLD, 0.86), 26, 20)
+	margin.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	panel.add_child(v)
+
+	var title := UiTheme.make_title_label(DataTables.t("attr.breakthrough_confirm_title", "确认突破"), 30, UiTheme.GOLD_BRIGHT)
+	v.add_child(title)
+
+	var next_realm := str(ready.get("next_realm", ""))
+	var rate: float = float(ready.get("success_rate", 0.0))
+	var realm_text: String = str(get_node_or_null("/root/GameState").realm) if get_node_or_null("/root/GameState") != null else ""
+	var route_l := UiTheme.make_label("%s → %s" % [realm_text, next_realm], 22, UiTheme.MOON)
+	v.add_child(route_l)
+	var first: bool = realm_text == "一酌"
+	var rate_line: String = DataTables.t("attr.breakthrough_rate_first", "天机必成") if first \
+		else DataTables.t("attr.breakthrough_rate", "成功率 {rate}%").replace("{rate}", str(int(round(rate * 100.0))))
+	var rate_l := UiTheme.make_label(rate_line, 20, UiTheme.MOON)
+	v.add_child(rate_l)
+
+	var req: Dictionary = ready.get("materials_required", {})
+	if not req.is_empty():
+		var mat_head := UiTheme.make_label(DataTables.t("attr.breakthrough_confirm_materials", "本次消耗材料"), 18, UiTheme.MIST)
+		v.add_child(mat_head)
+		for mat_id in req:
+			var name := _material_name(str(mat_id))
+			var n: int = int(req[mat_id])
+			var mat_l := UiTheme.make_label("· %s ×%d" % [name, n], 19, Color(UiTheme.MOON, 0.92))
+			v.add_child(mat_l)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 16)
+	v.add_child(btn_row)
+	var confirm_btn := UiTheme.make_accent_button(DataTables.t("attr.breakthrough_confirm", "确认突破"), 20)
+	confirm_btn.name = "BreakthroughConfirmBtn"
+	confirm_btn.custom_minimum_size = Vector2(180, 44)
+	confirm_btn.pressed.connect(_on_breakthrough_confirm)
+	btn_row.add_child(confirm_btn)
+	var cancel_btn := UiTheme.make_button(DataTables.t("common.cancel", "取消"), 18)
+	cancel_btn.name = "BreakthroughCancelBtn"
+	cancel_btn.custom_minimum_size = Vector2(140, 44)
+	cancel_btn.pressed.connect(_close_breakthrough_confirm)
+	btn_row.add_child(cancel_btn)
+
+
+func _close_breakthrough_confirm() -> void:
+	if _breakthrough_overlay != null and is_instance_valid(_breakthrough_overlay):
+		_breakthrough_overlay.queue_free()
+	_breakthrough_overlay = null
+	_breakthrough_ready_info = {}
+
+
+## 提交突破（确认弹窗与探针注入随机值共用）；roll ≥ 0 时确定性复现成功 / 失败两路。
+## 成功落新境；失败扣材料并置冷却；回执写回面板状态反馈（成功金 / 失败红）。
+func submit_breakthrough(roll: float = -1.0) -> Dictionary:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return {}
+	_close_breakthrough_confirm()
+	var res: Dictionary = gs.attempt_breakthrough(null, roll)
+	if bool(res.get("ok", false)):
+		_breakthrough_status = DataTables.t("attr.breakthrough_success", "突破成功，已入「{realm}」")\
+			.replace("{realm}", str(res.get("realm", "")))
+		_breakthrough_status_ok = true
+	else:
+		_breakthrough_status = DataTables.t("attr.breakthrough_failed", "突破失败，材料已耗，需再经历一场战斗")
+		_breakthrough_status_ok = false
+	_toast(_breakthrough_status)
+	_dirty = false
+	_rebuild(false)
+	return res
+
+
+func _on_breakthrough_confirm() -> void:
+	submit_breakthrough(-1.0)
+
+
+## 清除上一次突破反馈（战斗结算解除冷却后调用，避免旧失败文案残留）
+func clear_breakthrough_status() -> void:
+	_breakthrough_status = ""
+	_breakthrough_status_ok = false
+
+
+func _breakthrough_reason_text(reason: String) -> String:	match reason:
+		"no_next_realm": return DataTables.t("attr.breakthrough_max_realm", "已至终境，无可突破")
+		"no_materials": return DataTables.t("attr.breakthrough_no_material", "材料不足")
+		"on_cooldown": return DataTables.t("attr.breakthrough_on_cooldown", "冷却中，需再经历一场战斗")
+		"quest_not_ready": return DataTables.t("attr.breakthrough_quest_not_ready", "突破任务尚未就绪")
+		"not_ready": return DataTables.t("attr.breakthrough_not_ready", "未满级")
+		_: return "操作未生效"
 
 
 # ============================================================ M4-2 属性加点区

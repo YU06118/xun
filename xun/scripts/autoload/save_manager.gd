@@ -1,93 +1,208 @@
+## SaveManager 自动加载（v1.3 规则基线口径）
+## 6 个槽位：自动槽 0 + 手动槽 1–5，JSON 读写 user://saves/slot_<n>.json。
+## 单层 GameState 序列化：信封 {version:2, state:{...}}；旧 v1.10 存档首版拒绝（不崩、不静默覆盖）。
+## 读写失败返回 false / 空字典，不抛异常。
+
 extends Node
-## SaveManager：5 槽手动 + 1 槽自动存档（设计书 7.7 / 10.2 / 12.4）
-## 存档写入 user://saves/，单文件 JSON。
 
 signal save_completed(slot: String)
 signal load_completed(slot: String)
 
-const SAVE_DIR := "user://saves"
+const SLOT_AUTO: int = 0
+const SLOT_MIN: int = 1
+const SLOT_MAX: int = 5
+const SAVE_DIR: String = "user://saves"
+const SAVE_VERSION: int = 2
+## 旧版存档版本号（v1.10 口径），用于识别并拒绝
+const LEGACY_VERSION: int = 1
+
+# 旧 Demo 字符串槽位名 → 整数槽位
+const _SLOT_BY_NAME: Dictionary = {
+	"auto": 0,
+	"slot_1": 1,
+	"slot_2": 2,
+	"slot_3": 3,
+	"slot_4": 4,
+	"slot_5": 5,
+}
+# 旧 Demo 兼容常量
+const AUTO_SLOT: String = "auto"
 const MANUAL_SLOTS: Array = ["slot_1", "slot_2", "slot_3", "slot_4", "slot_5"]
-const AUTO_SLOT := "auto"
-const SAVE_VERSION := 1
 
 
-func _ready() -> void:
-	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+# ---- v13 整数槽位接口 ----
 
-
-func save_game(slot: String = "auto") -> bool:
-	var data: Dictionary = {
-		"version": SAVE_VERSION,
-		"saved_at": Time.get_datetime_string_from_system(),
-		"game_state": GameState.to_dict(),
-		"quests": QuestManager.to_dict(),
-		"rules": RuleManager.to_dict(),
-	}
-	var path: String = _slot_path(slot)
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		push_warning("[SaveManager] 无法写入存档：" + path)
+## 存槽；成功返回 true
+func save(slot: int, data: Dictionary) -> bool:
+	if not _valid_slot(slot):
 		return false
-	f.store_string(JSON.stringify(data, "\t"))
-	f.close()
-	save_completed.emit(slot)
+	_ensure_dir()
+	var file := FileAccess.open(_path(slot), FileAccess.WRITE)
+	if file == null:
+		return false
+	var envelope: Dictionary = {"version": SAVE_VERSION, "state": data}
+	file.store_string(JSON.stringify(envelope))
+	file.close()
 	return true
 
 
-func load_game(slot: String = "auto") -> bool:
-	var path: String = _slot_path(slot)
-	if not FileAccess.file_exists(path):
-		return false
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return false
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
-	f.close()
+## 读槽；不存在 / 损坏 / 空文件 / 旧版存档均返回空字典（拒绝不崩）
+func load(slot: int) -> Dictionary:
+	if not _valid_slot(slot) or not has_save(slot):
+		return {}
+	var file := FileAccess.open(_path(slot), FileAccess.READ)
+	if file == null:
+		return {}
+	var text := file.get_as_text()
+	file.close()
+	if text.strip_edges() == "":
+		return {}
+	var parsed: Variant = JSON.parse_string(text)
 	if not (parsed is Dictionary):
-		return false
+		return {}
 	var data: Dictionary = parsed
-	GameState.from_dict(data.get("game_state", {}))
-	QuestManager.from_dict(data.get("quests", {}))
-	RuleManager.from_dict(data.get("rules", {}))
+	# 版本不符：旧 v1.10 存档拒绝，不迁移、不覆盖为空白
+	var ver: int = int(_num(data.get("version", SAVE_VERSION), SAVE_VERSION))
+	if ver != SAVE_VERSION:
+		return {}
+	if not data.has("state"):
+		return {}
+	var state: Variant = data["state"]
+	var out: Dictionary = {}
+	if state is Dictionary:
+		out = state
+	return out
+
+
+## 存档版本号；无档返回 0，无法解析返回 -1。供探针识别旧档拒绝。
+func load_version(slot: int) -> int:
+	if not _valid_slot(slot) or not has_save(slot):
+		return 0
+	var file := FileAccess.open(_path(slot), FileAccess.READ)
+	if file == null:
+		return -1
+	var text := file.get_as_text()
+	file.close()
+	if text.strip_edges() == "":
+		return 0
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		return -1
+	return int(_num((parsed as Dictionary).get("version", 0), 0.0))
+
+
+func has_save(slot: int) -> bool:
+	if not _valid_slot(slot):
+		return false
+	return FileAccess.file_exists(_path(slot))
+
+
+## 自动存档：序列化当前 GameState
+func auto_save() -> bool:
+	var gs := _game_state()
+	if gs == null:
+		return false
+	return save(SLOT_AUTO, gs.to_dict())
+
+
+## 自动读档；无档返回空字典
+func auto_load() -> Dictionary:
+	return self.load(SLOT_AUTO)
+
+## 列出全部槽位状态：[{slot, has_save}]
+func list_slots() -> Array:
+	var out: Array = []
+	for slot in range(SLOT_AUTO, SLOT_MAX + 1):
+		out.append({"slot": slot, "has_save": has_save(slot)})
+	return out
+
+
+## 清空指定槽位（删除文件）
+func clear_slot(slot: int) -> bool:
+	if not _valid_slot(slot) or not has_save(slot):
+		return false
+	var dir := DirAccess.open(SAVE_DIR)
+	if dir == null:
+		return false
+	return dir.remove(_path(slot)) == OK
+
+
+# ---- 旧 Demo 字符串槽位兼容接口 ----
+
+func _resolve_slot(slot: String) -> int:
+	return int(_SLOT_BY_NAME.get(slot, -1))
+
+
+func save_game(slot: String = "auto") -> bool:
+	var idx := _resolve_slot(slot)
+	if idx < 0:
+		return false
+	var gs := _game_state()
+	if gs == null:
+		return false
+	var ok := save(idx, gs.to_dict())
+	if ok:
+		save_completed.emit(slot)
+	return ok
+
+
+func load_game(slot: String = "auto") -> bool:
+	var idx := _resolve_slot(slot)
+	if idx < 0:
+		return false
+	var loaded: Dictionary = self.load(idx)
+	if loaded.is_empty():
+		return false
+	var gs := _game_state()
+	if gs != null:
+		gs.from_dict(loaded)
 	load_completed.emit(slot)
 	return true
 
 
-func has_save(slot: String) -> bool:
-	return FileAccess.file_exists(_slot_path(slot))
+func has_save_named(slot: String) -> bool:
+	var idx := _resolve_slot(slot)
+	return idx >= 0 and has_save(idx)
 
 
 func slot_summary(slot: String) -> Dictionary:
-	var path: String = _slot_path(slot)
-	if not FileAccess.file_exists(path):
+	var idx := _resolve_slot(slot)
+	if idx < 0 or not has_save(idx):
 		return {}
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return {}
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
-	f.close()
-	if not (parsed is Dictionary):
-		return {}
-	var data: Dictionary = parsed
-	var state: Dictionary = data.get("game_state", {})
-	var hero: Dictionary = state.get("hero", {})
-	return {
-		"slot": slot,
-		"saved_at": str(data.get("saved_at", "")),
-		"chapter": int(state.get("chapter", 1)),
-		"level": int(hero.get("level", 1)),
-		"name": str(hero.get("name", "")),
-	}
+	var ver := load_version(idx)
+	return {"slot": slot, "version": ver, "compatible": ver == SAVE_VERSION}
 
 
 func latest_slot() -> String:
-	if has_save(AUTO_SLOT):
+	if has_save_named(AUTO_SLOT):
 		return AUTO_SLOT
 	for slot in MANUAL_SLOTS:
-		if has_save(slot):
+		if has_save_named(slot):
 			return slot
 	return ""
 
 
-func _slot_path(slot: String) -> String:
-	return "%s/%s.json" % [SAVE_DIR, slot]
+func _valid_slot(slot: int) -> bool:
+	return slot == SLOT_AUTO or (slot >= SLOT_MIN and slot <= SLOT_MAX)
+
+
+func _path(slot: int) -> String:
+	return SAVE_DIR.path_join("slot_%d.json" % slot)
+
+
+func _ensure_dir() -> void:
+	if not DirAccess.dir_exists_absolute(SAVE_DIR):
+		DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+
+
+## --script 模式下 autoload 可能未实例化，取到时返回 null 由调用方容错
+func _game_state() -> Node:
+	return get_tree().root.get_node_or_null("GameState")
+
+
+func _num(v: Variant, fallback: float) -> float:
+	if v is float or v is int:
+		return float(v)
+	if v is String and (v as String).is_valid_float():
+		return float(v)
+	return fallback

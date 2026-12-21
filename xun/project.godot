@@ -23,6 +23,7 @@ RuleManager="*res://scripts/autoload/rule_manager.gd"
 QuestManager="*res://scripts/autoload/quest_manager.gd"
 SaveManager="*res://scripts/autoload/save_manager.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
+WineEffects="*res://scripts/systems/wine_effects.gd"
 
 [display]
 

@@ -3,7 +3,7 @@ extends CanvasLayer
 ## 《醺》氛围与后处理总成（视觉契约 4.5）。
 ##   1) 全屏 canvas_item 着色器 pass（layer 4，位于世界(2D)之上、HUD(5)之下）：
 ##      暗角 / 轻颗粒 / 宣纸纹 / 醉意（酒红重影+边缘模糊+双通道错位+酒色暖调+呼吸波动）/
-##      报应暗记红边脉冲（RuleManager.has_retribution()）/ 低血量红晕（GameState.hero.hp）。
+##      报应暗记红边脉冲（RuleManager.has_retribution()）/ 低血量红晕（GameState.hp）。
 ##   2) 屏幕空间环境粒子（XunAmbientParticles）：浮尘 / 萤光 / 落叶 / 薄雾 / 斜射光。
 ## 不拦截任何鼠标输入；headless 下无报错；--script 模式下通过 /root 节点名访问单例。
 ##
@@ -37,7 +37,7 @@ const TIER_BASE_INTOX: Dictionary = {
 	"tipsy": 0.18,
 	"half": 0.42,
 	"drunk": 0.68,
-	"dead_drunk": 1.0,
+	"comatose": 1.0,
 }
 ## 边缘提示上限：滤镜系数拉到最低（0%）时仍保留的轻微暖边/暗角强度
 const EDGE_HINT_MAX := 0.12
@@ -253,17 +253,12 @@ func _read_singletons() -> void:
 	_raw_intox = 0.0
 	_filter_scale = 1.0
 	if _gs != null and is_instance_valid(_gs):
-		_raw_intox = clampf(float(_gs.get("intoxication")), 0.0, 100.0)
-		if _gs.has_method("get_intox_filter_scale"):
-			_filter_scale = clampf(float(_gs.call("get_intox_filter_scale")), 0.0, 1.0)
-		var hero: Variant = _gs.get("hero")
-		if hero is Dictionary:
-			var d: Dictionary = hero as Dictionary
-			var max_hp: float = maxf(1.0, float(d.get("max_hp", 1.0)))
-			var hp: float = clampf(float(d.get("hp", max_hp)), 0.0, max_hp)
-			_raw_hp_ratio = hp / max_hp
-		else:
-			_raw_hp_ratio = 1.0
+		_raw_intox = clampf(float(_gs.intox), 0.0, 100.0)
+		var settings: Dictionary = _gs.settings
+		_filter_scale = clampf(float(settings.get("intox_filter_scale", 1.0)), 0.0, 1.0)
+		var max_hp: float = maxf(1.0, float(_gs.max_hp))
+		var hp: float = clampf(float(_gs.hp), 0.0, max_hp)
+		_raw_hp_ratio = hp / max_hp
 	else:
 		_raw_hp_ratio = 1.0
 	_raw_retrib = false
@@ -280,8 +275,10 @@ func _mode_value(key: String) -> float:
 
 
 func _tier_id() -> String:
-	if _gs != null and is_instance_valid(_gs) and _gs.has_method("intoxication_tier_id"):
-		return str(_gs.call("intoxication_tier_id"))
+	if _gs != null and is_instance_valid(_gs):
+		var ids: Array = ["sober", "tipsy", "half", "drunk", "comatose"]
+		var t: int = int(_gs.intox_tier())
+		return str(ids[clampi(t, 0, ids.size() - 1)])
 	return "sober"
 
 

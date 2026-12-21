@@ -34,6 +34,7 @@ var body_color: Color = Color("#7A8A6A")
 var plate_row: int = 0   # 多敌人时名字/血条错层行号（0/1/2），避免并排时互相压叠
 var description: String = ""   # 怪物描述（monsters.csv description），供酒效阵营关键字兜底判定
 var faction: String = "none"  # 阵营（ghost/yinxie/demon/beast/human/none），优先于关键字判定
+var tags: Array = []          # v13 enemy_tags 表标签，供酒类特攻倍率判定
 var burn_stacks: int = 0       # 灼烧层数（烧刀子 DoT）
 var burn_time: float = 0.0     # 灼烧剩余秒数，再次命中刷新
 
@@ -83,6 +84,9 @@ func configure(data: Dictionary) -> void:
 	weak_wine = str(data.get("weak_wine", ""))
 	description = str(data.get("description", ""))
 	faction = str(data.get("faction", "none"))
+	tags = data.get("tags", [])
+	if tags is not Array:
+		tags = []
 	burn_stacks = 0
 	burn_time = 0.0
 	if is_boss:

@@ -1,147 +1,299 @@
+## QuestManager 自动加载（M2 实装）
+## 任务接取 / 进度 / 奖励 / 追踪。任务数据来自 data/story/quests.csv。
+## 存档口径：任务状态同步进 GameState.flags["quests"]，浮生钱存 GameState.flags["money"]，
+## 经验存 GameState.exp；另提供 to_dict/from_dict 供测试往返。
+
 extends Node
-## QuestManager：任务接取、进度、奖励与追踪（设计书 5.4 / 12.4）
-## 数据来源：data/story/quests.csv（章节任务）；任务目标事件由外部调用 report_event()。
 
-signal quest_accepted(quest_id: String)
-signal quest_progress(quest_id: String, objective_id: String, current: int, target: int)
+signal quest_started(quest_id: String)
+signal step_done(quest_id: String, step_index: int)
 signal quest_completed(quest_id: String)
-signal tracked_changed(quest_id: String)
+signal tracker_changed()
 
-var active_quests: Dictionary = {}   # quest_id -> {state, objectives:{objective_id: current}}
-var completed_quests: Array = []
-var tracked_quest_id: String = ""
+const FLAG_KEY: String = "quests"
+
+var _quests: Dictionary = {}   # id -> {status: active/completed/claimed, step: int, reward_claimed: bool}
 
 
 func _ready() -> void:
-	pass
+	var gs := _game_state()
+	if gs != null and not gs.state_restored.is_connected(_on_state_restored):
+		gs.state_restored.connect(_on_state_restored)
 
 
-func reset() -> void:
-	active_quests.clear()
-	completed_quests.clear()
-	tracked_quest_id = ""
+func _on_state_restored() -> void:
+	var gs := _game_state()
+	if gs != null and gs.flags.has(FLAG_KEY):
+		from_dict(gs.flags[FLAG_KEY])
 
 
-func accept(quest_id: String) -> bool:
-	if active_quests.has(quest_id) or completed_quests.has(quest_id):
+## 接取任务；重复接取或表内无此任务返回 false
+func start_quest(id: String) -> bool:
+	if id == "" or _quests.has(id):
 		return false
-	var row: Dictionary = _quest_row(quest_id)
-	if row.is_empty():
-		push_warning("[QuestManager] 未知任务：" + quest_id)
+	if _row(id).is_empty():
 		return false
-	var objectives: Dictionary = {}
-	for obj_id in _objective_ids(row):
-		objectives[obj_id] = 0
-	active_quests[quest_id] = {"state": "active", "objectives": objectives}
-	quest_accepted.emit(quest_id)
-	if tracked_quest_id == "":
-		tracked_quest_id = quest_id
-		tracked_changed.emit(quest_id)
+	_quests[id] = {"status": "active", "step": 0, "reward_claimed": false}
+	quest_started.emit(id)
+	tracker_changed.emit()
+	_sync()
 	return true
 
 
-func track(quest_id: String) -> void:
-	if active_quests.has(quest_id):
-		tracked_quest_id = quest_id
-		tracked_changed.emit(quest_id)
+func is_active(id: String) -> bool:
+	return _quests.has(id) and str(_quests[id].get("status", "")) == "active"
 
 
-func report_event(event_name: String, amount: int = 1) -> void:
-	# 任务目标列：objective_1_event / objective_1_target / objective_1_text
-	for quest_id in active_quests.keys():
-		var row: Dictionary = _quest_row(quest_id)
-		if row.is_empty():
+## 当前步进度（未接取返回 0）
+func get_step(id: String) -> int:
+	if not _quests.has(id):
+		return 0
+	return int(_quests[id].get("step", 0))
+
+
+func is_completed(id: String) -> bool:
+	if not _quests.has(id):
+		return false
+	return str(_quests[id].get("status", "")) in ["completed", "claimed"]
+
+
+## 按顺序推进一步；跳步 / 越界 / 未接取均返回 {ok:false, reason}
+func complete_step(quest_id: String, step_index: int) -> Dictionary:
+	if not _quests.has(quest_id):
+		return {"ok": false, "reason": "not_started"}
+	var state: Dictionary = _quests[quest_id]
+	if str(state.get("status", "")) != "active":
+		return {"ok": false, "reason": "not_active"}
+	var steps := _steps(quest_id)
+	if step_index < 0 or step_index >= steps.size():
+		return {"ok": false, "reason": "out_of_range"}
+	if step_index != int(state.get("step", 0)):
+		return {"ok": false, "reason": "skip_step"}
+	state["step"] = step_index + 1
+	step_done.emit(quest_id, step_index)
+	if int(state["step"]) >= steps.size():
+		state["status"] = "completed"
+		quest_completed.emit(quest_id)
+	tracker_changed.emit()
+	_sync()
+	return {"ok": true, "step": state["step"], "completed": state["status"] == "completed"}
+
+
+## 当前进行中的任务（CSV 行 + 状态合并）
+func get_active() -> Array:
+	var out: Array = []
+	for id in _quests:
+		if str(_quests[id].get("status", "")) == "active":
+			out.append(_merged(id))
+	return out
+
+
+## 全部任务（面板分组用）
+func get_all() -> Array:
+	var out: Array = []
+	for id in _quests:
+		out.append(_merged(id))
+	return out
+
+
+## 追踪文本：当前进行中第一条「标题（n/m）」；无进行中返回空串
+func get_tracker_text() -> String:
+	for id in _quests:
+		if str(_quests[id].get("status", "")) != "active":
 			continue
-		var changed: bool = false
-		for obj_id in active_quests[quest_id]["objectives"].keys():
-			var key_index: String = str(obj_id).replace("obj_", "")
-			if str(row.get("objective_%s_event" % key_index, "")) != event_name:
-				continue
-			var current: int = int(active_quests[quest_id]["objectives"][obj_id])
-			var target: int = DataTables.to_int(row.get("objective_%s_target" % key_index, 1), 1)
-			if current < target:
-				current = mini(current + amount, target)
-				active_quests[quest_id]["objectives"][obj_id] = current
-				quest_progress.emit(quest_id, obj_id, current, target)
-				changed = true
-		if changed and _is_complete(quest_id):
-			_complete(quest_id)
+		var row := _row(id)
+		var steps := _steps(id)
+		var step := int(_quests[id].get("step", 0))
+		if row.is_empty():
+			return id
+		return "%s（%d/%d）" % [str(row.get("title", id)), step, steps.size()]
+	return ""
 
 
-func _is_complete(quest_id: String) -> bool:
-	var row: Dictionary = _quest_row(quest_id)
-	if row.is_empty():
-		return false
-	for obj_id in active_quests[quest_id]["objectives"].keys():
-		var key_index: String = str(obj_id).replace("obj_", "")
-		var target: int = DataTables.to_int(row.get("objective_%s_target" % key_index, 1), 1)
-		if int(active_quests[quest_id]["objectives"][obj_id]) < target:
-			return false
-	return true
+## 领奖：完成且未领；解析奖励入账（浮生钱入 flags["money"]，经验入 GameState.exp）
+func claim_reward(id: String) -> Dictionary:
+	if not _quests.has(id):
+		return {"ok": false, "reason": "not_started"}
+	var state: Dictionary = _quests[id]
+	if str(state.get("status", "")) != "completed":
+		return {"ok": false, "reason": "not_completed"}
+	if bool(state.get("reward_claimed", false)):
+		return {"ok": false, "reason": "claimed"}
+	var row := _row(id)
+	var parsed := _parse_reward(str(row.get("reward", "")))
+	var gs := _game_state()
+	if gs != null:
+		var money := int(parsed.get("money", 0))
+		if money != 0:
+			gs.flags["money"] = int(gs.flags.get("money", 0)) + money
+		var exp := int(parsed.get("exp", 0))
+		if exp != 0:
+			gs.exp = int(gs.exp) + exp
+		# 线索文本持久化进 flags["quest_clues"]（去重）
+		var clues: Array = gs.flags.get("quest_clues", [])
+		for text in parsed.get("texts", []):
+			var t := str(text)
+			if t != "" and not clues.has(t):
+				clues.append(t)
+		gs.flags["quest_clues"] = clues
+	state["reward_claimed"] = true
+	state["status"] = "claimed"
+	_sync()
+	return {"ok": true, "reward": parsed}
 
 
-func _complete(quest_id: String) -> void:
-	var row: Dictionary = _quest_row(quest_id)
-	active_quests[quest_id]["state"] = "completed"
-	active_quests.erase(quest_id)
-	completed_quests.append(quest_id)
-	_grant_rewards(row)
-	quest_completed.emit(quest_id)
-	if tracked_quest_id == quest_id:
-		tracked_quest_id = ""
-		for candidate in active_quests.keys():
-			tracked_quest_id = candidate
-			break
-		tracked_changed.emit(tracked_quest_id)
-
-
-func _grant_rewards(row: Dictionary) -> void:
-	var exp_reward: int = DataTables.to_int(row.get("reward_exp", 0), 0)
-	if exp_reward > 0:
-		GameState.gain_exp(exp_reward)
-	var money_reward: int = DataTables.to_int(row.get("reward_money", 0), 0)
-	if money_reward > 0:
-		GameState.add_currency(money_reward)
-
-
-func get_tracked_quest() -> Dictionary:
-	if tracked_quest_id == "":
-		return {}
-	var row: Dictionary = _quest_row(tracked_quest_id)
-	if row.is_empty():
-		return {}
-	var result: Dictionary = row.duplicate(true)
-	result["state"] = str(active_quests.get(tracked_quest_id, {}).get("state", "completed"))
-	result["objectives_state"] = active_quests.get(tracked_quest_id, {}).get("objectives", {})
-	return result
-
-
-func _quest_row(quest_id: String) -> Dictionary:
-	if not has_node("/root/DataTables"):
-		return {}
-	for row in DataTables.get_table("quests"):
-		if str(row.get("quest_id", "")) == quest_id:
-			return row
-	return {}
-
-
-func _objective_ids(row: Dictionary) -> Array:
-	var ids: Array = []
-	for i in range(1, 6):
-		if str(row.get("objective_%d_event" % i, "")) != "":
-			ids.append("obj_%d" % i)
-	return ids
+## 任务分组：id 含 main 算主线，其余支线；悬赏列首版留空
+func quest_type(id: String) -> String:
+	if id.contains("main"):
+		return "main"
+	return "side"
 
 
 func to_dict() -> Dictionary:
-	return {
-		"active_quests": active_quests.duplicate(true),
-		"completed_quests": completed_quests.duplicate(true),
-		"tracked_quest_id": tracked_quest_id,
-	}
+	return {"quests": _quests.duplicate(true)}
 
 
-func from_dict(data: Dictionary) -> void:
-	active_quests = (data.get("active_quests", {}) as Dictionary).duplicate(true)
-	completed_quests = (data.get("completed_quests", []) as Array).duplicate(true)
-	tracked_quest_id = str(data.get("tracked_quest_id", ""))
+func from_dict(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	if d.has("quests") and d["quests"] is Dictionary:
+		_quests = (d["quests"] as Dictionary).duplicate(true)
+
+
+# ---- 内部 ----
+
+func _row(id: String) -> Dictionary:
+	var dt := _data_tables()
+	if dt == null:
+		return {}
+	return dt.find_row("quests", "id", id)
+
+
+func _steps(id: String) -> Array:
+	var row := _row(id)
+	if row.is_empty():
+		return []
+	return str(row.get("steps", "")).split(";")
+
+
+func _merged(id: String) -> Dictionary:
+	var row := _row(id)
+	var state: Dictionary = _quests.get(id, {})
+	var out: Dictionary = row.duplicate() if not row.is_empty() else {"id": id}
+	out["status"] = str(state.get("status", "unstarted"))
+	out["step"] = int(state.get("step", 0))
+	out["reward_claimed"] = bool(state.get("reward_claimed", false))
+	out["steps_list"] = _steps(id)
+	return out
+
+
+## 奖励解析：「浮生钱×50」→ money；「经验×30」→ exp；其余文本进 texts。
+## 首样例任务奖励无经验数值，解析只认写明的数字。
+func _parse_reward(reward_raw: String) -> Dictionary:
+	var parsed := {"money": 0, "exp": 0, "texts": []}
+	if reward_raw.strip_edges() == "":
+		return parsed
+	for token in reward_raw.split(";"):
+		var t := token.strip_edges()
+		if t == "":
+			continue
+		var money := _extract_number(t, "浮生钱")
+		if money >= 0:
+			parsed["money"] = int(parsed.get("money", 0)) + money
+			continue
+		var exp := _extract_number(t, "经验")
+		if exp >= 0:
+			parsed["exp"] = int(parsed.get("exp", 0)) + exp
+			continue
+		(parsed["texts"] as Array).append(t)
+	return parsed
+
+
+func _extract_number(token: String, label: String) -> int:
+	if not token.contains(label):
+		return -1
+	var re := RegEx.new()
+	re.compile(label + "[×xX]?(\\d+)")
+	var m := re.search(token)
+	if m == null:
+		return 0
+	return int(m.get_string(1))
+
+
+func _game_state() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_tree().root.get_node_or_null("GameState")
+
+
+func _data_tables() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_tree().root.get_node_or_null("DataTables")
+
+
+func _sync() -> void:
+	var gs := _game_state()
+	if gs != null:
+		gs.flags[FLAG_KEY] = to_dict()
+
+
+# ---- 旧 Demo 兼容层（表现层按 v13 口径重写后移除）----
+
+## 旧活动任务表镜像（id -> {state, objectives:{}}）
+var active_quests: Dictionary = {}
+var tracked_quest_id: String = ""
+
+
+func reset() -> void:
+	_quests.clear()
+	active_quests.clear()
+	tracked_quest_id = ""
+
+
+func accept(id: String) -> bool:
+	var ok := start_quest(id)
+	if ok:
+		_sync_active_mirror()
+		if tracked_quest_id == "":
+			tracked_quest_id = id
+	return ok
+
+
+func track(id: String) -> void:
+	if _quests.has(id):
+		tracked_quest_id = id
+		tracker_changed.emit()
+
+
+## 旧接口：返回当前追踪任务（无则空字典）
+func get_tracked_quest() -> Dictionary:
+	if tracked_quest_id == "" or not _quests.has(tracked_quest_id):
+		return {}
+	var q: Dictionary = _quests[tracked_quest_id]
+	var row := DataTables.find_row("quests", "id", tracked_quest_id)
+	return {"id": tracked_quest_id, "name": str(row.get("title", tracked_quest_id)), "state": str(q.get("status", "active"))}
+
+
+## 旧事件入账：v13 任务按 step 推进；样例事件暂记到 legacy 事件表，不自动完成目标。
+func report_event(event_name: String, amount: int = 1) -> void:
+	if event_name == "":
+		return
+	var legacy: Dictionary = flags_legacy_events()
+	legacy[event_name] = int(legacy.get(event_name, 0)) + amount
+
+
+func flags_legacy_events() -> Dictionary:
+	var gs := _game_state()
+	if gs == null:
+		return {}
+	if not gs.flags.has("legacy_events"):
+		gs.flags["legacy_events"] = {}
+	return gs.flags["legacy_events"]
+
+
+func _sync_active_mirror() -> void:
+	active_quests.clear()
+	for id in _quests:
+		var state: Dictionary = _quests[id]
+		active_quests[id] = {"state": str(state.get("status", "active")), "objectives": {}}

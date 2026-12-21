@@ -110,7 +110,7 @@ const PLAYER_SCENE_PATH := "res://scenes/player.tscn"
 const INTERACT_RANGE := 90.0
 const ENCOUNTER_TRIGGER_RADIUS := 72.0
 const ENCOUNTER_COOLDOWN := 60.0
-const ENCOUNTER_ENEMIES: Array = ["m1_scarecrow", "m1_scarecrow", "m1_scarecrow"]
+const ENCOUNTER_ENEMIES: Array = ["m1_1", "m1_1", "m1_1"]
 
 # —— 默认配置（areas.csv 缺失时使用）——
 const DEFAULT_WIDTH := 2600.0
@@ -150,7 +150,7 @@ var _shrine_pos: Vector2 = SHRINE_DEFAULT
 var _pool_center: Vector2 = POOL_CENTER_DEFAULT
 var _pool_radii: Vector2 = POOL_RADIUS
 var _wine_pos: Vector2 = WINE_POINT_DEFAULT
-var _wine_id: String = "wine_crude"
+var _wine_id: String = ""
 var _well_pos: Vector2 = WELL_DEFAULT
 var _tree_pos: Vector2 = TREE_DEFAULT
 var _hall_pos: Vector2 = HALL_DEFAULT
@@ -330,9 +330,9 @@ func reset_world(preserve_vitals: bool = true) -> void:
 	_anim_time = 0.0
 	_nearest = {}
 	_set_hint("")
-	if has_node("/root/GameState") and not GameState.hero.is_empty() and not preserve_vitals:
-		GameState.hero["hp"] = int(GameState.hero.get("max_hp", 1000))
-		GameState.hero["mp"] = int(GameState.hero.get("max_mp", 120))
+	if has_node("/root/GameState") and not preserve_vitals:
+		GameState.heal(GameState.max_hp)
+		GameState.restore_mp(GameState.max_mp)
 	if _player != null:
 		if _player.has_method("reset_state"):
 			_player.call("reset_state", _spawn_point, preserve_vitals)
@@ -343,7 +343,7 @@ func reset_world(preserve_vitals: bool = true) -> void:
 		if _player.has_method("set_input_enabled"):
 			_player.call("set_input_enabled", _world_active)
 	if has_node("/root/GameState"):
-		GameState.hero_profile_changed.emit()
+		GameState.state_changed.emit()
 	if has_node("/root/RuleManager"):
 		RuleManager.enter_domain(area_id)
 	_rebuild_interactables()
@@ -413,25 +413,21 @@ func _load_area_config() -> void:
 
 
 func _resolve_wine_id(signature_wine: String) -> void:
-	_wine_id = "wine_crude"
+	_wine_id = ""
 	if not has_node("/root/DataTables"):
 		return
 	var rows: Array = DataTables.get_table("wines")
 	if rows.is_empty():
 		return
-	var crude_row: Dictionary = {}
 	var sig_row: Dictionary = {}
-	for i in range(rows.size()):
-		var row: Dictionary = rows[i]
-		if str(row.get("wine_id", "")) == "wine_crude":
-			crude_row = row
+	for row in rows:
 		if signature_wine != "" and str(row.get("name", "")) == signature_wine and sig_row.is_empty():
 			sig_row = row
-	# 骨架默认支持 wine_crude（浊酒）；若区域特攻酒在表内有其他 id，则用该行 id。
 	if not sig_row.is_empty():
-		_wine_id = str(sig_row.get("wine_id", "wine_crude"))
-	elif not crude_row.is_empty():
-		_wine_id = "wine_crude"
+		_wine_id = str(sig_row.get("id", ""))
+	else:
+		# 区域表未给招牌酒时，默认取酒表首条（酿酒闭环玩法待 M3c 补）
+		_wine_id = str(rows[0].get("id", ""))
 
 
 func _load_npcs() -> void:
@@ -1449,19 +1445,19 @@ func _interact_shrine() -> void:
 	if _player != null and _player.has_method("refill"):
 		_player.call("refill")
 	if has_node("/root/GameState"):
-		if not GameState.hero.is_empty():
-			GameState.hero["hp"] = int(GameState.hero.get("max_hp", 1000))
-			GameState.hero["mp"] = int(GameState.hero.get("max_mp", 120))
-		GameState.hero_profile_changed.emit()
+		GameState.heal(GameState.max_hp)
+		GameState.restore_mp(GameState.max_mp)
+		GameState.state_changed.emit()
 	shrine_used.emit()
 	_queue_all_redraw()
 	queue_redraw()
 
 
 func _interact_wine() -> void:
-	var wine_id: String = _wine_id if _wine_id != "" else "wine_crude"
-	wine_available.emit(wine_id)
-	drink_wine_requested.emit(wine_id)
+	if _wine_id == "":
+		return
+	wine_available.emit(_wine_id)
+	drink_wine_requested.emit(_wine_id)
 
 
 func _interact_encounter(target: Dictionary) -> void:

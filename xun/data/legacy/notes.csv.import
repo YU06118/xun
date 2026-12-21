@@ -2,11 +2,10 @@
 
 importer="keep"
 
-source_file="res://data/rules/penalties.csv"
+source_file="res://data/legacy/notes.csv"
 
 [deps]
 
 
 [params]
-
 

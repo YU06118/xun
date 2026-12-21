@@ -2,11 +2,10 @@
 
 importer="keep"
 
-source_file="res://data/story/npcs.csv"
+source_file="res://data/legacy/dialogues.csv"
 
 [deps]
 
 
 [params]
-
 

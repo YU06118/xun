@@ -1,0 +1,5 @@
+id,name,effect,mult,desc
+strike_rain,火雨,火雨落点范围伤害,1.5,随机杀式之一。
+strike_ring,火环,周身火环扩散伤害,1.4,随机杀式之一。
+strike_chain,火链,火链弹射附近敌人,1.3,随机杀式之一。
+strike_pillar,火柱,前方火柱贯穿伤害,1.6,随机杀式之一。

@@ -261,30 +261,27 @@ func _on_shrine_used() -> void:
 func _on_drink_wine_requested(wine_id: String) -> void:
 	if _state != State.WORLD:
 		return
-	var row: Dictionary = DataTables.get_row("wines", wine_id, "wine_id")
+	var row: Dictionary = DataTables.get_row("wines", wine_id, "id")
 	if row.is_empty():
 		_hud.call("show_toast", "酒表里没有：%s" % wine_id, 2.5)
 		return
 	var wine_name: String = str(row.get("name", wine_id))
 	var player: Node = _world.call("get_player")
 	# 十种酒数值与 buff 统一由 WineEffects 结算（回复/解毒/持续 buff/灼烧层数）
-	var result: Dictionary = WineEffects.apply_wine(wine_id, player, 1.0)
+	var result: Dictionary = WineEffects.apply_wine_compat(wine_id, player, 1.0)
 	if str(result.get("error", "")) != "":
 		_hud.call("show_toast", str(result["error"]), 2.5)
 		return
 
-	# 醉意（酒量属性在 GameState.add_intoxication 内自动折算；醉意增量不受品质影响）
-	var intox_add: float = DataTables.to_number(row.get("intox_add", 0), 0.0)
-	if intox_add > 0.0:
-		GameState.add_intoxication(intox_add)
+	# 醉意（酒量属性在 GameState.add_intox 内自动折算；醉意增量不受品质影响）
+	var intox_gain: float = DataTables.to_number(row.get("intox_gain", 0), 0.0)
+	if intox_gain > 0.0:
+		GameState.add_intox(intox_gain)
 
-	# 记录本场/本轮的“酒引”：战斗里对 weak_wine 匹配的敌人伤害 +50%
-	GameState.set_flag("battle_active_wine", wine_name)
-	GameState.stats["wines_drunk"] = int(GameState.stats.get("wines_drunk", 0)) + 1
-	GameState.stat_changed.emit("wines_drunk", GameState.stats["wines_drunk"])
+	GameState.flags["wines_drunk"] = int(GameState.flags.get("wines_drunk", 0)) + 1
 	QuestManager.report_event("wine_drunk")
 
-	_hud.call("show_toast", "饮下「%s」：%s" % [wine_name, str(row.get("description", ""))], 3.5)
+	_hud.call("show_toast", "饮下「%s」：%s" % [wine_name, str(row.get("desc", ""))], 3.5)
 	_hud.call("refresh")
 
 	# 酒糟池的酒属“村里的东西”：饮用即触发 R1-03 判定，叠上报应暗记
@@ -373,21 +370,13 @@ func _finish_drink() -> void:
 	_settle_slot_drink(wine_id, player, slot)
 
 
-## 合法酒效果类型（与 WineEffects.apply_wine 的 match 分支一致）。
-const LEGAL_EFFECT_TYPES: Array = [
-	"heal", "mp", "heal_cleanse", "cleanse_full", "attack_pct",
-	"dodge", "cooldown", "thunder", "ghost_slayer", "burn_next",
-]
-
-
-## 校验酒表行存在且 effect_type 合法；返回空串表示通过，否则为提示文案。
+## 校验酒表行存在且 effect_type 非空；未知类型由 WineEffects.apply_wine 返回失败。
 func _validate_wine_row(wine_id: String) -> String:
-	var row: Dictionary = DataTables.get_row("wines", wine_id, "wine_id")
+	var row: Dictionary = DataTables.get_row("wines", wine_id, "id")
 	if row.is_empty():
 		return "酒表里没有：%s" % wine_id
-	var effect_type: String = str(row.get("effect_type", ""))
-	if not LEGAL_EFFECT_TYPES.has(effect_type):
-		return "酒效果类型未知：%s" % effect_type
+	if str(row.get("effect_type", "")) == "":
+		return "酒效果类型未知：%s" % wine_id
 	return ""
 
 
@@ -440,34 +429,32 @@ func _player_hp(player: Node) -> int:
 func _wine_name(wine_id: String) -> String:
 	if wine_id == "":
 		return ""
-	var row: Dictionary = DataTables.get_row("wines", wine_id, "wine_id")
+	var row: Dictionary = DataTables.get_row("wines", wine_id, "id")
 	return str(row.get("name", wine_id))
 
 
 ## 饮酒结算：扣槽位数量 + WineEffects 统一结算（回复/解毒/buff/灼烧）+ 醉意 + 任务事件。
 ## 动作结束后才调用；被打断时不走这里（不扣数量、不生效）。
 func _settle_slot_drink(wine_id: String, player: Node, slot: int) -> void:
-	var row: Dictionary = DataTables.get_row("wines", wine_id, "wine_id")
+	var row: Dictionary = DataTables.get_row("wines", wine_id, "id")
 	if row.is_empty():
 		_hud.call("show_toast", "酒表里没有：%s" % wine_id, 2.5)
 		return
 	var wine_name: String = str(row.get("name", wine_id))
-	var result: Dictionary = WineEffects.apply_wine(wine_id, player, 1.0)
+	var result: Dictionary = WineEffects.apply_wine_compat(wine_id, player, 1.0)
 	if str(result.get("error", "")) != "":
 		_hud.call("show_toast", str(result["error"]), 2.5)
 		return
-	var intox_add: float = DataTables.to_number(row.get("intox_add", 0), 0.0)
-	if intox_add > 0.0:
-		GameState.add_intoxication(intox_add)
-	GameState.set_flag("battle_active_wine", wine_name)
-	GameState.stats["wines_drunk"] = int(GameState.stats.get("wines_drunk", 0)) + 1
-	GameState.stat_changed.emit("wines_drunk", GameState.stats["wines_drunk"])
+	var intox_gain: float = DataTables.to_number(row.get("intox_gain", 0), 0.0)
+	if intox_gain > 0.0:
+		GameState.add_intox(intox_gain)
+	GameState.flags["wines_drunk"] = int(GameState.flags.get("wines_drunk", 0)) + 1
 	QuestManager.report_event("wine_drunk")
-	# 槽位冷却：读 wines.csv 可选 cooldown 字段；当前表无该字段，默认 0（计划书未给逐酒冷却）
+	# 槽位冷却：v13 表无逐酒冷却字段，默认 0（计划书未给逐酒冷却）
 	var cd: float = DataTables.to_number(row.get("cooldown", 0), 0.0)
 	if cd > 0.0 and slot >= 0:
 		GameState.set_slot_cooldown(slot, cd)
-	_hud.call("show_toast", "饮下「%s」：%s" % [wine_name, str(row.get("description", ""))], 3.5)
+	_hud.call("show_toast", "饮下「%s」：%s" % [wine_name, str(row.get("desc", ""))], 3.5)
 	_hud.call("refresh")
 
 
@@ -496,7 +483,6 @@ func _on_battle_finished(result: Dictionary) -> void:
 		return
 	_cancel_drink()
 	GameState.in_battle = false
-	GameState.set_flag("battle_active_wine", "")
 	var victory: bool = bool(result.get("victory", false))
 	_world.visible = true
 	_world.call("on_battle_finished", result)

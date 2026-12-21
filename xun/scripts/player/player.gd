@@ -14,7 +14,6 @@ signal died
 signal attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float)
 
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
-const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 
 # —— 手感数值（契约 4.1 / 计划书 7.3）——
 const DODGE_DURATION := 0.22
@@ -113,9 +112,11 @@ func _ready() -> void:
 	_ensure_input_actions()
 	_rm = get_node_or_null("/root/RuleManager")
 	_load_hero_sprites()
-	_load_from_hero()
-	if not GameState.hero_profile_changed.is_connected(_on_hero_profile_changed):
-		GameState.hero_profile_changed.connect(_on_hero_profile_changed)
+	_load_from_state()
+	if not GameState.hp_changed.is_connected(_on_state_changed):
+		GameState.hp_changed.connect(_on_state_changed)
+	if not GameState.state_changed.is_connected(_on_state_changed):
+		GameState.state_changed.connect(_on_state_changed)
 	queue_redraw()
 
 
@@ -157,10 +158,9 @@ func _physics_process(delta: float) -> void:
 			_spawn_dodge_dust(2)
 	elif input_dir.length() > 0.01:
 		var dir: Vector2 = input_dir.normalized()
-		# 移速加成 = 醉意移速% + 酒移速%（当前十种酒无移速 buff，WineEffects.speed_pct 恒 0）
-		var move_bonuses: Dictionary = GameState.intoxication_bonuses()
-		var speed_pct: float = float(move_bonuses.get("speed_pct", 0.0)) + WineEffects.speed_pct()
-		velocity = dir * move_speed * (1.0 + speed_pct / 100.0)
+		# 移速 = 基础移速 × 醉意档位移速系数（v13 口径；酒无移速 buff）
+		var speed_mult: float = GameState.intox_speed_mult()
+		velocity = dir * move_speed * speed_mult
 		_facing = dir
 		_moving = true
 		# 行走时偶尔踢起细尘
@@ -206,14 +206,14 @@ func _tick_timers(delta: float) -> void:
 	if _dodge_combo_window > 0.0:
 		_dodge_combo_window = maxf(0.0, _dodge_combo_window - delta)
 	# 翻滚结束沿检测：本轮不再翻滚且上一轮在翻滚 → 打开派生窗口
-	if _was_dodging and not is_dodging() and GameState.tier_allows_combo():
+	if _was_dodging and not is_dodging() and GameState.intox_tier() >= 2:
 		_dodge_combo_window = DODGE_COMBO_WINDOW
 	_was_dodging = is_dodging()
 	# 跨档进入大醉 → 触发一次 3 秒霸体；离开后再进可再次触发
-	var cur_tier: String = GameState.intoxication_tier_id()
-	if cur_tier == "drunk" and _prev_tier_id != "drunk":
+	var cur_tier: int = GameState.intox_tier()
+	if cur_tier == 3 and _prev_tier_id != "drunk":
 		super_armor_timer = SUPER_ARMOR_DURATION
-	_prev_tier_id = cur_tier
+	_prev_tier_id = "drunk" if cur_tier == 3 else ""
 	# 受击闪白（程序化绘制用 _hit_flash 做白化；贴图模式额外用亮度提升近似闪白）
 	if _hit_flash > 0.0:
 		var k: float = clampf(_hit_flash / HIT_FLASH_TIME, 0.0, 1.0)
@@ -305,15 +305,15 @@ func is_dead() -> bool:
 	return _dead
 
 
-## 读回 GameState.hero 的 hp/mp/属性（存档读取、升级后调用）
+## 读回 GameState 的 hp/mp/属性（存档读取、升级后调用）
 func sync_from_game_state() -> void:
-	_load_from_hero()
+	_load_from_state()
 	health_changed.emit(hp, max_hp)
 	mana_changed.emit(mp, max_mp)
 
 
 ## 重置到指定位置并恢复可操作（失败回世界 / 世界重置用）。
-## 生命从 GameState.hero 读取；若为 0（刚死亡）则回满，避免原地复活即死。
+## 生命从 GameState 读取；若为 0（刚死亡）则回满，避免原地复活即死。
 func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	global_position = pos
 	velocity = Vector2.ZERO
@@ -338,29 +338,30 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	_facing = Vector2.DOWN
 	_moving = false
 	self_modulate = Color.WHITE
-	_load_from_hero()
+	_load_from_state()
 	if hp <= 0:
 		# 新游戏/重置：回满；读档保真（preserve_vitals）时至少留 1 点，避免读档即死
 		hp = max_hp if not preserve_vitals else 1
-	_sync_hero()
+	_sync_state()
 	health_changed.emit(hp, max_hp)
 	mana_changed.emit(mp, max_mp)
 	queue_redraw()
 
 
 func get_attack_damage() -> int:
-	# 攻击加成 = 醉意攻击% + 酒攻%（只在这一层乘一次，战斗管理器不重复叠加）
-	var bonuses: Dictionary = GameState.intoxication_bonuses()
-	var pct: float = float(bonuses.get("attack_pct", 0.0)) + WineEffects.attack_pct()
-	var value: float = float(attack_power) * (1.0 + pct / 100.0)
+	# 攻击加成 = 醉意档位攻击倍率 + 高粱烧攻击 buff（只在这一层乘一次，战斗管理器不重复叠加）
+	var mult: float = GameState.intox_atk_mult()
+	var fx := get_node_or_null("/root/WineEffects")
+	if fx != null:
+		mult += fx.get_damage_multiplier([]) - 1.0
+	var value: float = float(attack_power) * mult
 	return maxi(0, int(round(value)))
 
 
-## 暴击率：基础 hero.crit + 醉意暴击 + 酒暴击（%），钳制 0..100。
+## 暴击率：基础 crit_rate + 醉意暴击追加（%），钳制 0..100。
 func get_crit_chance() -> float:
-	var bonuses: Dictionary = GameState.intoxication_bonuses()
-	var crit: float = DataTables.to_number(GameState.hero.get("crit", 5.0), 5.0)
-	crit += float(bonuses.get("crit", 0.0)) + WineEffects.crit_pct()
+	var crit: float = GameState.crit_rate * 100.0
+	crit += GameState.intox_crit_add() * 100.0
 	return clampf(crit, 0.0, 100.0)
 
 
@@ -370,7 +371,7 @@ func get_crit_chance() -> float:
 func try_attack() -> bool:
 	if _dead or _attack_cooldown > 0.0:
 		return false
-	var combo: bool = _dodge_combo_window > 0.0 and GameState.tier_allows_combo()
+	var combo: bool = _dodge_combo_window > 0.0 and GameState.intox_tier() >= 2
 	var damage: int = get_attack_damage()
 	var reach: float = ATTACK_REACH
 	last_attack_variant = ""
@@ -403,12 +404,9 @@ func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 	if dir.length() < 0.01:
 		dir = Vector2.DOWN
 	_dodge_dir = dir.normalized()
-	# 竹叶青闪避 buff 口径：翻滚冷却 ×0.8、无敌/翻滚窗口 ×1.2（WineEffects 常量，§8.2）
+	# v13 竹叶青为闪避率 buff，不改翻滚时长/冷却（旧 duration/cooldown 倍率口径已移除）
 	var dodge_duration: float = DODGE_DURATION
 	var dodge_cooldown: float = DODGE_COOLDOWN
-	if WineEffects.has_buff("dodge"):
-		dodge_duration *= WineEffects.DODGE_DURATION_MULT
-		dodge_cooldown *= WineEffects.DODGE_COOLDOWN_MULT
 	_dodge_timer = dodge_duration
 	_dodge_cooldown = dodge_cooldown
 	_facing = _dodge_dir
@@ -437,7 +435,7 @@ func get_dodge_combo_window() -> float:
 	return _dodge_combo_window
 
 
-## 受击：翻滚/受击保护中免疫；扣血、写回 GameState.hero.hp、击退、闪白；死亡发 died。
+## 受击：翻滚/受击保护中免疫；扣血、写回 GameState.hp、击退、闪白；死亡发 died。
 ## 受伤倍率由 RuleManager 提供（失魂 1.2，否则 1.0），世界与战斗两条路径都经此结算，只乘一次。
 func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
 	if _dead or amount <= 0:
@@ -453,8 +451,8 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
 	hp = clampi(hp - applied, 0, max_hp)
 	if super_armor_timer > 0.0:
 		# 霸体：伤害照常结算，不产生硬直/击退/受击闪白，也不打断饮酒动作（M3-3）
-		GameState.hero["hp"] = hp
-		GameState.stat_changed.emit("hp", hp)
+		GameState.hp = hp
+		GameState.hp_changed.emit(GameState.hp, GameState.max_hp)
 		health_changed.emit(hp, max_hp)
 		if hp <= 0:
 			_die()
@@ -467,8 +465,8 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
 	var push: Vector2 = global_position - from_position
 	if push.length() > 0.01:
 		_knockback_velocity = push.normalized() * KNOCKBACK_SPEED
-	GameState.hero["hp"] = hp
-	GameState.stat_changed.emit("hp", hp)
+	GameState.hp = hp
+	GameState.hp_changed.emit(GameState.hp, GameState.max_hp)
 	health_changed.emit(hp, max_hp)
 	if hp <= 0:
 		_die()
@@ -477,18 +475,18 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
 func heal(amount: int) -> void:
 	if _dead or amount <= 0:
 		return
-	hp = clampi(hp + amount, 0, max_hp)
-	_sync_hero()
-	GameState.stat_changed.emit("hp", hp)
+	GameState.heal(amount)
+	hp = int(GameState.hp)
+	_sync_state()
 	health_changed.emit(hp, max_hp)
 
 
 func restore_mp(amount: int) -> void:
 	if amount <= 0:
 		return
-	mp = clampi(mp + amount, 0, max_mp)
-	_sync_hero()
-	GameState.stat_changed.emit("mp", mp)
+	GameState.restore_mp(amount)
+	mp = int(GameState.mp)
+	_sync_state()
 	mana_changed.emit(mp, max_mp)
 
 
@@ -497,8 +495,8 @@ func use_mp(amount: int) -> bool:
 	if amount < 0 or mp < amount:
 		return false
 	mp -= amount
-	_sync_hero()
-	GameState.stat_changed.emit("mp", mp)
+	GameState.mp = mp
+	_sync_state()
 	mana_changed.emit(mp, max_mp)
 	return true
 
@@ -508,8 +506,9 @@ func refill() -> void:
 	_dead = false
 	hp = max_hp
 	mp = max_mp
-	_sync_hero()
-	GameState.stat_changed.emit("hp", hp)
+	GameState.heal(max_hp)
+	GameState.restore_mp(max_mp)
+	_sync_state()
 	health_changed.emit(hp, max_hp)
 	mana_changed.emit(mp, max_mp)
 
@@ -523,43 +522,27 @@ func _die() -> void:
 	_knockback_velocity = Vector2.ZERO
 	_hit_stun = 0.0
 	_dodge_timer = 0.0
-	GameState.hero["hp"] = 0
-	GameState.stat_changed.emit("hp", 0)
-	if not GameState.stats.has("deaths"):
-		GameState.stats["deaths"] = 0
-	GameState.stats["deaths"] = int(GameState.stats.get("deaths", 0)) + 1
+	GameState.hp = 0
+	GameState.hp_changed.emit(0, GameState.max_hp)
+	var deaths: int = int(GameState.flags.get("deaths", 0))
+	GameState.flags["deaths"] = deaths + 1
 	health_changed.emit(hp, max_hp)
 	died.emit()
 
 
-func _sync_hero() -> void:
-	GameState.hero["hp"] = hp
-	GameState.hero["mp"] = mp
+## 写回 GameState 扁平字段
+func _sync_state() -> void:
+	GameState.hp = hp
+	GameState.mp = mp
 
 
-func _load_from_hero() -> void:
-	var hero: Dictionary = GameState.hero
-	if hero.is_empty():
-		_warn_missing("GameState.hero 为空")
-		max_hp = 1000
-		hp = max_hp
-		max_mp = 120
-		mp = max_mp
-		attack_power = 120
-		move_speed = DEFAULT_SPEED
-		return
-	if not _warned_missing:
-		for key in ["hp", "max_hp", "mp", "max_mp", "attack", "speed"]:
-			if not hero.has(key):
-				_warn_missing("GameState.hero 缺少字段 %s，使用默认值" % key)
-		_warned_missing = true
-	var fallback_hp: int = int(hero.get("max_hp", 1000))
-	max_hp = maxi(1, int(hero.get("max_hp", 1000)))
-	hp = clampi(int(hero.get("hp", fallback_hp)), 0, max_hp)
-	max_mp = maxi(0, int(hero.get("max_mp", 120)))
-	mp = clampi(int(hero.get("mp", max_mp)), 0, max_mp)
-	attack_power = maxi(0, int(hero.get("attack", 120)))
-	var spd: float = float(hero.get("speed", DEFAULT_SPEED))
+func _load_from_state() -> void:
+	max_hp = maxi(1, int(GameState.max_hp))
+	hp = clampi(int(GameState.hp), 0, max_hp)
+	max_mp = maxi(0, int(GameState.max_mp))
+	mp = clampi(int(GameState.mp), 0, max_mp)
+	attack_power = maxi(0, int(GameState.attack))
+	var spd: float = float(GameState.speed)
 	move_speed = spd if spd > 0.0 else DEFAULT_SPEED
 
 
@@ -567,9 +550,9 @@ func _warn_missing(msg: String) -> void:
 	push_warning("PlayerCharacter: " + msg)
 
 
-func _on_hero_profile_changed() -> void:
-	# 读档 / 升级后同步上限与数值（gain_exp 会把 hero.hp 回满，这里跟随）
-	_load_from_hero()
+func _on_state_changed(_hp: float = 0.0, _max_hp: float = 0.0) -> void:
+	# 读档 / 升级后同步上限与数值（这里跟随 GameState 扁平字段）
+	_load_from_state()
 	health_changed.emit(hp, max_hp)
 	mana_changed.emit(mp, max_mp)
 

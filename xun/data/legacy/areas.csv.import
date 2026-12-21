@@ -2,11 +2,10 @@
 
 importer="keep"
 
-source_file="res://data/numbers/areas.csv"
+source_file="res://data/legacy/areas.csv"
 
 [deps]
 
 
 [params]
-
 

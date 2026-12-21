@@ -18,6 +18,8 @@ signal wine_available(wine_id: String)
 signal drink_wine_requested(wine_id: String)
 signal rule_note_read(rule_id: String, title: String, text: String)
 signal enemy_killed_in_world
+## M4-1：历练木桩领取经验回执（amount 为本次入账经验，result 为 RealmSystem.add_exp 返回）
+signal dummy_exp_granted(amount: int, result: Dictionary)
 
 @export var area_id: String = "area_01"
 
@@ -129,6 +131,8 @@ const WELL_DEFAULT := Vector2(1080.0, 620.0)
 const TREE_DEFAULT := Vector2(260.0, 1220.0)
 const HALL_DEFAULT := Vector2(1350.0, 400.0)
 const ENCOUNTER_SPOTS: Array = [Vector2(420.0, 1460.0), Vector2(2260.0, 1330.0), Vector2(330.0, 720.0)]
+## M4-1：历练木桩位置（出生点南侧，靠近土地庙；白盒训练交互点，F 发放本级经验）
+const DUMMY_POS: Vector2 = Vector2(860.0, 1180.0)
 const BOUNDARY_THICKNESS := 60.0
 const EDGE_MARGIN := 32.0
 
@@ -369,6 +373,8 @@ func interact() -> bool:
 			_interact_wine()
 		"encounter":
 			_interact_encounter(target)
+		"dummy":
+			_interact_dummy()
 		_:
 			return false
 	return true
@@ -1310,6 +1316,13 @@ func get_screen_labels() -> Array:
 			"size": 22,
 			"color": Color(0.86, 0.74, 0.46, 0.92),
 		})
+	# M4-1：历练木桩名牌
+	out.append({
+		"text": "历练木桩",
+		"world_pos": DUMMY_POS + Vector2(0.0, -100.0),
+		"size": 26,
+		"color": Color(0.86, 0.78, 0.58, 0.95),
+	})
 	return out
 
 
@@ -1328,6 +1341,7 @@ func _rebuild_interactables() -> void:
 	for i in range(_encounters.size()):
 		var enc: Dictionary = _encounters[i]
 		_interactables.append({"kind": "encounter", "pos": enc["pos"], "enc": enc, "key": "enc:" + str(enc["id"])})
+	_interactables.append({"kind": "dummy", "pos": DUMMY_POS, "key": "dummy"})
 
 
 func _find_nearest() -> Dictionary:
@@ -1367,6 +1381,8 @@ func _find_nearest() -> Dictionary:
 			hint = "F 酒糟池·饮一瓢浊酒"
 		"encounter":
 			hint = "F 迎战田埂假人"
+		"dummy":
+			hint = "F 历练木桩（训练用，本级经验）"
 	best["hint"] = hint
 	return best
 
@@ -1463,6 +1479,25 @@ func _interact_encounter(target: Dictionary) -> void:
 	if _pending_encounter_id != "":
 		return
 	_trigger_encounter(enc)
+
+
+## M4-1：历练木桩训练点。F 发放当前大境本级经验（阈值读 realms.csv，经 RealmSystem 入池）；
+## 封顶后再按不升级处理，回执由 dummy_exp_granted 上报给 Main 提示。
+func _interact_dummy() -> void:
+	if not has_node("/root/GameState"):
+		return
+	var gs := GameState
+	var row: Dictionary = gs.realm_system.realm_row(str(gs.realm))
+	var per_level: float = gs.realm_system.exp_per_level(row)
+	var amount: int = maxi(0, int(round(per_level)))
+	var result: Dictionary = gs.add_exp(amount)
+	dummy_exp_granted.emit(amount, result)
+	_update_hint()
+
+
+## 供测试/探针定位木桩坐标。
+func get_dummy_pos() -> Vector2:
+	return DUMMY_POS
 
 
 func _check_auto_encounters() -> void:

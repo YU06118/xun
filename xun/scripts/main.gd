@@ -116,6 +116,7 @@ func _connect_signals() -> void:
 	_world.connect("shrine_used", Callable(self, "_on_shrine_used"))
 	_world.connect("drink_wine_requested", Callable(self, "_on_drink_wine_requested"))
 	_world.connect("rule_note_read", Callable(self, "_on_rule_note_read"))
+	_world.connect("dummy_exp_granted", Callable(self, "_on_dummy_exp_granted"))
 
 	# 战斗
 	_battle.connect("battle_finished", Callable(self, "_on_battle_finished"))
@@ -254,6 +255,18 @@ func _on_shrine_used() -> void:
 	SaveManager.save_game(SaveManager.AUTO_SLOT)
 	_hud.call("show_toast", SHRINE_HINT, 3.5)
 	_hud.call("show_system_line", SYSTEM_LINE_SHRINE, 3.0)
+	_hud.call("refresh")
+
+
+## M4-1：木桩领取经验回执；升级则提示新等级/境界，封顶则提示等待突破。
+func _on_dummy_exp_granted(amount: int, result: Dictionary) -> void:
+	if _state != State.WORLD:
+		return
+	if bool(result.get("leveled", false)):
+		_hud.call("show_toast", "历练木桩：经验 +%d（%s · %d 级 · %s 阶）" % [
+			amount, GameState.realm, int(GameState.level), GameState.sub_stage()], 3.0)
+	else:
+		_hud.call("show_toast", "历练木桩：经验 +%d（%s 已达上限，等待突破）" % [amount, GameState.realm], 3.0)
 	_hud.call("refresh")
 
 

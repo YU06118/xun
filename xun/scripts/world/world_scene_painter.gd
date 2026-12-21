@@ -884,6 +884,7 @@ static func _entities(ci: CanvasItem, w, t: float) -> void:
 	for i in range(w._encounters.size()):
 		var e: Dictionary = w._encounters[i]
 		items.append({"y": (e["pos"] as Vector2).y, "kind": "enc", "i": i, "ref": e})
+	items.append({"y": (w.DUMMY_POS as Vector2).y, "kind": "dummy", "i": 0, "ref": {}})
 	items.sort_custom(func(a, b): return float(a["y"]) < float(b["y"]))
 	for it in items:
 		match str(it["kind"]):
@@ -893,6 +894,20 @@ static func _entities(ci: CanvasItem, w, t: float) -> void:
 				_draw_note_entity(ci, w, it["ref"], int(it["i"]), t)
 			"enc":
 				_draw_enc_entity(ci, w, it["ref"], int(it["i"]), t)
+			"dummy":
+				_draw_dummy_entity(ci, w, t)
+
+
+static func _draw_dummy_entity(ci: CanvasItem, w, t: float) -> void:
+	var pos: Vector2 = w.DUMMY_POS
+	var pulse: float = 0.5 + 0.5 * sin(t * 1.6)
+	U.shadow_ellipse(ci, pos + Vector2(2.0, 4.0), 30.0, 10.0, 0.46)
+	# 木桩用稻草人贴图，中性偏灰调，区别于警戒中的田埂假人
+	var modulate := Color(0.78, 0.80, 0.82, 1.0)
+	if not _draw_sprite(ci, w, "scarecrow", pos, ANCH_SCARE, modulate):
+		P.scarecrow(ci, pos, sin(t * 1.0) * 1.6, false)
+	_label(ci, w, "历练木桩", pos + Vector2(0.0, -100.0), 15,
+		Color(0.86, 0.78, 0.58, 0.95 + 0.05 * pulse))
 
 
 static func _draw_npc_entity(ci: CanvasItem, w, npc: Dictionary, idx: int, t: float) -> void:

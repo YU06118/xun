@@ -244,14 +244,30 @@ func recalc(gs: Node) -> Dictionary:
 
 	var old_max_hp: float = gs.max_hp
 	var old_max_mp: float = gs.max_mp
-	gs.max_hp = _num(base.get("hp", 0.0), 0.0) + hp_p * attr_per_point("生命")
+	# M4-3：天赋静态乘区/追加（t1 攻击、t3 防御、t4 生命、t5 暴击、t6 闪避）；
+	# t9 醉意条件攻击、t10 对眩晕/倒地加成在战斗结算按目标动态叠加。
+	var ts: Variant = gs.get("talent_system")
+	var hp_mult := 1.0
+	var atk_mult := 1.0
+	var def_mult := 1.0
+	var crit_add := 0.0
+	var dodge_add := 0.0
+	if ts != null:
+		hp_mult = ts.hp_mult()
+		atk_mult = ts.attack_static_mult()
+		def_mult = ts.defense_mult()
+		crit_add = ts.crit_add()
+		dodge_add = ts.dodge_add()
+
+	# 基准 + 加点 → 再叠天赋乘区（合并口径：升级/突破重算后加点与天赋均保留）
+	gs.max_hp = (_num(base.get("hp", 0.0), 0.0) + hp_p * attr_per_point("生命")) * hp_mult
 	gs.max_mp = rule("base_mp", 100.0) + mp_p * attr_per_point("灵力")
-	gs.attack = _num(base.get("atk", 0.0), 0.0) + atk_p * attr_per_point("攻击")
-	gs.defense = _num(base.get("def", 0.0), 0.0) + def_p * attr_per_point("防御")
+	gs.attack = (_num(base.get("atk", 0.0), 0.0) + atk_p * attr_per_point("攻击")) * atk_mult
+	gs.defense = (_num(base.get("def", 0.0), 0.0) + def_p * attr_per_point("防御")) * def_mult
 	gs.speed = rule("base_speed", 220.0) + spd_p * attr_per_point("速度")
-	gs.crit_rate = clampf(rule("crit_base", 0.05) + crit_p * attr_per_point("暴击"),
+	gs.crit_rate = clampf(rule("crit_base", 0.05) + crit_p * attr_per_point("暴击") + crit_add,
 		0.0, attr_cap("暴击"))
-	gs.dodge_rate = clampf(rule("dodge_base", 0.0) + dodge_p * attr_per_point("闪避"),
+	gs.dodge_rate = clampf(rule("dodge_base", 0.0) + dodge_p * attr_per_point("闪避") + dodge_add,
 		0.0, attr_cap("闪避"))
 
 	gs.hp = clampf(float(gs.hp), 0.0, gs.max_hp)

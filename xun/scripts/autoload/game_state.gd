@@ -73,6 +73,8 @@ var realm: String = "一酌"
 var realm_system: RealmSystem
 ## M4-2 属性体系系统（stats_system.gd）；规则数值读 CSV，状态存本脚本字段
 var stats_system: StatsSystem
+## M4-3 天赋系统（talent_system.gd）；10 选 3、忘忧散一次换一，效果乘区/加成查询
+var talent_system: TalentSystem
 ## 可用自由属性点：初始 10，每级 +5，60 级累计 305（§6.3 行779）
 var attr_points: int = 10
 ## 已加点数：表41 中文属性名 -> 点数（酒量/气运键名沿用 M3a/M3c 既有口径）
@@ -82,6 +84,12 @@ var consumables: Dictionary = {}
 ## 调试开关，默认关闭；面板「授予洗尘丹（调试）」按钮仅在开启时显示，不写存档
 var show_debug_actions: bool = false
 var talents: Array = []
+## M4-3：已使用的忘忧散计数（随存档往返；库存余量见 consumables[wangyou_san]）
+var talent_wangsan_used: int = 0
+## M4-3：天赋是否已确认锁定（v1.3 行781：确认前可重选，确认后忘忧散一次换一）
+var talent_confirmed: bool = false
+## 调试开关：白盒道具入口仅在开关打开时显示；不随存档往返
+var debug_mode: bool = false
 var equipment: Dictionary = {}
 var flags: Dictionary = {}
 ## 上一次同步到的等级，用于升级差额发点，避免读档重复发放
@@ -107,6 +115,9 @@ func _ready() -> void:
 	stats_system.points_changed.connect(func(p: int): attr_points_changed.emit(p))
 	_reconcile_attrs()
 	_sync_level = level
+	# M4-3：天赋系统；已选 id 已在 talents 字段，效果由 stats_system 重算与醉意结算落点
+	talent_system = TalentSystem.new(self, dt)
+	talent_system.sanitize()
 	stats_system.recalc(self)
 
 
@@ -275,15 +286,26 @@ func can_see_hidden(level: int) -> bool:
 		_: return false
 
 
-## 酒量：每点醉意增长 −0.5%，下限 50%（§6.2）
+## 天赋酒量点数（t7 大酒量 酒量 +20）；系统缺失时回落 0
+func _talent_liquor() -> int:
+	if talent_system != null:
+		return talent_system.liquor_points()
+	return 0
+
+
+## 酒量：每点醉意增长 −0.5%，下限 50%（§6.2）；t8 千杯不醉醉意增长 −25% 在乘区再叠一层
 func intox_gain_multiplier() -> float:
-	var points := float(attrs.get("酒量", 0))
-	return clampf(1.0 - 0.005 * points, 0.5, 1.0)
+	var points := float(attrs.get("酒量", 0)) + _talent_liquor()
+	var base := clampf(1.0 - 0.005 * points, 0.5, 1.0)
+	var mult := base
+	if talent_system != null:
+		mult *= talent_system.intox_gain_mult()
+	return clampf(mult, 0.0, 1.0)
 
 
 ## 酒量：每点酒回复 +0.5%，上限 +50%（§6.2）
 func wine_heal_multiplier() -> float:
-	var points := float(attrs.get("酒量", 0))
+	var points := float(attrs.get("酒量", 0)) + _talent_liquor()
 	return clampf(1.0 + 0.005 * points, 1.0, 1.5)
 
 
@@ -399,6 +421,18 @@ func consume_consumable(id: String) -> bool:
 	return true
 
 
+## 天赋选择/卸下/替换后立刻重算三围并刷新 HUD/面板（P1-1）；避免落到下一次读档/升级/加点才刷新
+func recalc_after_talent_change() -> void:
+	if stats_system != null:
+		stats_system.recalc(self)
+	hp = clamp(hp, 0.0, max_hp)
+	mp = clamp(mp, 0.0, max_mp)
+	hp_changed.emit(hp, max_hp)
+	mp_changed.emit(mp, max_mp)
+	attrs_changed.emit()
+	state_changed.emit()
+
+
 ## M4-1 升级回执：按新旧等级差额补发属性点，再按基准 + 加点重算三围（加点加成不在同会话丢失）；读档/突破不走这里，避免重复发放
 func _on_realm_level_changed(new_level: int) -> void:
 	if stats_system != null:
@@ -450,6 +484,8 @@ func to_dict() -> Dictionary:
 		"attrs": attrs.duplicate(true),
 		"consumables": consumables.duplicate(true),
 		"talents": talents.duplicate(),
+		"talent_wangsan_used": talent_wangsan_used,
+		"talent_confirmed": talent_confirmed,
 		"equipment": equipment.duplicate(true),
 		"flags": flags.duplicate(true),
 	}
@@ -526,7 +562,10 @@ func from_dict(d: Dictionary) -> void:
 	else:
 		consumables = {}
 	if d.has("talents") and d["talents"] is Array:
-		talents = (d["talents"] as Array).duplicate()
+		talents = _coerce_talents(d["talents"] as Array)
+	talent_wangsan_used = clampi(int(_num(d.get("talent_wangsan_used", talent_wangsan_used), talent_wangsan_used)), 0, 999999)
+	var _cf: Variant = d.get("talent_confirmed", talent_confirmed)
+	talent_confirmed = bool(_cf) if _cf is bool else (int(_num(_cf, 0.0)) != 0)
 	if d.has("equipment") and d["equipment"] is Dictionary:
 		equipment = (d["equipment"] as Dictionary).duplicate(true)
 	if d.has("flags") and d["flags"] is Dictionary:
@@ -570,6 +609,28 @@ func _coerce_attrs(src: Dictionary) -> Dictionary:
 			v = clampi(v, 0, stats_system.max_points(key))
 		out[key] = v
 	return out
+
+
+## 天赋 id 列表容错：去重、丢弃表外未知 id、夹到 3 个上限；空列表保留默认
+func _coerce_talents(src: Array) -> Array:
+	var out: Array = []
+	var dt := get_tree().root.get_node_or_null("DataTables")
+	var known: Dictionary = {}
+	if dt != null:
+		for r in dt.get_table("talents"):
+			known[str(r.get("id", ""))] = true
+	# 表缺失降级路径：按契约 VALID_IDS 兜底，不保留表外未知 id（P2-6）
+	if known.is_empty():
+		for vid in TalentSystem.VALID_IDS:
+			known[str(vid)] = true
+	for v in src:
+		var id := str(v)
+		if id == "" or out.has(id):
+			continue
+		if not known.has(id):
+			continue
+		out.append(id)
+	return out.slice(0, TalentSystem.MAX_SELECTED)
 
 
 ## 库存/试错计数字典容错：键转字符串、值转非负整数；非法条目丢弃

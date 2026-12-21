@@ -1481,6 +1481,11 @@ func get_brew_station_pos() -> Vector2:
 	return _brew_pos
 
 
+## 酒池位置（探针/表现层取用）
+func get_wine_station_pos() -> Vector2:
+	return _wine_pos
+
+
 func _interact_encounter(target: Dictionary) -> void:
 	var enc: Dictionary = target["enc"]
 	if bool(enc.get("defeated", false)) or _clock < float(enc.get("ready_at", 0.0)):

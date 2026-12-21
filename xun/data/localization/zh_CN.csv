@@ -66,6 +66,7 @@ brew.reason_no_active,当前没有在酿的酒
 brew.trial_note,同一配方试错两次后自动记下
 brew.ferment_days,天数
 brew.distill_placeholder,蒸馏占位过场（M5 接真实表现）
+brew.ferment_day_suffix,天
 attr.stage,小阶
 attr.atk,攻击
 attr.def,防御

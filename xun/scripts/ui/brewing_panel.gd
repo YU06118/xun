@@ -183,8 +183,9 @@ func _build_select() -> void:
 		idx += 1
 		var status: Dictionary = _brewing.can_brew(wine_id)
 		var mat_text := _material_text(row)
+		var day_suffix := _loc("brew.ferment_day_suffix", "天")
 		var btn := UiTheme.make_button(
-			"%s｜%s｜%s 天" % [str(row.get("name", wine_id)), mat_text, str(row.get("ferment_days", 0))], 22)
+			"%s｜%s｜%s%s" % [str(row.get("name", wine_id)), mat_text, str(row.get("ferment_days", 0)), day_suffix], 22)
 		btn.disabled = not bool(status.get("ok", false))
 		btn.set_meta("wine_id", wine_id)
 		btn.set_meta("slot", idx)
@@ -309,13 +310,17 @@ func _process(delta: float) -> void:
 	if not visible or _page != "heat":
 		return
 	var speed := 1.6
+	var amplitude := 0.38
 	var dt := _data_tables()
 	if dt != null:
-		var row: Dictionary = dt.find_row("brewing_config", "key", "heat_cursor_speed")
-		if not row.is_empty():
-			speed = float(row.get("value", speed))
+		var row_spd: Dictionary = dt.find_row("brewing_config", "key", "heat_cursor_speed")
+		if not row_spd.is_empty():
+			speed = float(row_spd.get("value", speed))
+		var row_amp: Dictionary = dt.find_row("brewing_config", "key", "heat_cursor_amplitude")
+		if not row_amp.is_empty():
+			amplitude = float(row_amp.get("value", amplitude))
 	_phase += delta * speed
-	_cursor = 0.5 + 0.38 * sin(_phase)
+	_cursor = 0.5 + amplitude * sin(_phase)
 	if _track != null:
 		_track.cursor = _cursor
 		_track.queue_redraw()

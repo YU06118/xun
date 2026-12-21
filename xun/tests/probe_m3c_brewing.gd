@@ -1,7 +1,8 @@
 ## M3c 酿酒真实窗口探针（非 headless，opengl3，1920×1080，真实 push_input 键鼠）
 ## 流程：新游戏进入大世界 → 走到酿酒台按 F 开面板 → 真实鼠标点击选料（浊酒）→ 歇一日×2 发酵期满 →
 ## 入甑蒸馏 → 看火 → 火候三段停火（光标置中命中黄区）→ 出酒入库（上品）。
-## 截图：面板初态（选料）、火候中、出酒结果；存读档往返走槽 5，跑完清理槽 5，不碰其他槽位。
+## 出酒后实测两条饮酒路径：世界酒池喝上品浊酒（回执 premium、效果值 ×1.10）、快捷栏喝一坛普通（不乘）。
+## 截图：面板初态（选料）、火候中、出酒结果、酒池上品、快捷栏普通；存读档往返走槽 5，跑完清理槽 5，不碰其他槽位。
 ## 运行：
 ##   $env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'
 ##   & $G --path . --rendering-driver opengl3 --resolution 1920x1080 --script res://tests/probe_m3c_brewing.gd
@@ -124,7 +125,39 @@ func _step() -> void:
 				_save_roundtrip()
 				_next("close")
 		"close":
-			if _stage_frame >= 3:
+			if _stage_frame == 1:
+				_key(KEY_ESCAPE, true)
+			if _stage_frame == 3:
+				_key(KEY_ESCAPE, false)
+			if _stage_frame >= 8:
+				_check("Esc 回到世界状态", _state() == 1)
+				_next("drink_pool")
+		# 世界酒池：喝上品浊酒（真实信号触发；回执 premium、效果值 ×1.10）
+		"drink_pool":
+			if _stage_frame == 1:
+				var wp: Vector2 = _world.call("get_wine_station_pos")
+				var p: Node = _world.call("get_player")
+				p.global_position = wp
+			if _stage_frame == 4:
+				_main.call("_on_drink_wine_requested", "zhuojiu")
+			if _stage_frame >= 9:
+				var res: Dictionary = _main.get("_last_drink_result")
+				_check("酒池上品优先消耗", int(_gs.wine_premium.get("zhuojiu", 0)) == 0)
+				_check("酒池库存扣 1", int(_gs.wines.get("zhuojiu", 0)) == 3)
+				_check("酒池回执标记上品", bool(res.get("premium", false)))
+				_check("酒池上品效果值 ≈0.275", absf(float(res.get("value", 0.0)) - 0.275) < 1e-6)
+				_capture("brew_drink_premium.png")
+				_next("drink_slot")
+		# 快捷栏：槽 0 浊酒，动作走完结算一坛普通
+		"drink_slot":
+			if _stage_frame == 1:
+				_main.call("try_drink_slot", 0)
+			if _stage_frame >= 42:
+				var res: Dictionary = _main.get("_last_drink_result")
+				_check("快捷栏库存扣 1", int(_gs.wines.get("zhuojiu", 0)) == 2)
+				_check("快捷栏回执标记普通", not bool(res.get("premium", false)))
+				_check("快捷栏普通效果值 ≈0.25", absf(float(res.get("value", 0.0)) - 0.25) < 1e-6)
+				_capture("brew_drink_common.png")
 				_dump("probe_end")
 				_done = true
 				_finish()

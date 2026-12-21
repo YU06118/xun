@@ -646,11 +646,14 @@ func set_slot_cooldown(slot: int, cd: float) -> void:
 
 
 func consume_slot(slot: int) -> bool:
+	return consume_slot_with_quality(slot) != ""
+
+## 消耗槽位一坛酒（优先上品），返回品质 "premium"/"common"；无库存返回空串。
+func consume_slot_with_quality(slot: int) -> String:
 	var id := slot_wine_id(slot)
 	if id == "" or slot_count(slot) <= 0:
-		return false
-	consume_wine(id)
-	return true
+		return ""
+	return consume_wine(id)
 
 
 func bump_wasted_drink() -> void:

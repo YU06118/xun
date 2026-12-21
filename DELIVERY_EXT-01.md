@@ -4,8 +4,8 @@
 - 外部 Agent 标识（名称或 ID）：ext01-audio
 - 分支：ext/audio-pack
 - 基于的提交：4d0db8d
-- 最终提交：<push 后填写>
-- 是否已 push：是（提交完成后填写最终 commit）
+- 最终提交：0764a79b07aa1b00c3f4ecfa7f32ab7e222aae9e（短 SHA 0764a79，音频素材交付提交）
+- 是否已 push：是（后续仅有一次 doc-only 提交用于回填本 SHA）
 
 ## 0. 实际数量
 

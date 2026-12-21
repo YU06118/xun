@@ -126,6 +126,9 @@ func _step() -> void:
 				_check("成功后等级 10", int(gs.level) == 10)
 				_check("成功后经验清零", int(gs.exp) == 0)
 				_check("成功反馈标签在位", status != null)
+				# P2-2：金色成功反馈下不再叠显红色未满级原因
+				var red_reason := _find_reason_label(panel2, "未满级")
+				_check("成功反馈未叠红色原因", red_reason == null)
 				_capture("breakthrough_success")
 				_next("failure")
 		"failure":
@@ -158,16 +161,16 @@ func _step() -> void:
 			var gs := root.get_node_or_null("GameState")
 			var panel: Node = _main.get_node_or_null("SystemPanel")
 			if _stage_frame == 1:
-				# 模拟一场战斗结算（胜 / 负均解除）
+				# 模拟一场战斗结算（胜 / 负均解除）；信号驱动面板清理旧失败反馈，不手动清状态
 				gs.clear_breakthrough_cooldown()
-				panel.call("clear_breakthrough_status")
-				panel.call("refresh")
 			if _stage_frame >= 14:
 				var btn := panel.find_child("BreakthroughBtn", true, false)
 				if btn != null:
 					panel._scroll.ensure_control_visible(btn)
+				var status := panel.find_child("BreakthroughStatusLabel", true, false)
 				_check("结算后冷却解除", not bool(gs.break_cooldown))
 				_check("解除后按钮可用", btn != null and not bool(btn.disabled))
+				_check("结算后旧失败反馈已清", status == null)
 				_capture("breakthrough_cleared")
 				_next("fps")
 		"fps":
@@ -221,6 +224,17 @@ func _capture(name: String) -> void:
 	var path := SHOT_DIR + "/%s.png" % name
 	img.save_png(path)
 	print("SHOT ", path)
+
+
+## 查找面板内文案包含指定子串的标签（用于核对突破拒绝原因是否叠显）；无则返回 null。
+func _find_reason_label(panel: Node, substr: String) -> Label:
+	if panel == null:
+		return null
+	for c in panel.find_children("*", "Label", true, false):
+		var l := c as Label
+		if l != null and str(l.text).contains(substr):
+			return l
+	return null
 
 
 func _check(label: String, cond: bool) -> void:

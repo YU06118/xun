@@ -324,27 +324,28 @@ func breakthrough_success_rate(gs: Node) -> float:
 ## 突破闸门回执。
 ## 回执 {ok, reason, next_realm, materials_required, success_rate, on_cooldown}；
 ## reason 枚举：ok / not_ready / no_next_realm / no_materials / on_cooldown / quest_not_ready。
+## 拒绝分支同样带当前境材料需求与成功率，便于任务链 / 调试消费（UI 展示另读境界行与映射表）。
 func breakthrough_ready(gs: Node) -> Dictionary:
 	var row := realm_row(str(gs.realm))
 	if row.is_empty():
 		return _ready_reply(false, "not_ready", "", {}, 0.0, false)
-	if str(row.get("break_to", "")) == "":
-		return _ready_reply(false, "no_next_realm", "", {}, 0.0, false)
+	var next := str(row.get("break_to", ""))
+	var req := breakthrough_materials(gs)
+	var rate := breakthrough_success_rate(gs)
+	if next == "":
+		return _ready_reply(false, "no_next_realm", "", req, rate, false)
 	if int(gs.level) < int(row.get("level_max", int(gs.level))):
-		return _ready_reply(false, "not_ready", str(row.get("break_to", "")), {}, 0.0, false)
+		return _ready_reply(false, "not_ready", next, req, rate, false)
 	var cd: bool = false
 	if "break_cooldown" in gs:
 		cd = bool(gs.get("break_cooldown"))
 	if cd:
-		return _ready_reply(false, "on_cooldown", str(row.get("break_to", "")), {}, 0.0, true)
+		return _ready_reply(false, "on_cooldown", next, req, rate, true)
 	if not breakthrough_quest_ready(gs):
-		return _ready_reply(false, "quest_not_ready", str(row.get("break_to", "")), {}, 0.0, false)
-	var req := breakthrough_materials(gs)
+		return _ready_reply(false, "quest_not_ready", next, req, rate, false)
 	if not gs.has_materials(req):
-		return _ready_reply(false, "no_materials", str(row.get("break_to", "")), req,
-			breakthrough_success_rate(gs), false)
-	return _ready_reply(true, "ok", str(row.get("break_to", "")), req,
-		breakthrough_success_rate(gs), false)
+		return _ready_reply(false, "no_materials", next, req, rate, false)
+	return _ready_reply(true, "ok", next, req, rate, false)
 
 
 func _ready_reply(ok: bool, reason: String, next_realm: String, materials: Dictionary,

@@ -11,6 +11,8 @@ signal intox_changed(intox: float)
 signal revive_changed(revive: int)
 signal wine_slots_changed()
 signal state_changed()
+## M4-4：突破失败冷却被战斗结算解除后发出；面板据此清理旧失败反馈（规则层不依赖 UI）
+signal breakthrough_cooldown_cleared()
 ## M4-1：等级 / 境界变化信号，供 HUD 与属性境界页刷新
 signal level_changed(level: int)
 signal realm_changed(realm: String)
@@ -233,6 +235,7 @@ func attempt_breakthrough(rng = null, roll: float = -1.0) -> Dictionary:
 func clear_breakthrough_cooldown() -> void:
 	break_cooldown = false
 	state_changed.emit()
+	breakthrough_cooldown_cleared.emit()
 
 ## 当前等级基准生命/攻击/防御
 func base_attrs() -> Dictionary:

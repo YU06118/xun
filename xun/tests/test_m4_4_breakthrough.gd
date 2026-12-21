@@ -2,7 +2,8 @@
 ## 覆盖：条件闸门（未满级 / 终境 / 未知境 / 封顶通过）、材料不足 / 足量 / 映射兜底、
 ## 成功率公式（首次 100%、基础 70%、悟性 10/30/100 → 72%/76%/90% 夹取）、
 ## RNG 注入复现成功 / 失败两路、失败冷却与战斗结算解除、成功后落新境下限 + 经验清零 +
-## 加点 / 天赋乘区保留 + hp/mp 夹取、存档 v2 往返与坏档容错。
+## 加点 / 天赋乘区保留 + hp/mp 夹取、存档 v2 往返与坏档容错；
+## 冷却解除后面板旧失败反馈字符串 / 标志清空（P1-1）；拒绝回执材料与成功率字段补齐（P2-1）。
 ## 运行：$G --headless --path . --script res://tests/test_m4_4_breakthrough.gd
 
 extends SceneTree
@@ -26,10 +27,15 @@ func _process(_delta: float) -> bool:
 
 # ---- 工具 ----
 
-## 全新 GameState（挂到 root 触发 _ready，构建 realm/stats/talent 系统并读 CSV 刷新基准三围）
+## 全新 GameState（复用项目 autoload 节点并 reset，避免重复实例导致信号链路错位；
+## 挂到 root 触发 _ready，构建 realm/stats/talent 系统并读 CSV 刷新基准三围）
 func _fresh_gs() -> Node:
-	var gs: Node = load("res://scripts/autoload/game_state.gd").new()
-	root.add_child(gs)
+	var gs: Node = root.get_node_or_null("GameState")
+	if gs == null:
+		gs = load("res://scripts/autoload/game_state.gd").new()
+		gs.name = "GameState"
+		root.add_child(gs)
+	gs.reset()
 	return gs
 
 
@@ -55,6 +61,7 @@ func _run() -> void:
 	_test_failure_cooldown_and_clear()
 	_test_success_keeps_allocation_and_talent()
 	_test_save_roundtrip_and_tolerance()
+	_test_panel_status_cleared_on_cooldown_cleared()
 
 
 ## 1) 闸门：1 级未满级拒绝，境界 / 等级 / 材料不变
@@ -65,6 +72,11 @@ func _test_gate_not_ready() -> void:
 	_check("1 级拒绝原因 not_ready", str(ready.get("reason", "")) == "not_ready")
 	_check("1 级境界仍一酌", str(gs.realm) == "一酌")
 	_check("1 级等级仍 1", int(gs.level) == 1)
+	# P2-1：拒绝回执同样带材料需求与成功率
+	var nr_req: Dictionary = ready.get("materials_required", {})
+	_check("未满级拒绝回执材料 3 种", nr_req.size() == 3)
+	_check("未满级拒绝回执成功率在位", ready.has("success_rate"))
+	_check("首次突破回执成功率 100%", absf(float(ready.get("success_rate", 0.0)) - 1.0) < 1e-6)
 	var before: Dictionary = gs.materials.duplicate()
 	var res: Dictionary = gs.attempt_breakthrough(null, 0.5)
 	_check("未满级提交被拒", not bool(res.get("ok", false)))
@@ -207,6 +219,10 @@ func _test_failure_cooldown_and_clear() -> void:
 	var cd_ready: Dictionary = gs.breakthrough_ready()
 	_check("冷却中闸门拒绝", not bool(cd_ready.get("ok", false)))
 	_check("冷却中原因 on_cooldown", str(cd_ready.get("reason", "")) == "on_cooldown")
+	# P2-1：冷却拒绝回执同样带材料需求与成功率
+	var cd_req: Dictionary = cd_ready.get("materials_required", {})
+	_check("冷却拒绝回执材料 3 种", cd_req.size() == 3)
+	_check("冷却拒绝回执成功率 70%", absf(float(cd_ready.get("success_rate", 0.0)) - 0.70) < 1e-6)
 	var cd_res: Dictionary = gs.attempt_breakthrough(null, 0.1)
 	_check("冷却中提交被拒", not bool(cd_res.get("ok", false)))
 	_check("冷却中材料未再扣", gs.material_count("jiu_zao") == 4)
@@ -313,3 +329,40 @@ func _test_save_roundtrip_and_tolerance() -> void:
 
 	if sm != null:
 		sm.clear_slot(4)
+
+
+## 11) P1-1：失败红反馈在战斗结算解除冷却后清空；重开面板不回显旧瞬态文案
+func _test_panel_status_cleared_on_cooldown_cleared() -> void:
+	var gs := _fresh_gs()
+	gs.realm = "两盏"
+	gs.level = 18
+	gs.exp = 0
+	var panel: Node = load("res://scripts/ui/system_panel.gd").new()
+	root.add_child(panel)
+	panel.open()
+
+	# 注入 0.95（成功率 0.70）复现失败，走面板提交入口写回红反馈
+	var res: Dictionary = panel.call("submit_breakthrough", 0.95)
+	_check("面板提交失败", not bool(res.get("ok", false)))
+	_check("失败红反馈文案在位", str(panel.get("_breakthrough_status")) != "")
+	_check("失败反馈标志为否", bool(panel.get("_breakthrough_status_ok")) == false)
+	var stale_label := panel.find_child("BreakthroughStatusLabel", true, false)
+	_check("失败反馈标签已渲染", stale_label != null)
+
+	# 战斗结算收口（胜 / 负均解除）：信号驱动面板清状态，字段与标签都不应残留
+	gs.clear_breakthrough_cooldown()
+	_check("结算后冷却解除", not bool(gs.break_cooldown))
+	_check("结算后失败文案清空", str(panel.get("_breakthrough_status")) == "")
+	_check("结算后反馈标志复位", bool(panel.get("_breakthrough_status_ok")) == false)
+	var cleared_label := panel.find_child("BreakthroughStatusLabel", true, false)
+	_check("结算后旧失败标签节点移除", cleared_label == null)
+
+	# 再失败一次后关闭面板再重开：open() 不回显上一次瞬态反馈
+	var res2: Dictionary = panel.call("submit_breakthrough", 0.95)
+	_check("二次面板提交失败", not bool(res2.get("ok", false)))
+	_check("二次失败文案在位", str(panel.get("_breakthrough_status")) != "")
+	panel.call("close")
+	panel.call("open")
+	_check("重开面板后旧失败文案清空", str(panel.get("_breakthrough_status")) == "")
+
+	panel.queue_free()

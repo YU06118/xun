@@ -261,6 +261,8 @@ func open() -> void:
 	_ensure_built()
 	_is_open = true
 	visible = true
+	# 重开面板不回显上一次的失败 / 成功瞬态反馈
+	clear_breakthrough_status()
 	_dirty = false
 	_refresh_tab_styles()
 	_rebuild(true)
@@ -312,6 +314,7 @@ func _connect_signals() -> void:
 	if gs != null:
 		for sig_name in ["intox_changed", "hp_changed", "mp_changed", "state_changed", "level_changed", "realm_changed", "attr_points_changed", "attrs_changed"]:
 			_connect_node_signal(gs, str(sig_name), Callable(self, "_on_generic_signal"))
+		_connect_node_signal(gs, "breakthrough_cooldown_cleared", Callable(self, "_on_breakthrough_cooldown_cleared"))
 	var qm := get_node_or_null("/root/QuestManager")
 	if qm != null:
 		for sig_name in ["quest_started", "step_done", "quest_completed", "tracker_changed"]:
@@ -334,6 +337,14 @@ func _connect_node_signal(node: Node, sig: String, handler: Callable) -> void:
 func _on_generic_signal(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null) -> void:
 	if _is_open:
 		_dirty = true
+
+
+## 冷却被战斗结算解除：清理上一次失败反馈，避免旧红文案残留（信号驱动，规则层不依赖 UI）
+func _on_breakthrough_cooldown_cleared(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null) -> void:
+	clear_breakthrough_status()
+	if _is_open:
+		_dirty = false
+		_rebuild(false)
 
 
 func _on_key_signal(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null) -> void:
@@ -709,7 +720,8 @@ func _build_breakthrough_card(gs: Node) -> void:
 	op_row.add_child(btn)
 
 	var reason_l := ""
-	if not can_ok:
+	# 成功反馈优先：新境未满级的红色原因不与金色成功文案叠显；失败冷却原因仍保留
+	if not can_ok and not _breakthrough_status_ok:
 		match reason:
 			"not_ready":
 				var cap: int = gs.realm_level_cap() if gs != null else 0

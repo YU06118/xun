@@ -14,6 +14,7 @@ signal saved(slot: String)
 signal loaded(slot: String)
 signal quit_to_title_requested
 signal quit_game_requested
+signal story_requested
 
 var _built: bool = false
 var _root: Control
@@ -24,6 +25,7 @@ var _msg_label: Label
 var _resume_btn: Button
 var _title_btn: Button
 var _quit_btn: Button
+var _story_btn: Button
 var _hint: Label
 var _filter_slider: HSlider
 var _filter_label: Label
@@ -107,6 +109,12 @@ func _ensure_built() -> void:
 	_title_btn.custom_minimum_size = Vector2(250, 50)
 	_title_btn.pressed.connect(_on_title_pressed)
 	left.add_child(_title_btn)
+
+	_story_btn = UiTheme.make_button("剧情回望", 22)
+	_story_btn.name = "StoryButton"
+	_story_btn.custom_minimum_size = Vector2(250, 50)
+	_story_btn.pressed.connect(_on_story_pressed)
+	left.add_child(_story_btn)
 
 	_quit_btn = UiTheme.make_button("退出游戏", 22)
 	_quit_btn.name = "QuitButton"
@@ -377,6 +385,11 @@ func _on_title_pressed() -> void:
 func _on_quit_pressed() -> void:
 	UiTheme.play_click(self)
 	quit_game_requested.emit()
+
+
+func _on_story_pressed() -> void:
+	UiTheme.play_click(self)
+	story_requested.emit()
 
 
 ## PauseMenu 不自行处理 Esc（由 Main 统一处理）；关闭面板时清掉提示。

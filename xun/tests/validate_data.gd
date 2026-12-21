@@ -147,6 +147,33 @@ func _init() -> void:
 	_row_count(DATA + "rules/rules.csv", 41, "rules")
 	_row_count(DATA + "rules/ghosts.csv", 8, "ghosts")
 	_row_count(DATA + "story/quests.csv", 3, "quests")
+	_row_count(DATA + "story/chapters.csv", 9, "chapters")
+	_row_count(DATA + "story/story_nodes.csv", 59, "story_nodes")
+	_row_count(DATA + "story/endings.csv", 4, "endings")
+	_row_count(DATA + "story/storyboards.csv", 44, "storyboards")
+
+	# M6 正文文件存在性抽查
+	var ch_rows := _read_csv(DATA + "story/chapters.csv")
+	var chapter_ok := true
+	for r in ch_rows:
+		if r.size() < 4:
+			chapter_ok = false
+			continue
+		if not FileAccess.file_exists(DATA + "story/" + String(r[3]).strip_edges()):
+			chapter_ok = false
+			print("FAIL chapters 正文缺失: ", String(r[3]))
+	_check(chapter_ok, "chapters 九卷正文文件存在")
+
+	var en_rows := _read_csv(DATA + "story/endings.csv")
+	var ending_ok := true
+	for r in en_rows:
+		if r.size() < 9:
+			ending_ok = false
+			continue
+		if not FileAccess.file_exists(DATA + "story/" + String(r[8]).strip_edges()):
+			ending_ok = false
+			print("FAIL endings 正文缺失: ", String(r[8]))
+	_check(ending_ok, "endings 四结局正文文件存在")
 	_row_count(DATA + "localization/zh_CN.csv", 136, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")

@@ -1,0 +1,5 @@
+ending_id,name,choice,truth_required,origin_req,clue_lover,clue_waker,affinity_min,text_file,summary
+ending_wake,醒,wake,true,,0,0,0,texts/endings.md,天门问答如实回答，选择「醒」推开天门；醒后回到分不清现实还是另一场梦的床边。
+ending_stay,留,stay,true,,0,0,0,texts/endings.md,选择「留下」，用自己补上梦的缺口；多年后村口多了一张没人记得的新面孔。
+ending_newdream,新梦主,succeed,true,,0,0,0,texts/endings.md,选择「接替守门」坐上倒悬王座；世界按记忆重画，名字被一笔笔涂掉。
+ending_true,真结局 · 醒到现实之外,wake,true,waker,1,1,80,texts/endings.md,二周目隐藏出身「醒者的后手」，集齐道侣/醒者残影线索，好感 ≥80，说出真话后违抗「千万别醒」穿过天门。

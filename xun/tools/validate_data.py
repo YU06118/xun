@@ -101,6 +101,14 @@ CONTRACT = {
         "frenzy_behavior", "seal_flag"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
+    "chapters.csv": (STORY_DIR, ["chapter_id", "chapter_no", "title", "volume_file", "word_count",
+        "unlock_condition", "quest_id", "area_id", "boss_id", "ghost_id", "residual_wine", "summary"], 9),
+    "story_nodes.csv": (STORY_DIR, ["node_id", "chapter_id", "order", "scene", "speaker", "beat",
+        "next_node", "flags"], 59),
+    "endings.csv": (STORY_DIR, ["ending_id", "name", "choice", "truth_required", "origin_req",
+        "clue_lover", "clue_waker", "affinity_min", "text_file", "summary"], 4),
+    "storyboards.csv": (STORY_DIR, ["shot_id", "chapter_id", "shot_no", "title", "scene", "desc",
+        "speaker_line", "sfx", "duration_sec", "camera", "text_ref"], 44),
 "zh_CN.csv": (LOC_DIR, ["key", "text"], 136),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
 }
@@ -329,6 +337,43 @@ def main():
             if not r[gh.index(f)].strip():
                 fail(f"ghosts {r[0]} 缺少 {f}")
     ok("ghosts 忌讳/三件事/压祟句齐全")
+
+    # ---- M6 剧情与分镜：章节/节点/结局/分镜引用与正文文件存在 ----
+    ch_h, ch_b = tables["chapters.csv"]
+    chapter_ids = {r[ch_h.index("chapter_id")] for r in ch_b}
+    for r in ch_b:
+        vf = r[ch_h.index("volume_file")]
+        if not os.path.exists(os.path.join(STORY_DIR, vf)):
+            fail(f"chapters {r[0]} 正文文件缺失: {vf}")
+        if int(r[ch_h.index("word_count")]) <= 0:
+            fail(f"chapters {r[0]} 字数应 >0")
+    ok("chapters 九卷正文文件齐全且字数非空")
+
+    nd_h, nd_b = tables["story_nodes.csv"]
+    for r in nd_b:
+        if r[nd_h.index("chapter_id")] not in chapter_ids:
+            fail(f"story_nodes {r[0]} chapter_id 未命中 chapters.csv: {r[nd_h.index('chapter_id')]}")
+    ok("story_nodes 章节引用齐全（%d 节点）" % len(nd_b))
+
+    en_h, en_b = tables["endings.csv"]
+    for r in en_b:
+        tf = r[en_h.index("text_file")]
+        if not os.path.exists(os.path.join(STORY_DIR, tf)):
+            fail(f"endings {r[0]} 正文文件缺失: {tf}")
+    ok("endings 四结局正文文件齐全")
+
+    sb_h, sb_b = tables["storyboards.csv"]
+    sb_parents = chapter_ids | {r[en_h.index("ending_id")] for r in en_b}
+    for r in sb_b:
+        if r[sb_h.index("chapter_id")] not in sb_parents:
+            fail(f"storyboards {r[0]} 所属未命中章节/结局: {r[sb_h.index('chapter_id')]}")
+        ref = r[sb_h.index("text_ref")]
+        if ref and not os.path.exists(os.path.join(STORY_DIR, ref)):
+            fail(f"storyboards {r[0]} 正文引用缺失: {ref}")
+    if len(sb_b) != 44:
+        fail(f"storyboards 应为 44 张，实际 {len(sb_b)}")
+    else:
+        ok("storyboards 44 张，章节/结局引用与正文齐全")
 
     # rules 校验
     rh, rb = tables["rules.csv"]

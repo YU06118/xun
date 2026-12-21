@@ -1,0 +1,10 @@
+chapter_id,chapter_no,title,volume_file,word_count,unlock_condition,quest_id,area_id,boss_id,ghost_id,residual_wine,summary
+chapter_00,0,序章 · 村口醒来,texts/ch00.md,2347,start,q1_main,area_01,,,,古村外围醒来，绑定菸劇，选角，接下第一条主线。
+chapter_01,1,卷 01 · 荒村假人,texts/ch01.md,4181,chapter_done:chapter_00,q1_main,area_01,b1,G1,zao_hun_niang,走访失忆村民，天黑避祸，池底捞糟魂酿，封坛千面假人。
+chapter_02,2,卷 02 · 雾锁幽篁,texts/ch02.md,3368,chapter_done:chapter_01,,area_02,b2,G2,wu_huang_chun,迷雾竹林辨布条与双生树，树洞取线索，封坛雾中巨物。
+chapter_03,3,卷 03 · 泥胎睁眼,texts/ch03.md,2877,chapter_done:chapter_02,,area_03,b3,G3,ni_tai_niang,破道观神像睁眼，藏经洞留「别让眼睁开」，封坛成精神像。
+chapter_04,4,卷 04 · 河灯照鬼,texts/ch04.md,2877,chapter_done:chapter_03,,area_04,b4,G4,he_deng_niang,渡口灯影与旧戏台，沉船见旧影，封坛河水鬼。
+chapter_05,5,卷 05 · 窖底醉尸,texts/ch05.md,2880,chapter_done:chapter_04,,area_05,b5,G5,zui_shi_niang,地底酒窖坛林，积水遇到自己，封坛酒尸。
+chapter_06,6,卷 06 · 将军不归,texts/ch06.md,2613,chapter_done:chapter_05,,area_06,b6,G6,bu_gui_niang,剑冢古战场辨鼓点，将军认人，封坛将军残魂。
+chapter_07,7,卷 07 · 妖山夜话,texts/ch07.md,2731,chapter_done:chapter_06,,area_07,b7,G7,shan_gui_niang,妖市以物换物，山脊封路，望月台封坛梦外大将。
+chapter_08,8,卷 08 · 天门一目,texts/ch08.md,2976,chapter_done:chapter_07,,area_08,b8,G8,wen_tian_niang,登天古道见道侣残影与前人留言，天门前对上一世的自己，结局分歧。

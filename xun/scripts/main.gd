@@ -12,6 +12,7 @@ const DIALOGUE_SCRIPT := preload("res://scripts/ui/dialogue_box.gd")
 const PANEL_SCRIPT := preload("res://scripts/ui/system_panel.gd")
 const BREW_PANEL_SCRIPT := preload("res://scripts/ui/brewing_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
+const STORY_SCRIPT := preload("res://scripts/ui/story_overlay.gd")
 const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
 const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 
@@ -40,6 +41,8 @@ var _dialogue: CanvasLayer = null
 var _panel: CanvasLayer = null
 var _brew_panel: CanvasLayer = null
 var _pause: CanvasLayer = null
+var _story_overlay: CanvasLayer = null
+var _story_return_state: int = State.WORLD
 var _fx: CanvasLayer = null
 
 var _battle_config: Dictionary = {}
@@ -116,6 +119,12 @@ func _build_nodes() -> void:
 	_pause.name = "PauseMenu"
 	add_child(_pause)
 
+	# M6 剧情回望层（卷正文 / 分镜 / 结局），盖在暂停与世界之上
+	_story_overlay = STORY_SCRIPT.new() as CanvasLayer
+	_story_overlay.name = "StoryOverlay"
+	add_child(_story_overlay)
+	_story_overlay.connect("story_closed", Callable(self, "_close_story"))
+
 
 func _connect_signals() -> void:
 	# 主菜单
@@ -144,6 +153,7 @@ func _connect_signals() -> void:
 	_pause.connect("loaded", Callable(self, "_on_loaded"))
 	_pause.connect("quit_to_title_requested", Callable(self, "_on_quit_to_title"))
 	_pause.connect("quit_game_requested", Callable(self, "_on_quit_game"))
+	_pause.connect("story_requested", Callable(self, "_on_story_requested"))
 
 	# 系统事件
 	QuestManager.quest_completed.connect(Callable(self, "_on_quest_completed"))
@@ -770,6 +780,27 @@ func _on_loaded(slot: String) -> void:
 func _on_quit_to_title() -> void:
 	get_tree().paused = false
 	_enter_menu()
+
+
+# ——————————————————————————————— M6 剧情回望层 ———————————————————————————————
+
+## 外部入口：打开剧情回望层（暂停菜单按钮 / 测试探针调用）。
+func open_story_overlay() -> void:
+	if _story_overlay == null:
+		return
+	_story_return_state = _state
+	if _state == State.WORLD:
+		_world.call("set_world_active", false)
+	_story_overlay.call("open")
+
+
+func _on_story_requested() -> void:
+	open_story_overlay()
+
+
+func _close_story() -> void:
+	if _story_return_state == State.WORLD and _state == State.WORLD:
+		_world.call("set_world_active", true)
 
 
 # ——————————————————————————————— 输入（Tab / Esc / M）———————————————————————————————

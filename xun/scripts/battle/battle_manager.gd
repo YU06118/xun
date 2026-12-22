@@ -65,6 +65,9 @@ var _banner_duration: float = 2.4
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _last_player_hp: int = -1
 var _enemy_attack_seq: Dictionary = {}  # enemy instance id -> 本次战斗内的攻击序号（生成 move_id）
+# —— B 方案高度分层（M2）：场地平台表与总开关；开关关闭时等价 v1.14 行为 ——
+var _platforms: Array = []
+var height_system_enabled: bool = true
 
 
 ## M7：经 AudioManager 按 manifest id 播放战斗音效；管理器缺失/缺文件静默返回。
@@ -251,6 +254,16 @@ func start_battle(config: Dictionary) -> void:
 	_area_id = str(config.get("area_id", "area_01")).strip_edges()
 	if _area_id == "":
 		_area_id = "area_01"
+	_platforms.clear()
+	if height_system_enabled:
+		var raw_platforms: Variant = config.get("platforms", [])
+		if raw_platforms is Array and not raw_platforms.is_empty():
+			for raw in raw_platforms:
+				var norm: Dictionary = HeightRules.normalize_platform(raw)
+				if not norm.is_empty():
+					_platforms.append(norm)
+		else:
+			_platforms = HeightRules.load_area_platforms(_area_id, "battle")
 	var enemies_cfg: Array = []
 	var raw_enemies: Variant = config.get("enemies", [])
 	if raw_enemies is Array:
@@ -417,6 +430,10 @@ func _spawn_player() -> void:
 		p.set_input_enabled(true)
 	if p.has_method("reset_state"):
 		p.reset_state(PLAYER_SPAWN)
+	if p.has_method("set_platforms"):
+		p.call("set_platforms", _platforms)
+	if "height_system_enabled" in p:
+		p.set("height_system_enabled", height_system_enabled)
 	if p is Node2D:
 		(p as Node2D).position = PLAYER_SPAWN
 		(p as Node2D).visible = true
@@ -545,6 +562,8 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 				"tags": _enemy_tags(str(row2.get("id", id))),
 				"burnable": int(row2.get("burnable", 0)),
 				"performable": int(row2.get("performable", 1)),
+				"height_mode": str(row2.get("height_mode", "ground")),
+				"body_height": row2.get("body_height", ""),
 			})
 	var count: int = datas.size()
 	if count == 0:
@@ -564,6 +583,11 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 		var enemy = EnemyScript.new()
 		enemy.name = "Enemy_%d" % i
 		enemy.configure(data)
+		enemy.set_platforms(_platforms)
+		var spawn_h: float = HeightRules._to_float(data.get("spawn_h", 0.0), 0.0)
+		if spawn_h > 0.0:
+			enemy.set("z_height", spawn_h)
+			enemy.set("support_height", spawn_h)
 		enemy.plate_row = i % 3
 		enemy.position = pos
 		enemy.target = _player
@@ -693,6 +717,61 @@ func _process_burns(tick: float) -> void:
 
 
 ## 玩家普攻结算：扇形范围内敌人受伤（契约 4.3 / 设计书 6.7；M4-7 公式走 CombatFormula）。
+# —— B 方案高度分层（M2）辅助 ——
+
+## 节点属性读取（Object.get 仅 1 参，缺省返回 fallback；兼容 player.gd 尚未合入高度字段的阶段）。
+static func _node_get(n: Node, key: String, fallback: Variant) -> Variant:
+	if n == null:
+		return fallback
+	var v: Variant = n.get(key)
+	if v == null:
+		return fallback
+	return v
+
+
+func _player_height() -> float:
+	if _player == null:
+		return 0.0
+	return float(_node_get(_player, "z_height", 0.0))
+
+
+func _player_body_height() -> float:
+	if _player == null:
+		return HeightRules.PLAYER_BODY_HEIGHT
+	var v: Variant = _node_get(_player, "body_height", null)
+	if v == null or str(v).strip_edges() == "":
+		return HeightRules.PLAYER_BODY_HEIGHT
+	return float(v)
+
+
+func _player_in_air() -> bool:
+	if _player == null:
+		return false
+	if _player.has_method("is_in_air"):
+		return bool(_player.call("is_in_air"))
+	var z: float = float(_node_get(_player, "z_height", 0.0))
+	var sup: float = float(_node_get(_player, "support_height", 0.0))
+	return bool(_node_get(_player, "is_airborne", false)) or z > sup + 0.5
+
+
+## 玩家普攻高度带：落地 ground_melee，离地 air_attack。
+func _player_attack_profile() -> String:
+	return "air_attack" if _player_in_air() else "ground_melee"
+
+
+## 敌人招式高度带：优先 current_move_id 查 height_moves；查不到回退 attack_height_tag；默认 legacy_all。
+func _resolve_enemy_profile(enemy) -> Dictionary:
+	var mid: String = str(_node_get(enemy, "current_move_id", ""))
+	if mid != "":
+		var by_move: Dictionary = HeightRules.move_profile(mid)
+		if str(by_move.get("height_tag", HeightRules.TAG_LEGACY_ALL)) != HeightRules.TAG_LEGACY_ALL:
+			return by_move
+	var tag: String = str(_node_get(enemy, "attack_height_tag", HeightRules.TAG_LEGACY_ALL)).strip_edges()
+	if tag == "":
+		tag = HeightRules.TAG_LEGACY_ALL
+	return HeightRules.resolve_profile(tag)
+
+
 func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float) -> void:
 	if not _active or _finishing:
 		return
@@ -729,6 +808,12 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			in_arc = dir.dot(to_e / dist) >= arc_cos
 		if not in_arc:
 			continue
+		# 高度带过滤：2D 距离/扇形通过后再判垂直重叠；不通过跳过（后续伤害/灼烧/背击/特效不动）
+		if height_system_enabled:
+			var enemy_z: float = float(_node_get(enemy, "z_height", 0.0))
+			var enemy_body: float = float(_node_get(enemy, "body_height", 64.0))
+			if not HeightRules.height_band_ok(_player_height(), _player_attack_profile(), enemy_z, enemy_body):
+				continue
 		# b8 凝视锁定期：绕背偷袭判无效（背击失效）
 		if _b8 != null and bool(enemy.is_boss) and not _b8_backstab_valid() and _b8_is_rear_hit(enemy, origin):
 			continue
@@ -752,7 +837,7 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		var crit: bool = res.crit
 		# 酒类特攻倍率（雷音阴邪 / 黄泉鬼类，按 enemy_tags 判定）已并入 CombatFormula 克制乘区
 		# M4-3：天赋动态攻击加成（t9 醉意≥60 攻击 +15%；t10 对眩晕/倒地敌人 +20%，控制状态接入前占位）
-		var hit_pos: Vector2 = enemy.global_position
+		var hit_pos: Vector2 = enemy.global_position + Vector2(0.0, -float(_node_get(enemy, "z_height", 0.0)))
 		var was_alive: bool = not enemy.dead
 		_deal_player_damage(enemy, final_damage, origin)
 		# 灼烧 DoT：命中存活敌人挂/刷新层数（层数上限由 WineEffects 常量约束）
@@ -1247,11 +1332,19 @@ func _cast_skill(skill_id: String) -> Dictionary:
 	var ss: Variant = _skill_system()
 	if ss == null:
 		return {"ok": false, "reason": "技能系统缺失"}
+	var row: Dictionary = ss.call("row", skill_id)
+	# air_cast=0：离地不能施放；直接返回，不扣蓝、不挂冷却（不调用 ss.cast）
+	var air_cast_raw: Variant = row.get("air_cast", 1)
+	var air_cast: int = 1
+	if air_cast_raw != null and str(air_cast_raw).strip_edges() != "":
+		air_cast = int(air_cast_raw)
+	if air_cast == 0 and _player_in_air():
+		_show_skill_reason("需落地施放")
+		return {"ok": false, "reason": "需落地施放", "code": "air_only"}
 	var res: Dictionary = ss.call("cast", skill_id)
 	if not bool(res.get("ok", false)):
 		_show_skill_reason(str(res.get("reason", "")))
 		return res
-	var row: Dictionary = ss.call("row", skill_id)
 	_apply_skill_armor(skill_id, row)
 	var is_ult := str(row.get("kind", "")) == "ultimate"
 	# b7 三阶段：合格大招（基础四派大招三 / 客座第 5 章大招）抢回落脚点
@@ -1268,12 +1361,23 @@ func _cast_skill(skill_id: String) -> Dictionary:
 			dir = facing as Vector2
 	var reach := 260.0 if is_ult else 170.0
 	var arc_cos: float = cos(deg_to_rad(ATTACK_ARC_DEG + 20.0))
+	var skill_tag: String = str(row.get("height_tag", "")).strip_edges()
+	if skill_tag == "":
+		skill_tag = HeightRules.TAG_LEGACY_ALL
 	for enemy in _enemies.duplicate():
 		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
 			continue
 		# b8 凝视锁定期：绕背偷袭判无效
 		if _b8 != null and bool(enemy.is_boss) and not _b8_backstab_valid() and _b8_is_rear_hit(enemy, origin):
 			continue
+		if height_system_enabled:
+			var s_origin: float = _player_height()
+			if HeightRules.is_support_relative(skill_tag):
+				s_origin = float(_node_get(_player, "support_height", 0.0))
+			var enemy_z: float = float(_node_get(enemy, "z_height", 0.0))
+			var enemy_body: float = float(_node_get(enemy, "body_height", 64.0))
+			if not HeightRules.height_band_ok(s_origin, skill_tag, enemy_z, enemy_body):
+				continue
 		if not is_ult:
 			var to_e: Vector2 = enemy.global_position - origin
 			var dist: float = to_e.length()
@@ -1290,7 +1394,7 @@ func _cast_skill(skill_id: String) -> Dictionary:
 		if _b8 != null and bool(enemy.is_boss):
 			var ult_kind := "guest_ult_2" if _B8_GUEST_CLASSES.has(str(row.get("class", ""))) else "sect_ult_4"
 			_b8_on_boss_hit(enemy, "ult" if is_ult else "active", ult_kind)
-		_spawn_hit_fx(enemy.global_position, dir, enemy.body_radius, false, enemy.is_boss, float(enemy.defense))
+		_spawn_hit_fx(enemy.global_position + Vector2(0.0, -float(_node_get(enemy, "z_height", 0.0))), dir, enemy.body_radius, false, enemy.is_boss, float(enemy.defense))
 		if is_ult:
 			_shake(0.22, 5.0)
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "大招 %d" % value, Color("#E8C36A"), 18, 1.0, true)
@@ -1340,7 +1444,7 @@ func _skill_damage(enemy, mult: float) -> int:
 func _show_skill_reason(reason: String) -> void:
 	if reason == "" or _player == null or not is_instance_valid(_player) or not (_player is Node2D):
 		return
-	_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -40.0), reason, Color("#E8834A"), 12, 0.8, false)
+	_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -40.0 - _player_height()), reason, Color("#E8834A"), 12, 0.8, false)
 
 
 func _on_enemy_attack_landed(enemy) -> void:
@@ -1354,6 +1458,15 @@ func _on_enemy_attack_landed(enemy) -> void:
 	var dist: float = pn.global_position.distance_to(enemy.global_position)
 	if dist > float(enemy.attack_range) + 32.0:
 		return  # 前摇期间玩家翻滚离开则落空
+	# 高度带过滤：2D 距离通过后、记仇/护盾之前判定；不命中直接返回，不消耗护盾、不扣血、不硬直
+	var profile: Dictionary = _resolve_enemy_profile(enemy)
+	var tag: String = str(profile.get("height_tag", HeightRules.TAG_LEGACY_ALL))
+	if height_system_enabled:
+		var e_origin: float = float(_node_get(enemy, "z_height", 0.0))
+		if HeightRules.is_support_relative(profile):
+			e_origin = float(_node_get(enemy, "support_height", 0.0))
+		if not HeightRules.height_band_ok(e_origin, profile, _player_height(), _player_body_height()):
+			return
 	# v1.11：记仇一击（无视护盾/减伤/无敌帧/归魂符，不走普通受伤结算）；其次雅咪护盾抵消本次直接命中。
 	var hit_res: Dictionary = YamiSystem.notify_enemy_hit(_boss_id != "")
 	if bool(hit_res.get("revenge", false)):
@@ -1361,22 +1474,46 @@ func _on_enemy_attack_landed(enemy) -> void:
 		return
 	if bool(hit_res.get("blocked", false)):
 		_sfx("sfx_battle_block", -4.0)
-		_spawn_float_text(pn.global_position + Vector2(0.0, -32.0), "护盾", Color("#7FC8D8"), 15, 0.8, false)
-		_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, false)
+		_spawn_float_text(pn.global_position + Vector2(0.0, -32.0 - _player_height()), "护盾", Color("#7FC8D8"), 15, 0.8, false)
+		_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0 - _player_height()), enemy.body_radius, false)
 		_shake(0.08, 2.0)
 		return
-	var res: Dictionary = CombatFormula.calc_enemy_hit(
-		float(enemy.attack), enemy.level, GameState.defense, GameState.level)
-	var dmg: int = res.damage
-	if _player.has_method("take_damage"):
-		_player.take_damage(dmg, enemy.global_position, {"kind": "normal", "move_id": _next_enemy_move_id(enemy)})
+	var hit: Dictionary = apply_enemy_hit_to_player(enemy, _next_enemy_move_id(enemy), {"kind": "normal", "height_tag": tag})
+	if not bool(hit.get("ok", false)):
+		return
 	# E1/E2：玩家受击打断客座前摇（打断返还次数/火粮）
 	_interrupt_guest_windups("受击")
 	var hurt_variants := ["sfx_battle_hurt_01", "sfx_battle_hurt_02", "sfx_battle_hurt_03"]
 	_sfx(str(hurt_variants[_rng.randi() % hurt_variants.size()]), -3.0)
 	# 敌方攻击命中玩家：落点冲击 + 轻震
-	_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, true)
+	_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0 - _player_height()), enemy.body_radius, true)
 	_shake(0.12, 3.4)
+
+
+## 所有敌人/Boss 对玩家伤害的统一入口（M2）。旧机制不传 move_id 自动回退 legacy_all；
+## source.height_ok 为 false 时直接不扣血。返回 {ok, damage, move_id, height_tag}。
+func apply_enemy_hit_to_player(enemy, move_id: String, source: Dictionary = {}) -> Dictionary:
+	if _player == null or not is_instance_valid(_player):
+		return {"ok": false, "reason": "玩家缺失"}
+	if bool(source.get("height_ok", true)) == false:
+		return {"ok": false, "reason": "height_ok=false", "height_tag": str(source.get("height_tag", HeightRules.TAG_LEGACY_ALL))}
+	var resolved_move: String = str(move_id).strip_edges()
+	if resolved_move == "":
+		resolved_move = str(source.get("move_id", "")).strip_edges()
+	var tag: String = str(source.get("height_tag", "")).strip_edges()
+	if tag == "":
+		tag = HeightRules.TAG_LEGACY_ALL
+	var res: Dictionary = CombatFormula.calc_enemy_hit(
+		float(enemy.attack), enemy.level, GameState.defense, GameState.level)
+	var dmg: int = res.damage
+	var src: Dictionary = source.duplicate()
+	src["kind"] = str(src.get("kind", "normal"))
+	src["move_id"] = resolved_move
+	src["height_tag"] = tag
+	src["height_ok"] = true
+	if _player.has_method("take_damage"):
+		_player.take_damage(dmg, enemy.global_position, src)
+	return {"ok": true, "damage": dmg, "move_id": resolved_move, "height_tag": tag}
 
 
 ## 每次敌方攻击命中生成一个 move_id；同一多段招式的后续段应复用同一 id（0.5 秒内只计 1 格）。
@@ -1433,7 +1570,7 @@ func _on_player_health_changed(hp: int, _max_hp: int) -> void:
 		return
 	if _last_player_hp >= 0 and hp < _last_player_hp and _player != null and is_instance_valid(_player) and _player is Node2D:
 		var lost: int = _last_player_hp - hp
-		_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -32.0), "-%d" % lost, Color("#FF6B6B"), 14, 0.85, false)
+		_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -32.0 - _player_height()), "-%d" % lost, Color("#FF6B6B"), 14, 0.85, false)
 	_last_player_hp = hp
 
 
@@ -1521,6 +1658,7 @@ func _clear_battle() -> void:
 	_trial = null
 	_special_blades.clear()
 	_special = null
+	_platforms.clear()
 	if _player != null and is_instance_valid(_player):
 		if _player.has_method("set_input_enabled"):
 			_player.set_input_enabled(false)
@@ -1594,7 +1732,7 @@ func _show_banner(text: String) -> void:
 
 ## 伤害/击杀/阶段飘字的出字点：落在名牌（name_anchor）正上方，避免压住名字与血条。
 func _float_spawn_pos(enemy, rand_x: float = 0.0) -> Vector2:
-	var y_off: float = -float(enemy.body_radius) - 58.0
+	var y_off: float = -float(enemy.body_radius) - 58.0 - float(_node_get(enemy, "z_height", 0.0))
 	if enemy.has_method("get_plate_layout"):
 		var layout: Dictionary = enemy.call("get_plate_layout")
 		var name_anchor: Vector2 = layout.get("name_anchor", Vector2.ZERO)

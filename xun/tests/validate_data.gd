@@ -81,6 +81,18 @@ func _min_count(path: String, min: int, label: String) -> Array:
 	return rows
 
 
+## 读取 CSV 表头行（去首尾空白）。
+func _read_header(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	var fa := FileAccess.open(path, FileAccess.READ)
+	if fa == null:
+		return ""
+	var header := fa.get_line().strip_edges()
+	fa.close()
+	return header
+
+
 ## 雅咪三语键：三语表都必须逐字包含；现有 107 条中文键本轮未翻译，缺失时运行时回落 zh_CN。
 const YAMI_KEYS: Array = [
 	"npc.ya_mimi.name", "npc.ya_mimi.option.hello", "npc.ya_mimi.option.ignore",
@@ -357,6 +369,95 @@ func _init() -> void:
 			enh_ok = false
 			break
 	_check(enh_ok, "artifact_enhance 成功率/失败口径正确")
+
+	# ---- B 方案：高度分层数据表（platforms / height_moves / 列追加） ----
+	var idx_fa := FileAccess.open(DATA + "index.json", FileAccess.READ)
+	var idx_ok := false
+	if idx_fa != null:
+		var idx_parsed: Variant = JSON.parse_string(idx_fa.get_as_text())
+		idx_fa.close()
+		if idx_parsed is Dictionary:
+			var tabs: Dictionary = (idx_parsed as Dictionary).get("tables", {})
+			idx_ok = tabs.has("platforms") and tabs.has("height_moves")
+	_check(idx_ok, "index.json 注册 platforms / height_moves")
+
+	var plat_header := _read_header(DATA + "world/platforms.csv")
+	_check(plat_header == "area_id,platform_id,scene,x,y,w,h,layer,kind,one_way,visual,note", "platforms 表头 12 列顺序正确")
+	var plat_rows := _min_count(DATA + "world/platforms.csv", 5, "platforms")
+	var plat_ok := true
+	var layer_ok := true
+	var area01_world := 0
+	var area01_battle := 0
+	for r in plat_rows:
+		if r.size() != 12:
+			plat_ok = false
+			continue
+		var scene := String(r[2]).strip_edges()
+		if not ["world", "battle", "trial"].has(scene):
+			plat_ok = false
+		for ci in [3, 4, 5, 6]:
+			if not String(r[ci]).strip_edges().is_valid_float():
+				plat_ok = false
+		if float(String(r[5])) <= 0.0 or float(String(r[6])) <= 0.0:
+			plat_ok = false
+		var layer_txt := String(r[7]).strip_edges()
+		if not ["0", "1", "2"].has(layer_txt):
+			layer_ok = false
+			plat_ok = false
+		if not ["0", "1"].has(String(r[9]).strip_edges()):
+			plat_ok = false
+		if String(r[0]).strip_edges() == "area_01":
+			if scene == "world":
+				area01_world += 1
+			elif scene == "battle":
+				area01_battle += 1
+	_check(plat_ok, "platforms 12 列/场景/数值/one_way 合法")
+	_check(layer_ok, "platforms layer 范围 0..2")
+	_check(area01_world >= 1 and area01_battle >= 1, "area_01 至少 1 个 world 平台与 1 个 battle 平台")
+
+	var hm_header := _read_header(DATA + "numbers/height_moves.csv")
+	_check(hm_header == "move_id,owner_id,height_tag,rel_min,rel_max,air_ok,note", "height_moves 表头 7 列顺序正确")
+	var hm_rows := _min_count(DATA + "numbers/height_moves.csv", 1, "height_moves")
+	var hm_ok := true
+	var has_b7h := false
+	for r in hm_rows:
+		if r.size() != 7:
+			hm_ok = false
+			continue
+		if String(r[1]).strip_edges() == "b7h":
+			has_b7h = true
+			if String(r[2]).strip_edges() != "":
+				hm_ok = false
+	_check(hm_ok, "height_moves 7 列且 b7h 占位行不填标签")
+	_check(has_b7h, "height_moves 含 owner_id=b7h 占位行")
+
+	var sk_header := _read_header(DATA + "numbers/skills.csv")
+	_check(sk_header.ends_with(",height_tag,air_cast"), "skills.csv 末尾追加 height_tag, air_cast")
+	var sk_rows2 := _read_csv(DATA + "numbers/skills.csv")
+	var sk_cols_ok := true
+	for r in sk_rows2:
+		if r.size() != 15:
+			sk_cols_ok = false
+			break
+		var ac := String(r[14]).strip_edges()
+		if ac != "" and ac != "0" and ac != "1":
+			sk_cols_ok = false
+			break
+	_check(sk_cols_ok, "skills 每行 15 列且 air_cast 为空/0/1")
+
+	var mo_header := _read_header(DATA + "numbers/monsters.csv")
+	_check(mo_header.ends_with(",height_mode,body_height"), "monsters.csv 末尾追加 height_mode, body_height")
+	var mo_rows2 := _read_csv(DATA + "numbers/monsters.csv")
+	var mo_cols_ok := true
+	for r in mo_rows2:
+		if r.size() != 15:
+			mo_cols_ok = false
+			break
+		var hmode := String(r[13]).strip_edges()
+		if hmode != "" and not ["ground", "flyer", "boss_jumper"].has(hmode):
+			mo_cols_ok = false
+			break
+	_check(mo_cols_ok, "monsters 每行 15 列且 height_mode 合法")
 
 	print("RESULT pass=%d fail=%d" % [_pass, _fail])
 	quit(1 if _fail > 0 else 0)

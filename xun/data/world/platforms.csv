@@ -1,0 +1,6 @@
+area_id,platform_id,scene,x,y,w,h,layer,kind,one_way,visual,note
+area_01,p_a1_w1,world,1060,760,220,150,1,platform,1,none,白盒一层平台（0 层单跳可达）
+area_01,p_a1_w2,world,1280,760,220,150,1,platform,1,none,白盒一层平台（与 p_a1_w1 相邻）
+area_01,p_a1_w3,world,1200,700,220,140,2,platform,1,none,白盒二层平台（1 层单跳 / 0 层二段跳可达）
+area_01,p_a1_b1,battle,700,220,180,120,1,platform,1,none,战斗场地白盒一层平台
+area_01,p_a1_b2,battle,820,180,180,120,2,platform,1,none,战斗场地白盒二层平台

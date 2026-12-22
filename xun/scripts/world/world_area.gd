@@ -32,6 +32,7 @@ const U := preload("res://scripts/world/world_paint_util.gd")
 const S := preload("res://scripts/world/world_scene_painter.gd")
 const WORLD_LABEL_OVERLAY := preload("res://scripts/ui/world_label_overlay.gd")
 const POOL_WATER_SHADER := preload("res://assets/shaders/pool_water.gdshader")
+const PLATFORM_CANVAS := preload("res://scripts/world/platform_canvas.gd")
 const FONT_CANDIDATES: Array = [
 	"C:/Windows/Fonts/STKAITI.TTF",
 	"C:/Windows/Fonts/simkai.ttf",
@@ -202,6 +203,9 @@ var _layer_dynamic: Node2D = null  # 动态环境层（水面/香火/灯笼/树�
 var _layer_entities: Node2D = null # 动态物件层（排序后的 NPC/纸条/假人/高亮环，位于玩家之上）
 var _layer_front: Node2D = null    # 前景氛围层（浮尘/光柱/薄雾/树影/暗角）
 var _pool_water: Node2D = null     # 酒糟池水面（ShaderMaterial 节点，静态层之上、动态层之下）
+var _platforms: Array = []          # 当前区域 world 场景平台表（HeightRules 标准化字典）
+var _platform_canvas: Node2D = null # 平台白盒画布（静态层之上、实体层之下）
+var height_system_enabled: bool = true  # B 方案高度系统开关；关闭时不加载平台、支撑高度恒为 0
 var _pool_water_radii_cache: Vector2 = Vector2.ZERO  # 上次同步给池面矩形的半径，变化时补 queue_redraw
 var _screen_label_layer: CanvasLayer = null  # 屏幕空间高清文字层（CanvasLayer 3）
 var _screen_labels_ready: bool = false
@@ -227,6 +231,7 @@ func _ready() -> void:
 	_ensure_input_actions()
 	area_id = _start_area_id()
 	_load_area_config()
+	_load_platforms()
 	_load_npcs()
 	_load_notes()
 	_load_encounters()
@@ -324,6 +329,18 @@ func get_area_data() -> Dictionary:
 	return DataTables.get_row("areas", area_id, "area_id")
 
 
+## 当前区域平台表副本（白盒测试 / 玩家查询用）。
+func get_platforms() -> Array:
+	return _platforms.duplicate(true)
+
+
+## pos 处当前支撑高度；高度系统关闭或无平台时返回 0。
+func get_support_height(pos: Vector2, current_h: float = 0.0) -> float:
+	if not height_system_enabled or _platforms.is_empty():
+		return 0.0
+	return HeightRules.support_height_at(_platforms, pos, current_h)
+
+
 ## 探索度进度：{visited, total, ratio, tier, marks}；tier 0 未访 / 1 粗探 / 2 深访 / 3 尽览。
 func explore_progress() -> Dictionary:
 	var visited: Array = GameState.explore_visited(area_id) if has_node("/root/GameState") else []
@@ -397,10 +414,12 @@ func switch_area(target: String) -> bool:
 	if has_node("/root/GameState"):
 		GameState.set_current_area(target)
 	_load_area_config()
+	_load_platforms()
 	_load_npcs()
 	_load_notes()
 	if _player != null and _player.has_method("reset_state"):
 		_player.call("reset_state", _spawn_point, false)
+	_inject_platforms_to_player()
 	_rebuild_interactables()
 	_update_hint()
 	_queue_all_redraw()
@@ -456,6 +475,7 @@ func reset_world(preserve_vitals: bool = true) -> void:
 	# M5：按存档当前区域重载配置 / NPC / 纸条（读档恢复旧档缺字段时回落 area_01）。
 	area_id = _start_area_id()
 	_load_area_config()
+	_load_platforms()
 	_load_npcs()
 	_load_notes()
 	for i in range(_encounters.size()):
@@ -479,6 +499,7 @@ func reset_world(preserve_vitals: bool = true) -> void:
 			_player.call("refill")
 		if _player.has_method("set_input_enabled"):
 			_player.call("set_input_enabled", _world_active)
+	_inject_platforms_to_player()
 	if has_node("/root/GameState"):
 		GameState.state_changed.emit()
 	_rebuild_interactables()
@@ -575,6 +596,19 @@ func _load_area_config() -> void:
 	_fishing_pos = _clamp_point(FISHING_SPOT_DEFAULT, 70.0)
 	_farming_pos = _clamp_point(FARMING_SPOT_DEFAULT, 70.0)
 	_dice_pos = _clamp_point(DICE_SPOT_DEFAULT, 70.0)
+
+
+## 把当前区域平台表注入玩家；玩家尚未合入 set_platforms 时跳过（has_method 守卫）。
+func _inject_platforms_to_player() -> void:
+	if _player != null and _player.has_method("set_platforms"):
+		_player.call("set_platforms", _platforms)
+
+
+## 加载当前区域 world 场景平台表，并同步到平台白盒画布；开关关闭时清空。
+func _load_platforms() -> void:
+	_platforms = HeightRules.load_area_platforms(area_id, "world") if height_system_enabled else []
+	if _platform_canvas != null and is_instance_valid(_platform_canvas):
+		_platform_canvas.call("set_platforms", _platforms)
 
 
 func _resolve_wine_id(signature_wine: String) -> void:
@@ -1194,6 +1228,14 @@ func _build_layers() -> void:
 	_pool_water = pool_water
 	_sync_pool_water()
 
+	# 平台白盒画布：静态层之上、实体层之下；平台先于实体绘制，实体仍按地面 y 排序。
+	var platform_canvas := PLATFORM_CANVAS.new()
+	platform_canvas.name = "PlatformCanvas"
+	platform_canvas.z_index = -1
+	add_child(platform_canvas)
+	_platform_canvas = platform_canvas
+	platform_canvas.call("set_platforms", _platforms)
+
 	var env_layer := WorldCanvas.new()
 	env_layer.name = "LayerDynamic"
 	env_layer.world = self
@@ -1375,6 +1417,7 @@ func _spawn_player() -> void:
 		_player = inst as Node2D
 		add_child(_player)
 		_player.global_position = _spawn_point
+		_inject_platforms_to_player()
 	else:
 		inst.queue_free()
 

@@ -1415,6 +1415,12 @@ func set_intox_visible(shown: bool) -> void:
 		_intox_panel.visible = shown
 
 
+func is_intox_visible() -> bool:
+	if _intox_panel == null or not is_instance_valid(_intox_panel):
+		return true
+	return _intox_panel.visible
+
+
 ## 整块 HUD 压暗/恢复（暂停时用）。
 func set_dimmed(dimmed: bool) -> void:
 	_ensure_built()
@@ -1599,32 +1605,35 @@ func set_drink_action(active: bool, wine_name: String, ratio: float) -> void:
 	if _drink_panel == null:
 		_drink_panel = PanelContainer.new()
 		_drink_panel.name = "DrinkActionPanel"
-		var sb := UiTheme.make_sb(Color(0.05, 0.045, 0.04, 0.92), Color(UiTheme.GOLD, 0.75), 1, 8, 18, 10)
+		var sb := UiTheme.make_sb(Color(0.05, 0.045, 0.04, 0.92), Color(UiTheme.GOLD, 0.75), 1, 8, 14, 8)
 		_drink_panel.add_theme_stylebox_override("panel", sb)
+		# 顶部居中窄条，不挡画面中央（FB-029）
 		_drink_panel.anchor_left = 0.5
 		_drink_panel.anchor_right = 0.5
-		_drink_panel.anchor_top = 0.5
-		_drink_panel.anchor_bottom = 0.5
-		_drink_panel.offset_left = -220.0
-		_drink_panel.offset_right = 220.0
-		_drink_panel.offset_top = -64.0
-		_drink_panel.offset_bottom = 64.0
+		_drink_panel.anchor_top = 0.0
+		_drink_panel.anchor_bottom = 0.0
+		_drink_panel.offset_left = -130.0
+		_drink_panel.offset_right = 130.0
+		_drink_panel.offset_top = 108.0
+		_drink_panel.offset_bottom = 162.0
+		_drink_panel.custom_minimum_size = Vector2(260, 54)
 		_root.add_child(_drink_panel)
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 8)
+		v.add_theme_constant_override("separation", 6)
 		_drink_panel.add_child(v)
-		_drink_label = UiTheme.make_label("", 24, UiTheme.MOON)
+		_drink_label = UiTheme.make_label("", 20, UiTheme.MOON)
 		_drink_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		UiTheme.add_outline(_drink_label, 3)
 		v.add_child(_drink_label)
 		_drink_bar = StatBar.new()
 		_drink_bar.fill_color = Color("#7A4A2E")
 		_drink_bar.fill_color_dark = Color("#3A1F12")
-		_drink_bar.custom_minimum_size = Vector2(0, 16)
+		_drink_bar.custom_minimum_size = Vector2(0, 14)
 		v.add_child(_drink_bar)
 	_drink_panel.visible = active
 	if active:
-		_drink_label.text = "仰头饮酒 · %s" % (wine_name if wine_name != "" else "……")
+		# 文案只留酒名（FB-029）
+		_drink_label.text = wine_name if wine_name != "" else "……"
 		_drink_bar.set_values(clampf(ratio, 0.0, 1.0), 1.0)
 
 

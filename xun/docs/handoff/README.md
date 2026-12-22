@@ -3,14 +3,14 @@
 本目录用于把与主线代码不冲突的独立任务分给其他 Agent 并行完成。外部 Agent 只在自己的 `ext/*` 分支工作，完成后 push 到同一个私有仓库；**最终合并权与实机总审在主线总控这边**。
 
 - 私有仓库：`git@github.com:YU06118/xun.git`（SSH）或 `https://github.com/YU06118/xun`（需有仓库权限）
-- 游戏主线：`main`（当前基线提交 `e8db06d`，后续由主线继续推进）
+- 游戏主线：`main`（当前基线提交 `4773486`，tag `v1.14`，后续由主线继续推进）
 - 交接文档分支：`docs/ext-handoff`
 - 对应外部任务分支（已预建）：
   - `ext/audio-pack` → EXT-01 音频素材包
   - `ext/l10n-en-ja` → EXT-02 英日本地化
   - `ext/minigames` → EXT-03 副玩法三件套独立逻辑
   - `ext/release-copy-qa` → EXT-04 商店文案与 M8 QA 矩阵
-- 计划书与任务书原文已放进 `xun/docs/handoff/specs/`，外部 Agent 直接读本分支里的版本，不要另找旧版 v1.10 口径。
+- 计划书与任务书原文已放进 `xun/docs/handoff/specs/`，当前权威版本为《醺·游戏计划书》v1.15，配套文档与各文件状态见 [specs/README.md](specs/README.md)；外部 Agent 直接读这里的版本，不要另找旧版 v1.10 口径。
 
 ## 任务总表
 

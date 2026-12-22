@@ -168,8 +168,6 @@ const SHRINE_LINES: Array = [
 ]
 const BOUNDARY_THICKNESS := 60.0
 const EDGE_MARGIN := 32.0
-## M3b：本区主祟/行当对应章节（第一区对应 ghosts.csv chapter 1）
-const GM_CHAPTER := 1
 
 # —— 世界配置 ——
 var world_width: float = DEFAULT_WIDTH
@@ -531,6 +529,112 @@ func _current_chapter() -> int:
 	return ch if ch > 0 else 1
 
 
+# ---- CH1-14：已读纸条 / 已击败遭遇点持久化（存 GameState.flags，随存档往返）----
+## 键按 area_id 命名空间，避免不同区域的纸条/遭遇 id 撞串；条目格式 "area_id:id"。
+const FLAG_READ_NOTES := "read_notes"
+const FLAG_DEFEATED_ENCOUNTERS := "defeated_encounters"
+
+
+func _persist_read_notes() -> void:
+	var ids: Array = []
+	for nid in _read_notes.keys():
+		ids.append(nid)
+	_persist_keyed(FLAG_READ_NOTES, ids)
+
+
+func _persist_defeated_encounters() -> void:
+	var ids: Array = []
+	for enc in _encounters:
+		if bool(enc.get("defeated", false)):
+			ids.append(enc.get("id", ""))
+	_persist_keyed(FLAG_DEFEATED_ENCOUNTERS, ids)
+
+
+## 合并式持久化：保留 flags 旧数组里所有非当前 area_id 前缀的条目，再追加当前区域条目并去重，
+## 避免从 area_01 切到 area_02 后本区一次写入把其他区域的已读/已击败记录覆盖掉。
+func _persist_keyed(flag_key: String, local_ids: Array) -> void:
+	if not has_node("/root/GameState"):
+		return
+	var kept: Array = []
+	var raw: Variant = GameState.flags.get(flag_key, [])
+	if raw is Array:
+		for entry in raw:
+			var s := str(entry)
+			var colon := s.find(":")
+			var prefix := s if colon < 0 else s.substr(0, colon)
+			if prefix != area_id:
+				kept.append(s)
+	for local_id in local_ids:
+		var entry := "%s:%s" % [area_id, str(local_id)]
+		if not kept.has(entry):
+			kept.append(entry)
+	GameState.flags[flag_key] = kept
+
+
+## 从 flags 还原当前区域已读纸条；坏类型/空串丢弃。
+func _restore_read_notes() -> void:
+	if not has_node("/root/GameState"):
+		return
+	var raw: Variant = GameState.flags.get(FLAG_READ_NOTES, [])
+	if not (raw is Array):
+		return
+	for entry in raw:
+		var parts := str(entry).split(":", true, 1)
+		if parts.size() == 2 and parts[0] == area_id and parts[1] != "":
+			_read_notes[parts[1]] = true
+
+
+## 从 flags 还原当前区域已击败遭遇点；defeated=true 后触发/交互/自动遭遇三路都跳过，ready_at 置 0 不影响。
+func _restore_defeated_encounters() -> void:
+	if not has_node("/root/GameState"):
+		return
+	var raw: Variant = GameState.flags.get(FLAG_DEFEATED_ENCOUNTERS, [])
+	if not (raw is Array):
+		return
+	var ids: Array = []
+	for entry in raw:
+		var parts := str(entry).split(":", true, 1)
+		if parts.size() == 2 and parts[0] == area_id and parts[1] != "":
+			ids.append(parts[1])
+	for enc in _encounters:
+		if ids.has(str(enc.get("id", ""))):
+			enc["defeated"] = true
+			enc["ready_at"] = 0.0
+
+
+## CH1-14：本章主线任务 id。按 quests 表 chapter 匹配当前章节；类型判定优先读行内
+## type/category/quest_type/kind 字段，缺省回落 QuestManager.quest_type；同时排除 sidequests 表支线。
+## 查不到返回空串——对应章节未配置主线时闸门不再卡「主线任务尚未接取」。
+func _chapter_main_quest_id() -> String:
+	var ch := _current_chapter()
+	if not has_node("/root/DataTables"):
+		return ""
+	var side_ids: Dictionary = {}
+	for row in DataTables.get_table("sidequests"):
+		side_ids[str(row.get("id", ""))] = true
+	var qm := get_node_or_null("/root/QuestManager")
+	for row in DataTables.get_table("quests"):
+		if int(row.get("chapter", 0)) != ch:
+			continue
+		var id := str(row.get("id", ""))
+		if id == "" or side_ids.has(id):
+			continue
+		if _row_is_main(row, id, qm):
+			return id
+	return ""
+
+
+func _row_is_main(row: Dictionary, id: String, qm: Node) -> bool:
+	for field in ["type", "category", "quest_type", "kind"]:
+		if row.has(field):
+			var v := str(row.get(field, "")).strip_edges().to_lower()
+			if v != "":
+				return v in ["main", "主线", "story", "primary"]
+	if qm != null:
+		return str(qm.call("quest_type", id)) == "main"
+	return id.contains("main")
+
+
 ## 前一章主祟 ghost_id（章节-1 对应区）；查不到返回空串。
 func _prev_ghost(ch: int) -> String:
 	if ch <= 1 or not has_node("/root/DataTables"):
@@ -655,6 +759,7 @@ func on_battle_finished(result: Dictionary) -> void:
 		if not enc.is_empty():
 			enc["defeated"] = true
 			enc["ready_at"] = _clock + ENCOUNTER_COOLDOWN
+			_persist_defeated_encounters()
 		if has_node("/root/QuestManager"):
 			QuestManager.report_event("battle_won")
 		enemy_killed_in_world.emit()
@@ -669,11 +774,10 @@ func on_battle_finished(result: Dictionary) -> void:
 	queue_redraw()
 
 
-## 新游戏/读档重开时重置世界到初始：清除已读纸条、已击败遭遇点，玩家回出生点并恢复生命。
+## 新游戏/读档重开时重置世界到初始：玩家回出生点并恢复生命；已读纸条 / 已击败遭遇点从 flags 恢复。
 ## preserve_vitals=true 用于读档恢复：保留存档里的 HP/MP，不回满（QA-02）。
 ## 新游戏时 GameState.reset() 已给满血，默认也无需回满。
 func reset_world(preserve_vitals: bool = true) -> void:
-	_read_notes.clear()
 	# M5：按存档当前区域重载配置 / NPC / 纸条（读档恢复旧档缺字段时回落 area_01）。
 	area_id = _start_area_id()
 	_load_area_config()
@@ -684,6 +788,8 @@ func reset_world(preserve_vitals: bool = true) -> void:
 		var enc: Dictionary = _encounters[i]
 		enc["defeated"] = false
 		enc["ready_at"] = 0.0
+	# CH1-14：读档从 flags 恢复已读纸条 / 已击败遭遇；新游戏 flags 为空，全部回到初始。
+	_restore_defeated_encounters()
 	_pending_encounter_id = ""
 	_clock = 0.0
 	_anim_time = 0.0
@@ -892,6 +998,7 @@ func _load_npcs() -> void:
 func _load_notes() -> void:
 	_notes.clear()
 	_read_notes.clear()
+	_restore_read_notes()
 	var rows: Array = []
 	if has_node("/root/DataTables"):
 		rows = DataTables.get_table("notes")
@@ -2029,12 +2136,15 @@ func _interact_boss_seal(target: Dictionary) -> void:
 
 
 ## FB-019：主祟封印开放门槛检查。返回 {ok, missing:[未达标项]}；任一未达标即不开放。
+## CH1-14：主线按当前章节从 quests 表查询；本章未配置主线时不卡主线项。
 func _boss_seal_gate() -> Dictionary:
 	var missing: Array = []
-	var quest_ok := false
-	if has_node("/root/QuestManager"):
-		# 主线进度：第一章主任务接取或完成即视为主线已推进（后续章节任务尚未配置）
-		quest_ok = QuestManager.is_active("q1_main") or QuestManager.is_completed("q1_main")
+	var main_id := _chapter_main_quest_id()
+	var quest_ok := true
+	if main_id != "":
+		quest_ok = false
+		if has_node("/root/QuestManager"):
+			quest_ok = QuestManager.is_active(main_id) or QuestManager.is_completed(main_id)
 	if not quest_ok:
 		missing.append("主线任务尚未接取")
 	var rules_ok := false
@@ -2174,6 +2284,7 @@ func _interact_note(target: Dictionary) -> void:
 	var desc: String = str(note.get("description", ""))
 	var source: String = title if title != "" else note_id
 	_read_notes[note_id] = true
+	_persist_read_notes()
 	if has_node("/root/RuleManager") and rule_id != "":
 		RuleManager.collect_rule(rule_id, source)
 	_mark_explore_once("note:" + note_id)

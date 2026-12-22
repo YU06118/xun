@@ -1736,11 +1736,24 @@ func _refresh_quest() -> void:
 		_quest_obj_box.remove_child(child)
 		child.queue_free()
 	var qm := get_node_or_null("/root/QuestManager")
-	var quest: Dictionary = {}
+	var active: Array = []
 	if qm != null:
-		var active: Array = qm.call("get_active")
-		if not active.is_empty():
-			quest = active[0]
+		active = qm.call("get_active")
+	# CH1-14：主线优先追踪；其余支线折叠一行计数，不再只取 active[0]。
+	var mains: Array = []
+	var sides: Array = []
+	for q in active:
+		var qtype: String = qm.call("quest_type", str(q.get("id", ""))) if qm != null else ""
+		if qtype == "main":
+			mains.append(q)
+		else:
+			sides.append(q)
+	var quest: Dictionary = {}
+	if not mains.is_empty():
+		quest = mains[0]
+	elif not sides.is_empty():
+		quest = sides[0]
+		sides = sides.slice(1)
 	if quest.is_empty():
 		_quest_title.text = "（暂无追踪任务）"
 		_quest_title.add_theme_color_override("font_color", UiTheme.MIST)
@@ -1752,19 +1765,33 @@ func _refresh_quest() -> void:
 	_quest_title.text = str(quest.get("title", "未命名任务"))
 	var chapter: int = _to_int(quest.get("chapter", 1), 1)
 	var type_id: String = qm.call("quest_type", str(quest.get("id", ""))) if qm != null else ""
-	_quest_meta.text = "第%d章 · %s" % [chapter, _quest_type_name(type_id)]
 	var steps: Array = quest.get("steps_list", [])
+	var total: int = steps.size()
 	var step: int = _to_int(quest.get("step", 0), 0)
-	for i in range(steps.size()):
+	# step 为已完成步数（同时是当前步 0 基索引）；进度按已完成步数 / 总步数算百分比。
+	var pct: int = 0 if total == 0 else int(round(100.0 * float(mini(step, total)) / float(total)))
+	_quest_meta.text = "第%d章 · %s · %d%%" % [chapter, _quest_type_name(type_id), pct]
+	for i in range(total):
 		var text: String = str(steps[i])
 		if text == "":
 			continue
 		var done: bool = i < step
-		var line: String = ("✓ %s  %d/%d" if done else "· %s  %d/%d") % [text, mini(step, steps.size()), steps.size()]
+		var mark: String = "✓" if done else "·"
+		var line: String = "%s %s" % [mark, text]
 		var lbl := UiTheme.make_label(line, 18, Color(UiTheme.MIST, 0.85) if done else UiTheme.MOON)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		UiTheme.add_outline(lbl, 4)
 		_quest_obj_box.add_child(lbl)
+	# 支线折叠行：列出其余支线标题并给计数。
+	if not sides.is_empty():
+		var side_titles: Array = []
+		for s in sides:
+			side_titles.append(str(s.get("title", str(s.get("id", "")))))
+		var side_line: String = "其他支线 ×%d：%s" % [sides.size(), "、".join(side_titles)]
+		var side_lbl := UiTheme.make_label(side_line, 16, Color(UiTheme.MIST, 0.8))
+		side_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UiTheme.add_outline(side_lbl, 4)
+		_quest_obj_box.add_child(side_lbl)
 
 
 ## 刷新快捷栏 4 个酒槽（名称 / 数量 / 冷却剩余）。

@@ -24,6 +24,7 @@ var _face_picker: OptionButton
 var _start_btn: Button
 var _bid_btn: Button
 var _challenge_btn: Button
+var _repay_btn: Button
 
 var _selected_npc: String = ""
 var _npc_timer: float = 0.0
@@ -83,6 +84,13 @@ func _build() -> void:
 	_challenge_btn = UiTheme.make_accent_button(_loc("mg.dice.challenge", "开盅"), 22)
 	_challenge_btn.pressed.connect(_on_challenge)
 	btn_row.add_child(_challenge_btn)
+
+	var repay_row := HBoxContainer.new()
+	repay_row.add_theme_constant_override("separation", 16)
+	box.add_child(repay_row)
+	_repay_btn = UiTheme.make_button(_loc("mg.dice.repay", "还款"), 22)
+	_repay_btn.pressed.connect(_on_repay)
+	repay_row.add_child(_repay_btn)
 
 	_status_label = UiTheme.make_label("", 19, UiTheme.PAPER_DIM)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -161,6 +169,7 @@ func _render() -> void:
 	_challenge_btn.disabled = not (active and your_turn and not bid.is_empty())
 	var debt := int(state.get("debt", 0))
 	var wines := int(state.get("interest_wines_owed", 0))
+	_repay_btn.disabled = debt <= 0 and wines <= 0
 	if debt > 0 or wines > 0:
 		_debt_label.text = _fmt(_loc("mg.dice.debt", "欠债 {n} 浮生钱 · 利酒 {m} 坛"), {"n": debt, "m": wines})
 	else:
@@ -177,7 +186,7 @@ func _on_start() -> void:
 	if not _hub.dice.can_continue(_selected_npc):
 		_status_label.text = _loc("mg.dice.locked", "已输满三次，离桌吧")
 		return
-	var money: int = _hub._money()
+	var money: int = _hub.get_money()
 	_hub.dice.set_player_coins(money)
 	var r: Dictionary = _hub.dice.start_match(_selected_npc, int(row.get("bet_coins", 10)), "zhai")
 	if not bool(r.get("ok", false)):
@@ -213,6 +222,27 @@ func _on_challenge() -> void:
 	_show_result(r)
 	_refresh_npc_list()
 	_render()
+
+
+func _on_repay() -> void:
+	if _hub == null:
+		return
+	var r: Dictionary = _hub.repay_debt()
+	if not bool(r.get("ok", false)):
+		_status_label.text = _repay_error(str(r.get("reason", "")))
+	else:
+		_status_label.text = _fmt(_loc("mg.dice.repay_ok", "还款结清：浮生钱 {n} · 利酒 {m} 坛"), {
+			"n": int(r.get("debt_paid", 0)), "m": int(r.get("wines_paid", 0)),
+		})
+	_refresh_npc_list()
+	_render()
+
+
+func _repay_error(reason: String) -> String:
+	match reason:
+		"no_debt": return _loc("mg.dice.repay_no_debt", "没有欠款")
+		"insufficient_money": return _loc("mg.dice.repay_poor", "浮生钱不够还债")
+	return reason
 
 
 func _show_result(r: Dictionary) -> void:

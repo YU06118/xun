@@ -53,7 +53,11 @@ func _run() -> void:
 	_test_dice_bid_validation()
 	_test_dice_settle_and_money_floor()
 	_test_save_roundtrip_and_dirty()
+	_test_starter_migration()
+	_test_achievements()
+	_test_repay_debt()
 	_test_reset()
+	_test_panel_entry_transition()
 	_test_panel_chain()
 	_test_state_machine()
 
@@ -71,9 +75,9 @@ func _test_hub_construction() -> void:
 	var chapter1: Array = hub.farming.get_crop_table().filter(func(r: Dictionary): return int(r.get("unlock_chapter", 1)) <= 1)
 	var seeded_all := true
 	for r in chapter1:
-		if int(seeds.get(str(r.get("id", "")), 0)) < 3:
+		if int(seeds.get(str(r.get("id", "")), 0)) != HUB_SCRIPT.STARTER_SEED_QTY:
 			seeded_all = false
-	_check("章节 1 作物各 ≥3 粒种子", seeded_all and chapter1.size() > 0)
+	_check("章节 1 作物各 5 粒种子", seeded_all and chapter1.size() == 5)
 
 
 # 2. 钓鱼闭环：抛竿 → 咬钩 → 起竿 → 拉扯 → 钓起；入账只发一次
@@ -120,8 +124,9 @@ func _test_fishing_loop_and_grant_once() -> void:
 	_check("图鉴登记鱼 id", hub.fish_codex.has(str(catch.get("fish_id", ""))))
 	_check("渔获计数 1", hub.fish_catches == 1)
 	var again: Dictionary = hub.grant_fishing_catch(catch)
-	_check("重复入账被幂等拒绝", not bool(again.get("granted", false)) and str(again.get("reason", "")) == "already_settled")
-	_check("重复入账后计数仍 1", hub.fish_catches == 1)
+	# 指纹带自增序号：第二次同量渔获属独立渔获，照常入账；双击单次防护由面板层保证
+	_check("第二次同量渔获照常入账", bool(again.get("granted", false)))
+	_check("第二次入账计数 +1", hub.fish_catches == 2)
 
 
 # 3. 错过咬钩 → 跑鱼，不发奖
@@ -261,6 +266,169 @@ func _test_save_roundtrip_and_dirty() -> void:
 	_check("旧档缺段回落默认", gs4.minigame_hub.fish_catches == 0)
 	var full: Dictionary = gs4.to_dict()
 	_check("GameState 存档含 minigames 段", full.has("minigames"))
+
+
+# 7b. 旧档迁移：缺段 / 空段 / 坏类型都补发新手种子，已有数据不覆盖
+func _test_starter_migration() -> void:
+	var gs1 := _fresh_gs()
+	var h1 := _fresh_hub(gs1)
+	h1.restore({})
+	_check("旧档空段补发种子", _starter_seeds_ok(h1))
+	_check("旧档空段标记已补发", h1.starter_seeded)
+
+	var gs2 := _fresh_gs()
+	var h2 := _fresh_hub(gs2)
+	h2.restore("bad_segment")
+	_check("坏类型段补发种子", _starter_seeds_ok(h2))
+	h2.restore(42)
+	_check("数字坏类型段补发种子", _starter_seeds_ok(h2))
+
+	# 已有数据不覆盖：章节 2 作物额外库存与渔获计数保留
+	var gs3 := _fresh_gs()
+	var h3 := _fresh_hub(gs3)
+	h3.farming.add_seeds("hehua", 2)
+	h3.fish_catches = 7
+	var dict: Dictionary = h3.to_dict()
+	var gs4 := _fresh_gs()
+	var h4 := _fresh_hub(gs4)
+	h4.restore(dict)
+	_check("迁移保留章节 2 种子库存", int(h4.farming.get_seeds().get("hehua", 0)) == 2)
+	_check("迁移保留渔获计数", h4.fish_catches == 7)
+	_check("迁移后章节 1 种子仍各 5", _starter_seeds_ok(h4))
+
+
+func _starter_seeds_ok(hub: RefCounted) -> bool:
+	var seeds: Dictionary = hub.farming.get_seeds()
+	for r in hub.farming.get_crop_table():
+		if int(r.get("unlock_chapter", 1)) <= 1:
+			if int(seeds.get(str(r.get("id", "")), 0)) != HUB_SCRIPT.STARTER_SEED_QTY:
+				return false
+	return true
+
+
+# 7c. 成就 12/13/40/41 真实触发与不重复入账
+func _test_achievements() -> void:
+	var gs := _fresh_gs()
+	var hub := _fresh_hub(gs)
+	var d = hub.dice
+	var npc_id := str(d.get_npc_table()[0].get("npc_id", ""))
+
+	# ach_13「输光了还能借」：0 钱负局触发短欠一次
+	d.set_player_coins(0)
+	d.start_match(npc_id, 10, "zhai")
+	d.set_dice([2, 2, 2, 2, 2], [1, 1, 1, 1, 1])
+	d.make_bid(true, 2, 1)
+	d.make_bid(false, 3, 1)
+	var r_loss: Dictionary = d.challenge(true)
+	hub.settle_dice(r_loss)
+	_check("借钱计数 ≥1", hub.dice_borrows >= 1)
+	_check("成就 ach_13 已解锁", gs.has_achievement("ach_13"))
+
+	# ach_12「赌到最后」：连赢 5 把（玩家全 1、NPC 全 2；喊 2 个 2，NPC 抬 6 个 2，实际 5 个 → 玩家胜）
+	for i in range(5):
+		d.start_match(npc_id, 10, "zhai")
+		d.set_dice([1, 1, 1, 1, 1], [2, 2, 2, 2, 2])
+		d.make_bid(true, 2, 2)
+		d.make_bid(false, 6, 2)
+		var r_win: Dictionary = d.challenge(true)
+		hub.settle_dice(r_win)
+	_check("连赢计数 5", hub.dice_streak == 5)
+	_check("成就 ach_12 已解锁", gs.has_achievement("ach_12"))
+
+	# ach_40「钓的不是鱼」：图鉴集齐鱼表全部种类
+	for row in hub.fishing.get_fish_table():
+		hub.grant_fishing_catch({"fish_id": str(row.get("id", "")), "name": str(row.get("name", "")), "currency": 0, "item": "", "qty": 1})
+	_check("图鉴集齐鱼表", hub.fish_codex.size() == hub.fishing.get_fish_table().size())
+	_check("成就 ach_40 已解锁", gs.has_achievement("ach_40"))
+
+	# ach_41「良田十亩」：收成第 10 次
+	for i in range(10):
+		hub.grant_harvest({"crop_id": "jiu_zao", "yield_qty": 1, "plot": i, "items": {"jiu_zao": 1}})
+	_check("收获计数 10", hub.harvests == 10)
+	_check("成就 ach_41 已解锁", gs.has_achievement("ach_41"))
+
+	# 不重复入账：再触发一轮，已解锁成就列表不增长
+	var before: int = gs.unlocked_achievements.size()
+	hub.grant_harvest({"crop_id": "jiu_zao", "yield_qty": 1, "plot": 11, "items": {"jiu_zao": 1}})
+	for row in hub.fishing.get_fish_table():
+		hub.grant_fishing_catch({"fish_id": str(row.get("id", "")), "currency": 0, "item": "", "qty": 1})
+	_check("重复触发不新增成就", gs.unlocked_achievements.size() == before)
+
+
+# 7d. 借款还款：有钱有酒结清 / 钱不足拒绝 / 酒不足挂账
+func _test_repay_debt() -> void:
+	# 有钱有酒：还清欠款并扣一坛利酒
+	var gs := _fresh_gs()
+	gs.flags["money"] = 20
+	var hub := _fresh_hub(gs)
+	var d = hub.dice
+	var npc_id := str(d.get_npc_table()[0].get("npc_id", ""))
+	d.set_player_coins(0)
+	d.start_match(npc_id, 10, "zhai")
+	d.set_dice([2, 2, 2, 2, 2], [1, 1, 1, 1, 1])
+	d.make_bid(true, 2, 1)
+	d.make_bid(false, 3, 1)
+	hub.settle_dice(d.challenge(true))
+	_check("负局产生欠款", d.get_debt() > 0 and d.get_interest_wines_owed() >= 1)
+	gs.wines.clear()
+	gs.add_wine("zhuojiu", 1)
+	var repaid: Dictionary = hub.repay_debt()
+	_check("还款成功", bool(repaid.get("ok", false)))
+	_check("欠款清零", d.get_debt() == 0)
+	_check("利酒扣一坛", int(repaid.get("wines_paid", 0)) == 1 and d.get_interest_wines_owed() == 0)
+	_check("flags 欠债清零", int(gs.flags.get("dice_debt", -1)) == 0)
+	_check("库存酒被扣一坛", int(gs.wines.get("zhuojiu", 0)) == 0)
+
+	# 钱不足：拒绝还款，欠款保留
+	var gs2 := _fresh_gs()
+	gs2.flags["money"] = 0
+	var hub2 := _fresh_hub(gs2)
+	var d2 = hub2.dice
+	d2.set_player_coins(0)
+	d2.start_match(npc_id, 10, "zhai")
+	d2.set_dice([2, 2, 2, 2, 2], [1, 1, 1, 1, 1])
+	d2.make_bid(true, 2, 1)
+	d2.make_bid(false, 3, 1)
+	hub2.settle_dice(d2.challenge(true))
+	var poor: Dictionary = hub2.repay_debt()
+	_check("钱不足拒绝还款", not bool(poor.get("ok", false)) and str(poor.get("reason", "")) == "insufficient_money")
+	_check("欠款仍在", d2.get_debt() > 0)
+
+	# 酒不足：债清，利酒挂账保留
+	var gs3 := _fresh_gs()
+	gs3.flags["money"] = 30
+	gs3.wines.clear()
+	var hub3 := _fresh_hub(gs3)
+	var d3 = hub3.dice
+	d3.set_player_coins(0)
+	d3.start_match(npc_id, 10, "zhai")
+	d3.set_dice([2, 2, 2, 2, 2], [1, 1, 1, 1, 1])
+	d3.make_bid(true, 2, 1)
+	d3.make_bid(false, 3, 1)
+	hub3.settle_dice(d3.challenge(true))
+	var nowine: Dictionary = hub3.repay_debt()
+	_check("无酒仍还清欠款", bool(nowine.get("ok", false)) and d3.get_debt() == 0)
+	_check("利酒不足部分挂账", d3.get_interest_wines_owed() >= 1)
+	_check("flags 利酒挂账", int(gs3.flags.get("dice_interest_wines", -1)) >= 1)
+
+
+# 7e. 系统面板内入口：PANEL → MINIGAME 可打开副玩法面板
+func _test_panel_entry_transition() -> void:
+	var packed: PackedScene = load(MAIN_TSCN)
+	if packed == null:
+		_check("main.tscn 可加载", false)
+		return
+	var main: Node = packed.instantiate()
+	root.add_child(main)
+	main.call("_enter_world", true)
+	main.call("_open_panel")
+	_check("面板打开状态 PANEL", main._state == main.State.PANEL)
+	main.call("_on_minigame_requested", "dice")
+	_check("面板内入口转 MINIGAME", main._state == main.State.MINIGAME)
+	_check("副玩法面板打开", main._minigame_panel.is_open())
+	main.call("_handle_escape")
+	_check("Esc 回 WORLD", main._state == main.State.WORLD)
+	main.queue_free()
 
 
 # 8. reset 复位并重发种子

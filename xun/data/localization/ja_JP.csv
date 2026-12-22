@@ -195,6 +195,10 @@ mg.dice.lose,負け、銭 -{n}
 mg.dice.debt,借金 {n} 銭 · 利酒 {m} 壺
 mg.dice.interest,利酒一壺を記録
 mg.dice.locked,三敗で退席
+mg.dice.repay,返済
+mg.dice.repay_ok,返済完了：浮生銭 {n}・利酒 {m} 壺
+mg.dice.repay_no_debt,借金なし
+mg.dice.repay_poor,浮生銭が足りない
 mg.dice.no_match,対局なし
 mg.dice.reject_quantity,個数が範囲外
 mg.dice.reject_face,目が範囲外

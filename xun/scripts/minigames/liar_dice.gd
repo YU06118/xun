@@ -285,6 +285,16 @@ func get_debt() -> int:
 func get_interest_wines_owed() -> int:
 	return _interest_wines_owed
 
+## 还款：清还浮生钱欠款（中枢调用；不改既有借款 / 利息规则）
+func repay_debt(amount: int) -> void:
+	_debt = maxi(0, _debt - maxi(0, amount))
+
+## 结清利酒挂账；返回实际结清坛数，库存不足的部分保留挂账
+func clear_interest_wines(count: int) -> int:
+	var cleared: int = mini(maxi(0, count), _interest_wines_owed)
+	_interest_wines_owed -= cleared
+	return cleared
+
 func get_state() -> Dictionary:
 	return {
 		"active": _active,

@@ -217,6 +217,10 @@ mg.dice.lose,"You lose, coins -{n}"
 mg.dice.debt,Debt {n} coins · wine debt {m} jars
 mg.dice.interest,One jar of wine interest recorded
 mg.dice.locked,"Three losses, leave the table"
+mg.dice.repay,Repay
+mg.dice.repay_ok,"Debt cleared: {n} coins · {m} wine jars"
+mg.dice.repay_no_debt,No debt owed
+mg.dice.repay_poor,Not enough coins to repay
 mg.dice.no_match,No active match
 mg.dice.reject_quantity,Count out of range
 mg.dice.reject_face,Face out of range

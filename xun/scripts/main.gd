@@ -897,7 +897,10 @@ func _close_brew() -> void:
 # ——————————————————————————————— M5-S5 副玩法面板 ———————————————————————————————
 
 func _on_minigame_requested(kind: String = "fishing") -> void:
-	if _state != State.WORLD:
+	# 世界点位直接进；系统面板内点入口先关面板再进（参照酿酒面板流程），其余状态互斥拦截
+	if _state == State.PANEL:
+		_close_panel()
+	elif _state != State.WORLD:
 		return
 	_open_minigame(kind)
 

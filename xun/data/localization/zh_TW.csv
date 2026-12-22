@@ -132,6 +132,10 @@ mg.dice.lose,你輸了，浮生錢 -{n}
 mg.dice.debt,欠債 {n} 浮生錢 · 利酒 {m} 罈
 mg.dice.interest,利息一罈酒已記賬
 mg.dice.locked,已輸滿三次，離桌吧
+mg.dice.repay,還款
+mg.dice.repay_ok,還款結清：浮生錢 {n}・利酒 {m} 罈
+mg.dice.repay_no_debt,沒有欠款
+mg.dice.repay_poor,浮生錢不夠還債
 mg.dice.no_match,還沒開局
 mg.dice.reject_quantity,個數越界
 mg.dice.reject_face,點數越界

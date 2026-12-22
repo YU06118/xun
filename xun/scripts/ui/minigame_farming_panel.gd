@@ -158,7 +158,6 @@ func _refresh_plots() -> void:
 				"g": int(plot.get("growth", 0)),
 				"d": need,
 			})
-		btn.disabled = crop_id == "" and false
 		if i == _selected_plot:
 			btn.modulate = Color(1.0, 0.92, 0.7)
 		else:

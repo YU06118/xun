@@ -114,15 +114,6 @@ func _add_card(dt: Node, rm: Node, gs: Node, row: Dictionary, tier_names: Array)
 	var ghost := str(row.get("ghost_id", ""))
 	var sealed: bool = gs.is_sealed(ghost) if gs != null else false
 
-	var rules_total := 0
-	for r in dt.get_table("rules"):
-		var rid := str(r.get("rule_id", ""))
-		if rid.begins_with("R") and rid.length() >= 4 and rid[1].is_valid_int() and int(r.get("chapter", 0)) == chapter:
-			rules_total += 1
-	var rules_collected := 0
-	if rm != null:
-		rules_collected = rm.collected_rules(chapter).size()
-
 	var card := UiTheme.make_card(_list)
 	var head := HBoxContainer.new()
 	card.add_child(head)
@@ -132,21 +123,53 @@ func _add_card(dt: Node, rm: Node, gs: Node, row: Dictionary, tier_names: Array)
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sp)
 
-	var meta_text := "探索 %s %d/%d · 行当 %s · 规则 %d/%d%s" % [
-		str(tier_names[tier]), visited.size(), total, role, rules_collected, rules_total,
-		" · 已封坛" if sealed else "",
+	var rules_total := 0
+	for r in dt.get_table("rules"):
+		var rid := str(r.get("rule_id", ""))
+		if rid.begins_with("R") and rid.length() >= 4 and rid[1].is_valid_int() and int(r.get("chapter", 0)) == chapter:
+			rules_total += 1
+	var rules_collected := 0
+	if rm != null:
+		rules_collected = rm.collected_rules(chapter).size()
+
+	var prev_g := _prev_ghost(dt, chapter)
+	var prev_sealed: bool = gs.is_sealed(prev_g) if gs != null and prev_g != "" else (chapter <= 1)
+	var locked := chapter > 1 and not prev_sealed
+
+	var rules_key: String = dt.t("ui.region_panel.rules", "规则收录")
+	var role_key: String = dt.t("ui.region_panel.role", "行当")
+	var explore_key: String = dt.t("ui.region_panel.explore", "探索度")
+	var sealed_key: String = dt.t("ui.region_panel.sealed", "封坛")
+	var meta_text := "%s %s %d/%d · %s %s · %s %d/%d%s" % [
+		explore_key, str(tier_names[tier]), visited.size(), total,
+		role_key, role,
+		rules_key, rules_collected, rules_total,
+		" · " + sealed_key if sealed else "",
 	]
 	var meta := UiTheme.make_label(meta_text, 16, UiTheme.MIST)
 	card.add_child(meta)
 
 	if tavern != "":
 		var conflict_tag: String = ("（" + dt.t("ui.tavern.conflict_hint", "夜话与规则簿记载相左") + "）") if conflict != "" else ""
-		var tv := UiTheme.make_label("夜话：%s%s" % [tavern, conflict_tag], 15, Color("#C8B89A"))
+		var tv := UiTheme.make_label(dt.t("ui.region_panel.tavern", "酒肆夜话") + "：%s%s" % [tavern, conflict_tag], 15, Color("#C8B89A"))
 		card.add_child(tv)
 
-	var btn := UiTheme.make_button(dt.t("ui.region_panel.area", "前往") if dt else "前往")
-	btn.pressed.connect(func() -> void: area_selected.emit(aid))
+	var btn_label: String = dt.t("ui.region_panel.locked", "未开放") if locked else dt.t("ui.region_panel.area", "前往")
+	var btn := UiTheme.make_button(btn_label)
+	btn.disabled = locked
+	if not locked:
+		btn.pressed.connect(func() -> void: area_selected.emit(aid))
 	card.add_child(btn)
+
+
+## 前一章主祟 ghost_id；第 1 章或查不到返回空串。
+func _prev_ghost(dt: Node, chapter: int) -> String:
+	if chapter <= 1:
+		return ""
+	for r in dt.get_table("areas"):
+		if int(r.get("chapter", 0)) == chapter - 1:
+			return str(r.get("ghost_id", ""))
+	return ""
 
 
 func _tier(n: int, total: int) -> int:

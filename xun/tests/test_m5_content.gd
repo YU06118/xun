@@ -24,6 +24,19 @@ const LOCKED_RULES: Array = ["R1-04", "R2-01", "R3-01", "R4-01", "R5-01", "R6-02
 
 const VALID_EVENTS: Array = ["talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark"]
 
+## 计划书 §4.1–4.8 NPC 姓名归属（npc_id → plan 姓名）。
+const PLAN_NPC_NAMES := {
+	"npc_01_chen": "陈老栓", "npc_01_ashou": "阿寿", "npc_01_baiwu": "白五",
+	"npc_01_laozhou": "老周", "npc_01_qingyang": "青阳子",
+	"npc_02_linpo": "竹婆", "npc_02_kanchai": "瘸腿老吴", "npc_02_caoyao": "阿萝", "npc_02_shoulin": "小竹",
+	"npc_03_gu": "玄诚道长", "npc_03_yadi": "阿灰", "npc_03_jiang": "赤阳", "npc_03_qigai": "柳娘",
+	"npc_04_shao": "老渡", "npc_04_tong": "灯婆", "npc_04_xiyi": "三娘", "npc_04_shang": "半仙",
+	"npc_05_kuang": "石老黑", "npc_05_huofu": "阿酿", "npc_05_laoku": "独眼七", "npc_05_taofu": "金算盘",
+	"npc_06_baizu": "青锋", "npc_06_laobing": "赵哑子", "npc_06_furen": "苏婆婆", "npc_06_shuoshu": "老铁",
+	"npc_07_humian": "阿狸", "npc_07_liehu": "狼七", "npc_07_miaozhu": "槐公", "npc_07_sheng": "鹿婆婆",
+	"npc_08_shoubei": "无脸引路人", "npc_08_lvzhe": "枯禅", "npc_08_zhike": "道侣残影", "npc_08_shoumen": "守门人·淮",
+}
+
 
 func _initialize() -> void:
 	_gs = root.get_node_or_null("GameState")
@@ -51,9 +64,11 @@ func _run() -> void:
 
 	_check_areas()
 	_check_story_tables()
+	_check_npc_plan_names()
 	_check_rules_and_ghosts()
 	_check_explore_and_save()
 	_check_sealed()
+	_check_area_gate()
 	_check_tavern()
 	_check_sidequest_flow()
 	_check_reward_tiers()
@@ -121,6 +136,47 @@ func _check_story_tables() -> void:
 		for e in events:
 			_check("支线 %s 事件合法：%s" % [qid, e], VALID_EVENTS.has(e))
 		_check("支线 %s 章节与区域一致" % qid, int(r.get("chapter", 0)) == int(str(r.get("area_id", "")).substr(5, 2)))
+
+
+# ---------------- NPC 计划书姓名对齐 ----------------
+
+func _check_npc_plan_names() -> void:
+	var npcs: Array = _dt.get_table("npcs")
+	var dialogues: Array = _dt.get_table("dialogues")
+	var speaker_by_dlg := {}
+	for d in dialogues:
+		speaker_by_dlg[str(d.get("dialogue_id", ""))] = str(d.get("speaker", ""))
+	for r in npcs:
+		var nid := str(r.get("npc_id", ""))
+		if PLAN_NPC_NAMES.has(nid):
+			_check("NPC %s 姓名对齐计划书" % nid, str(r.get("name", "")) == PLAN_NPC_NAMES[nid])
+			var did := str(r.get("dialogue_id", ""))
+			if did != "":
+				_check("NPC %s 对话署名一致" % nid, speaker_by_dlg.get(did, "") == PLAN_NPC_NAMES[nid])
+
+
+# ---------------- 区域开放闸门 ----------------
+
+func _check_area_gate() -> void:
+	_gs.flags["sealed"] = {}
+	_check("area_01 默认开放", _gs.is_area_unlocked("area_01", "G1"))
+	_check("G1 未封时 area_02 锁定", not _gs.is_area_unlocked("area_02", "G1"))
+	_gs.set_sealed("G1")
+	_check("封 G1 后 area_02 解锁", _gs.is_area_unlocked("area_02", "G1"))
+	_check("G2 未封时 area_03 锁定", not _gs.is_area_unlocked("area_03", "G2"))
+	_check("空前序主祟容错开放", _gs.is_area_unlocked("area_09", ""))
+
+	# areas.csv 章节→前序主祟映射：第 n 章前序为 G(n-1)
+	var areas: Array = _dt.get_table("areas")
+	var by_ch := {}
+	for a in areas:
+		by_ch[int(a.get("chapter", 0))] = str(a.get("ghost_id", ""))
+	var mapping_ok := true
+	for ch in range(2, 9):
+		var expect := "G%d" % (ch - 1)
+		if by_ch.get(ch - 1, "") != expect:
+			mapping_ok = false
+	_check("章节→前序主祟映射正确（G1..G7）", mapping_ok)
 
 
 # ---------------- 规则 / 主祟 ----------------

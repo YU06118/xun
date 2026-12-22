@@ -139,8 +139,6 @@ const ENCOUNTER_SPOTS: Array = [Vector2(420.0, 1460.0), Vector2(2260.0, 1330.0),
 const DUMMY_POS: Vector2 = Vector2(860.0, 1180.0)
 const BOUNDARY_THICKNESS := 60.0
 const EDGE_MARGIN := 32.0
-## M3b：本区主祟/行当对应章节（第一区对应 ghosts.csv chapter 1）
-const GM_CHAPTER := 1
 
 # —— 世界配置 ——
 var world_width: float = DEFAULT_WIDTH
@@ -342,7 +340,37 @@ func seal_current_boss() -> void:
 		GameState.set_sealed(gid)
 
 
-## 切换区域。区域表缺行 / 同区返回 false；成功后写存档并重载配置、NPC、纸条。
+## 当前区域章节（读 areas.csv，缺行回落 1）。
+func _current_chapter() -> int:
+	var row := get_area_data()
+	var ch := int(row.get("chapter", 1))
+	return ch if ch > 0 else 1
+
+
+## 前一章主祟 ghost_id（章节-1 对应区）；查不到返回空串。
+func _prev_ghost(ch: int) -> String:
+	if ch <= 1 or not has_node("/root/DataTables"):
+		return ""
+	for r in DataTables.get_table("areas"):
+		if int(r.get("chapter", 0)) == ch - 1:
+			return str(r.get("ghost_id", ""))
+	return ""
+
+
+## 区域开放闸门：area_01 默认开放；其余区需前一区主祟封坛。
+func is_area_unlocked(area_id: String) -> bool:
+	var row: Dictionary = {}
+	if has_node("/root/DataTables"):
+		row = DataTables.get_row("areas", area_id, "area_id")
+	if row.is_empty():
+		return false
+	if not has_node("/root/GameState"):
+		return true
+	var ch := int(row.get("chapter", 1))
+	return GameState.is_area_unlocked(area_id, _prev_ghost(ch))
+
+
+## 切换区域。区域表缺行 / 同区 / 未开放返回 false；成功后写存档并重载配置、NPC、纸条。
 func switch_area(target: String) -> bool:
 	if target == "" or target == area_id:
 		return false
@@ -350,6 +378,8 @@ func switch_area(target: String) -> bool:
 	if has_node("/root/DataTables"):
 		row = DataTables.get_row("areas", target, "area_id")
 	if row.is_empty():
+		return false
+	if not is_area_unlocked(target):
 		return false
 	area_id = target
 	if has_node("/root/GameState"):
@@ -1461,7 +1491,7 @@ func _build_m3b_interactables() -> void:
 	var ghost: Dictionary = {}
 	var gm := _gm()
 	if gm != null:
-		ghost = gm.get_ghost(GM_CHAPTER)
+		ghost = gm.get_ghost(_current_chapter())
 	var actions := [
 		str(ghost.get("action_1", "sweep_altar")),
 		str(ghost.get("action_2", "add_oil")),
@@ -1628,8 +1658,8 @@ func _interact_role() -> void:
 	var gm := _gm()
 	if gm == null:
 		return
-	if gm.claim_role(GM_CHAPTER):
-		var ghost: Dictionary = gm.get_ghost(GM_CHAPTER)
+	if gm.claim_role(_current_chapter()):
+		var ghost: Dictionary = gm.get_ghost(_current_chapter())
 		_toast("领行当：%s · %s" % [str(ghost.get("role", "")), str(ghost.get("name", ""))], 3.0)
 	else:
 		_toast("行当已领取", 1.6)
@@ -1640,7 +1670,7 @@ func _interact_action(target: Dictionary) -> void:
 	if gm == null:
 		return
 	var action_id := str(target.get("action_id", ""))
-	var res: Dictionary = gm.do_role_action(GM_CHAPTER, action_id)
+	var res: Dictionary = gm.do_role_action(_current_chapter(), action_id)
 	if bool(res.get("ok", false)):
 		var scene: int = int(res.get("scene_count", 0))
 		if bool(res.get("in_role", false)):
@@ -1661,8 +1691,8 @@ func _interact_taboo() -> void:
 	var gm := _gm()
 	if gm == null:
 		return
-	var ghost: Dictionary = gm.get_ghost(GM_CHAPTER)
-	gm.taboo_violation(GM_CHAPTER, str(ghost.get("taboo_event", "")))
+	var ghost: Dictionary = gm.get_ghost(_current_chapter())
+	gm.taboo_violation(_current_chapter(), str(ghost.get("taboo_event", "")))
 	_toast("触犯忌讳：%s（出戏，复苏度 +1）" % str(ghost.get("taboo", "")), 3.0)
 
 
@@ -1670,7 +1700,7 @@ func _interact_mechanic() -> void:
 	var gm := _gm()
 	if gm == null:
 		return
-	gm.add_revive("mechanic", GM_CHAPTER)
+	gm.add_revive("mechanic", _current_chapter())
 	_toast("残酿技用过，复苏度 +1", 2.2)
 
 
@@ -1678,8 +1708,8 @@ func _interact_press_line() -> void:
 	var gm := _gm()
 	if gm == null:
 		return
-	if gm.mark_press_line_used(GM_CHAPTER):
-		gm.add_revive("press_line", GM_CHAPTER)
+	if gm.mark_press_line_used(_current_chapter()):
+		gm.add_revive("press_line", _current_chapter())
 		_toast("压祟句用过，复苏度 +1（本场战斗一次）", 2.2)
 	else:
 		_toast("压祟句本场已经用过", 1.6)

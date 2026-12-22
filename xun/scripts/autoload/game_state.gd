@@ -1017,6 +1017,16 @@ func set_sealed(ghost_id: String) -> void:
 	(flags["sealed"] as Dictionary)[ghost_id] = true
 
 
+## 区域开放闸门：area_01 默认开放；其余区需前一区主祟封坛后解锁。
+## prev_ghost 由世界侧按章节-1 从 areas.csv 解析；空串视为无条件开放（容错坏数据）。
+func is_area_unlocked(area_id: String, prev_ghost: String) -> bool:
+	if area_id == AREA_DEFAULT:
+		return true
+	if prev_ghost == "":
+		return true
+	return is_sealed(prev_ghost)
+
+
 func slot_wine_id(slot: int) -> String:
 	if slot < 0 or slot >= wine_slots.size():
 		return ""

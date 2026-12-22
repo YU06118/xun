@@ -804,7 +804,7 @@ func _build_status_panel() -> void:
 	var area_row := HBoxContainer.new()
 	area_row.add_theme_constant_override("separation", 8)
 	v.add_child(area_row)
-	var area_tag := UiTheme.make_label("区域", 16, Color("#B9C6B8"))
+	var area_tag := UiTheme.make_label(DataTables.t("ui.hud.area", "区域"), 16, Color("#B9C6B8"))
 	area_tag.custom_minimum_size = Vector2(40, 0)
 	area_row.add_child(area_tag)
 	_area_label = UiTheme.make_label("—", 17, UiTheme.MOON)

@@ -19,6 +19,7 @@
 | 主祟锁定规则 8 条 | R1-04、R2-01、R3-01、R4-01、R5-01、R6-02、R7-03、R8-01，`boss_rule_lock` 章节前缀正确 | 符合 |
 | 探索度四档 | 0 未到访 / 1 粗探 / 2 深访 / 3 尽览；阈值 0、30%、70%、100%（集中在 `GameState.explore_tier`） | 符合（已拍板口径） |
 | 封坛写档（Boss 胜利后） | `GameState.set_sealed(ghost_id)`，重复封坛幂等，随存档往返 | 符合 |
+| 区域开放闸门（M5-S1 未开放不可前往） | `area_01` 默认开放；第 n 章区需前一区主祟（G n-1）封坛后解锁；`switch_area` 与面板选中均校验，未开放提示并留在本区 | 符合 |
 | 区域面板只读：八区/探索/行当/夜话/规则收录/封坛 | `scripts/ui/region_panel.gd`，M 键打开，Esc 关闭，发 `area_selected/panel_closed` | 符合 |
 | 旧表留档不删 | 旧 `legacy/{areas,npcs,dialogues,notes}.csv` 改名 `*_v1.csv`，避免 basename 覆盖新表 | 符合 |
 
@@ -61,6 +62,43 @@ CP 标记（`cp_flag`，已按计划书 §4 与客座职业设定稿补全）：
 
 其余 19 条支线 `cp_flag` 留空。
 
+### NPC 姓名 / 身份对齐计划书 §4.2–4.8
+
+R1 保持计划原名：陈老栓、阿寿、白五、老周、青阳子。R2–R8 按计划书 NPC 表回填 `npcs.csv` 的 `name/role/description`，并同步 `dialogues.csv` speaker、`sidequests.csv` 标题/目标/步骤/描述、`areas.csv` 酒肆夜话称谓。
+
+| 章 | NPC（npc_id 尾段） | 计划书姓名 | 身份 |
+| --- | --- | --- | --- |
+| 2 | linpo | 竹婆 | 看林人 |
+| 2 | kanchai | 瘸腿老吴 | 猎户 |
+| 2 | caoyao | 阿萝 | 采药女 |
+| 2 | shoulin | 小竹 | 竹灵小孩 |
+| 3 | gu | 玄诚道长 | 观主 |
+| 3 | yadi | 阿灰 | 守炉童子 |
+| 3 | jiang | 赤阳 | 疯道士 |
+| 3 | qigai | 柳娘 | 香客 |
+| 4 | shao | 老渡 | 船夫 |
+| 4 | tong | 灯婆 | 河灯铺老婆婆 |
+| 4 | xiyi | 三娘 | 酒肆老板娘 |
+| 4 | shang | 半仙 | 说书人 |
+| 5 | kuang | 石老黑 | 矿头 |
+| 5 | huofu | 阿酿 | 年轻酿酒师 |
+| 5 | laoku | 独眼七 | 守窖老兵 |
+| 5 | taofu | 金算盘 | 地下酒商 |
+| 6 | baizu | 青锋 | 剑灵少年 |
+| 6 | laobing | 赵哑子 | 老兵 |
+| 6 | furen | 苏婆婆 | 军医 |
+| 6 | shuoshu | 老铁 | 扫碑人 |
+| 7 | humian | 阿狸 | 白狐少女 |
+| 7 | liehu | 狼七 | 守山口 |
+| 7 | miaozhu | 槐公 | 老树妖 |
+| 7 | sheng | 鹿婆婆 | 鹿妖老人 |
+| 8 | shoubei | 无脸引路人 | 淮的无面影子 |
+| 8 | lvzhe | 枯禅 | 断桥老僧（淮旧识） |
+| 8 | zhike | 道侣残影 | 仙人道侣残影 |
+| 8 | shoumen | 守门人·淮 | 天门守门人（最终 Boss） |
+
+第 8 章计划书中的「醒者残影」为二周目隐藏出身触发角色，本轮无对应 NPC 槽位，留待二周目内容接入。
+
 ## 3. 存档键（GameState.flags，随 to_dict/from_dict 往返，旧档缺字段容错）
 
 - `current_area`：String，当前区域 id；非 String 或空串回落 `area_01`。
@@ -73,11 +111,11 @@ CP 标记（`cp_flag`，已按计划书 §4 与客座职业设定稿补全）：
 
 | 项目 | 结果 |
 | --- | --- |
-| `tests/test_m5_content.gd` | RESULT pass=515 fail=0（无 SCRIPT ERROR） |
+| `tests/test_m5_content.gd` | RESULT pass=587 fail=0（无 SCRIPT ERROR） |
 | `tools/validate_data.py` | RESULT pass=145 fail=0 |
 | `tests/validate_data.gd` | RESULT pass=65 fail=0 |
 | `tools/check_localization.py` | pass=877 fail=4 |
-| 全量回归（`run_reg.sh`） | total_pass=1957 total_fail=11 script_error=0；11 个 fail 全部来自 `tests/test_m3c_brewing_panel.gd`，为既有债，与本轮 M5 改动无关（已 stash 对照确认） |
+| 全量回归（`run_reg.sh`） | 两次批量采样：一次 total_pass=2029 total_fail=11 script_error=0，11 个 fail 全在 `tests/test_m3c_brewing_panel.gd`；另一次 total_pass=2040 total_fail=0 script_error=0。该用例单跑复核 pass=15 fail=0，批量偶发失败归因为并发帧计时抖动，非本轮 M5 改动引入 |
 
 本地化 4 个 fail 为既有债：`en_US/ja_JP` 缺少历史旧 zh 键（键集合与顺序不一致），与本轮新增 15 个 UI 键无关；本轮 15 键在 zh_CN / en_US / ja_JP / zh_TW 四语均在。`zh_CN` 数据行 214（含表头 215 行），py/gd 两个校验器字面量已同步。
 
@@ -116,7 +154,12 @@ CP 标记（`cp_flag`，已按计划书 §4 与客座职业设定稿补全）：
 - 夜话冲突：已拍板仅保留 area_02 / R2-01 一条，其余章节不硬加。
 - 探索标记来源（NPC 交谈、读纸条、隐藏物）当前通用 `explore_mark`，隐藏物系统接入后再细化标记类型。
 - 既有本地化债 4 条（en/ja 缺旧 zh 键）未在本轮处理。
-- `tests/test_m3c_brewing_panel.gd` 11 个 fail 为既有债，非本轮 M5 改动引入（stash 对照复现）。
+- `tests/test_m3c_brewing_panel.gd` 批量回归偶发 11 个 fail，单跑 15/0，另一次批量全绿；归因为并发帧计时抖动，非本轮 M5 改动引入。
+- `role_name` 列语义混装：基础流派（剑修/酒修/体修/旁门）与客座行当（逐火者/司烬客/百戏客/山鬼客）同列，「流派 vs 行当」口径待与 §8 行当表对齐；「山鬼客」命名待哲确认。
+- 8 区残酿（`zao_hun_niang / wu_huang_chun / ni_tai_niang / he_deng_niang / zui_shi_niang / bu_gui_niang / shan_gui_niang / wen_tian_niang`）目前只在 areas/ghosts 引用，未入 `wines.csv` 酒表，待残酿/酒库存系统接入。
+- 实机截图 `world_area01.png` 存在空卡片、村景白盒，属探针/视觉打磨问题，未在本轮修。
+- 第 8 章「醒者残影」为二周目隐藏出身触发角色，本轮无 NPC 槽位，留待二周目内容接入。
+- 已整改：原 `world_area.gd` 硬编码 `GM_CHAPTER=1`，主祟/行当调用改为按当前区章节 `_current_chapter()` 取值；面板/HUD 探索/行当/规则/夜话/区域标签改走 `dt.t()` 既有本地化键。
 
 ## 8. 待哲确认项
 

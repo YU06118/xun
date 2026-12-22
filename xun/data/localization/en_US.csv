@@ -54,6 +54,8 @@ brew.close,Seal Jar & Leave
 brew.ferment_progress,Fermentation Progress
 brew.materials,Materials
 brew.heat_segment,Heat Stage
+brew.heat_hit,On the mark!
+brew.heat_miss,Off the mark...
 brew.quality_premium,Premium
 brew.quality_common,Common
 brew.result_added,A jar has been added to storage.

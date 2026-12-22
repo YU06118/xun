@@ -7,6 +7,7 @@ extends CanvasLayer
 ##       槽位同时带两个显式小按钮「存 / 读」，避免误操作。
 
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
+const SettingsPanel := preload("res://scripts/ui/settings_panel.gd")
 const SLOT_COUNT: int = 5
 
 signal resume_requested
@@ -26,21 +27,8 @@ var _resume_btn: Button
 var _title_btn: Button
 var _quit_btn: Button
 var _hint: Label
-var _filter_slider: HSlider
-var _filter_label: Label
-var _lang_btn: OptionButton
-var _lang_title: Label
-var _quality_btn: OptionButton
-var _quality_title: Label
+var _settings: SettingsPanel
 var _title_label: Label
-var _filter_title: Label
-var _volume_slider: HSlider
-var _volume_label: Label
-var _mute_btn: Button
-var _volume_title: Label
-var _ambient_slider: HSlider
-var _ambient_label: Label
-var _ambient_title: Label
 
 
 func _ready() -> void:
@@ -135,103 +123,10 @@ func _ensure_built() -> void:
 	_quit_btn.pressed.connect(_on_quit_pressed)
 	left.add_child(_quit_btn)
 
-	# 醉意滤镜强度（M3-3）：0–100%，改后立即生效并随存档持久化
-	var filter_box := VBoxContainer.new()
-	filter_box.add_theme_constant_override("separation", 6)
-	filter_box.custom_minimum_size = Vector2(250, 0)
-	left.add_child(filter_box)
-	_filter_title = UiTheme.make_label(DataTables.t("settings.intox_filter", "醉意滤镜强度"), 18, Color(UiTheme.GOLD, 0.9))
-	filter_box.add_child(_filter_title)
-	var filter_row := HBoxContainer.new()
-	filter_row.add_theme_constant_override("separation", 10)
-	filter_box.add_child(filter_row)
-	_filter_slider = HSlider.new()
-	_filter_slider.name = "FilterScaleSlider"
-	_filter_slider.min_value = 0.0
-	_filter_slider.max_value = 100.0
-	_filter_slider.step = 1.0
-	_filter_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	filter_row.add_child(_filter_slider)
-	_filter_label = UiTheme.make_label("100%", 18, UiTheme.MOON)
-	_filter_label.custom_minimum_size = Vector2(56, 0)
-	filter_row.add_child(_filter_label)
-	_filter_slider.value_changed.connect(_on_filter_scale_changed)
-
-	# M7：语言切换（简中 / 繁中 / 英文 / 日文），写入 GameState.settings.language 随存档往返
-	var lang_box := VBoxContainer.new()
-	lang_box.add_theme_constant_override("separation", 6)
-	lang_box.custom_minimum_size = Vector2(250, 0)
-	left.add_child(lang_box)
-	_lang_title = UiTheme.make_label(DataTables.t("settings.language", "语言"), 18, Color(UiTheme.GOLD, 0.9))
-	lang_box.add_child(_lang_title)
-	_lang_btn = OptionButton.new()
-	_lang_btn.name = "LanguageSelect"
-	_lang_btn.custom_minimum_size = Vector2(250, 44)
-	for lang in GameState.LOCALES:
-		_lang_btn.add_item(_locale_label(str(lang)), _lang_btn.item_count)
-	_lang_btn.select(_locale_index(GameState.get_language()))
-	_lang_btn.item_selected.connect(_on_language_selected)
-	lang_box.add_child(_lang_btn)
-
-	# M7：画质三档（低/中/高），写入 GameState.settings.quality_tier 随存档往返
-	var quality_box := VBoxContainer.new()
-	quality_box.add_theme_constant_override("separation", 6)
-	quality_box.custom_minimum_size = Vector2(250, 0)
-	left.add_child(quality_box)
-	_quality_title = UiTheme.make_label(DataTables.t("settings.quality", "画质"), 18, Color(UiTheme.GOLD, 0.9))
-	quality_box.add_child(_quality_title)
-	_quality_btn = OptionButton.new()
-	_quality_btn.name = "QualitySelect"
-	_quality_btn.custom_minimum_size = Vector2(250, 44)
-	for tier in GameState.QUALITY_TIERS:
-		_quality_btn.add_item(_quality_label(str(tier)), _quality_btn.item_count)
-	_quality_btn.select(_quality_index(GameState.get_quality_tier()))
-	_quality_btn.item_selected.connect(_on_quality_selected)
-	quality_box.add_child(_quality_btn)
-
-	# M7：主音量滑条 + 静音开关；接口与持久化在 AudioManager，改动写入 GameState.settings
-	var vol_box := VBoxContainer.new()
-	vol_box.add_theme_constant_override("separation", 6)
-	vol_box.custom_minimum_size = Vector2(250, 0)
-	left.add_child(vol_box)
-	_volume_title = UiTheme.make_label(DataTables.t("settings.master_volume", "主音量"), 18, Color(UiTheme.GOLD, 0.9))
-	vol_box.add_child(_volume_title)
-	var vol_row := HBoxContainer.new()
-	vol_row.add_theme_constant_override("separation", 10)
-	vol_box.add_child(vol_row)
-	_volume_slider = HSlider.new()
-	_volume_slider.name = "MasterVolumeSlider"
-	_volume_slider.min_value = 0.0
-	_volume_slider.max_value = 100.0
-	_volume_slider.step = 1.0
-	_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vol_row.add_child(_volume_slider)
-	_volume_label = UiTheme.make_label("100%", 18, UiTheme.MOON)
-	_volume_label.custom_minimum_size = Vector2(56, 0)
-	vol_row.add_child(_volume_label)
-	_volume_slider.value_changed.connect(_on_volume_changed)
-	_mute_btn = UiTheme.make_button(DataTables.t("settings.muted", "静音"), 22)
-	_mute_btn.name = "MuteToggle"
-	_mute_btn.custom_minimum_size = Vector2(250, 44)
-	_mute_btn.pressed.connect(_on_mute_toggled)
-	vol_box.add_child(_mute_btn)
-
-	_ambient_title = UiTheme.make_label(DataTables.t("settings.ambient_volume", "环境音量"), 18, Color(UiTheme.GOLD, 0.9))
-	vol_box.add_child(_ambient_title)
-	var amb_row := HBoxContainer.new()
-	amb_row.add_theme_constant_override("separation", 10)
-	vol_box.add_child(amb_row)
-	_ambient_slider = HSlider.new()
-	_ambient_slider.name = "AmbientVolumeSlider"
-	_ambient_slider.min_value = 0.0
-	_ambient_slider.max_value = 100.0
-	_ambient_slider.step = 1.0
-	_ambient_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	amb_row.add_child(_ambient_slider)
-	_ambient_label = UiTheme.make_label("70%", 18, UiTheme.MOON)
-	_ambient_label.custom_minimum_size = Vector2(56, 0)
-	amb_row.add_child(_ambient_label)
-	_ambient_slider.value_changed.connect(_on_ambient_changed)
+	# 设置项（滤镜 / 语言 / 画质 / 音量 / 静音 / 环境音量）：共享 SettingsPanel，主菜单同一份逻辑
+	_settings = SettingsPanel.new()
+	_settings.name = "SharedSettings"
+	left.add_child(_settings)
 
 	_hint = UiTheme.make_label("左键槽位：保存\n右键槽位 / Shift+左键：读取\n也可用槽位右侧「存」「读」", 16, Color(UiTheme.MIST, 0.85))
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -258,15 +153,9 @@ func _ensure_built() -> void:
 	_msg_label.custom_minimum_size = Vector2(0, 28)
 	v.add_child(_msg_label)
 
-	# 只有按钮拦截鼠标；文字/面板不拦截
+	# 只有按钮拦截鼠标；文字/面板不拦截（滑条鼠标过滤由 SettingsPanel 自行恢复）
 	_ignore_mouse_except_buttons(_root)
-	# 滑条需要接收拖拽，恢复鼠标过滤
-	if _filter_slider != null:
-		_filter_slider.mouse_filter = Control.MOUSE_FILTER_STOP
-	if _volume_slider != null:
-		_volume_slider.mouse_filter = Control.MOUSE_FILTER_STOP
-	if _ambient_slider != null:
-		_ambient_slider.mouse_filter = Control.MOUSE_FILTER_STOP
+	_settings.restore_slider_input()
 
 
 func _ignore_mouse_except_buttons(node: Node) -> void:
@@ -325,8 +214,7 @@ func open() -> void:
 	_ensure_built()
 	_refresh_slots()
 	_refresh_status()
-	_refresh_filter()
-	_refresh_volume()
+	_settings.refresh()
 	_refresh_l10n()
 	_set_message("")
 	visible = true
@@ -345,130 +233,10 @@ func refresh() -> void:
 	_ensure_built()
 	_refresh_slots()
 	_refresh_status()
-	_refresh_filter()
-	_refresh_volume()
+	_settings.refresh()
 
 
-## 同步滑条与文案到 GameState 设置（读档/打开菜单时调用）。
-func _refresh_filter() -> void:
-	if _filter_slider == null:
-		return
-	var gs := get_node_or_null("/root/GameState")
-	var scale: float = 1.0
-	if gs != null and gs.has_method("get_intox_filter_scale"):
-		scale = clampf(float(gs.call("get_intox_filter_scale")), 0.0, 1.0)
-	_filter_slider.set_value_no_signal(roundf(scale * 100.0))
-	_filter_label.text = "%d%%" % int(roundf(scale * 100.0))
-
-
-func _on_filter_scale_changed(value: float) -> void:
-	var scale: float = clampf(value / 100.0, 0.0, 1.0)
-	var gs := get_node_or_null("/root/GameState")
-	if gs != null and gs.has_method("set_intox_filter_scale"):
-		gs.call("set_intox_filter_scale", scale)
-	_filter_label.text = "%d%%" % int(roundf(scale * 100.0))
-
-
-# ============================================================ 音量 / 静音（M7）
-
-## 同步主音量滑条与静音按钮到 AudioManager 当前设置。
-func _refresh_volume() -> void:
-	var am := get_node_or_null("/root/AudioManager")
-	if am == null:
-		return
-	var vol: float = clampf(float(am.call("get_master_volume")), 0.0, 1.0)
-	var amb: float = clampf(float(am.call("get_ambient_volume")), 0.0, 1.0)
-	var muted: bool = bool(am.call("is_muted"))
-	if _volume_slider != null:
-		_volume_slider.set_value_no_signal(roundf(vol * 100.0))
-	if _volume_label != null:
-		_volume_label.text = "%d%%" % int(roundf(vol * 100.0))
-	if _ambient_slider != null:
-		_ambient_slider.set_value_no_signal(roundf(amb * 100.0))
-	if _ambient_label != null:
-		_ambient_label.text = "%d%%" % int(roundf(amb * 100.0))
-	if _mute_btn != null:
-		_mute_btn.text = DataTables.t("settings.muted_on", "已静音") if muted else DataTables.t("settings.muted", "静音")
-
-
-func _on_volume_changed(value: float) -> void:
-	var am := get_node_or_null("/root/AudioManager")
-	if am == null:
-		return
-	am.call("set_master_volume", clampf(value / 100.0, 0.0, 1.0))
-	if _volume_label != null:
-		_volume_label.text = "%d%%" % int(roundf(value))
-
-
-func _on_ambient_changed(value: float) -> void:
-	var am := get_node_or_null("/root/AudioManager")
-	if am == null:
-		return
-	am.call("set_ambient_volume", clampf(value / 100.0, 0.0, 1.0))
-	if _ambient_label != null:
-		_ambient_label.text = "%d%%" % int(roundf(value))
-
-
-func _on_mute_toggled() -> void:
-	var am := get_node_or_null("/root/AudioManager")
-	if am == null:
-		return
-	am.call("set_muted", not bool(am.call("is_muted")))
-	_refresh_volume()
-
-
-# ============================================================ 语言切换（M7）
-
-func _locale_label(lang: String) -> String:
-	match lang:
-		"zh_CN": return DataTables.t("settings.lang_zh_CN", "简体中文")
-		"zh_TW": return DataTables.t("settings.lang_zh_TW", "繁體中文")
-		"en_US": return DataTables.t("settings.lang_en_US", "English")
-		"ja_JP": return DataTables.t("settings.lang_ja_JP", "日本語")
-		_: return lang
-
-
-func _locale_index(lang: String) -> int:
-	var idx: int = GameState.LOCALES.find(lang)
-	return idx if idx >= 0 else 0
-
-
-func _on_language_selected(idx: int) -> void:
-	if idx < 0 or idx >= GameState.LOCALES.size():
-		return
-	var lang: String = str(GameState.LOCALES[idx])
-	var gs := get_node_or_null("/root/GameState")
-	if gs != null and gs.has_method("set_language"):
-		gs.call("set_language", lang)
-	var dt := get_node_or_null("/root/DataTables")
-	if dt != null and dt.has_method("set_locale"):
-		dt.call("set_locale", lang)
-	_refresh_l10n()
-
-
-func _quality_label(tier: String) -> String:
-	match tier:
-		"low": return DataTables.t("settings.quality_low", "低")
-		"high": return DataTables.t("settings.quality_high", "高")
-		_: return DataTables.t("settings.quality_medium", "中")
-
-
-func _quality_index(tier: String) -> int:
-	var idx: int = GameState.QUALITY_TIERS.find(tier)
-	return idx if idx >= 0 else 1
-
-
-func _on_quality_selected(idx: int) -> void:
-	if idx < 0 or idx >= GameState.QUALITY_TIERS.size():
-		return
-	var tier: String = str(GameState.QUALITY_TIERS[idx])
-	var gs := get_node_or_null("/root/GameState")
-	if gs != null and gs.has_method("set_quality_tier"):
-		gs.call("set_quality_tier", tier)
-	_refresh_l10n()
-
-
-## 切换语言后刷新已构建的可见文案；未构建的控件在下次打开时用当前语言重建。
+## 切换语言后刷新暂停面板自身按钮文案；设置控件文案由 SettingsPanel 自行刷新。
 func _refresh_l10n() -> void:
 	if _title_label != null:
 		_title_label.text = DataTables.t("pause.title", "暂 停")
@@ -478,28 +246,6 @@ func _refresh_l10n() -> void:
 		_title_btn.text = DataTables.t("pause.back_to_title", "回到标题")
 	if _quit_btn != null:
 		_quit_btn.text = DataTables.t("pause.quit", "退出游戏")
-	if _filter_title != null:
-		_filter_title.text = DataTables.t("settings.intox_filter", "醉意滤镜强度")
-	if _volume_title != null:
-		_volume_title.text = DataTables.t("settings.master_volume", "主音量")
-	if _ambient_title != null:
-		_ambient_title.text = DataTables.t("settings.ambient_volume", "环境音量")
-	if _mute_btn != null:
-		var am0 := get_node_or_null("/root/AudioManager")
-		var muted0 := am0 != null and bool(am0.call("is_muted"))
-		_mute_btn.text = DataTables.t("settings.muted_on", "已静音") if muted0 else DataTables.t("settings.muted", "静音")
-	if _lang_btn != null:
-		for i in GameState.LOCALES.size():
-			_lang_btn.set_item_text(i, _locale_label(str(GameState.LOCALES[i])))
-		_lang_btn.select(_locale_index(GameState.get_language()))
-	if _lang_title != null:
-		_lang_title.text = DataTables.t("settings.language", "语言")
-	if _quality_title != null:
-		_quality_title.text = DataTables.t("settings.quality", "画质")
-	if _quality_btn != null:
-		for i in GameState.QUALITY_TIERS.size():
-			_quality_btn.set_item_text(i, _quality_label(str(GameState.QUALITY_TIERS[i])))
-		_quality_btn.select(_quality_index(GameState.get_quality_tier()))
 
 
 # ============================================================ 槽位逻辑

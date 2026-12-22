@@ -202,7 +202,7 @@ func _init() -> void:
 	_row_count(DATA + "story/dialogues.csv", 33, "dialogues")
 	_row_count(DATA + "story/notes.csv", 32, "notes")
 	_row_count(DATA + "numbers/areas.csv", 8, "areas")
-	_row_count(DATA + "localization/zh_CN.csv", 341, "zh_CN")
+	_row_count(DATA + "localization/zh_CN.csv", 343, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")

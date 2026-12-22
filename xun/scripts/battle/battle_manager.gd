@@ -1198,6 +1198,9 @@ func _handle_skill_inputs() -> void:
 		return
 	if _player.has_method("is_dead") and bool(_player.is_dead()):
 		return
+	# v1.13 格挡姿态期间不能放技能
+	if _player.has_method("is_block_active") and bool(_player.is_block_active()):
+		return
 	if Input.is_action_just_pressed("skill_1"):
 		cast_active_slot(0)
 	elif Input.is_action_just_pressed("skill_2"):
@@ -1346,7 +1349,7 @@ func _on_enemy_attack_landed(enemy) -> void:
 		float(enemy.attack), enemy.level, GameState.defense, GameState.level)
 	var dmg: int = res.damage
 	if _player.has_method("take_damage"):
-		_player.take_damage(dmg, enemy.global_position)
+		_player.take_damage(dmg, enemy.global_position, {"kind": "normal"})
 	# E1/E2：玩家受击打断客座前摇（打断返还次数/火粮）
 	_interrupt_guest_windups("受击")
 	var hurt_variants := ["sfx_battle_hurt_01", "sfx_battle_hurt_02", "sfx_battle_hurt_03"]

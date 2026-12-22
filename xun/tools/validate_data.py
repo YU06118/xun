@@ -138,7 +138,7 @@ CONTRACT = {
         "description"], 32),
     "sidequests.csv": (STORY_DIR, ["id", "chapter", "area_id", "giver_npc", "title", "objective",
         "steps", "step_events", "reward", "next_id", "cp_flag", "desc"], 24),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 341),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 343),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 45),
 }

@@ -415,8 +415,7 @@ func _check_v112_caliber() -> void:
 	_check("G8 行当为守瞳人", str(g8.get("role", "")) == "守瞳人")
 	_check("G8 忌讳为闭眼对天门许愿", str(g8.get("taboo", "")) == "闭眼对天门许愿")
 	_check("G8 压祟句为只答所问，不答所求", str(g8.get("press_line", "")) == "只答所问，不答所求。")
-	var g7: Dictionary = _dt.find_row("ghosts", "ghost_id", "G7")
-	_check("G7 压祟句注明对淮效果待设定集", str(g7.get("press_effect", "")).contains("淮"))
+	_check("b7h 淮占位注明待设定集", str(b7h.get("name", "")).contains("淮") and str(b7h.get("desc", "")).contains("设定集"))
 
 	var loot_ids: Array = _col(_dt.get_table("loot"), "id")
 	_check("掉落问天眼核在 loot 表", loot_ids.has("wentian_yanhe"))

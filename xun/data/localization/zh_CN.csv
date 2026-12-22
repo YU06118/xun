@@ -340,3 +340,5 @@ boss.special.b8.pillar,问柱
 boss.special.b8.eyelayer,眼睑
 boss.special.b8.eye_core,眼核
 boss.special.b8.gate_question,天门问答
+action.block,格挡
+action.jump,跳跃

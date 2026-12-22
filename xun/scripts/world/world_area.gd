@@ -532,22 +532,39 @@ const FLAG_DEFEATED_ENCOUNTERS := "defeated_encounters"
 
 
 func _persist_read_notes() -> void:
-	if not has_node("/root/GameState"):
-		return
-	var arr: Array = []
+	var ids: Array = []
 	for nid in _read_notes.keys():
-		arr.append("%s:%s" % [area_id, str(nid)])
-	GameState.flags[FLAG_READ_NOTES] = arr
+		ids.append(nid)
+	_persist_keyed(FLAG_READ_NOTES, ids)
 
 
 func _persist_defeated_encounters() -> void:
-	if not has_node("/root/GameState"):
-		return
-	var arr: Array = []
+	var ids: Array = []
 	for enc in _encounters:
 		if bool(enc.get("defeated", false)):
-			arr.append("%s:%s" % [area_id, str(enc.get("id", ""))])
-	GameState.flags[FLAG_DEFEATED_ENCOUNTERS] = arr
+			ids.append(enc.get("id", ""))
+	_persist_keyed(FLAG_DEFEATED_ENCOUNTERS, ids)
+
+
+## 合并式持久化：保留 flags 旧数组里所有非当前 area_id 前缀的条目，再追加当前区域条目并去重，
+## 避免从 area_01 切到 area_02 后本区一次写入把其他区域的已读/已击败记录覆盖掉。
+func _persist_keyed(flag_key: String, local_ids: Array) -> void:
+	if not has_node("/root/GameState"):
+		return
+	var kept: Array = []
+	var raw: Variant = GameState.flags.get(flag_key, [])
+	if raw is Array:
+		for entry in raw:
+			var s := str(entry)
+			var colon := s.find(":")
+			var prefix := s if colon < 0 else s.substr(0, colon)
+			if prefix != area_id:
+				kept.append(s)
+	for local_id in local_ids:
+		var entry := "%s:%s" % [area_id, str(local_id)]
+		if not kept.has(entry):
+			kept.append(entry)
+	GameState.flags[flag_key] = kept
 
 
 ## 从 flags 还原当前区域已读纸条；坏类型/空串丢弃。

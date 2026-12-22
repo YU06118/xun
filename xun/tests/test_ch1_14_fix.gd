@@ -129,6 +129,9 @@ func _test_gate_main_quest() -> void:
 
 func _test_save_restore_state() -> void:
 	var gs := _gs()
+	# 预置其他区域的已读/已击败条目，验证本区 persist 合并保留而不是覆盖
+	gs.flags["read_notes"] = ["area_02:note_2_01", "area_03:note_3_01"]
+	gs.flags["defeated_encounters"] = ["area_02:enc_01", "area_03:enc_02"]
 	# 读一张纸条
 	var note_item := _find_interactable({"kind": "note"})
 	_check("CH1-14 找到纸条交互点", not note_item.is_empty())
@@ -138,6 +141,7 @@ func _test_save_restore_state() -> void:
 		await _interact(note_item)
 		_check("CH1-14 读纸条写入 _read_notes", bool(_world.get("_read_notes").has(note_id)))
 		_check("CH1-14 纸条记入探索点 note:<id>", gs.explore_visited("area_01").has("note:" + note_id))
+		_check("CH1-14 读纸条 persist 保留其他区域已读条目", gs.flags["read_notes"].has("area_02:note_2_01") and gs.flags["read_notes"].has("area_03:note_3_01"))
 	# 模拟一场遭遇战胜利结算：标记击败并写入 flags
 	var encounters: Array = _world.get("_encounters")
 	_check("CH1-14 存在遭遇点", not encounters.is_empty())
@@ -148,10 +152,12 @@ func _test_save_restore_state() -> void:
 		_world.set("_pending_encounter_id", enc_id)
 		_world.call("on_battle_finished", {"victory": true})
 		_check("CH1-14 遭遇点击败标记写入", bool(enc.get("defeated", false)))
+		_check("CH1-14 遭遇 persist 保留其他区域已击败条目", gs.flags["defeated_encounters"].has("area_02:enc_01") and gs.flags["defeated_encounters"].has("area_03:enc_02"))
 	# 存档序列化/反序列化往返后重置世界（模拟读档重建路径）
 	var data: Dictionary = gs.to_dict()
 	gs.from_dict(data)
 	_world.call("reset_world", true)
+	_check("CH1-14 读档重置后其他区域条目仍在", gs.flags["read_notes"].has("area_02:note_2_01") and gs.flags["defeated_encounters"].has("area_02:enc_01"))
 	# 已读纸条保留
 	var read_notes: Dictionary = _world.get("_read_notes")
 	_check("CH1-14 读档后已读纸条仍在", note_id != "" and read_notes.has(note_id))

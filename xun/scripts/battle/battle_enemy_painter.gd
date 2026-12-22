@@ -10,6 +10,8 @@ extends RefCounted
 ##   其余为通用山野精怪。
 ## 所有颜色取自六色板及同色明暗阶；坐标系以敌人节点原点为中心，脚底在 y=+r*0.95。
 
+const HdEnemyPainter := preload("res://scripts/battle/hd_enemy_painter.gd")
+
 const MOON := Color("#E8E4D8")
 const WINE := Color("#8C2F32")
 const GOLD := Color("#B08D57")
@@ -64,11 +66,18 @@ static func _shadow(ci: CanvasItem, r: float) -> void:
 
 
 ## 入口：绘制一个敌人。key 为敌人类别（scarecrow/straw_king/lotus/skinchanger/crier/boss/default）。
+## enemy_id/attack/hit_flash 为 HD 像素绘制补充参数；缺省回退旧表现。
 static func draw_enemy(ci: CanvasItem, key: String, r: float, is_boss: bool, kind: String, phase: int,
-		walk: float, windup: float, flash: float, time: float, facing: float) -> void:
+		walk: float, windup: float, flash: float, time: float, facing: float,
+		enemy_id := "", attack := 0.0, hit_flash := 0.0) -> void:
 	_shadow(ci, r)
 	var bob: float = sin(walk) * r * 0.06
 	var dir: float = 1.0 if facing >= 0.0 else -1.0
+	# HD 像素：已出图 id 由 HdEnemyPainter 绘制；未出图或开关关闭回退下方旧程序化绘制。
+	if HdEnemyPainter.draw_enemy(ci, enemy_id, key, r, is_boss, kind, phase, walk, windup, flash, time, facing, bob, attack, hit_flash):
+		if flash > 0.0:
+			ellipse(ci, Vector2(0.0, -r * 0.4), r * 1.25, r * 1.5, Color(1.0, 0.96, 0.88, 0.20 * flash), 24)
+		return
 	match key:
 		"straw_king":
 			_draw_straw_king(ci, r, walk, windup, flash, time, dir, bob)

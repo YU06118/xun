@@ -1,0 +1,826 @@
+{
+  "animations": {
+    "enemy.m1_1.idle": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          96
+        ],
+        [
+          64,
+          0,
+          64,
+          96
+        ],
+        [
+          128,
+          0,
+          64,
+          96
+        ],
+        [
+          192,
+          0,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：待机呼吸循环"
+    },
+    "enemy.m1_1.walk": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          96
+        ],
+        [
+          64,
+          96,
+          64,
+          96
+        ],
+        [
+          128,
+          96,
+          64,
+          96
+        ],
+        [
+          192,
+          96,
+          64,
+          96
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：移动循环"
+    },
+    "enemy.m1_1.attack": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          192,
+          64,
+          96
+        ],
+        [
+          64,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：前摇 + 攻击"
+    },
+    "enemy.m1_1.hit": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：受击硬直"
+    },
+    "enemy.m1_2.idle": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          96
+        ],
+        [
+          64,
+          0,
+          64,
+          96
+        ],
+        [
+          128,
+          0,
+          64,
+          96
+        ],
+        [
+          192,
+          0,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：待机呼吸循环"
+    },
+    "enemy.m1_2.walk": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          96
+        ],
+        [
+          64,
+          96,
+          64,
+          96
+        ],
+        [
+          128,
+          96,
+          64,
+          96
+        ],
+        [
+          192,
+          96,
+          64,
+          96
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：移动循环"
+    },
+    "enemy.m1_2.attack": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          192,
+          64,
+          96
+        ],
+        [
+          64,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：前摇 + 攻击"
+    },
+    "enemy.m1_2.hit": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：受击硬直"
+    },
+    "enemy.m1_3.idle": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          96
+        ],
+        [
+          64,
+          0,
+          64,
+          96
+        ],
+        [
+          128,
+          0,
+          64,
+          96
+        ],
+        [
+          192,
+          0,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：待机呼吸循环"
+    },
+    "enemy.m1_3.walk": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          96
+        ],
+        [
+          64,
+          96,
+          64,
+          96
+        ],
+        [
+          128,
+          96,
+          64,
+          96
+        ],
+        [
+          192,
+          96,
+          64,
+          96
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：移动循环"
+    },
+    "enemy.m1_3.attack": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          192,
+          64,
+          96
+        ],
+        [
+          64,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：前摇 + 攻击"
+    },
+    "enemy.m1_3.hit": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：受击硬直"
+    },
+    "boss.b1.idle": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          128,
+          160
+        ],
+        [
+          128,
+          0,
+          128,
+          160
+        ],
+        [
+          0,
+          160,
+          128,
+          160
+        ],
+        [
+          128,
+          160,
+          128,
+          160
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：待机呼吸循环"
+    },
+    "boss.b1.walk": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          320,
+          128,
+          160
+        ],
+        [
+          128,
+          320,
+          128,
+          160
+        ],
+        [
+          0,
+          480,
+          128,
+          160
+        ],
+        [
+          128,
+          480,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：移动循环"
+    },
+    "boss.b1.windup": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          640,
+          128,
+          160
+        ],
+        [
+          128,
+          640,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：招式前摇蓄力"
+    },
+    "boss.b1.attack": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          800,
+          128,
+          160
+        ],
+        [
+          128,
+          800,
+          128,
+          160
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：招式攻击"
+    },
+    "boss.b1.phase2.idle": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          128,
+          160
+        ],
+        [
+          128,
+          0,
+          128,
+          160
+        ],
+        [
+          0,
+          160,
+          128,
+          160
+        ],
+        [
+          128,
+          160,
+          128,
+          160
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：阶段2复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+    },
+    "boss.b1.phase2.walk": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          320,
+          128,
+          160
+        ],
+        [
+          128,
+          320,
+          128,
+          160
+        ],
+        [
+          0,
+          480,
+          128,
+          160
+        ],
+        [
+          128,
+          480,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：阶段2复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+    },
+    "boss.b1.phase2.windup": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          640,
+          128,
+          160
+        ],
+        [
+          128,
+          640,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：阶段2复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+    },
+    "boss.b1.phase2.attack": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          800,
+          128,
+          160
+        ],
+        [
+          128,
+          800,
+          128,
+          160
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：阶段2复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+    },
+    "boss.b1.phase3.idle": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          128,
+          160
+        ],
+        [
+          128,
+          0,
+          128,
+          160
+        ],
+        [
+          0,
+          160,
+          128,
+          160
+        ],
+        [
+          128,
+          160,
+          128,
+          160
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：阶段3复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+    },
+    "boss.b1.phase3.walk": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          320,
+          128,
+          160
+        ],
+        [
+          128,
+          320,
+          128,
+          160
+        ],
+        [
+          0,
+          480,
+          128,
+          160
+        ],
+        [
+          128,
+          480,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：阶段3复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+    },
+    "boss.b1.phase3.windup": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          640,
+          128,
+          160
+        ],
+        [
+          128,
+          640,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：阶段3复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+    },
+    "boss.b1.phase3.attack": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          800,
+          128,
+          160
+        ],
+        [
+          128,
+          800,
+          128,
+          160
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：阶段3复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+    }
+  }
+}

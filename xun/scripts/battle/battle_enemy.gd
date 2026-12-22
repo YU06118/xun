@@ -524,7 +524,7 @@ func _draw() -> void:
 		if _windup_timer >= 0.0:
 			EnemyPainter._windup_arc(self, r, _windup_timer, _time, Color(0.93, 0.72, 0.30) if not is_boss else Color(0.95, 0.55, 0.38))
 	else:
-		EnemyPainter.draw_enemy(self, _art_key, r, is_boss, kind, phase, _walk_phase, _windup_timer, flash_k, _time, _facing)
+		EnemyPainter.draw_enemy(self, _art_key, r, is_boss, kind, phase, _walk_phase, _windup_timer, flash_k, _time, _facing, enemy_id, _attack_anim, _hit_flash)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 前摇：地面警示圈（贴图模式由上面补，程序化模式 painter 已画；此处再补一圈集中的"攻击范围"弧光）

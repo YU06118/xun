@@ -1,6 +1,6 @@
 # HD 像素美术资产登记（P1）
 
-来源：本工程程序化像素生成（`tools/art/gen_hd_battlefx.py`、`tools/art/gen_hero_hd_pixel.py` 等，Python stdlib zlib/struct 写 PNG，固定种子可重复生成）。
+来源：本工程程序化像素生成（`tools/art/` 下各生成脚本，Python stdlib zlib/struct 写 PNG，固定种子可重复生成）。
 作者：本项目。协议：项目自有。是否改动：否（新增）。使用章节：第一章 area_01。
 备注：P1 占位，均为真正落在像素网格上的像素画，非旧图滤镜/马赛克/抗锯齿。
 
@@ -22,3 +22,7 @@
 | `assets/art/hd_pixel/chars/hero/hero_down.png` | 本工程程序化像素生成（`tools/art/gen_hero_hd_pixel.py`） | 本项目 | 项目自有 | 否 | 第一章 | P1 占位：程序化像素画；正面动作帧为简化实现，待美术复核 |
 | `assets/art/hd_pixel/chars/hero/hero_up.png` | 本工程程序化像素生成（`tools/art/gen_hero_hd_pixel.py`） | 本项目 | 项目自有 | 否 | 第一章 | P1 占位：程序化像素画；背面动作帧为简化实现，待美术复核 |
 | `assets/art/hd_pixel/chars/hero/hero_left.png` | 本工程程序化像素生成（`tools/art/gen_hero_hd_pixel.py`） | 本项目 | 项目自有 | 否 | 第一章 | P1 占位：程序化像素画；侧面动作帧为简化实现；right 向由本图集水平翻转，待美术复核 |
+| `assets/art/hd_pixel/enemies/m1_1_scarecrow.png` | 本工程程序化像素生成（`tools/art/gen_hd_enemies.py`） | 本项目 | 项目自有 | 否 | 第一章 | P1 占位：程序化像素画；田埂假人（斗笠/麻布头/稻草裙/红纸符），动作帧为简化实现，待美术复核 |
+| `assets/art/hd_pixel/enemies/m1_2_lotus.png` | 本工程程序化像素生成（`tools/art/gen_hd_enemies.py`） | 本项目 | 项目自有 | 否 | 第一章 | P1 占位：程序化像素画；糟池藕鬼（藕节臂/莲蓬头/泥浆裙），动作帧为简化实现，待美术复核 |
+| `assets/art/hd_pixel/enemies/m1_3_skinchanger.png` | 本工程程序化像素生成（`tools/art/gen_hd_enemies.py`） | 本项目 | 项目自有 | 否 | 第一章 | P1 占位：程序化像素画；借皮客（披皮/缝线/手持面具/紫黑破袍），动作帧为简化实现，待美术复核 |
+| `assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png` | 本工程程序化像素生成（`tools/art/gen_hd_enemies.py`） | 本项目 | 项目自有 | 否 | 第一章 | P1 占位：程序化像素画；b1 千面假人（大面具叠面/六臂/红袍），三阶段复用帧、阶段气场与裂纹由绘制侧叠加，待美术复核 |

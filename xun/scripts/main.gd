@@ -12,6 +12,7 @@ const DIALOGUE_SCRIPT := preload("res://scripts/ui/dialogue_box.gd")
 const PANEL_SCRIPT := preload("res://scripts/ui/system_panel.gd")
 const BREW_PANEL_SCRIPT := preload("res://scripts/ui/brewing_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
+const STORY_OVERLAY_SCRIPT := preload("res://scripts/ui/story_overlay.gd")
 const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
 const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 
@@ -29,7 +30,7 @@ const SYSTEM_LINE_SHRINE := "香火钱老子替你欠着。身上那点晦气，
 const DRINK_ACTION_TIME := 0.6
 const SLOT_KEY_ACTIONS := ["item_1", "item_2", "item_3", "item_4"]
 
-enum State { MENU, WORLD, BATTLE, DIALOGUE, PANEL, PAUSE, BREW }
+enum State { MENU, WORLD, BATTLE, DIALOGUE, PANEL, PAUSE, BREW, STORY }
 
 var _state: int = State.MENU
 var _menu: CanvasLayer = null
@@ -41,6 +42,8 @@ var _panel: CanvasLayer = null
 var _brew_panel: CanvasLayer = null
 var _pause: CanvasLayer = null
 var _fx: CanvasLayer = null
+## M6 剧情回望层（三页签）
+var _story: CanvasLayer = null
 
 var _battle_config: Dictionary = {}
 var _first_battle_shown: bool = false
@@ -116,6 +119,11 @@ func _build_nodes() -> void:
 	_pause.name = "PauseMenu"
 	add_child(_pause)
 
+	# M6 剧情回望（CanvasLayer，层 16，压在暂停层 15 之上）
+	_story = STORY_OVERLAY_SCRIPT.new() as CanvasLayer
+	_story.name = "StoryOverlay"
+	add_child(_story)
+
 
 func _connect_signals() -> void:
 	# 主菜单
@@ -144,6 +152,8 @@ func _connect_signals() -> void:
 	_pause.connect("loaded", Callable(self, "_on_loaded"))
 	_pause.connect("quit_to_title_requested", Callable(self, "_on_quit_to_title"))
 	_pause.connect("quit_game_requested", Callable(self, "_on_quit_game"))
+	_pause.connect("story_requested", Callable(self, "_on_story_requested"))
+	_story.connect("story_closed", Callable(self, "_on_story_closed"))
 
 	# 系统事件
 	QuestManager.quest_completed.connect(Callable(self, "_on_quest_completed"))
@@ -745,6 +755,21 @@ func _on_resume_requested() -> void:
 	_close_pause()
 
 
+func _on_story_requested() -> void:
+	if _state != State.PAUSE:
+		return
+	_state = State.STORY
+	_story.call("open")
+
+
+func _on_story_closed() -> void:
+	if _state != State.STORY:
+		return
+	_story.call("close")
+	# 回到暂停菜单，不直接恢复世界
+	_state = State.PAUSE
+
+
 func _on_saved(slot: String) -> void:
 	_hud.call("show_toast", "已存档：%s" % slot, 2.5)
 
@@ -778,6 +803,9 @@ func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_event := event as InputEventKey
+	# 已被上层（剧情回望/对话等）处理的事件不再路由，避免重复开关
+	if get_viewport() != null and get_viewport().is_input_handled():
+		return
 	if not key_event.pressed or key_event.echo:
 		return
 	var is_tab: bool = key_event.is_action_pressed("system_panel") or key_event.keycode == KEY_TAB or key_event.physical_keycode == KEY_TAB
@@ -821,6 +849,9 @@ func _handle_escape() -> void:
 			_on_dialogue_finished()
 		State.PAUSE:
 			_close_pause()
+		State.STORY:
+			# Esc 由剧情回望层自行处理，这里不重复关闭
+			pass
 		_:
 			pass
 

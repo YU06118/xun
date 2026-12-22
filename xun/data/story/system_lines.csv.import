@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://wtuxvgg3xql"
+
+[deps]
+
+files=["res://data/story/system_lines.chapter.translation", "res://data/story/system_lines.scene.translation", "res://data/story/system_lines.affection.translation", "res://data/story/system_lines.condition.translation", "res://data/story/system_lines.text.translation", "res://data/story/system_lines.example.translation"]
+
+source_file="res://data/story/system_lines.csv"
+dest_files=["res://data/story/system_lines.chapter.translation", "res://data/story/system_lines.scene.translation", "res://data/story/system_lines.affection.translation", "res://data/story/system_lines.condition.translation", "res://data/story/system_lines.text.translation", "res://data/story/system_lines.example.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

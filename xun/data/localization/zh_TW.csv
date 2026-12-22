@@ -72,3 +72,20 @@ equip.reason_not_found,法寶不存在
 equip.refine_cost,煉器消耗：主材 {mat}×{n} + 副材 {common}×{m}
 equip.nourish_cost,蘊養消耗：浮生錢 {money} + 靈材 {mat}×{n}
 equip.hint,普通裝備只分品階與詞條，不強化；只有法寶可強化，失敗掉 1 級不碎
+story.title,劇情回望
+story.tab_chapter,卷正文
+story.tab_storyboard,分鏡
+story.tab_ending,結局
+story.ending_unlocked,（已解鎖）
+story.ending_locked,（未解鎖）
+story.ending_triggered,結局已觸發：
+story.ending_blocked,條件未滿足：
+story.question_locked,通關第 8 章後天門問答開放。
+story.choice_wake,醒來
+story.choice_stay,留下
+story.choice_succeed,取代仙人
+story.sb_half,開場半頁
+story.sb_cross,跨頁共用
+story.sb_closeup,Boss 特寫
+story.sb_farewell,CP 告別格
+pause.story,劇情回望

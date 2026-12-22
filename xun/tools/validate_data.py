@@ -111,9 +111,22 @@ CONTRACT = {
         "frenzy_behavior", "seal_flag"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 199),
+    "chapters.csv": (STORY_DIR, ["id", "order", "title", "area_id", "boss_id", "ghost_id",
+        "wine_id", "tagline", "tag_source", "status", "unlock", "word_count", "truth_note"], 9),
+    "story_nodes.csv": (STORY_DIR, ["node_id", "chapter_id", "order", "title", "scene",
+        "next_node", "text_ref"], 44),
+    "endings.csv": (STORY_DIR, ["id", "name", "choice", "priority", "requires_ngplus", "origin",
+        "need_clue_lover", "need_clue_waker", "affinity_min", "truthful_required",
+        "achievement_id", "text_file", "summary"], 4),
+    "ngplus.csv": (STORY_DIR, ["section", "key", "detail"], 22),
+    "storyboards.csv": (STORY_DIR, ["sb_id", "parent", "shot_no", "cross_page", "cp_farewell",
+        "boss_closeup", "half_page", "file_path", "note"], 45),
+    "system_lines.csv": (STORY_DIR, ["line_id", "chapter", "scene", "affection", "condition",
+        "text", "example_ref"], 30),
+    "npc_lines.csv": (STORY_DIR, ["npc_id", "chapter", "kind", "speaker", "text"], 27),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 216),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
-    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
+    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 45),
 }
 
 # 八坛残酿 id（ghosts.wine_id 引用，不在 wines.csv 十种战斗酒内）
@@ -153,7 +166,8 @@ def main():
         elif expect is not None:
             ok(f"{fname} 行数 {len(body)}")
         # id 唯一（faces 以 enemy_id+face_id 为键、mech 以 boss_id+phase 为键，不做首列唯一）
-        unique_skip = {"faces.csv", "trial_bosses_mech.csv", "breakthrough_mats.csv"}
+        unique_skip = {"faces.csv", "trial_bosses_mech.csv", "breakthrough_mats.csv",
+            "ngplus.csv", "npc_lines.csv"}
         ids = [r[0] for r in body if r]
         if fname not in unique_skip and len(ids) != len(set(ids)):
             fail(f"{fname} 首列 id 存在重复")
@@ -550,6 +564,130 @@ def main():
             fail("配置不得包含保底（pity）字段")
         else:
             ok("配置无保底字段")
+
+    # ---- M6 剧情表：引用完整 / 分布 / 红线 ----
+    _first_dir = {"areas.csv": LEGACY_DIR, "achievements.csv": LEGACY_DIR,
+        "bosses.csv": NUM_DIR, "ghosts.csv": RULE_DIR}
+    def _first_col(fname):
+        h, body = read_csv(_first_dir[fname], fname)
+        return [r[0] for r in body if r]
+    area_ids = set(_first_col("areas.csv"))
+    boss_ids = set(_first_col("bosses.csv"))
+    ghost_ids = set(_first_col("ghosts.csv"))
+    ach_ids = set(_first_col("achievements.csv"))
+
+    ch_h, ch_b = tables["chapters.csv"]
+    ch_ids = [r[ch_h.index("id")] for r in ch_b]
+    if len(ch_ids) != len(set(ch_ids)):
+        fail("chapters.csv id 重复")
+    for r in ch_b:
+        cid = r[ch_h.index("id")]
+        aid = r[ch_h.index("area_id")]
+        bid = r[ch_h.index("boss_id")]
+        gid = r[ch_h.index("ghost_id")]
+        wid = r[ch_h.index("wine_id")]
+        if aid and aid not in area_ids:
+            fail(f"chapters {cid} area_id 未命中 areas.csv: {aid}")
+        if bid and bid not in boss_ids:
+            fail(f"chapters {cid} boss_id 未命中 bosses.csv: {bid}")
+        if gid and gid not in ghost_ids:
+            fail(f"chapters {cid} ghost_id 未命中 ghosts.csv: {gid}")
+        if wid and wid not in RESIDUAL_WINES:
+            fail(f"chapters {cid} wine_id 非残酿 id: {wid}")
+        unlock = r[ch_h.index("unlock")]
+        if unlock.startswith("chapter_done:"):
+            prev = unlock.split(":", 1)[1]
+            if prev not in ch_ids:
+                fail(f"chapters {cid} unlock 前置章节不存在: {prev}")
+    ok("chapters 区域/Boss/祟/残酿引用与解锁链齐全")
+
+    sn_h, sn_b = tables["story_nodes.csv"]
+    node_ids = {r[sn_h.index("node_id")] for r in sn_b}
+    for r in sn_b:
+        nid = r[sn_h.index("node_id")]
+        cid = r[sn_h.index("chapter_id")]
+        if cid not in ch_ids:
+            fail(f"story_nodes {nid} chapter_id 不存在: {cid}")
+        nxt = r[sn_h.index("next_node")]
+        if nxt and nxt not in node_ids:
+            fail(f"story_nodes {nid} next_node 不存在: {nxt}")
+    ok("story_nodes 章节归属与节点链齐全")
+
+    en_h, en_b = tables["endings.csv"]
+    ending_ids = [r[en_h.index("id")] for r in en_b]
+    for r in en_b:
+        eid = r[en_h.index("id")]
+        if r[en_h.index("achievement_id")] not in ach_ids:
+            fail(f"endings {eid} achievement_id 未命中 achievements.csv")
+        if r[en_h.index("choice")] not in ("wake", "stay", "succeed"):
+            fail(f"endings {eid} choice 非法: {r[en_h.index('choice')]}")
+    true_row = next((r for r in en_b if r[en_h.index("id")] == "ending_true"), {})
+    if true_row:
+        if true_row[en_h.index("requires_ngplus")] != "1":
+            fail("真结局 requires_ngplus 应为 1")
+        if true_row[en_h.index("origin")] != "waker":
+            fail("真结局 origin 应为 waker")
+        if true_row[en_h.index("need_clue_lover")] != "1" or true_row[en_h.index("need_clue_waker")] != "1":
+            fail("真结局双线索需求应为 1")
+        if int(true_row[en_h.index("affinity_min")]) < 80:
+            fail("真结局好感门槛应 ≥80")
+    ok("endings 四结局/成就 id/真结局条件口径正确")
+
+    ng_h, ng_b = tables["ngplus.csv"]
+    ng_sections = {r[ng_h.index("section")] for r in ng_b}
+    if not {"keep", "reset", "hidden_origin"} <= ng_sections:
+        fail("ngplus.csv 缺 keep/reset/hidden_origin 分组")
+    ng_keys = {r[ng_h.index("key")] for r in ng_b if r[ng_h.index("section")] == "hidden_origin"}
+    if "waker_hand" not in ng_keys:
+        fail("ngplus.csv 缺隐藏出身 waker_hand")
+    if "bonus_none" not in ng_keys:
+        fail("ngplus.csv 缺 bonus_none（空坛不加属性）")
+    ok("ngplus 继承/重置/隐藏出身条目齐全")
+
+    sb_h, sb_b = tables["storyboards.csv"]
+    parent_ok = set(ch_ids) | set(ending_ids)
+    for r in sb_b:
+        if r[sb_h.index("parent")] not in parent_ok:
+            fail(f"storyboards {r[sb_h.index('sb_id')]} parent 不存在: {r[sb_h.index('parent')]}")
+    from collections import Counter
+    ch_dist = Counter(r[sb_h.index("parent")] for r in sb_b if r[sb_h.index("parent")] in ch_ids)
+    expect_dist = {"ch01": 4, "ch02": 3, "ch03": 4, "ch04": 4, "ch05": 4, "ch06": 5, "ch07": 4, "ch08": 5}
+    if dict(ch_dist) != expect_dist:
+        fail(f"章节分镜分布不符：{dict(ch_dist)}")
+    for eid in ending_ids:
+        n = sum(1 for r in sb_b if r[sb_h.index("parent")] == eid)
+        if n != 3:
+            fail(f"结局 {eid} 分镜应为 3，实际 {n}")
+        farewell = [r for r in sb_b if r[sb_h.index("parent")] == eid and r[sb_h.index("cp_farewell")] == "1"]
+        if len(farewell) != 1:
+            fail(f"结局 {eid} CP 告别格应为 1 张")
+    if len(sb_b) != 45:
+        fail(f"storyboards 总数应为 45，实际 {len(sb_b)}")
+    ok("storyboards 45 张（章节 33 + 结局 12）分布与告别格正确")
+
+    sl_h, sl_b = tables["system_lines.csv"]
+    for r in sl_b:
+        ch = int(r[sl_h.index("chapter")])
+        if not (0 <= ch <= 8):
+            fail(f"system_lines {r[sl_h.index('line_id')]} chapter 越界: {ch}")
+        if ch in (1, 2, 3, 4, 5, 6, 7) and "梦" in r[sl_h.index("text")]:
+            fail(f"system_lines {r[sl_h.index('line_id')]} 第 {ch} 章出现禁字「梦」")
+        if r[sl_h.index("affection")] not in ("0", "1", "2", "3"):
+            fail(f"system_lines {r[sl_h.index('line_id')]} affection 档非法")
+    ok("system_lines 章节/好感档合法，第 1–7 章无「梦」字")
+
+    nl_h, nl_b = tables["npc_lines.csv"]
+    valid_kinds = {"normal", "gender_male", "gender_female", "origin_waker", "origin_normal"}
+    for r in nl_b:
+        if r[nl_h.index("kind")] not in valid_kinds:
+            fail(f"npc_lines {r[nl_h.index('npc_id')]} kind 非法: {r[nl_h.index('kind')]}")
+    for ch in map(str, range(1, 9)):
+        rows_ch = [r for r in nl_b if r[nl_h.index("chapter")] == ch]
+        if not any(r[nl_h.index("kind")] in ("gender_male", "gender_female") for r in rows_ch):
+            fail(f"npc_lines 第 {ch} 章缺性别专属台词")
+        if not any(r[nl_h.index("kind")].startswith("origin_") for r in rows_ch):
+            fail(f"npc_lines 第 {ch} 章缺出身专属台词")
+    ok("npc_lines 每章性别/出身台词齐全")
 
     print("\nRESULT pass=%d fail=%d" % (PASSES, len(ERRORS)))
     if ERRORS:

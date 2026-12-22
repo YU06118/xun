@@ -135,3 +135,20 @@ equip.reason_not_found,法宝が存在しない
 equip.refine_cost,錬材：主材 {mat}×{n} + 副材 {common}×{m}
 equip.nourish_cost,養成：金銭 {money} + 霊材 {mat}×{n}
 equip.hint,通常装備は階位と詞条のみ、強化なし。強化できるのは法宝のみ、失敗しても壊れず 1 段階低下。
+story.title,ストーリー回顧
+story.tab_chapter,章
+story.tab_storyboard,絵コンテ
+story.tab_ending,エンディング
+story.ending_unlocked,（解放済）
+story.ending_locked,（未解放）
+story.ending_triggered,エンディング解放：
+story.ending_blocked,条件未達：
+story.question_locked,第8章クリアで門の問答が解放。
+story.choice_wake,目覚める
+story.choice_stay,留まる
+story.choice_succeed,仙人に取って代わる
+story.sb_half,オープニング半頁
+story.sb_cross,見開き
+story.sb_closeup,ボス特写
+story.sb_farewell,CP別れコマ
+pause.story,ストーリー回顧

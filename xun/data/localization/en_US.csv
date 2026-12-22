@@ -157,3 +157,20 @@ equip.reason_not_found,Artifact not found
 equip.refine_cost,Refine: main {mat}×{n} + common {common}×{m}
 equip.nourish_cost,Nurture: money {money} + material {mat}×{n}
 equip.hint,"Ordinary gear has rank and affixes only, no enhancement. Only artifacts can be enhanced; failure drops 1 level but never breaks."
+story.title,Story Review
+story.tab_chapter,Chapter
+story.tab_storyboard,Storyboard
+story.tab_ending,Ending
+story.ending_unlocked, (Unlocked)
+story.ending_locked, (Locked)
+story.ending_triggered,Ending triggered: 
+story.ending_blocked,Conditions not met: 
+story.question_locked,The gate opens after chapter 8.
+story.choice_wake,Wake
+story.choice_stay,Stay
+story.choice_succeed,Replace the Immortal
+story.sb_half,Opening half-page
+story.sb_cross,Spread
+story.sb_closeup,Boss close-up
+story.sb_farewell,CP farewell panel
+pause.story,Story Review

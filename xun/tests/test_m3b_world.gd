@@ -42,6 +42,9 @@ func _run() -> void:
 	if _world == null or _gm == null:
 		_finish()
 		return
+	# CH1-13：白盒调试占位点默认隐藏；本测试直接覆盖这些点，显式打开开关后重建
+	_world.debug_interactables = true
+	_world.call("_rebuild_interactables")
 	_player = _world.get_player()
 	_check("玩家节点已生成", _player != null)
 

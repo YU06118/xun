@@ -66,6 +66,7 @@ brew.reason_no_active,No wine is currently brewing.
 brew.trial_note,A recipe is recorded automatically after two failed attempts.
 brew.ferment_days,Days
 brew.distill_placeholder,Distillation placeholder (M5: real visuals)
+brew.ferment_day_suffix,d
 attr.stage,Stage
 attr.atk,ATK
 attr.def,DEF
@@ -84,13 +85,53 @@ attr.group_adv,Advanced Stats
 attr.group_special,Special Stats
 attr.give_dan,Grant Cleansing Pill (Debug)
 rulebook.rules_summary,Rules in this area - {total} total - {collected} collected
+panel.tab_talent,Talents
+talent.slot,Selected {used}/{max}
+talent.wangsan,Forgetfulness Pill {count}
+talent.select,Select
+talent.replace,Replace
+talent.unselect,Unequip
+talent.give_wangsan,Grant +1 Forgetfulness Pill (Debug)
+talent.pick_to_replace,"Slots full: pick the talent to bring in, then pick a selected talent to swap out (consumes a Forgetfulness Pill)"
+talent.available,Open slots {left}/{max}
+talent.hint,Pick 3 of 10. Rechoose before confirming; afterward each swap costs a Forgetfulness Pill.
+talent.reason_unknown,Talent not found
+talent.reason_already_selected,This talent is already slotted
+talent.reason_slots_full,3 talent slots full; a Forgetfulness Pill is required to swap
+talent.reason_no_wangsan,No Forgetfulness Pill - cannot swap
+talent.reason_remove_not_selected,This talent is not in a selected slot
+talent.reason_add_already_selected,The talent to bring in is already slotted
+talent.reason_same_talent,Cannot swap with the same talent
+talent.reason_locked,Talents are locked once confirmed; swaps require a Forgetfulness Pill
+talent.reason_not_full,Cannot confirm: fewer than 3 talents selected
+talent.confirm,Confirm Talents
+talent.confirmed,Locked - one swap per Forgetfulness Pill
+attr.breakthrough_title,Realm Breakthrough
+attr.breakthrough_btn,Breakthrough
+attr.breakthrough_confirm,Confirm Breakthrough
+attr.breakthrough_success,Breakthrough success. Now in {realm}
+attr.breakthrough_failed,Breakthrough failed. Materials spent; win another battle to retry
+attr.breakthrough_no_material,Not enough materials
+attr.breakthrough_on_cooldown,On cooldown; win another battle to retry
+attr.breakthrough_max_realm,At the final realm; no breakthrough available
+attr.breakthrough_not_ready,Not max level; reach Lv.{level}
+attr.breakthrough_quest_not_ready,Breakthrough quest not yet ready
+attr.breakthrough_rate,Success rate {rate}%
+attr.breakthrough_rate_first,Fated to succeed
+attr.breakthrough_rate_insight,Insight +{bonus}%
+attr.breakthrough_materials,Breakthrough Materials
+attr.breakthrough_missing_note,Material list not finalized; material check disabled by default
+attr.breakthrough_target,Target Realm
+attr.breakthrough_confirm_title,Confirm Breakthrough
+attr.breakthrough_confirm_materials,Materials Consumed
+attr.breakthrough_held,Held {held}/{need}
 npc.ya_mimi.name,A Legendary Ya-Mi
 npc.ya_mimi.option.hello,Hello
 npc.ya_mimi.option.ignore,Ignore it
 npc.ya_mimi.ignore_text,"You have offended a mysterious dark force, and it holds a grudge."
 npc.ya_mimi.revenge_text,The mysterious dark force has finally struck.
 item.ya_mimi_poop.name,A Pile of Poop
-item.ya_mimi_poop.desc,"A gift from Ya-Mi. Don't ask. It's the price of ignoring her."
+item.ya_mimi_poop.desc,A gift from Ya-Mi. Don't ask. It's the price of ignoring her.
 status.ya_mimi_shield.name,Ya-Mi's Shield
 ach.ya_mimi.hello.name,"Hello, Ya-Mi"
 ach.ya_mimi.ignore.name,Never Say Hello
@@ -157,3 +198,17 @@ equip.reason_not_found,Artifact not found
 equip.refine_cost,Refine: main {mat}×{n} + common {common}×{m}
 equip.nourish_cost,Nurture: money {money} + material {mat}×{n}
 equip.hint,"Ordinary gear has rank and affixes only, no enhancement. Only artifacts can be enhanced; failure drops 1 level but never breaks."
+settings.language,Language
+settings.lang_zh_CN,Simplified Chinese
+settings.lang_zh_TW,Traditional Chinese
+settings.lang_en_US,English
+settings.lang_ja_JP,Japanese
+pause.back_to_title,Back to Title
+settings.master_volume,Master Volume
+settings.muted,Mute
+settings.muted_on,Muted
+settings.ambient_volume,Ambient Volume
+settings.quality,Quality
+settings.quality_low,Low
+settings.quality_medium,Medium
+settings.quality_high,High

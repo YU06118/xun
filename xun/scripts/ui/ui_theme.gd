@@ -28,14 +28,18 @@ const PAPER := Color("#D9D2BF")
 const PAPER_DIM := Color("#A89F8A")
 const CINNABAR := Color("#C0392B")
 
-## 系统字体候选（只引用绝对路径，不拷贝进工程）
+## 工程内嵌字体：霞鹜文楷 Regular v1.530（SIL OFL 1.1，许可见 assets/fonts/OFL-1.1-LXGWWenKai.txt）
+const BUNDLED_FONT := "res://assets/fonts/LXGWWenKai-Regular.ttf"
+## 系统字体候选（内嵌字体之后逐级回退绝对路径）
 const TITLE_FONT_CANDIDATES: Array = [
+	BUNDLED_FONT,
 	"C:/Windows/Fonts/STXINGKA.TTF",
 	"C:/Windows/Fonts/STKAITI.TTF",
 	"C:/Windows/Fonts/simkai.ttf",
 	"C:/Windows/Fonts/FZSTK.TTF",
 ]
 const BODY_FONT_CANDIDATES: Array = [
+	BUNDLED_FONT,
 	"C:/Windows/Fonts/STKAITI.TTF",
 	"C:/Windows/Fonts/simkai.ttf",
 	"C:/Windows/Fonts/STSONG.TTF",
@@ -43,6 +47,7 @@ const BODY_FONT_CANDIDATES: Array = [
 	"C:/Windows/Fonts/FZYTK.TTF",
 ]
 const BOLD_FONT_CANDIDATES: Array = [
+	BUNDLED_FONT,
 	"C:/Windows/Fonts/STZHONGS.TTF",
 	"C:/Windows/Fonts/simhei.ttf",
 	"C:/Windows/Fonts/msyhbd.ttc",
@@ -70,10 +75,16 @@ static var _tex_missing: Dictionary = {}
 
 # ============================================================ 字体
 
-## 从系统路径加载动态字体；全部候选都失败时返回 null。
+## 从候选列表加载字体；res:// 内嵌字体走 ResourceLoader（导入资源），系统绝对路径走动态加载。
+## 全部候选失败时返回 null。
 static func _load_first_font(candidates: Array) -> FontFile:
 	for path_v in candidates:
 		var path: String = str(path_v)
+		if path.begins_with("res://"):
+			var res: Resource = ResourceLoader.load(path)
+			if res is FontFile:
+				return res
+			continue
 		if not FileAccess.file_exists(path):
 			continue
 		var ff := FontFile.new()
@@ -537,11 +548,20 @@ static func make_card(parent: Node, border: Color = Color(GOLD, 0.35), bg: Color
 
 ## 播放按钮点击音（AudioManager 存在时）；无音频资源也安全。
 static func play_click(node: Node) -> void:
+	play_ui_sfx(node, "sfx_ui_button_press", -6.0)
+
+
+## 按 manifest id 播放 UI 音效；AudioManager 缺失/缺文件静默返回。
+static func play_ui_sfx(node: Node, id: String, volume_db: float = -6.0) -> void:
 	if node == null or not node.is_inside_tree():
 		return
-	if node.has_node("/root/AudioManager"):
-		var am: Node = node.get_node("/root/AudioManager")
-		am.call("play_sfx", "res://assets/audio/sfx/ui_click.wav", -6.0)
+	var am: Node = node.get_node_or_null("/root/AudioManager")
+	if am == null:
+		return
+	if am.has_method("play_sfx_id"):
+		am.call("play_sfx_id", id, volume_db)
+	elif am.has_method("play_sfx"):
+		am.call("play_sfx", "res://assets/audio/sfx/ui_click.wav", volume_db)
 
 
 ## 通用：把目标控件字体设为指定字体。

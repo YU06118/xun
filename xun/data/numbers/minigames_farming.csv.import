@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://bup62o2tuim2n"
+
+[deps]
+
+files=["res://data/numbers/minigames_farming.name.translation", "res://data/numbers/minigames_farming.grow.translation", "res://data/numbers/minigames_farming.seed.translation", "res://data/numbers/minigames_farming.water.translation", "res://data/numbers/minigames_farming.yield.translation", "res://data/numbers/minigames_farming.use.translation", "res://data/numbers/minigames_farming.unlock.translation", "res://data/numbers/minigames_farming.notes.translation"]
+
+source_file="res://data/numbers/minigames_farming.csv"
+dest_files=["res://data/numbers/minigames_farming.name.translation", "res://data/numbers/minigames_farming.grow.translation", "res://data/numbers/minigames_farming.seed.translation", "res://data/numbers/minigames_farming.water.translation", "res://data/numbers/minigames_farming.yield.translation", "res://data/numbers/minigames_farming.use.translation", "res://data/numbers/minigames_farming.unlock.translation", "res://data/numbers/minigames_farming.notes.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

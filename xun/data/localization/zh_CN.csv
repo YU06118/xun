@@ -198,3 +198,17 @@ equip.reason_not_found,法宝不存在
 equip.refine_cost,炼器消耗：主材 {mat}×{n} + 副材 {common}×{m}
 equip.nourish_cost,蕴养消耗：浮生钱 {money} + 灵材 {mat}×{n}
 equip.hint,普通装备只分品阶与词条，不强化；只有法宝可强化，失败掉 1 级不碎
+settings.language,语言
+settings.lang_zh_CN,简体中文
+settings.lang_zh_TW,繁體中文
+settings.lang_en_US,English
+settings.lang_ja_JP,日本語
+pause.back_to_title,回到标题
+settings.master_volume,主音量
+settings.muted,静音
+settings.muted_on,已静音
+settings.ambient_volume,环境音量
+settings.quality,画质
+settings.quality_low,低
+settings.quality_medium,中
+settings.quality_high,高

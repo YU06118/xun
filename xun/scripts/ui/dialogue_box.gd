@@ -363,6 +363,7 @@ func advance() -> void:
 		if _line_index >= _lines.size():
 			_finish_dialogue()
 			return
+		UiTheme.play_ui_sfx(self, "sfx_ui_dialogue_next", -8.0)
 		_begin_line()
 	elif _mode == "choices":
 		pass  # 选项只能点击选择
@@ -400,6 +401,7 @@ func _on_option_pressed(index: int) -> void:
 	_on_choice = Callable()
 	_clear_choices()
 	visible = false
+	UiTheme.play_ui_sfx(self, "sfx_ui_dialogue_option", -8.0)
 	choice_made.emit(index, opt)
 	if cb.is_valid():
 		cb.call(index, opt)

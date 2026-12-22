@@ -19,6 +19,7 @@ var _bg: MenuBackdrop
 var _continue_btn: Button
 var _start_btn: Button
 var _quit_btn: Button
+var _lang_btn: OptionButton
 var _hint_label: Label
 var _anim_time: float = 0.0
 
@@ -594,6 +595,23 @@ func _ensure_built() -> void:
 	btn_box.add_child(_quit_btn)
 	_decorate_button(_quit_btn, false)
 
+	# M7：主菜单语言快捷选择（与暂停菜单同一套键）
+	var lang_row := HBoxContainer.new()
+	lang_row.add_theme_constant_override("separation", 10)
+	lang_row.custom_minimum_size = Vector2(430, 0)
+	btn_box.add_child(lang_row)
+	var lang_label := UiTheme.make_label(DataTables.t("settings.language", "语言"), 18, Color(UiTheme.GOLD, 0.9))
+	lang_row.add_child(lang_label)
+	_lang_btn = OptionButton.new()
+	_lang_btn.name = "LanguageSelect"
+	_lang_btn.custom_minimum_size = Vector2(300, 44)
+	_lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for lang in GameState.LOCALES:
+		_lang_btn.add_item(_locale_label(str(lang)))
+	_lang_btn.select(_locale_index(GameState.get_language()))
+	_lang_btn.item_selected.connect(_on_language_selected)
+	lang_row.add_child(_lang_btn)
+
 	# 底部提示
 	_hint_label = UiTheme.make_label("WASD 移动　·　空格 翻滚　·　左键 普攻　·　F 交互　·　Tab 系统面板　·　Esc 暂停", 16, Color(UiTheme.MIST, 0.78))
 	_hint_label.name = "HintLabel"
@@ -694,6 +712,36 @@ func _on_continue_pressed() -> void:
 
 func _on_quit_pressed() -> void:
 	quit_requested.emit()
+
+
+func _locale_label(lang: String) -> String:
+	match lang:
+		"zh_CN": return DataTables.t("settings.lang_zh_CN", "简体中文")
+		"zh_TW": return DataTables.t("settings.lang_zh_TW", "繁體中文")
+		"en_US": return DataTables.t("settings.lang_en_US", "English")
+		"ja_JP": return DataTables.t("settings.lang_ja_JP", "日本語")
+		_: return lang
+
+
+func _locale_index(lang: String) -> int:
+	var idx: int = GameState.LOCALES.find(lang)
+	return idx if idx >= 0 else 0
+
+
+func _on_language_selected(idx: int) -> void:
+	if idx < 0 or idx >= GameState.LOCALES.size():
+		return
+	var lang: String = str(GameState.LOCALES[idx])
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null and gs.has_method("set_language"):
+		gs.call("set_language", lang)
+	var dt := get_node_or_null("/root/DataTables")
+	if dt != null and dt.has_method("set_locale"):
+		dt.call("set_locale", lang)
+	if _lang_btn != null:
+		for i in GameState.LOCALES.size():
+			_lang_btn.set_item_text(i, _locale_label(str(GameState.LOCALES[i])))
+		_lang_btn.select(_locale_index(lang))
 
 
 ## 根据是否存在存档刷新「继续」按钮状态。

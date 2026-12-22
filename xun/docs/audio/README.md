@@ -56,3 +56,10 @@ python xun/tools/audio/check_audio_manifest.py
 ## 6. 授权
 
 全部为自制程序合成素材，授权口径 `自制免限制`。逐条来源与工具链见 `xun/docs/audio/licenses.md`。
+
+## 7. M7 收尾补充（v1.1）
+
+- 程序化 BGM 由 16 首增至 32 首：新增七区探索曲 7、八区 Boss 专属曲 8、普通战斗轮换曲 1，清单与接线见 `docs/qa/m7_audio.md` 第 3 节；重跑 `python3 tools/audio/generate_audio.py` 可复现全部程序化素材（旧素材校验和不变）。
+- 新增 1 条配音占位样本 `assets/audio/voice/voice_placeholder_01.wav`（piper MIT 路线试验，未接对话管线）；语音模型与引擎不入库，复现命令见 QA 报告第 5.2 节。
+- 发行字体霞鹜文楷 Regular v1.530（SIL OFL 1.1）登记在 `docs/credits.csv`，不在本音频目录计数内。
+- `audio_manifest.csv` 现含 `voice` 类型行；`check_audio_manifest.py` 已放开该类型。

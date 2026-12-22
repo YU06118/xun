@@ -5,7 +5,7 @@ import wave
 XUN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MANIFEST = os.path.join(XUN, "data", "numbers", "audio_manifest.csv")
 HEADER = ["id", "kind", "file", "title", "loop", "duration_sec", "source", "license", "attribution", "used_in", "notes"]
-KINDS = {"bgm", "ambient", "sfx_battle", "sfx_ui"}
+KINDS = {"bgm", "ambient", "sfx_battle", "sfx_ui", "voice"}
 
 
 def main():

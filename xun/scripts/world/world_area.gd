@@ -363,6 +363,10 @@ func reset_world(preserve_vitals: bool = true) -> void:
 	_update_hint()
 	_queue_all_redraw()
 	queue_redraw()
+	# M7：按区域挂探索曲与环境音层（昼夜时钟尚未实现，night 预留 false）
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("play_cue"):
+		am.call("play_cue", am.call("cue_for_area", area_id, false))
 
 
 ## 触发最近可交互物（F 键走 _unhandled_input；测试/外部也可直接调用）。返回是否发生了交互。

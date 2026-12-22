@@ -39,6 +39,13 @@ const TIER_BASE_INTOX: Dictionary = {
 	"drunk": 0.68,
 	"comatose": 1.0,
 }
+## 画质三档参数（M7；沿用现有 atmosphere shader，仅参数/开关差异，不新增美术）
+## ambient：环境粒子目标强度系数；grain/paper：颗粒/宣纸纹强度；post_scale：后处理醉意/报应/低血/失魂整体系数
+const QUALITY_TABLE := {
+	"low": {"ambient": 0.0, "grain": 0.0, "paper": 0.0, "post_scale": 0.55},
+	"medium": {"ambient": 0.85, "grain": GRAIN_STRENGTH, "paper": PAPER_STRENGTH, "post_scale": 1.0},
+	"high": {"ambient": 1.0, "grain": GRAIN_STRENGTH, "paper": PAPER_STRENGTH, "post_scale": 1.0},
+}
 ## 边缘提示上限：滤镜系数拉到最低（0%）时仍保留的轻微暖边/暗角强度
 const EDGE_HINT_MAX := 0.12
 ## 低血量阈值：hp/max_hp 低于 HIGH 开始泛红，低于 LOW 达到最大
@@ -68,6 +75,8 @@ var _edge_shown: float = 0.0
 # 滤镜强度系数（0–1，读自 GameState.settings；默认 1.0）与当前档位基础强度
 var _filter_scale: float = 1.0
 var _filter_base: float = 0.0
+## 画质档（读自 GameState.settings.quality_tier；缺省 medium）
+var _quality_tier: String = "medium"
 
 # 单例缓存（--script 下 autoload 不以全局名注册，统一用 root.get_node_or_null）
 var _gs: Node = null
@@ -256,6 +265,8 @@ func _read_singletons() -> void:
 		_raw_intox = clampf(float(_gs.intox), 0.0, 100.0)
 		var settings: Dictionary = _gs.settings
 		_filter_scale = clampf(float(settings.get("intox_filter_scale", 1.0)), 0.0, 1.0)
+		var qt := str(settings.get("quality_tier", "medium"))
+		_quality_tier = qt if XunAtmosphere.QUALITY_TABLE.has(qt) else "medium"
 		var max_hp: float = maxf(1.0, float(_gs.max_hp))
 		var hp: float = clampf(float(_gs.hp), 0.0, max_hp)
 		_raw_hp_ratio = hp / max_hp
@@ -274,6 +285,18 @@ func _mode_value(key: String) -> float:
 	return float(row.get(key, 1.0))
 
 
+func _quality_row() -> Dictionary:
+	return QUALITY_TABLE.get(_quality_tier, QUALITY_TABLE["medium"])
+
+
+func _quality_post_scale() -> float:
+	return float(_quality_row().get("post_scale", 1.0))
+
+
+func get_quality_tier() -> String:
+	return _quality_tier
+
+
 func _tier_id() -> String:
 	if _gs != null and is_instance_valid(_gs):
 		var ids: Array = ["sober", "tipsy", "half", "drunk", "comatose"]
@@ -283,28 +306,28 @@ func _tier_id() -> String:
 
 
 func _target_intox() -> float:
-	# 档位基础强度 × 用户设置系数（0–1）× 模式系数（菜单/面板弱化）
+	# 档位基础强度 × 用户设置系数（0–1）× 模式系数（菜单/面板弱化）× 画质档后处理系数
 	var base: float = float(TIER_BASE_INTOX.get(_tier_id(), 0.0))
 	_filter_base = base
-	return clampf(base * _filter_scale * _mode_value("intox"), 0.0, 1.0)
+	return clampf(base * _filter_scale * _mode_value("intox") * _quality_post_scale(), 0.0, 1.0)
 
 
 func _target_edge() -> float:
 	# 滤镜系数拉到最低（0%）时仍保留的边缘暖边/暗角；随档位轻量抬升，封顶 EDGE_HINT_MAX
 	var base: float = float(TIER_BASE_INTOX.get(_tier_id(), 0.0))
-	return clampf(minf(base, EDGE_HINT_MAX) * _mode_value("intox"), 0.0, 1.0)
+	return clampf(minf(base, EDGE_HINT_MAX) * _mode_value("intox") * _quality_post_scale(), 0.0, 1.0)
 
 
 func _target_retrib() -> float:
 	if not _raw_retrib:
 		return 0.0
-	return clampf(_mode_value("retrib"), 0.0, 1.0)
+	return clampf(_mode_value("retrib") * _quality_post_scale(), 0.0, 1.0)
 
 
 func _target_soul() -> float:
 	if not _raw_soul_loss:
 		return 0.0
-	return clampf(_mode_value("soul"), 0.0, 1.0)
+	return clampf(_mode_value("soul") * _quality_post_scale(), 0.0, 1.0)
 
 
 func _target_low_hp() -> float:
@@ -313,13 +336,13 @@ func _target_low_hp() -> float:
 	var t: float = clampf((LOW_HP_HIGH - _raw_hp_ratio) / maxf(0.001, LOW_HP_HIGH - LOW_HP_LOW), 0.0, 1.0)
 	# 平滑起步，避免阈值处突兀
 	t = t * t * (3.0 - 2.0 * t)
-	return clampf(t * LOW_HP_MAX * _mode_value("low_hp"), 0.0, 1.0)
+	return clampf(t * LOW_HP_MAX * _mode_value("low_hp") * _quality_post_scale(), 0.0, 1.0)
 
 
 func _target_ambient() -> float:
 	if not _ambient_enabled:
 		return 0.0
-	return clampf(_mode_value("ambient"), 0.0, 1.0)
+	return clampf(_mode_value("ambient") * float(_quality_row().get("ambient", 1.0)), 0.0, 1.0)
 
 
 func _apply_mode_targets(_delta: float) -> void:
@@ -337,6 +360,9 @@ func _approach(current: float, target: float, delta: float, speed: float) -> flo
 func _push_shader_values() -> void:
 	if _material == null or not _shader_ok:
 		return
+	# 画质档：低关颗粒/宣纸纹，中高保留默认强度
+	_material.set_shader_parameter("grain_strength", float(_quality_row().get("grain", GRAIN_STRENGTH)))
+	_material.set_shader_parameter("paper_strength", float(_quality_row().get("paper", PAPER_STRENGTH)))
 	_material.set_shader_parameter("intox_strength", _intox_shown)
 	_material.set_shader_parameter("retribution_strength", _retrib_shown)
 	_material.set_shader_parameter("low_hp_strength", _low_hp_shown)

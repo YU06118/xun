@@ -48,22 +48,23 @@ void fragment() {
 	float r = pow(pow(q.x, 2.6) + pow(q.y, 2.6), 1.0 / 2.6);
 	float edge = smoothstep(0.52, 1.14, r);
 
-	// ---------- 醉意：轻微呼吸波动（中心保持清晰，边缘更明显） ----------
+	// ---------- 醉意：呼吸波动（中心也有小幅晃动，边缘更明显） ----------
 	if (intox_strength > 0.001) {
 		vec2 wobble = vec2(
 			sin(uv.y * 16.0 + TIME * 1.30) + 0.5 * sin(uv.y * 29.0 - TIME * 0.85),
 			cos(uv.x * 12.5 + TIME * 1.05) + 0.4 * sin(uv.x * 23.0 + TIME * 0.70)
 		);
-		uv += wobble * (0.0007 + 0.0016 * edge) * intox_strength;
+		uv += wobble * (0.0011 + 0.0019 * edge) * intox_strength;
 	}
 
 	vec3 col = texture(screen_texture, uv).rgb;
 
-	// ---------- 醉意：边缘模糊 + 酒红重影 + 双通道错位 + 酒色暖调 ----------
+	// ---------- 醉意：轻模糊 + 酒红重影 + 双通道错位 + 色差 + 酒色暖调 ----------
+	// 中心画面也带轻度异变，边缘随半径加重；不再把大部分效果门控在 edge 上。
 	if (intox_strength > 0.02) {
-		float blur = edge * intox_strength;
+		float blur = 0.35 + 0.65 * edge;
 		if (blur > 0.01) {
-			vec2 step_px = SCREEN_PIXEL_SIZE * mix(1.2, 4.2, intox_strength) * blur;
+			vec2 step_px = SCREEN_PIXEL_SIZE * mix(1.4, 5.0, intox_strength) * blur;
 			vec3 b = col * 0.28;
 			b += texture(screen_texture, uv + step_px * vec2(1.0, 0.0)).rgb * 0.09;
 			b += texture(screen_texture, uv + step_px * vec2(-1.0, 0.0)).rgb * 0.09;
@@ -78,17 +79,19 @@ void fragment() {
 
 		vec2 from_center = uv - 0.5;
 		vec2 radial = from_center / max(length(from_center), 0.0001);
+		// 酒红重影：中心也有小幅错位，边缘错位幅度更大
 		vec2 ghost_off = (radial * 5.0 + vec2(4.0, 1.2)) * SCREEN_PIXEL_SIZE
-			* (0.45 + 0.55 * intox_strength) * (0.30 + 0.70 * edge);
+			* (0.45 + 0.55 * intox_strength) * (0.55 + 0.45 * edge);
 		vec3 g1 = texture(screen_texture, uv + ghost_off).rgb;
 		vec3 g2 = texture(screen_texture, uv - ghost_off * 0.65).rgb;
-		col += (g1 + g2) * 0.5 * wine_tint.rgb * (0.08 + 0.20 * edge) * intox_strength;
+		col += (g1 + g2) * 0.5 * wine_tint.rgb * (0.14 + 0.22 * edge) * intox_strength;
 
-		vec2 ca = radial * SCREEN_PIXEL_SIZE * (1.0 + 3.0 * intox_strength) * edge;
-		col.r = mix(col.r, texture(screen_texture, uv + ca).r, 0.55 * edge * intox_strength);
-		col.b = mix(col.b, texture(screen_texture, uv - ca).b, 0.55 * edge * intox_strength);
+		// 色差：中心带轻微红/蓝错位，边缘拉开
+		vec2 ca = radial * SCREEN_PIXEL_SIZE * (1.2 + 3.4 * intox_strength) * (0.5 + 0.5 * edge);
+		col.r = mix(col.r, texture(screen_texture, uv + ca).r, 0.5 * intox_strength * (0.5 + 0.5 * edge));
+		col.b = mix(col.b, texture(screen_texture, uv - ca).b, 0.5 * intox_strength * (0.5 + 0.5 * edge));
 
-		float cast = intox_strength * (0.22 + 0.38 * edge);
+		float cast = intox_strength * (0.30 + 0.30 * edge);
 		col = mix(col, col * vec3(1.07, 0.93, 0.90) + wine_tint.rgb * 0.03, cast * 0.55);
 	}
 
@@ -110,12 +113,16 @@ void fragment() {
 		col = mix(col, col * vec3(1.03, 0.92, 0.91), low_hp_strength * 0.20);
 	}
 
-	// ---------- 失魂（P1_haunt）：去饱和 + 偏冷灰调，保留人物/敌人/HUD 可读 ----------
+	// ---------- 失魂 / 祟醒：去饱和 + 冷灰压暗 + 一重轻错位重影，保留人物可读 ----------
 	if (soul_loss_strength > 0.001) {
 		float gray = dot(col, vec3(0.299, 0.587, 0.114));
 		// 先压饱和度，再往冷灰偏移；明度只轻微下压，避免压成全黑
 		vec3 desat = mix(col, vec3(gray), soul_loss_strength * 0.72);
 		desat = mix(desat, vec3(gray) * vec3(0.92, 0.94, 1.05), soul_loss_strength * 0.35);
+		// 轻错位重影 + 冷灰压暗，表现脱力/失控时的晃动感
+		vec2 soul_off = vec2(0.003, 0.0015) * soul_loss_strength;
+		vec3 sg = texture(screen_texture, uv + soul_off).rgb;
+		desat = mix(desat, desat * 0.82 + sg * 0.18, soul_loss_strength * 0.35);
 		col = mix(col, desat, soul_loss_strength);
 	}
 

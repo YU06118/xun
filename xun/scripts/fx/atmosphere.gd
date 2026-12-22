@@ -81,11 +81,13 @@ var _quality_tier: String = "medium"
 # 单例缓存（--script 下 autoload 不以全局名注册，统一用 root.get_node_or_null）
 var _gs: Node = null
 var _rm: Node = null
+var _gm: Node = null
 var _time: float = 0.0
 ## 诊断用：最近一次读取到的原始值
 var _raw_intox: float = 0.0
 var _raw_retrib: bool = false
 var _raw_soul_loss: bool = false
+var _raw_frenzy: bool = false
 var _raw_hp_ratio: float = 1.0
 
 
@@ -109,6 +111,7 @@ func _build() -> void:
 	_built = true
 	_gs = get_node_or_null("/root/GameState")
 	_rm = get_node_or_null("/root/RuleManager")
+	_gm = get_node_or_null("/root/GhostManager")
 
 	# 后备缓冲：保证 hint_screen_texture 读到下层（世界/战斗）已绘制画面
 	_backbuffer = BackBufferCopy.new()
@@ -217,6 +220,7 @@ func get_state_snapshot() -> Dictionary:
 		"raw_intox": _raw_intox,
 		"raw_retribution": _raw_retrib,
 		"raw_soul_loss": _raw_soul_loss,
+		"raw_frenzy": _raw_frenzy,
 		"raw_hp_ratio": _raw_hp_ratio,
 	}
 
@@ -243,6 +247,8 @@ func _process(delta: float) -> void:
 		_gs = get_node_or_null("/root/GameState")
 	if _rm == null or not is_instance_valid(_rm):
 		_rm = get_node_or_null("/root/RuleManager")
+	if _gm == null or not is_instance_valid(_gm):
+		_gm = get_node_or_null("/root/GhostManager")
 	_read_singletons()
 
 	# 醉意跟随（稍慢，配合酒意晕开）；报应/低血量跟随更快；失魂灰屏过渡更沉
@@ -275,9 +281,14 @@ func _read_singletons() -> void:
 	_raw_retrib = false
 	if _rm != null and is_instance_valid(_rm) and _rm.has_method("has_retribution"):
 		_raw_retrib = bool(_rm.call("has_retribution"))
-	_raw_soul_loss = false
+	var penalty: bool = false
 	if _rm != null and is_instance_valid(_rm) and _rm.has_method("has_active_penalty"):
-		_raw_soul_loss = bool(_rm.call("has_active_penalty"))
+		penalty = bool(_rm.call("has_active_penalty"))
+	_raw_frenzy = false
+	if _gm != null and is_instance_valid(_gm) and _gm.has_method("is_in_frenzy"):
+		_raw_frenzy = bool(_gm.call("is_in_frenzy"))
+	# 失魂灰屏：旧版规则失魂态 + 祟醒失控态都触发（FB-018）
+	_raw_soul_loss = penalty or _raw_frenzy
 
 
 func _mode_value(key: String) -> float:

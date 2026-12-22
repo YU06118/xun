@@ -30,6 +30,7 @@ ghost.mechanic,残醸技
 ghost.hidden,隠されたもの
 ghost.retort_l1,見たところ、いたって落ち着いてるな。何事も起きやしねえ。
 ghost.frenzy_line,灯が消えた。音について振り返るな。
+ghost.frenzy_warning,祟り状態：意識が忌み場所へ引っ張られている。耐えろ。
 ghost.hidden_found,ここに何かが隠されてるみたいだ。
 quest.track,追跡
 common.confirm,確認

@@ -194,6 +194,8 @@ var _lamp_posts: Array = []    # {pos,phase}
 var _ribbons: Array = []       # {pos,len,phase}
 var _glow_spots: Array = []    # {pos,phase,r,speed,drift}
 var _sun_shafts: Array = []    # {pos,len,w,alpha,phase}
+var _mist_bands: Array = []     # {pos,phase,drift,rx,ry,alpha} 世界固定薄雾带（不跟随玩家）
+var _foot_ripples: Array = []  # {pos,age,life} 池内踩踏生成的运行时涟漪
 var _water_radii: Vector2 = Vector2(180.0, 130.0)
 
 # —— 渲染分层 ——
@@ -268,6 +270,7 @@ func _process(delta: float) -> void:
 			_update_hint()
 	# 动态层与前景层按约 30Hz 重绘；静态层不重绘。
 	_sync_pool_water()
+	_update_foot_ripples(delta)
 	_redraw_accum += delta
 	if _redraw_accum >= 0.033:
 		_redraw_accum = 0.0
@@ -1170,6 +1173,20 @@ func _build_lights() -> void:
 	_sun_shafts.append({"pos": Vector2(1340.0, 340.0), "len": 200.0, "w": 20.0, "alpha": 0.06, "phase": 3.4})
 	_sun_shafts.append({"pos": Vector2(170.0, 1180.0), "len": 200.0, "w": 20.0, "alpha": 0.06, "phase": 4.2})
 	_sun_shafts.append({"pos": Vector2(1100.0, 700.0), "len": 170.0, "w": 16.0, "alpha": 0.05, "phase": 5.3})
+	# 薄雾带：固定在世界各处，只做缓慢漂移，不再以玩家坐标为锚点（FB-003）
+	_mist_bands.clear()
+	var mist_anchors: Array = [
+		[Vector2(620.0, 560.0), 420.0, 38.0, 0.050],
+		[Vector2(1500.0, 760.0), 460.0, 44.0, 0.046],
+		[Vector2(900.0, 1240.0), 400.0, 38.0, 0.050],
+		[Vector2(2050.0, 1180.0), 380.0, 36.0, 0.044],
+	]
+	for i in range(mist_anchors.size()):
+		var mb: Array = mist_anchors[i]
+		_mist_bands.append({
+			"pos": mb[0], "phase": rng.randf_range(0.0, TAU), "drift": rng.randf_range(18.0, 30.0),
+			"rx": float(mb[1]), "ry": float(mb[2]), "alpha": float(mb[3]),
+		})
 	_water_radii = _pool_radii
 
 
@@ -1346,6 +1363,42 @@ func _sync_pool_water() -> void:
 ## 测试/外部读取：池面 shader 节点。
 func get_pool_water() -> Node2D:
 	return _pool_water
+
+
+## 测试/外部读取：池内踩踏涟漪副本（FB-015）。
+func get_foot_ripples() -> Array:
+	return _foot_ripples.duplicate(true)
+
+
+## 点是否落在酒糟池椭圆内。
+func _point_in_pool(p: Vector2) -> bool:
+	var q: Vector2 = (p - _pool_center) / _water_radii
+	return q.length() <= 1.0
+
+
+
+## 池内移动才生成脚下涟漪；静止/出池只衰减旧涟漪；数量封顶，过期丢弃（FB-015）。
+func _update_foot_ripples(delta: float) -> void:
+	for i in range(_foot_ripples.size() - 1, -1, -1):
+		var rip: Dictionary = _foot_ripples[i]
+		rip["age"] = float(rip["age"]) + delta
+		if float(rip["age"]) >= float(rip["life"]):
+			_foot_ripples.remove_at(i)
+	if _player == null:
+		return
+	var pos: Vector2 = _player.global_position
+	if not _point_in_pool(pos):
+		return
+	var vel_v: Variant = _player.get("velocity")
+	var vel: Vector2 = vel_v if vel_v is Vector2 else Vector2.ZERO
+	if vel.length() <= 12.0:
+		return
+	var last: Dictionary = _foot_ripples[-1] if not _foot_ripples.is_empty() else {}
+	if not last.is_empty() and last["pos"].distance_to(pos) < 18.0:
+		return
+	if _foot_ripples.size() >= 8:
+		_foot_ripples.pop_front()
+	_foot_ripples.append({"pos": pos, "age": 0.0, "life": 1.6})
 
 
 func _paint_static_layer(ci: CanvasItem) -> void:

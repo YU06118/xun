@@ -30,6 +30,7 @@ ghost.mechanic,Remnant Art
 ghost.hidden,Hidden Thing
 ghost.retort_l1,"Look at you, steady as can be. Nothing's going to happen."
 ghost.frenzy_line,The light's out. Don't turn back toward the sound.
+ghost.frenzy_warning,Frenzy: you are being pulled toward the taboo spot. Hold on.
 ghost.hidden_found,Something seems to be hidden here.
 quest.track,Track
 common.confirm,Confirm

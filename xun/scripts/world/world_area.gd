@@ -322,13 +322,7 @@ func explore_progress() -> Dictionary:
 	if not row.is_empty():
 		total = DataTables.to_int(row.get("explore_points", 8), 8)
 	var n := visited.size()
-	var tier := 0
-	if n >= total:
-		tier = 3
-	elif n >= ceili(total * 0.5):
-		tier = 2
-	elif n >= 1:
-		tier = 1
+	var tier := GameState.explore_tier(n, total)
 	return {
 		"visited": n,
 		"total": total,

@@ -934,9 +934,27 @@ func set_flag(k: String, v: Variant) -> void:
 	flags[k] = v
 
 
-# ---- M5 八区：当前区域 / 探索度 / 封坛（存 flags，随存档往返；旧档缺字段容错）----
+## M5 八区：当前区域 / 探索度 / 封坛（存 flags，随存档往返；旧档缺字段容错）----
 
 const AREA_DEFAULT: String = "area_01"
+
+## 探索度四档阈值（占总探索点比例）：0 未到访 / 1 粗探 ≥30% / 2 深访 ≥70% / 3 尽览 100%。
+const EXPLORE_TIER_LOW: float = 0.30
+const EXPLORE_TIER_MID: float = 0.70
+
+
+## 探索档位：0 未到访 / 1 粗探 / 2 深访 / 3 尽览；总数 ≤0 回落 0。
+static func explore_tier(n: int, total: int) -> int:
+	if total <= 0:
+		return 0
+	if n >= total:
+		return 3
+	var ratio := float(n) / float(total)
+	if ratio >= EXPLORE_TIER_MID:
+		return 2
+	if ratio >= EXPLORE_TIER_LOW:
+		return 1
+	return 0
 
 ## 当前区域 id；旧档缺 current_area 或类型错回落 area_01。
 func current_area_id() -> String:

@@ -1392,15 +1392,7 @@ func refresh() -> void:
 
 
 func _explore_tier(n: int, total: int) -> int:
-	if total <= 0:
-		return 0
-	if n >= total:
-		return 3
-	if n >= ceili(total * 0.5):
-		return 2
-	if n >= 1:
-		return 1
-	return 0
+	return GameState.explore_tier(n, total)
 
 
 func _refresh_quest() -> void:

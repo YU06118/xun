@@ -510,7 +510,24 @@ def main():
             fail(f"sidequests {r[0]} 事件数超过步骤数")
         if not steps:
             fail(f"sidequests {r[0]} 步骤为空")
-    ok("sidequests 接取人/事件/步骤口径正确（24 条）")
+        ch = int(r[sh.index("chapter")])
+        expect = (20, 10) if ch <= 2 else ((40, 25) if ch <= 5 else (70, 50))
+        money = 0
+        exp = 0
+        for tok in r[sh.index("reward")].split(";"):
+            tok = tok.strip()
+            if "浮生钱" in tok:
+                m = re.search(r"浮生钱[×xX]?(\d+)", tok)
+                money += int(m.group(1)) if m else 0
+            elif "经验" in tok:
+                m = re.search(r"经验[×xX]?(\d+)", tok)
+                exp += int(m.group(1)) if m else 0
+        if money != expect[0] or exp != expect[1]:
+            fail(f"sidequests {r[0]} 奖励档位不符: 浮生钱{money} 经验{exp}，期望 {expect}")
+        flag = r[sh.index("cp_flag")]
+        if flag and not any(pen in flag for pen in ("鸣", "兰", "淮")):
+            fail(f"sidequests {r[0]} cp_flag 署名非法: {flag}")
+    ok("sidequests 接取人/事件/步骤/奖励分档/署名口径正确（24 条）")
 
     # rules 校验
     rh, rb = tables["rules.csv"]

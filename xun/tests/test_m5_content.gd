@@ -56,6 +56,8 @@ func _run() -> void:
 	_check_sealed()
 	_check_tavern()
 	_check_sidequest_flow()
+	_check_reward_tiers()
+	_check_cp_flags()
 	_check_fallback()
 
 
@@ -176,11 +178,15 @@ func _check_explore_and_save() -> void:
 	_check("探索记录 2 条", _gs.explore_visited(aid).size() == 2)
 	_check("两标记去重", _gs.explore_visited(aid).size() == 2)
 
-	# 四档：0 未访 / 1 粗探 / 2 深访 / 3 尽览（total=8）
-	_check("0 条为未访档", _explore_tier(0, 8) == 0)
-	_check("2 条为粗探档", _explore_tier(2, 8) == 1)
-	_check("6 条为深访档", _explore_tier(6, 8) == 2)
-	_check("8 条为尽览档", _explore_tier(8, 8) == 3)
+	# 四档阈值 0 / 30% / 70% / 100%（total=100 取边界值）
+	_check("0 标记为未访档", _explore_tier(0, 100) == 0)
+	_check("29% 仍为未访档", _explore_tier(29, 100) == 0)
+	_check("30% 为粗探档", _explore_tier(30, 100) == 1)
+	_check("69% 仍为粗探档", _explore_tier(69, 100) == 1)
+	_check("70% 为深访档", _explore_tier(70, 100) == 2)
+	_check("99% 仍为深访档", _explore_tier(99, 100) == 2)
+	_check("100% 为尽览档", _explore_tier(100, 100) == 3)
+	_check("总数 ≤0 回落未访档", _explore_tier(5, 0) == 0)
 
 	# 存档往返
 	var snap: Dictionary = _gs.to_dict()
@@ -191,19 +197,11 @@ func _check_explore_and_save() -> void:
 	_gs.from_dict({"flags": {"explore": "bad", "sealed": 123, "current_area": 12}})
 	_check("坏 explore 回落空列表", _gs.explore_visited(aid).is_empty())
 	_check("坏 sealed 回落 false", not _gs.is_sealed("G1"))
-	_check("坏 current_area 回落默认", _gs.current_area_id() == GameState.AREA_DEFAULT)
+	_check("坏 current_area 回落默认", _gs.current_area_id() == "area_01")
 
 
 func _explore_tier(n: int, total: int) -> int:
-	if total <= 0:
-		return 0
-	if n >= total:
-		return 3
-	if n >= ceili(total * 0.5):
-		return 2
-	if n >= 1:
-		return 1
-	return 0
+	return _gs.explore_tier(n, total)
 
 
 # ---------------- 封坛 ----------------
@@ -259,8 +257,8 @@ func _check_sidequest_flow() -> void:
 	var exp_before: int = int(_gs.exp)
 	var reward: Dictionary = _qm.claim_reward(qid)
 	_check("领奖成功", bool(reward.get("ok", false)))
-	_check("浮生钱 +30", int(_gs.flags.get("money", 0)) == money_before + 30)
-	_check("经验 +20", int(_gs.exp) == exp_before + 20)
+	_check("浮生钱 +20（第 1 章档）", int(_gs.flags.get("money", 0)) == money_before + 20)
+	_check("经验 +10（第 1 章档）", int(_gs.exp) == exp_before + 10)
 
 	# 主线样例任务仍在表内
 	_check("主线 q1_main 仍在 quests 表", not _dt.find_row("quests", "id", "q1_main").is_empty())
@@ -274,6 +272,74 @@ func _check_fallback() -> void:
 	var row: Dictionary = _dt.find_row("table_not_exist", "id", "x")
 	_check("缺表查行返回空字典", row.is_empty())
 	_check("空表不触发崩溃", true)
+
+
+# ---------------- 奖励分档 ----------------
+
+func _check_reward_tiers() -> void:
+	var cases := {
+		"sq1_01": [20, 10],
+		"sq2_03": [20, 10],
+		"sq3_01": [40, 25],
+		"sq4_02": [40, 25],
+		"sq5_01": [40, 25],
+		"sq6_01": [70, 50],
+		"sq7_01": [70, 50],
+		"sq8_03": [70, 50],
+	}
+	for qid in cases:
+		var row: Dictionary = _dt.find_row("sidequests", "id", qid)
+		var parsed: Dictionary = _qm._parse_reward(str(row.get("reward", "")))
+		var expect: Array = cases[qid]
+		_check("%s 浮生钱 %d" % [qid, expect[0]], int(parsed.get("money", 0)) == expect[0])
+		_check("%s 经验 %d" % [qid, expect[1]], int(parsed.get("exp", 0)) == expect[1])
+
+	# 全表按章节档位一致
+	var rows: Array = _dt.get_table("sidequests")
+	var bad: Array = []
+	for r in rows:
+		var ch := int(r.get("chapter", 0))
+		var p: Dictionary = _qm._parse_reward(str(r.get("reward", "")))
+		var expect := _expected_tier(ch)
+		if int(p.get("money", 0)) != expect[0] or int(p.get("exp", 0)) != expect[1]:
+			bad.append(str(r.get("id", "")))
+	_check("24 条支线章节档位一致", bad.is_empty())
+
+	# 非法 reward 容错：空串 / 非数字 / 未知文本不崩
+	var empty: Dictionary = _qm._parse_reward("")
+	_check("空 reward 解析为 0/0", int(empty.get("money", -1)) == 0 and int(empty.get("exp", -1)) == 0)
+	var badnum: Dictionary = _qm._parse_reward("浮生钱×abc;经验×")
+	_check("非数字 reward 回落 0", int(badnum.get("money", -1)) == 0 and int(badnum.get("exp", -1)) == 0)
+	var unknown: Dictionary = _qm._parse_reward("浮生钱×20;经验×10;神秘道具×1")
+	_check("未知奖励进 texts", (unknown.get("texts", []) as Array).size() == 1)
+
+
+func _expected_tier(ch: int) -> Array:
+	if ch <= 2:
+		return [20, 10]
+	if ch <= 5:
+		return [40, 25]
+	return [70, 50]
+
+
+# ---------------- cp_flag 署名 ----------------
+
+func _check_cp_flags() -> void:
+	var expect := {
+		"sq4_02": "兰｜隐藏·醺客（夜渡留影）",
+		"sq5_01": "鸣｜客座·逐火者",
+		"sq6_01": "鸣｜客座·司烬客",
+		"sq7_01": "鸣｜客座·百戏客",
+		"sq8_03": "淮｜守门人·淮",
+	}
+	var rows: Array = _dt.get_table("sidequests")
+	for r in rows:
+		var qid := str(r.get("id", ""))
+		var flag := str(r.get("cp_flag", ""))
+		if expect.has(qid):
+			_check("%s 署名非空且一致" % qid, flag == expect[qid])
+		else:
+			_check("%s 无客座署名" % qid, flag == "")
 
 
 func _col(rows: Array, key: String) -> Array:

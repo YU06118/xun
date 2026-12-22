@@ -24,6 +24,8 @@ signal dummy_exp_granted(amount: int, result: Dictionary)
 signal brew_requested()
 ## M5-S5：副玩法交互请求（kind: fishing / farming / dice；Main 收到后打开副玩法面板）
 signal minigame_requested(kind: String)
+## CH1-12：第一章到点翻夜（夜幕铃响）；Main 收到后播 ch01-n3 正文
+signal chapter_night_bell
 
 @export var area_id: String = "area_01"
 ## CH1-13：白盒调试交互点开关。默认 false：正式游玩隐藏行当/三件事/忌讳/残酿技/压祟句等调试占位点；
@@ -462,6 +464,7 @@ func _update_chapter1_clock() -> void:
 	var step: int = int(QuestManager.get_step("q1_main"))
 	if not _night and _clock >= NIGHT_BELL_TIME:
 		_night = true
+		chapter_night_bell.emit()
 		if step <= 2:
 			_system_line("天黑了，村口响起一阵铃声——有人在喊你的名字，别应。快躲进屋里！", 4.0)
 			_toast("天黑响铃：躲进任意屋檐下", 3.0)

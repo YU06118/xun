@@ -165,3 +165,57 @@ PYTHONPATH=/tmp/piper-venv/lib/python3.10/site-packages /usr/bin/python3.10 \
 2. 画质三档参数（low 后处理 0.55 / 粒子关；medium/high 差异仅粒子强度）是否符合预期，后续可按真机帧速再调。
 3. 占位人声台词与音色（huayan-medium 女声）是否沿用；正式配音是否继续 piper 本地路线，还是留到发行前换商用录音。
 4. 区域 cue 映射待 M5 八区内容合入后复核。
+
+## 11. v1.12 改版对照表与清理结果
+
+- 权威依据：《醺·v1.12 第七章与第八章改版交接说明》、计划书 v1.12 §4.7、§4.8、§8.3、§10.6、§10.7、§13.5、附录 F。
+- 同步范围：本轮只改活动数据表、释放文案、台账署名与校验；`docs/handoff/specs/` 原文与附录 F 历史版本记录（v1.7/v1.8 守门人·淮条目）按纪律保留，不回写。
+
+### 11.1 第八章对照表
+
+| 项目 | v1.11 旧口径 | v1.12 新口径 | 落地文件 |
+| --- | --- | --- | --- |
+| 章末 Boss | 上一世的自己（守门人·淮） | 问天·天门一目（主祟「问天」现形，聚成一只无脸的眼，不借任何人的模样） | `data/numbers/bosses.csv` b8、`data/numbers/enemy_tags.csv` b8 |
+| 行当 | 守门人 | 守瞳人 | `data/rules/ghosts.csv` G8 |
+| 忌讳 | 拆开纸鹤 | 闭眼对天门许愿 | `ghosts.csv` G8 taboo / taboo_event |
+| 三件事 | 望乡台上香、放一只纸鹤、天门前供酒 | 望乡台上香、扶正倒悬宫殿三盏长明灯、天门前供酒 | `ghosts.csv` G8 action_1/2/3（纸鹤项 `release_crane` → `upright_lamps`） |
+| 压祟句 | 天门前不说谎（5 秒不能复制流派与残酿） | 只答所问，不答所求（5 秒不能涂改规则簿与改写答案） | `ghosts.csv` G8 press_line / press_effect |
+| Boss 掉落 | 上一世的旧物 | 问天眼核、浮生钱、概率掉法宝「天门瞳」 | `data/numbers/loot.csv`：`wentian_yanhe`（问天眼核）、`tianmen_tong`（天门瞳） |
+| R8-01 提示与破法 | 无脸引路人提示；石阶可留纸鹤标记 | 扫阶人提示；石阶可留酒渍或刻痕标记 | `data/rules/rules.csv` R8-01 |
+| R8-02 提示与叙事 | 枯禅问答；旧影是上一世想醒的人 | 问碑翁提醒；旧影是上一世留在石阶上的旧影，不是第二个残魂 | `rules.csv` R8-02 |
+| 第八章 NPC | 无脸引路人、枯禅、道侣残影、醒者残影 | 扫阶人「无名」、问碑翁、道侣残影、醒者残影 | 数据表无旧 NPC 登记；文案口径按上表 |
+
+保留项：BGM 仍为《天门一目》；主祟「问天」、残酿「问天酿」、天门问答、四结局与二周目真结局不变。
+
+### 11.2 第七章与雅咪口径
+
+| 项目 | v1.12 口径 | 落地情况 |
+| --- | --- | --- |
+| 第七章 Boss | 双 Boss：梦外大将 → 淮（章末终章 Boss，出场/身份/阶段/招式/数值/掉落/演出全部占位，待《第七章章末 Boss 设定集》） | 未新增淮的战斗节点、数值或曲目；梦外大将既有曲目与数据未动 |
+| 淮署名 | 第 7 章章末终章 Boss（占位），不再写第 8 章守门人 | `docs/release/CREDITS.txt`、`docs/release/credits_and_notices.md` 逐人贡献行已改；合并署名行「鸣、兰、淮、雅」保留 |
+| 雅咪刷新 | 全地图低概率随机：每次检查 3%、每 90 秒检查一次、冷却 60 秒、无保底、不固定土地庙 | `scripts/systems/ya_mimi_system.gd` 复核已是该口径（`spawn_rate 0.03` / `explore_check_interval_sec 90` / `check_cooldown_sec 60`，无保底字段），未改代码 |
+
+### 11.3 音频与素材核对
+
+- 第八区探索曲 `bgm_area08_pass`、Boss 曲 `bgm_boss_area08` 的 cue 名、文件名、标题与备注均不含旧 Boss 名（守门人/上一世），按口径无需重命名；`audio_cues.csv`、`audio_manifest.csv`、`docs/credits.csv`、`tools/audio/generate_audio.py` 无旧词命中。
+- 第八章未新增占位 BGM / 音效；第七章淮不编曲目。
+
+### 11.4 旧词残留 grep 结果
+
+检索词：守门人、纸鹤、无脸引路人、枯禅、天门前不说谎、上一世的自己、复制流派、借淮、折鹤、守门人·淮。
+
+- 活动代码 / 数据表 / 台账 / 释放文案：**0 命中**。
+- 保留命中 1 处：`rules.csv` R8-04 规则原文「天门前不说谎」。按 v1.12 §4.8 与交接说明 3.3，R8-04 半真规则原文仍是「天门前不说谎」（天门问答如实回答）；被替换的只是行当压祟句「只答所问，不答所求」，故此条不改。
+- 历史保留：`docs/handoff/specs/` 立项任务书、`docs/qa/crosscheck_ya_mimi.md`、`docs/qa/ya_mimi.md`、`docs/handoff/EXT-04_release_copy_qa.md` 内旧词为基线历史记录，按纪律不回写。
+
+### 11.5 本轮校验数字（v1.12 同步后）
+
+| 校验 | 结果 |
+| --- | --- |
+| validate_data.py | pass=126 fail=0 |
+| validate_data.gd | pass=66 fail=0 |
+| check_localization.py | pass=1084 fail=0 |
+| validate_credits.py | pass=192 fail=0 warn=0 |
+| check_audio_manifest.py | pass=129 fail=0 |
+| test_m7_audio.gd / test_m7_l10n.gd | 90/0、33/0 |
+| 全量回归 run_reg.sh | total_pass=1577 total_fail=0 script_error=0 |

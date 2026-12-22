@@ -50,7 +50,7 @@
 | 5 | 泡酒 | Wine-Steep | 酒漬け | 醉尸酿 | 守窖人 | Cellar Keeper | 窖守り |
 | 6 | 不归 | No-Return | 不帰 | 不归酿 | 守碑人 | Stele Keeper | 碑守り |
 | 7 | 借路 | Path-Borrower | 道借り | 山鬼酿 | 守岭人 | Ridge Keeper | 嶺守り |
-| 8 | 问天 | Heaven-Question | 天問 | 问天酿 | 守门人 | Gate Keeper | 門守り |
+| 8 | 问天 | Heaven-Question | 天問 | 问天酿 | 守瞳人 | Eye Keeper | 瞳守り |
 
 ## 十种酒
 

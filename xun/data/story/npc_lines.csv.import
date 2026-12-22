@@ -1,19 +1,11 @@
 [remap]
 
-importer="csv_translation"
-type="Translation"
-uid="uid://b8wrky54s1j2y"
+importer="keep"
+
+source_file="res://data/story/npc_lines.csv"
 
 [deps]
 
-files=["res://data/story/npc_lines.chapter.translation", "res://data/story/npc_lines.kind.translation", "res://data/story/npc_lines.speaker.translation", "res://data/story/npc_lines.text.translation"]
-
-source_file="res://data/story/npc_lines.csv"
-dest_files=["res://data/story/npc_lines.chapter.translation", "res://data/story/npc_lines.kind.translation", "res://data/story/npc_lines.speaker.translation", "res://data/story/npc_lines.text.translation"]
 
 [params]
 
-compress=1
-delimiter=0
-unescape_keys=false
-unescape_translations=true

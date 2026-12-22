@@ -1,19 +1,11 @@
 [remap]
 
-importer="csv_translation"
-type="Translation"
-uid="uid://7xi1e5h5qylj"
+importer="keep"
+
+source_file="res://data/numbers/skill_levels.csv"
 
 [deps]
 
-files=["res://data/numbers/skill_levels.mult.translation", "res://data/numbers/skill_levels.label.translation"]
-
-source_file="res://data/numbers/skill_levels.csv"
-dest_files=["res://data/numbers/skill_levels.mult.translation", "res://data/numbers/skill_levels.label.translation"]
 
 [params]
 
-compress=1
-delimiter=0
-unescape_keys=false
-unescape_translations=true

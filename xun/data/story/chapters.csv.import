@@ -1,19 +1,11 @@
 [remap]
 
-importer="csv_translation"
-type="Translation"
-uid="uid://cvq8fo08irpf6"
+importer="keep"
+
+source_file="res://data/story/chapters.csv"
 
 [deps]
 
-files=["res://data/story/chapters.order.translation", "res://data/story/chapters.title.translation", "res://data/story/chapters.area.translation", "res://data/story/chapters.boss.translation", "res://data/story/chapters.ghost.translation", "res://data/story/chapters.wine.translation", "res://data/story/chapters.tagline.translation", "res://data/story/chapters.tag.translation", "res://data/story/chapters.status.translation", "res://data/story/chapters.unlock.translation", "res://data/story/chapters.word.translation", "res://data/story/chapters.truth.translation"]
-
-source_file="res://data/story/chapters.csv"
-dest_files=["res://data/story/chapters.order.translation", "res://data/story/chapters.title.translation", "res://data/story/chapters.area.translation", "res://data/story/chapters.boss.translation", "res://data/story/chapters.ghost.translation", "res://data/story/chapters.wine.translation", "res://data/story/chapters.tagline.translation", "res://data/story/chapters.tag.translation", "res://data/story/chapters.status.translation", "res://data/story/chapters.unlock.translation", "res://data/story/chapters.word.translation", "res://data/story/chapters.truth.translation"]
 
 [params]
 
-compress=1
-delimiter=0
-unescape_keys=false
-unescape_translations=true

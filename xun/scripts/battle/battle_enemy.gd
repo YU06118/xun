@@ -8,6 +8,7 @@ extends Node2D
 signal died(enemy)
 signal attack_landed(enemy)
 signal phase_changed(enemy, phase)
+signal special_move_requested(enemy, move_id)
 
 const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
 
@@ -62,6 +63,17 @@ var target: Node2D = null
 var bounds: Rect2 = Rect2(0, 0, 1600, 900)
 var active: bool = true
 var dead: bool = false
+
+# —— CH1-05/06：招式池与行为差异 ——
+var move_pool: Array = []            # 非空时按队列选招（b1：swipe/spin_swipe/slam）
+var behavior: String = "basic"       # basic / reuse_basic / wide_sweep / charge
+var is_summon: bool = false          # 召唤物标记（b1 二阶段献脸假人等）
+var cast_lock: float = 0.0           # 施法锁定（砸地预警期间停步停攻）
+var face_index: int = 0              # b1 五张脸轮换序号（受击轮换表现用）
+var _move_cursor: int = 0
+var _windup_total: float = 0.28
+var _charge_timer: float = 0.0
+var _charge_dir: Vector2 = Vector2.ZERO
 
 var _hp_bar_timer: float = 0.0
 var _hit_flash: float = 0.0
@@ -124,6 +136,19 @@ func configure(data: Dictionary) -> void:
 		body_height = HeightRules._to_float(raw_body, HeightRules.body_height_for_kind(kind))
 	hover_height = HeightRules._to_float(data.get("hover_height", 0.0), 0.0)
 	_default_move_id = str(data.get("move_id", "")).strip_edges()
+	behavior = str(data.get("behavior", "basic")).strip_edges()
+	if behavior == "":
+		behavior = "basic"
+	is_summon = bool(data.get("is_summon", false))
+	_move_cursor = 0
+	_charge_timer = 0.0
+	_charge_dir = Vector2.ZERO
+	cast_lock = 0.0
+	face_index = 0
+	if data.get("move_pool", null) is Array:
+		move_pool = (data.get("move_pool", []) as Array).duplicate()
+	else:
+		move_pool = []
 	# 垂直状态重置；spawn_h 由管理器随后按需覆盖
 	z_height = 0.0
 	vz = 0.0
@@ -283,6 +308,11 @@ func _process(delta: float) -> void:
 		_knockback = _knockback.move_toward(Vector2.ZERO, 1200.0 * delta)
 		_clamp_to_bounds()
 	_integrate_vertical(delta)
+	# CH1-05：施法锁定（砸地预警期间停步停攻）
+	if cast_lock > 0.0:
+		cast_lock = maxf(0.0, cast_lock - delta)
+		queue_redraw()
+		return
 	# 攻击前摇（Boss 与小怪都有短暂的挥击预警）
 	if _windup_timer >= 0.0:
 		_windup_timer -= delta
@@ -299,6 +329,27 @@ func _process(delta: float) -> void:
 	var dist: float = to_target.length()
 	if absf(to_target.x) > 4.0:
 		_facing = signf(to_target.x)
+	# CH1-06：丧家犬类扑咬——中距离蓄力突进
+	if _charge_timer > 0.0:
+		_charge_timer -= delta
+		position += _charge_dir * speed * 3.0 * delta
+		_clamp_to_bounds()
+		_walk_phase += delta * 14.0
+		_walking = true
+		if dist <= attack_range * 0.9 or _charge_timer <= 0.0:
+			_charge_timer = 0.0
+			_windup_total = 0.18
+			_windup_timer = 0.18
+			_attack_anim = 0.45
+			_setup_attack_profile("")
+		queue_redraw()
+		return
+	if behavior == "charge" and _attack_timer <= 0.0 and dist > attack_range * 1.3 and dist <= 360.0:
+		_charge_timer = 0.32
+		_charge_dir = to_target / maxf(dist, 0.001)
+		_attack_timer = attack_cooldown * 0.8
+		queue_redraw()
+		return
 	if dist > attack_range * 0.72:
 		var dir: Vector2 = to_target / maxf(dist, 0.001)
 		var step: Vector2 = dir * speed * delta
@@ -315,12 +366,35 @@ func _process(delta: float) -> void:
 		_clamp_to_bounds()
 		to_target = target.global_position - global_position
 		dist = to_target.length()
-	# 进入攻击距离且冷却完毕：起手（停步 0.28 秒后判定命中）
+	# 进入攻击距离且冷却完毕：起手（停步后判定命中；b1 按阶段招式池选招）
 	if dist <= attack_range and _attack_timer <= 0.0:
-		_windup_timer = 0.28
+		var chosen: String = _pick_move_id()
+		if chosen == "slam":
+			# 砸地：交给 BattleManager 起预警圈，0.6 秒后结算
+			current_move_id = "b1_slam"
+			_attack_anim = 0.45
+			_attack_timer = attack_cooldown
+			special_move_requested.emit(self, "slam")
+			queue_redraw()
+			return
+		_setup_attack_profile(chosen)
+		_windup_total = 0.28
+		if chosen == "spin_swipe":
+			_windup_total = 0.55
+		elif behavior == "wide_sweep":
+			_windup_total = 0.50
+		_windup_timer = _windup_total
 		_attack_anim = 0.4
-		_setup_attack_profile()
 	queue_redraw()
+
+
+## CH1-05：从招式池取下一招；池空回退默认招式。
+func _pick_move_id() -> String:
+	if move_pool.is_empty():
+		return ""
+	var picked: String = str(move_pool[_move_cursor % move_pool.size()]).strip_edges()
+	_move_cursor += 1
+	return picked
 
 
 func _target_alive() -> bool:
@@ -383,11 +457,16 @@ func _integrate_vertical(delta: float) -> void:
 		is_airborne = false
 
 
-func _setup_attack_profile() -> void:
-	if _default_move_id != "":
-		current_move_id = _default_move_id
-		_attack_move_profile = HeightRules.move_profile(_default_move_id)
-		attack_height_tag = str(_attack_move_profile.get("height_tag", HeightRules.TAG_LEGACY_ALL))
+func _setup_attack_profile(move_id: String = "") -> void:
+	var mid: String = move_id if move_id != "" else _default_move_id
+	if mid != "":
+		current_move_id = mid
+		if mid == "swipe" or mid == "spin_swipe" or mid == "slam":
+			_attack_move_profile = HeightRules.resolve_profile(HeightRules.TAG_LEGACY_ALL)
+			attack_height_tag = HeightRules.TAG_LEGACY_ALL
+		else:
+			_attack_move_profile = HeightRules.move_profile(mid)
+			attack_height_tag = str(_attack_move_profile.get("height_tag", HeightRules.TAG_LEGACY_ALL))
 	else:
 		current_move_id = ""
 		_attack_move_profile = {}
@@ -406,6 +485,9 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, flash: bool
 	var dmg: int = maxi(1, int(round(float(maxi(1, amount)) * taken_mult)))
 	hp = maxi(0, hp - dmg)
 	_hp_bar_timer = 3.0
+	# CH1-05：千面假人受击轮换五张脸（表现序号，由管理器播提示）
+	if is_boss and enemy_id == "b1" and hp > 0:
+		face_index = (face_index + 1) % 5
 	if flash:
 		_hit_flash = 0.14
 		_hit_shake = 0.16

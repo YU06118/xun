@@ -255,6 +255,13 @@ var _shrine_veil: ColorRect = null
 var _stele_open: bool = false
 var _stele_layer: CanvasLayer = null
 var _stele_backdrop: ColorRect = null
+# CH1-01/02：夜幕铃响与主线第 3/4 步最小流程
+const NIGHT_BELL_TIME := 40.0        # 进村计时到点天黑响铃（秒）
+const HIGH_ZONE_H := 40.0            # 「高处」判定：脚底高度达到一层平台（56px）即可
+const Q1_VISITED_NPCS_MAX := 3       # 走访三户去重口径
+var _night: bool = false
+var _moon_at: float = -1.0
+var _moon_announced: bool = false
 
 
 func _ready() -> void:
@@ -286,6 +293,7 @@ func _process(delta: float) -> void:
 	_update_shrine_anim(delta)
 	_clock += delta
 	_anim_time += delta
+	_update_chapter1_clock()
 	_keep_player_in_bounds()
 	if _player == null:
 		_set_hint("")
@@ -388,7 +396,7 @@ func explore_progress() -> Dictionary:
 	var row := get_area_data()
 	if not row.is_empty():
 		total = DataTables.to_int(row.get("explore_points", 8), 8)
-	var n := visited.size()
+	var n := mini(visited.size(), total)
 	var tier := GameState.explore_tier(n, total)
 	return {
 		"visited": n,
@@ -399,6 +407,105 @@ func explore_progress() -> Dictionary:
 	}
 
 
+## CH1-01：登记探索点（按 key 去重）并上报 explore_mark 事件；返回是否首次计入。
+func _mark_explore_once(mark: String) -> bool:
+	if mark == "" or not has_node("/root/GameState"):
+		return false
+	var visited: Array = GameState.explore_visited(area_id)
+	if visited.has(mark):
+		return false
+	GameState.mark_explore(area_id, mark)
+	if has_node("/root/QuestManager"):
+		QuestManager.report_event("explore_mark")
+	return true
+
+
+## CH1-01：旧档兼容——探索点为空的存档按已收录规则折算补齐，避免 Boss 门槛被锁死。
+func _backfill_explore_from_rules() -> void:
+	if not has_node("/root/GameState") or not has_node("/root/RuleManager"):
+		return
+	if not GameState.explore_visited(area_id).is_empty():
+		return
+	for r in RuleManager.collected_rules(-1):
+		if not (r is Dictionary):
+			continue
+		var rid: String = str(r.get("rule_id", "")).strip_edges()
+		if rid != "":
+			GameState.mark_explore(area_id, "rule:" + rid)
+
+
+## CH1-02：主线走访三户去重计数（按 npc_id 记入存档 flags）。
+func _register_npc_visit(npc_id: String) -> void:
+	if npc_id == "" or not has_node("/root/GameState"):
+		return
+	var arr: Array = []
+	var raw: Variant = GameState.flags.get("q1_visited_npcs", [])
+	if raw is Array:
+		arr = (raw as Array).duplicate()
+	if not arr.has(npc_id):
+		arr.append(npc_id)
+		GameState.flags["q1_visited_npcs"] = arr
+	if has_node("/root/QuestManager") and QuestManager.is_active("q1_main"):
+		# 第 2 步「走访三户」用专用事件 q1_visit_three，避免任意一次 talk_npc 就跳步
+		if int(QuestManager.get_step("q1_main")) == 1 and arr.size() >= Q1_VISITED_NPCS_MAX:
+			QuestManager.report_event("q1_visit_three")
+
+
+## CH1-02：最小可玩的第 3、4 步——天黑响铃 → 躲进屋檐 → 第二个月亮升起 → 上高处。
+func _update_chapter1_clock() -> void:
+	if area_id != "area_01" or not has_node("/root/QuestManager"):
+		return
+	if not QuestManager.is_active("q1_main"):
+		return
+	var step: int = int(QuestManager.get_step("q1_main"))
+	if not _night and _clock >= NIGHT_BELL_TIME:
+		_night = true
+		if step <= 2:
+			_system_line("天黑了，村口响起一阵铃声——有人在喊你的名字，别应。快躲进屋里！", 4.0)
+			_toast("天黑响铃：躲进任意屋檐下", 3.0)
+		_queue_all_redraw()
+	if step < 2 or _player == null or not is_instance_valid(_player):
+		return
+	var ppos: Vector2 = _player.global_position
+	if step == 2:
+		if _night and _near_house_front(ppos):
+			var res: Dictionary = QuestManager.complete_step("q1_main", 2)
+			if bool(res.get("ok", false)):
+				_moon_at = _clock + 3.0
+				_toast("你躲进屋里，铃声渐渐远了……", 2.6)
+		return
+	if step == 3:
+		if _moon_at < 0.0:
+			_moon_at = _clock + 3.0
+		if _clock >= _moon_at and not _moon_announced:
+			_moon_announced = true
+			_system_line("第二个月亮升起来了。往高处跑！", 3.5)
+			_toast("第二个月亮升起：前往祠堂旁白盒高台", 3.0)
+		if _moon_announced and _player_on_high_ground():
+			if _mark_explore_once("high_point"):
+				QuestManager.report_event("q1_high_point")
+				_toast("你爬上了高处，月光慢了下来。", 2.8)
+
+
+## 屋前门廊判定：屋基（pos）正下方一条横带算「躲进屋檐下」。
+func _near_house_front(pos: Vector2) -> bool:
+	for h in _houses:
+		var base: Vector2 = h.get("pos", Vector2.ZERO)
+		var w: float = float(h.get("w", 184.0))
+		if absf(pos.x - base.x) <= w * 0.5 + 24.0 and pos.y >= base.y - 12.0 and pos.y <= base.y + 96.0:
+			return true
+	return false
+
+
+## 高处判定：玩家脚底离地（z_height）或所在支撑面达到一层平台高度。
+func _player_on_high_ground() -> bool:
+	if _player == null:
+		return false
+	var ph: float = float(_player.get("z_height"))
+	var sup: float = float(_player.get("support_height"))
+	return maxf(ph, sup) >= HIGH_ZONE_H
+
+
 ## 封当前区域主祟（Boss 胜利后调用；重复封坛幂等）。
 func seal_current_boss() -> void:
 	if not has_node("/root/GameState"):
@@ -407,6 +514,8 @@ func seal_current_boss() -> void:
 	var gid := str(row.get("ghost_id", ""))
 	if gid != "":
 		GameState.set_sealed(gid)
+		# CH1-03：主祟封坛胜利即完成当前章节（chapters.csv 的 unlock=chapter_done:chXX 与区域解锁同步）
+		_report_chapter_sealed()
 		# 第七章双 Boss 顺序：主祟封坛后重建交互点，望月台裂隙才出现淮的入口
 		_rebuild_interactables()
 
@@ -574,6 +683,12 @@ func reset_world(preserve_vitals: bool = true) -> void:
 	_pending_encounter_id = ""
 	_clock = 0.0
 	_anim_time = 0.0
+	_night = false
+	_moon_at = -1.0
+	_moon_announced = false
+	# CH1-01：读档恢复旧档时按已收录规则折算补齐探索点，避免存档探索度为 0 被 Boss 门槛锁死
+	if preserve_vitals:
+		_backfill_explore_from_rules()
 	_nearest = {}
 	_set_hint("")
 	if has_node("/root/GameState") and not preserve_vitals:
@@ -1844,8 +1959,7 @@ func _build_m3b_interactables() -> void:
 	_interactables.append({"kind": "taboo", "pos": Vector2(1210, 380), "key": "taboo"})
 	_interactables.append({"kind": "mechanic", "pos": Vector2(1900, 700), "key": "mechanic"})
 	_interactables.append({"kind": "press_line", "pos": Vector2(2060, 830), "key": "press_line"})
-	# M6 封坛处：Boss 击败后在此完成章节（章节 id 由 GM_CHAPTER 推导）
-	_interactables.append({"kind": "seal", "pos": Vector2(1350, 560), "key": "seal"})
+	# CH1-03：旧封坛点已停用（任何遭遇点胜利都能提前完成章节）；章节完成统一走主祟 Boss 胜利 → seal_current_boss()
 
 
 ## 本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）；未封坛可 F 开战，已封坛显示占位。
@@ -2047,6 +2161,7 @@ func _interact_note(target: Dictionary) -> void:
 	_read_notes[note_id] = true
 	if has_node("/root/RuleManager") and rule_id != "":
 		RuleManager.collect_rule(rule_id, source)
+	_mark_explore_once("note:" + note_id)
 	if has_node("/root/QuestManager"):
 		QuestManager.report_event("read_note")
 	var lines: Array = [text]
@@ -2071,6 +2186,10 @@ func _interact_npc(target: Dictionary) -> void:
 		var quest_id: String = str(npc.get("quest_id", ""))
 		if quest_id != "":
 			QuestManager.accept(quest_id)
+	# CH1-01/02：NPC 对话记探索点；「走访三户」按 npc_id 去重计数
+	var npc_id: String = str(npc.get("npc_id", ""))
+	_register_npc_visit(npc_id)
+	_mark_explore_once("npc:" + npc_id)
 
 
 func _interact_shrine() -> void:
@@ -2098,6 +2217,7 @@ func _interact_shrine() -> void:
 		_system_line(SHRINE_LINES[count], 3.0)
 	_start_shrine_anim()
 	shrine_used.emit()
+	_mark_explore_once("shrine")
 	_queue_all_redraw()
 	queue_redraw()
 
@@ -2141,6 +2261,7 @@ func _interact_well() -> void:
 		"井绳磨得发亮，垂到黑沉沉的水里。",
 		"俯身听了听，井底像有人隔着土壁应了一声，又什么都没有。",
 	])
+	_mark_explore_once("well")
 
 
 ## FB-008：老槐树旁树桩坐标。
@@ -2266,24 +2387,9 @@ func _interact_press_line() -> void:
 		_toast("压祟句本场已经用过", 1.6)
 
 
-## M6 封坛处交互：Boss 击败后在此完成当前章节；未击败则提示先过 Boss。
+## CH1-03：旧封坛点已停用——章节完成统一由主祟 Boss 战胜后 seal_current_boss() 触发。
 func _interact_seal() -> void:
-	var any_defeated := false
-	for enc in _encounters:
-		if bool(enc.get("defeated", false)):
-			any_defeated = true
-			break
-	if not any_defeated:
-		_toast("祟未封，先过 Boss 再来封坛", 2.2)
-		return
-	var res := _report_chapter_sealed()
-	if bool(res.get("ok", false)):
-		if str(res.get("reason", "")) == "already":
-			_toast("本章已封坛", 1.6)
-		else:
-			_toast("封坛完成：%s" % str(res.get("chapter_id", "")), 3.0)
-	else:
-		_toast("封坛处暂无章节可封", 1.6)
+	_toast("旧封坛点已停用：去挑战本区主祟，封印后再来封坛", 2.4)
 
 
 ## M6 章节完成钩子：Boss 封坛后调 StorySystem.complete_chapter；幂等，重复调用不报错。
@@ -2293,7 +2399,7 @@ func _report_chapter_sealed() -> Dictionary:
 	var gs := GameState
 	if gs.get("story_system") == null:
 		return {"ok": false, "reason": "no_story_system"}
-	var chapter_id := "ch%02d" % GM_CHAPTER
+	var chapter_id := "ch%02d" % _current_chapter()
 	return gs.story_system.complete_chapter(chapter_id)
 
 

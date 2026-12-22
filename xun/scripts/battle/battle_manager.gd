@@ -64,6 +64,9 @@ var _b7h: BossB7hMechanics = null
 var _b1: RefCounted = null
 var _b1_base_attack: int = 0
 var _b1_base_cooldown: float = 0.0
+# CH1-05：三阶段砸地预警圈（先画圈，0.6 秒后结算）与扫臂二段延迟命中
+var _b1_slam_telegraphs: Array = []
+var _b1_spin_followups: Array = []
 ## 第五章隐藏支线 Boss「鑫」专属机制控制器；其余战斗为 null
 var _xin: RefCounted = null
 var _battle_time: float = 0.0
@@ -570,8 +573,8 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 				"attack": DataTables.to_int(row2.get("atk", 14), 14),
 				"defense": DataTables.to_int(row2.get("def", 0), 0),
 				"speed": 90.0,
-				"attack_range": 62.0,
-				"attack_cooldown": 1.8,
+				"attack_range": 108.0 if str(row2.get("behavior", "")) == "wide_sweep" else 62.0,
+				"attack_cooldown": 2.6 if str(row2.get("behavior", "")) == "wide_sweep" else 1.8,
 				"exp": DataTables.to_int(row2.get("exp", 0), 0),
 				"money": 0,
 				"weak_wine": str(row2.get("wine_tag", "")),
@@ -582,6 +585,7 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 				"performable": int(row2.get("performable", 1)),
 				"height_mode": str(row2.get("height_mode", "ground")),
 				"body_height": row2.get("body_height", ""),
+				"behavior": str(row2.get("behavior", "basic")),
 			})
 	var count: int = datas.size()
 	if count == 0:
@@ -614,6 +618,7 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 		enemy.attack_landed.connect(_on_enemy_attack_landed)
 		enemy.died.connect(_on_enemy_died)
 		enemy.phase_changed.connect(_on_enemy_phase_changed)
+		enemy.special_move_requested.connect(_on_enemy_special_move)
 		_enemies.append(enemy)
 
 
@@ -981,11 +986,33 @@ func _spawn_enemy_summon(enemy_id: String) -> void:
 		"tags": _enemy_tags(enemy_id),
 		"burnable": int(row.get("burnable", 0)),
 		"performable": int(row.get("performable", 1)),
+		"height_mode": str(row.get("height_mode", "ground")),
+		"body_height": row.get("body_height", ""),
+		"behavior": str(row.get("behavior", "basic")),
+		"is_summon": true,
 	}
-	var enemy := BattleEnemy.new()
-	add_child(enemy)
+	var enemy := EnemyScript.new()
 	enemy.configure(data)
-	enemy.position = Vector2(400, 300) + Vector2(randf_range(-80.0, 80.0), randf_range(-60.0, 60.0))
+	enemy.set_platforms(_platforms)
+	enemy.is_summon = true
+	var spawn_bounds: Rect2 = _enemy_bounds()
+	var boss = _b7h_boss_enemy()
+	var center: Vector2 = boss.global_position if boss != null and is_instance_valid(boss) else spawn_bounds.get_center()
+	var side: float = 1.0 if (_enemies.size() % 2 == 0) else -1.0
+	var spawn_pos := Vector2(
+		clampf(center.x + side * 96.0, spawn_bounds.position.x + 40.0, spawn_bounds.end.x - 40.0),
+		clampf(center.y + (34.0 if side > 0.0 else -34.0), spawn_bounds.position.y + 40.0, spawn_bounds.end.y - 40.0)
+	)
+	enemy.position = spawn_pos
+	enemy.target = _player
+	enemy.bounds = spawn_bounds
+	enemy.plate_row = _enemies.size() % 3
+	_enemy_layer.add_child(enemy)
+	# CH1-04：补齐信号连接与目标/边界，召唤物阵亡才能入账并从 _enemies 移除
+	enemy.attack_landed.connect(_on_enemy_attack_landed)
+	enemy.died.connect(_on_enemy_died)
+	enemy.phase_changed.connect(_on_enemy_phase_changed)
+	enemy.special_move_requested.connect(_on_enemy_special_move)
 	_enemies.append(enemy)
 
 
@@ -1062,6 +1089,16 @@ func _is_b7_grab_ultimate(row: Dictionary, is_ult: bool) -> bool:
 	return unlock == 7
 
 
+## CH1-05：千面假人受击轮换五张脸的文字反馈（一圈轮完提示一次）。
+func _b1_face_feedback(enemy) -> void:
+	if _b1 == null or enemy == null or not is_instance_valid(enemy):
+		return
+	if not bool(enemy.is_boss) or str(enemy.enemy_id) != "b1" or bool(enemy.dead):
+		return
+	if int(enemy.get("face_index")) == 0:
+		_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "又换了一张脸", Color("#C9A0E8"), 12, 0.7, false)
+
+
 ## 玩家命中敌人的伤害结算统一入口（普攻 / 技能 / 灼烧 DoT）。
 ## b7 三阶段封坛闭环：核心未破前 Boss 血条（封禁条）不归零、不提前胜利；
 ## 眼核暴露后命中转打眼核一层，本体不掉血；核心破碎即封坛收束。
@@ -1072,6 +1109,7 @@ func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true
 		return _deal_b7h_player_damage(enemy, amount, origin, flash, attack_kind)
 	if _special == null or not bool(enemy.is_boss):
 		enemy.take_damage(amount, origin, flash)
+		_b1_face_feedback(enemy)
 		return true
 	if int(_special.phase) != 3 or bool(_special.sealed):
 		enemy.take_damage(amount, origin, flash)
@@ -1287,6 +1325,10 @@ func _setup_b1() -> void:
 	if boss != null:
 		_b1_base_attack = int(boss.attack)
 		_b1_base_cooldown = float(boss.attack_cooldown)
+		# CH1-05：阶段招式池接进 AI（一阶段无池=普通近战；二阶段挥击+扫臂；三阶段加砸地）
+		_apply_b1_moves(boss)
+		if not boss.special_move_requested.is_connected(_on_enemy_special_move):
+			boss.special_move_requested.connect(_on_enemy_special_move)
 
 
 ## 测试/外部读取 b1 控制器状态。
@@ -1302,6 +1344,24 @@ func _tick_b1(delta: float) -> void:
 	if boss != null and is_instance_valid(boss):
 		hp_pct = float(boss.hp) / float(boss.max_hp) * 100.0
 	_b1.call("tick", delta, hp_pct)
+	# CH1-05：扫臂二段延迟命中
+	for i in range(_b1_spin_followups.size() - 1, -1, -1):
+		var f: Dictionary = _b1_spin_followups[i]
+		f["time"] = float(f["time"]) - delta
+		if float(f["time"]) > 0.0:
+			_b1_spin_followups[i] = f
+			continue
+		_b1_spin_followups.remove_at(i)
+		_resolve_b1_spin_followup(f)
+	# CH1-05：砸地预警圈倒计时，到点结算
+	for i in range(_b1_slam_telegraphs.size() - 1, -1, -1):
+		var tg: Dictionary = _b1_slam_telegraphs[i]
+		tg["t"] = float(tg["t"]) - delta
+		if float(tg["t"]) > 0.0:
+			_b1_slam_telegraphs[i] = tg
+			continue
+		_b1_slam_telegraphs.remove_at(i)
+		_resolve_b1_slam(tg)
 	for sid in _b1.call("drain_summons"):
 		_spawn_enemy_summon(str(sid))
 	for slam in _b1.call("drain_slams"):
@@ -1320,9 +1380,24 @@ func _apply_b1_enrage(boss) -> void:
 	var mult: float = float(_b1.attack_mult())
 	boss.attack = int(round(float(_b1_base_attack) * mult))
 	boss.attack_cooldown = _b1_base_cooldown * float(_b1.attack_cooldown_mult())
+	_apply_b1_moves(boss)
 
 
-## 三阶段砸地（第二个月亮）：场地 AoE，玩家在判定半径内吃到伤害。
+## CH1-05：把控制器 phase_moves() 同步成 Boss 的实际选招池。
+func _apply_b1_moves(boss) -> void:
+	if _b1 == null or boss == null or not is_instance_valid(boss):
+		return
+	var want: Array = []
+	if _b1.has_method("phase_moves"):
+		for mv in _b1.call("phase_moves"):
+			want.append(str(mv))
+	if boss.move_pool == want:
+		return
+	boss.move_pool = want
+	boss.set("_move_cursor", 0)
+
+
+## CH1-05：三阶段砸地（第二个月亮）——先起预警圈，0.6 秒后结算。
 func _on_b1_slam(slam: Dictionary) -> void:
 	var boss = _b7h_boss_enemy()
 	if boss == null or _player == null or not is_instance_valid(_player):
@@ -1330,13 +1405,59 @@ func _on_b1_slam(slam: Dictionary) -> void:
 	var radius: float = float(slam.get("radius", 320.0))
 	var dmg: int = int(slam.get("damage", 180))
 	var pos: Vector2 = boss.global_position
+	var warn: float = maxf(0.1, float(slam.get("warn", 0.6)))
+	_b1_slam_telegraphs.append({"pos": pos, "radius": radius, "damage": dmg, "t": warn, "total": warn})
+	if is_instance_valid(boss):
+		boss.set("cast_lock", maxf(float(boss.get("cast_lock")), warn))
+	_scare_telegraph(pos, radius)
+	queue_redraw()
+
+
+func _resolve_b1_slam(tg: Dictionary) -> void:
+	var pos: Vector2 = tg.get("pos", Vector2.ZERO)
+	var radius: float = float(tg.get("radius", 320.0))
+	var dmg: int = int(tg.get("damage", 180))
 	_shake(0.22, 5.0)
 	_spawn_impact_fx(pos, radius, true)
+	if _player == null or not is_instance_valid(_player):
+		return
 	if bool(_player.has_method("is_dead")) and bool(_player.is_dead()):
 		return
 	if pos.distance_to(_player.global_position) <= radius:
 		var src: Dictionary = {"kind": "slam", "move_id": "b1_slam", "height_tag": HeightRules.TAG_LEGACY_ALL}
 		_player.take_damage(dmg, pos, src)
+
+
+## CH1-05：扫臂二段延迟命中（同一 move_id 0.5 秒内只计 1 格格挡）。
+func _resolve_b1_spin_followup(f: Dictionary) -> void:
+	var fe = f.get("enemy")
+	if fe == null or not is_instance_valid(fe) or bool(fe.dead) or not bool(fe.active):
+		return
+	if _player == null or not is_instance_valid(_player) or (_player.has_method("is_dead") and bool(_player.is_dead())):
+		return
+	var center: Vector2 = f.get("center", Vector2.ZERO)
+	var ppos: Vector2 = _player.global_position
+	if center.distance_to(ppos) > float(f.get("radius", 200.0)):
+		return
+	var hit2: Dictionary = apply_enemy_hit_to_player(fe, str(f.get("move_id", "b1_spin_swipe")), {"kind": "normal", "height_tag": HeightRules.TAG_LEGACY_ALL})
+	if bool(hit2.get("ok", false)):
+		_spawn_impact_fx(ppos + Vector2(0.0, -8.0 - _player_height()), fe.body_radius, true)
+		_shake(0.10, 2.8)
+
+
+## CH1-05：AI 主动选到 slam 时触发同一套预警圈结算。
+func _on_enemy_special_move(enemy, move_id: String) -> void:
+	if not _active or _finishing:
+		return
+	if move_id != "slam" or _b1 == null or enemy == null or not is_instance_valid(enemy):
+		return
+	_on_b1_slam({"radius": float(_b1.get("slam_radius")), "damage": int(_b1.get("slam_damage")), "warn": 0.6})
+
+
+## 砸地预警的听觉/文字提示（时间差留给 _resolve_b1_slam 结算）。
+func _scare_telegraph(pos: Vector2, _radius: float) -> void:
+	_spawn_float_text(pos + Vector2(0.0, -168.0), "砸地！", Color("#E05555"), 18, 0.6, true)
+	_sfx("sfx_battle_boss_phase_01", -6.0)
 
 
 ## 测试/外部读取 b7h 控制器状态。
@@ -1735,7 +1856,14 @@ func _on_enemy_attack_landed(enemy) -> void:
 		return
 	var pn: Node2D = _player as Node2D
 	var dist: float = pn.global_position.distance_to(enemy.global_position)
-	if dist > float(enemy.attack_range) + 32.0:
+	var move_now: String = str(enemy.get("current_move_id"))
+	var reach: float = float(enemy.attack_range) + 32.0
+	# CH1-05/06：扫臂范围更大；稻草大王横扫范围更大
+	if move_now == "spin_swipe":
+		reach = 200.0
+	elif str(enemy.get("behavior")) == "wide_sweep":
+		reach = float(enemy.attack_range) + 60.0
+	if dist > reach:
 		return  # 前摇期间玩家翻滚离开则落空
 	# 高度带过滤：2D 距离通过后、记仇/护盾之前判定；不命中直接返回，不消耗护盾、不扣血、不硬直
 	var profile: Dictionary = _resolve_enemy_profile(enemy)
@@ -1757,9 +1885,17 @@ func _on_enemy_attack_landed(enemy) -> void:
 		_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0 - _player_height()), enemy.body_radius, false)
 		_shake(0.08, 2.0)
 		return
-	var hit: Dictionary = apply_enemy_hit_to_player(enemy, _next_enemy_move_id(enemy), {"kind": "normal", "height_tag": tag})
+	var first_move_id: String = _next_enemy_move_id(enemy)
+	var hit: Dictionary = apply_enemy_hit_to_player(enemy, first_move_id, {"kind": "normal", "height_tag": tag})
 	if not bool(hit.get("ok", false)):
 		return
+	# CH1-05：扫臂二段——0.32 秒后同半径再判定一次，复用同一 move_id
+	if move_now == "spin_swipe":
+		_b1_spin_followups.append({"enemy": enemy, "time": 0.32, "radius": 200.0, "center": enemy.global_position, "move_id": first_move_id})
+	# CH1-05：千面假人「贴假脸」——命中后玩家左右方向反转 1.5 秒
+	if _boss_id == "b1" and move_now != "slam" and _player != null and _player.has_method("apply_face_swap"):
+		_player.call("apply_face_swap", 1.5)
+		_spawn_float_text(pn.global_position + Vector2(0.0, -56.0 - _player_height()), "贴脸 · 方向错乱", Color("#C9A0E8"), 13, 1.0, false)
 	# E1/E2：玩家受击打断客座前摇（打断返还次数/火粮）
 	_interrupt_guest_windups("受击")
 	var hurt_variants := ["sfx_battle_hurt_01", "sfx_battle_hurt_02", "sfx_battle_hurt_03"]
@@ -1852,6 +1988,20 @@ func _on_enemy_died(enemy) -> void:
 	_spawn_kill_fx(enemy.global_position, enemy.body_radius, enemy.is_boss)
 	_spawn_float_text(_float_spawn_pos(enemy), "击杀", Color("#E8C36A"), 15, 0.95, true)
 	_shake(0.18, 4.6 if enemy.is_boss else 2.6)
+	var was_boss: bool = bool(enemy.is_boss)
+	if was_boss:
+		# CH1-04：Boss 阵亡后清理仍在场的召唤物，战斗随 Boss 死亡直接进结算
+		for i in range(_enemies.size() - 1, -1, -1):
+			var other = _enemies[i]
+			if other == null or not is_instance_valid(other):
+				_enemies.remove_at(i)
+				continue
+			if other == enemy:
+				continue
+			if not bool(other.is_boss):
+				other.active = false
+				other.queue_free()
+				_enemies.remove_at(i)
 	_enemies.erase(enemy)
 	if enemy != null and is_instance_valid(enemy):
 		enemy.active = false
@@ -1905,6 +2055,13 @@ func _on_player_died() -> void:
 func _finish(victory: bool) -> void:
 	if _finishing:
 		return
+	# CH1-04：结算前清掉已阵亡/无效的残留引用，避免召唤物尸体卡住胜利判定
+	for i in range(_enemies.size() - 1, -1, -1):
+		var dead_ref = _enemies[i]
+		if dead_ref == null or not is_instance_valid(dead_ref) or bool(_node_get(dead_ref, "dead", false)):
+			_enemies.remove_at(i)
+	_b1_slam_telegraphs.clear()
+	_b1_spin_followups.clear()
 	# 鑫第四阶段收尾：第七次死亡后鑫停手，按收尾结算判胜，不走普通击杀封坛/掉落
 	var xin_settled: bool = _xin != null and bool(_xin.settled)
 	if xin_settled:
@@ -1999,6 +2156,8 @@ func _clear_battle() -> void:
 		fr.call("reset_battle")
 	_trial = null
 	_special_blades.clear()
+	_b1_slam_telegraphs.clear()
+	_b1_spin_followups.clear()
 	_special = null
 	_b7h = null
 	_b1 = null
@@ -2420,6 +2579,17 @@ func _draw_fx(ci: Node2D) -> void:
 		var bend: Vector2 = bpos + bdir * breach
 		ci.draw_line(bpos, bend, Color(0.62, 0.78, 0.95, 0.22 * bk), bw, true)
 		ci.draw_line(bpos, bend, Color(0.86, 0.94, 1.0, 0.5 * bk), 2.0, true)
+	# 7) CH1-05：Boss 砸地预警圈（红圈收缩 + 内圈填充，到点前可跑出圈）
+	for tg in _b1_slam_telegraphs:
+		var tpos: Vector2 = tg.get("pos", Vector2.ZERO)
+		var trad: float = float(tg.get("radius", 320.0))
+		var tt: float = float(tg.get("t", 0.0))
+		var ttot: float = maxf(0.05, float(tg.get("total", 0.6)))
+		var prog: float = clampf(1.0 - tt / ttot, 0.0, 1.0)
+		var tg_pulse: float = 0.75 + 0.25 * sin(t * 18.0)
+		HeroPainter.ellipse(ci, tpos, trad, trad * 0.58, Color(0.86, 0.22, 0.20, 0.10 + 0.12 * prog), 32)
+		HeroPainter.ellipse_line(ci, tpos, trad * (1.0 - prog * 0.15), trad * 0.58 * (1.0 - prog * 0.15), Color(0.95, 0.32, 0.26, 0.55 * tg_pulse), 3.0, 28)
+		HeroPainter.ellipse(ci, tpos, trad * prog, trad * 0.58 * prog, Color(0.95, 0.40, 0.30, 0.22), 24)
 	# 7) 阶段切换闪光（酒红薄幕）
 	if _phase_flash > 0.0:
 		ci.draw_rect(Rect2(0.0, 0.0, 1600.0, 900.0), Color(0.55, 0.16, 0.16, 0.16 * _phase_flash))

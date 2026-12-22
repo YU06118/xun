@@ -152,6 +152,7 @@ var _block_stop_timer: float = 0.0       # 停止格挡累计时长
 var _block_decay_accum: float = 0.0      # 衰减间隔累计
 var _guard_break_fx_timer: float = 0.0   # 喘气碎裂表现时长
 var _land_dust_timer: float = 0.0        # 落地尘土表现时长（成图 2.18）
+var face_swap_timer: float = 0.0         # CH1-05：千面假人「贴假脸」后方向反转剩余秒数
 # —— 祟醒失控（M3b）——
 var _frenzy: bool = false
 var _frenzy_origin: Vector2 = Vector2.ZERO
@@ -250,6 +251,9 @@ func _physics_process(delta: float) -> void:
 			try_attack()
 		if Input.is_action_just_pressed("jump"):
 			try_jump()
+		if face_swap_timer > 0.0:
+			# CH1-05：被贴假脸后左右方向反转（1.5 秒）
+			input_dir.x = -input_dir.x
 		# 格挡：按住 block 进入姿态；松开收招（仅地面可格挡）
 		_update_block_state(Input.is_action_pressed("block"))
 		if _dodge_cooldown <= 0.0 and _dodge_timer <= 0.0 and Input.is_action_just_pressed("dodge"):
@@ -346,6 +350,8 @@ func _tick_timers(delta: float) -> void:
 		_guard_break_fx_timer = maxf(0.0, _guard_break_fx_timer - delta)
 	if _land_dust_timer > 0.0:
 		_land_dust_timer = maxf(0.0, _land_dust_timer - delta)
+	if face_swap_timer > 0.0:
+		face_swap_timer = maxf(0.0, face_swap_timer - delta)
 	if guard_break_timer > 0.0:
 		guard_break_timer = maxf(0.0, guard_break_timer - delta)
 		if guard_break_timer <= 0.0:
@@ -935,6 +941,12 @@ func can_use_quick_slot() -> bool:
 
 ## 下发霸体：duration 秒；damage_taken 为受伤系数（减伤 30% → 0.70，减伤 80% → 0.20）。
 ## 多来源叠加时取受伤系数最小值（即减伤最高者），不叠乘。
+## CH1-05：千面假人「贴假脸」标记——duration 秒内左右移动输入反转。
+func apply_face_swap(duration: float = 1.5) -> void:
+	face_swap_timer = maxf(face_swap_timer, duration)
+	queue_redraw()
+
+
 func apply_super_armor(duration: float, damage_taken: float) -> void:
 	if duration <= 0.0:
 		return

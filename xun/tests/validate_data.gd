@@ -472,18 +472,21 @@ func _init() -> void:
 	_check(sk_cols_ok, "skills 每行 15 列且 air_cast 为空/0/1")
 
 	var mo_header := _read_header(DATA + "numbers/monsters.csv")
-	_check(mo_header.ends_with(",height_mode,body_height"), "monsters.csv 末尾追加 height_mode, body_height")
+	_check(mo_header.ends_with(",height_mode,body_height,behavior"), "monsters.csv 末尾追加 height_mode, body_height, behavior")
 	var mo_rows2 := _read_csv(DATA + "numbers/monsters.csv")
 	var mo_cols_ok := true
 	for r in mo_rows2:
-		if r.size() != 15:
+		if r.size() != 16:
 			mo_cols_ok = false
 			break
 		var hmode := String(r[13]).strip_edges()
 		if hmode != "" and not ["ground", "flyer", "boss_jumper"].has(hmode):
 			mo_cols_ok = false
 			break
-	_check(mo_cols_ok, "monsters 每行 15 列且 height_mode 合法")
+		if not ["basic", "reuse_basic", "charge", "wide_sweep"].has(String(r[15]).strip_edges()):
+			mo_cols_ok = false
+			break
+	_check(mo_cols_ok, "monsters 每行 16 列且 height_mode/behavior 合法")
 
 	print("RESULT pass=%d fail=%d" % [_pass, _fail])
 	quit(1 if _fail > 0 else 0)

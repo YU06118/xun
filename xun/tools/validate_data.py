@@ -63,7 +63,7 @@ CONTRACT = {
         "break_success", "break_mats"], 7),
     "monsters.csv": (NUM_DIR, ["id", "name", "region", "elite", "hp", "atk", "def",
         "exp", "loot_id", "wine_tag", "burnable", "performable", "desc",
-        "height_mode", "body_height"], 41),
+        "height_mode", "body_height", "behavior"], 41),
     "bosses.csv": (NUM_DIR, ["id", "name", "chapter", "region", "seat", "phase1_hp",
         "phase2_hp", "phase3_hp", "atk", "def", "exp", "loot_id", "wine_tag",
         "rule_id", "desc"], 12),
@@ -164,6 +164,9 @@ TRUTH_DIST = {
 
 PUNCT = "，。“”、；：！？·（）()「」『』《》—…- 　"
 
+# CH1-06：monsters.csv behavior 列合法取值
+MONSTER_BEHAVIORS = {"basic", "reuse_basic", "charge", "wide_sweep"}
+
 
 def strip_punct(s):
     return "".join(c for c in s if c not in PUNCT)
@@ -218,6 +221,10 @@ def main():
             v = r[mh.index(flag)]
             if v not in ("0", "1"):
                 fail(f"monsters {r[0]} {flag} 应为 0/1，实际 {v}")
+        # CH1-06：攻击行为分派（basic / reuse_basic / charge / wide_sweep）
+        behavior = r[mh.index("behavior")].strip() if mh.index("behavior") < len(r) else ""
+        if behavior not in MONSTER_BEHAVIORS:
+            fail(f"monsters {r[0]} behavior 非法: {behavior}")
     for region in map(str, range(1, 9)):
         if region_count.get(region, 0) != 5:
             fail(f"monsters 第 {region} 区应为 5 行，实际 {region_count.get(region, 0)}")

@@ -12,6 +12,8 @@ const TEX_SLOT := ATLAS_UI + "hud_slot.png"
 const TEX_SLOT_SELECTED := ATLAS_UI + "hud_slot_selected.png"
 const TEX_BAR_FRAME := ATLAS_UI + "hud_bar_frame.png"
 const TEX_BAR_FILL := ATLAS_UI + "hud_bar_fill.png"
+## P1 成图 2.2：主角平静头像（64×64）
+const PORTRAIT_IDLE := ATLAS_UI + "hero_portrait_calm.png"
 
 static var _tex_cache: Dictionary = {}
 

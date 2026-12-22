@@ -491,7 +491,7 @@
       "flip": "none"
     },
     "boss.b1.attack": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p1.png",
       "frame_size": [
         128,
         160
@@ -517,10 +517,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：招式攻击"
+      "note": "P1 成图 2.6：千面假人阶段一「显形」"
     },
     "boss.b1.idle": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p1.png",
       "frame_size": [
         128,
         160
@@ -558,10 +558,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：待机呼吸循环"
+      "note": "P1 成图 2.6：千面假人阶段一「显形」"
     },
     "boss.b1.phase2.attack": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p2.png",
       "frame_size": [
         128,
         160
@@ -587,10 +587,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：阶段2复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+      "note": "P1 成图 2.7：千面假人阶段二「定则」（人脸堆主体）"
     },
     "boss.b1.phase2.idle": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p2.png",
       "frame_size": [
         128,
         160
@@ -628,10 +628,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：阶段2复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+      "note": "P1 成图 2.7：千面假人阶段二「定则」（人脸堆主体）"
     },
     "boss.b1.phase2.walk": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p2.png",
       "frame_size": [
         128,
         160
@@ -669,10 +669,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：阶段2复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+      "note": "P1 成图 2.7：千面假人阶段二「定则」（人脸堆主体）"
     },
     "boss.b1.phase2.windup": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p2.png",
       "frame_size": [
         128,
         160
@@ -698,10 +698,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：阶段2复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+      "note": "P1 成图 2.7：千面假人阶段二「定则」（人脸堆主体）"
     },
     "boss.b1.phase3.attack": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p3.png",
       "frame_size": [
         128,
         160
@@ -727,10 +727,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：阶段3复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+      "note": "P1 成图 2.8：千面假人阶段三「封坛」（巨面）"
     },
     "boss.b1.phase3.idle": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p3.png",
       "frame_size": [
         128,
         160
@@ -768,10 +768,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：阶段3复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+      "note": "P1 成图 2.8：千面假人阶段三「封坛」（巨面）"
     },
     "boss.b1.phase3.walk": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p3.png",
       "frame_size": [
         128,
         160
@@ -809,10 +809,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：阶段3复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+      "note": "P1 成图 2.8：千面假人阶段三「封坛」（巨面）"
     },
     "boss.b1.phase3.windup": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p3.png",
       "frame_size": [
         128,
         160
@@ -838,10 +838,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：阶段3复用帧；绘制侧叠阶段气场/裂纹特效（方案 §3.1 不整体缩放）"
+      "note": "P1 成图 2.8：千面假人阶段三「封坛」（巨面）"
     },
     "boss.b1.walk": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p1.png",
       "frame_size": [
         128,
         160
@@ -879,10 +879,10 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：移动循环"
+      "note": "P1 成图 2.6：千面假人阶段一「显形」"
     },
     "boss.b1.windup": {
-      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p1.png",
       "frame_size": [
         128,
         160
@@ -908,7 +908,7 @@
         160
       ],
       "flip": "none",
-      "note": "P1 占位：招式前摇蓄力"
+      "note": "P1 成图 2.6：千面假人阶段一「显形」"
     },
     "enemy.m1_1.attack": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
@@ -937,7 +937,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：前摇 + 攻击"
+      "note": "P1 成图 2.4：田埂假人（单姿派生帧）"
     },
     "enemy.m1_1.hit": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
@@ -960,7 +960,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：受击硬直"
+      "note": "P1 成图 2.4：田埂假人（单姿派生帧）"
     },
     "enemy.m1_1.idle": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
@@ -1001,7 +1001,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：待机呼吸循环"
+      "note": "P1 成图 2.4：田埂假人（单姿派生帧）"
     },
     "enemy.m1_1.walk": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
@@ -1042,7 +1042,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：移动循环"
+      "note": "P1 成图 2.4：田埂假人（单姿派生帧）"
     },
     "enemy.m1_2.attack": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
@@ -1071,7 +1071,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：前摇 + 攻击"
+      "note": "P1 成图 2.4：糟池藕鬼（单姿派生帧）"
     },
     "enemy.m1_2.hit": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
@@ -1094,7 +1094,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：受击硬直"
+      "note": "P1 成图 2.4：糟池藕鬼（单姿派生帧）"
     },
     "enemy.m1_2.idle": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
@@ -1135,7 +1135,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：待机呼吸循环"
+      "note": "P1 成图 2.4：糟池藕鬼（单姿派生帧）"
     },
     "enemy.m1_2.walk": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
@@ -1176,7 +1176,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：移动循环"
+      "note": "P1 成图 2.4：糟池藕鬼（单姿派生帧）"
     },
     "enemy.m1_3.attack": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
@@ -1205,7 +1205,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：前摇 + 攻击"
+      "note": "P1 成图 2.4：借皮客（单姿派生帧）"
     },
     "enemy.m1_3.hit": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
@@ -1228,7 +1228,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：受击硬直"
+      "note": "P1 成图 2.4：借皮客（单姿派生帧）"
     },
     "enemy.m1_3.idle": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
@@ -1269,7 +1269,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：待机呼吸循环"
+      "note": "P1 成图 2.4：借皮客（单姿派生帧）"
     },
     "enemy.m1_3.walk": {
       "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
@@ -1310,7 +1310,7 @@
         96
       ],
       "flip": "none",
-      "note": "P1 占位：移动循环"
+      "note": "P1 成图 2.4：借皮客（单姿派生帧）"
     },
     "hero.attack.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -1351,7 +1351,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.attack.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1392,7 +1392,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.attack.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1433,7 +1433,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.attack.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -1474,7 +1474,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.block.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -1503,7 +1503,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.block.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1532,7 +1532,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.block.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1561,7 +1561,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.block.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -1590,7 +1590,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.dodge.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -1631,7 +1631,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.dodge.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1672,7 +1672,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.dodge.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1713,7 +1713,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.dodge.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -1754,7 +1754,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.hit.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -1783,7 +1783,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.hit.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1812,7 +1812,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.hit.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1841,7 +1841,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.hit.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -1870,7 +1870,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.idle.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -1911,7 +1911,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.idle.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1952,7 +1952,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.idle.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1993,7 +1993,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.idle.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -2034,7 +2034,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.jump.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -2069,7 +2069,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.jump.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -2104,7 +2104,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.jump.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -2139,7 +2139,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.jump.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -2174,7 +2174,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.run.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -2227,7 +2227,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.run.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -2280,7 +2280,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.run.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -2333,7 +2333,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.run.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -2386,7 +2386,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.walk.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -2439,7 +2439,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.walk.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -2492,7 +2492,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.walk.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -2545,7 +2545,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.walk.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -2598,7 +2598,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hud.bar_fill": {
       "atlas": "res://assets/art/hd_pixel/ui/hud_bar_fill.png",
@@ -3233,15 +3233,21 @@
           0,
           96,
           96
+        ],
+        [
+          384,
+          0,
+          96,
+          96
         ]
       ],
-      "fps": 10,
+      "fps": 12,
       "loop": false,
       "anchor": [
         48,
         48
       ],
-      "note": "普攻挥砍；三档方向共用，按朝向水平翻转",
+      "note": "普攻挥砍 5 帧（成图 2.11）；三档方向共用，按朝向水平翻转",
       "flip": "none"
     },
     "vfx.wine_jar_break": {
@@ -3756,6 +3762,344 @@
       ],
       "flip": "none",
       "note": "P1 占位：老井整张像素图"
+    },
+    "enemy.m1_4.idle": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_4_crier.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          96
+        ],
+        [
+          64,
+          0,
+          64,
+          96
+        ],
+        [
+          128,
+          0,
+          64,
+          96
+        ],
+        [
+          192,
+          0,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：哭丧傀（单姿派生帧）"
+    },
+    "enemy.m1_4.walk": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_4_crier.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          96
+        ],
+        [
+          64,
+          96,
+          64,
+          96
+        ],
+        [
+          128,
+          96,
+          64,
+          96
+        ],
+        [
+          192,
+          96,
+          64,
+          96
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：哭丧傀（单姿派生帧）"
+    },
+    "enemy.m1_4.attack": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_4_crier.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          192,
+          64,
+          96
+        ],
+        [
+          64,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：哭丧傀（单姿派生帧）"
+    },
+    "enemy.m1_4.hit": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_4_crier.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：哭丧傀（单姿派生帧）"
+    },
+    "elite.m1_5.idle": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_5_straw_king.png",
+      "frame_size": [
+        160,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          160,
+          160
+        ],
+        [
+          160,
+          0,
+          160,
+          160
+        ],
+        [
+          0,
+          160,
+          160,
+          160
+        ],
+        [
+          160,
+          160,
+          160,
+          160
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        80,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.5：精英怪 稻草大王（单姿派生帧）"
+    },
+    "elite.m1_5.walk": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_5_straw_king.png",
+      "frame_size": [
+        160,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          320,
+          160,
+          160
+        ],
+        [
+          160,
+          320,
+          160,
+          160
+        ],
+        [
+          0,
+          480,
+          160,
+          160
+        ],
+        [
+          160,
+          480,
+          160,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        80,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.5：精英怪 稻草大王（单姿派生帧）"
+    },
+    "elite.m1_5.windup": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_5_straw_king.png",
+      "frame_size": [
+        160,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          640,
+          160,
+          160
+        ],
+        [
+          160,
+          640,
+          160,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        80,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.5：精英怪 稻草大王（单姿派生帧）"
+    },
+    "elite.m1_5.attack": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_5_straw_king.png",
+      "frame_size": [
+        160,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          800,
+          160,
+          160
+        ],
+        [
+          160,
+          800,
+          160,
+          160
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        80,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.5：精英怪 稻草大王（单姿派生帧）"
+    },
+    "elite.m1_5.hit": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_5_straw_king.png",
+      "frame_size": [
+        160,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          960,
+          160,
+          160
+        ]
+      ],
+      "fps": 6,
+      "loop": false,
+      "anchor": [
+        80,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.5：精英怪 稻草大王（单姿派生帧）"
+    },
+    "vfx.landing_dust": {
+      "atlas": "res://assets/art/hd_pixel/vfx/landing_dust.png",
+      "frame_size": [
+        48,
+        48
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          48,
+          48
+        ],
+        [
+          48,
+          0,
+          48,
+          48
+        ],
+        [
+          96,
+          0,
+          48,
+          48
+        ],
+        [
+          144,
+          0,
+          48,
+          48
+        ]
+      ],
+      "fps": 12,
+      "loop": false,
+      "anchor": [
+        24,
+        24
+      ],
+      "flip": "none",
+      "note": "跳跃落地尘土 4 帧（成图 2.18）"
     }
   }
 }

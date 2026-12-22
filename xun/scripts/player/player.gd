@@ -22,6 +22,7 @@ signal attack_requested(origin: Vector2, direction: Vector2, damage: int, reach:
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
 const HdPixel = preload("res://scripts/systems/hd_pixel.gd")
 const HdHeroPainter = preload("res://scripts/player/hd_hero_painter.gd")
+const HdBattleScene = preload("res://scripts/battle/hd_pixel_battle_scene.gd")
 
 # —— 手感数值（契约 4.1 / 计划书 7.3）——
 const DODGE_DURATION := 0.22
@@ -150,6 +151,7 @@ var _block_gain_windows: Dictionary = {}  # 招式 move_id -> 同招多段去重
 var _block_stop_timer: float = 0.0       # 停止格挡累计时长
 var _block_decay_accum: float = 0.0      # 衰减间隔累计
 var _guard_break_fx_timer: float = 0.0   # 喘气碎裂表现时长
+var _land_dust_timer: float = 0.0        # 落地尘土表现时长（成图 2.18）
 # —— 祟醒失控（M3b）——
 var _frenzy: bool = false
 var _frenzy_origin: Vector2 = Vector2.ZERO
@@ -342,6 +344,8 @@ func _tick_timers(delta: float) -> void:
 				_block_gain_windows[key] = remain
 	if _guard_break_fx_timer > 0.0:
 		_guard_break_fx_timer = maxf(0.0, _guard_break_fx_timer - delta)
+	if _land_dust_timer > 0.0:
+		_land_dust_timer = maxf(0.0, _land_dust_timer - delta)
 	if guard_break_timer > 0.0:
 		guard_break_timer = maxf(0.0, guard_break_timer - delta)
 		if guard_break_timer <= 0.0:
@@ -530,6 +534,7 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	_block_stop_timer = 0.0
 	_block_decay_accum = 0.0
 	_guard_break_fx_timer = 0.0
+	_land_dust_timer = 0.0
 	super_armor_timer = 0.0
 	_armor_dr_taken = 1.0
 	last_attack_variant = ""
@@ -786,6 +791,7 @@ func _integrate_vertical(delta: float) -> void:
 ## 落地：重置跳跃次数与空中翻滚次数（落地 / 抓边 / 站上平台共用此入口）。
 ## ground_h 为落地支撑面高度；无参调用等价 0 层，兼容旧测试。
 func _land(ground_h: float = 0.0) -> void:
+	var was_airborne: bool = is_airborne
 	z_height = ground_h
 	vz = 0.0
 	is_airborne = false
@@ -794,6 +800,8 @@ func _land(ground_h: float = 0.0) -> void:
 	_air_dodge_used = false
 	_air_dodge_timer = 0.0
 	_current_platform_id = ""
+	if was_airborne:
+		_land_dust_timer = 0.36
 
 
 ## 外部钩子：抓边 / 站上平台 / 落地平台时调用，重置空中翻滚与跳跃计数。
@@ -1393,7 +1401,12 @@ func _draw() -> void:
 		var gh: float = float(t.get("h", 0.0))
 		var ghost_pos: Vector2 = to_local(t["pos"] as Vector2) - Vector2(0.0, gh)
 		var tf4: int = int(t.get("facing", facing4))
-		if _sprite_loaded and tf4 < _hero_tex.size() and _hero_tex[tf4] != null:
+		if HdPixel.is_enabled() and HdBattleScene.is_active():
+			# P1 成图 2.15：翻滚残影 64×96 ×3 帧，逐级降透明
+			var tf: int = clampi(int(roundf((1.0 - life) * 2.0)), 0, 2)
+			HdBattleScene.draw_anim(self, "vfx.dodge_afterimage", ghost_pos + Vector2(0.0, -40.0), tf,
+				Vector2.ONE, false, clampf(0.25 + life * 0.75, 0.0, 1.0))
+		elif _sprite_loaded and tf4 < _hero_tex.size() and _hero_tex[tf4] != null:
 			var ca: Color = Color(0.72, 0.86, 0.92, 0.44 * life * life)
 			_draw_sprite(_hero_tex[tf4], _hero_cells[tf4], 0, ghost_pos + Vector2(0.0, 14.0), ca, 0.0)
 		else:
@@ -1485,6 +1498,12 @@ func _draw() -> void:
 	# 5.6) v1.14 破防喘气：酒气环碎裂表现（断环弧段 + 裂纹），随喘气时长淡出
 	if guard_break_timer > 0.0 and not _dead:
 		var brk_k: float = clampf(_guard_break_fx_timer / GUARD_BREAK_DURATION, 0.0, 1.0)
+		var brk_elapsed: float = GUARD_BREAK_DURATION - _guard_break_fx_timer
+		if HdPixel.is_enabled() and HdBattleScene.is_active() and brk_elapsed < 0.6:
+			# P1 成图 2.14：格挡破防 64×96 ×5 帧，破防瞬间 0.6 秒内播完
+			var gb_f: int = clampi(int(brk_elapsed / 0.6 * 5.0), 0, 4)
+			HdBattleScene.draw_anim(self, "vfx.guard_break", Vector2(0.0, -36.0), gb_f, Vector2.ONE, false,
+				clampf(1.0 - brk_elapsed / 0.6, 0.2, 1.0))
 		var brk_a: float = 0.55 * brk_k
 		var brk_center := Vector2(0.0, -28.0)
 		# 四段断环（留出缺口表现碎裂）
@@ -1506,6 +1525,12 @@ func _draw() -> void:
 		var breath: float = 0.5 + 0.5 * sin(_anim_time * 10.0)
 		HeroPainter.ellipse(self, brk_center + Vector2(0.0, -6.0), 7.0 + breath * 1.5, 9.0,
 			Color(0.72, 0.66, 0.62, 0.10 * brk_k), 16)
+
+	# 5.7) P1 成图 2.18：跳跃落地尘土（HD 下用 48×48 ×4 帧图集，落地点脚底）
+	if _land_dust_timer > 0.0 and not _dead and HdPixel.is_enabled() and HdBattleScene.is_active():
+		var ld_elapsed: float = 0.36 - _land_dust_timer
+		HdBattleScene.draw_landing_dust(self, Vector2(0.0, -support_height + 10.0), clampf(ld_elapsed / 0.36, 0.0, 1.0),
+			clampf(1.0 - ld_elapsed / 0.36 * 0.35, 0.0, 1.0))
 
 	# 6) 翻滚时脚下小尘圈 + 速度线
 	if _dodge_timer > 0.0:

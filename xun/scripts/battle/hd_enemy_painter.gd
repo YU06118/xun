@@ -17,6 +17,8 @@ const KEY_FALLBACK := {
 	"scarecrow": "m1_1",
 	"lotus": "m1_2",
 	"skinchanger": "m1_3",
+	"crier": "m1_4",
+	"straw_king": "m1_5",
 }
 
 
@@ -63,7 +65,11 @@ static func _anim_id(enemy_id: String, key: String, is_boss: bool, phase: int, a
 	if eid == "":
 		return ""
 	var id := "enemy.%s.%s" % [eid, act]
-	return id if _anims.has(id) else ""
+	if _anims.has(id):
+		return id
+	# 精英怪（如 m1_5 稻草大王）用 elite.* 前缀，尺寸档位 160×160，不占用 enemy.* 的 64×96 校验口径
+	var elite_id := "elite.%s.%s" % [eid, act]
+	return elite_id if _anims.has(elite_id) else ""
 
 
 ## 绘制入口；返回 true 表示已出图绘制，false 表示回退旧绘制。

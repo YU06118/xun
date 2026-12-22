@@ -39,7 +39,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.attack.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -80,7 +80,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.attack.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -121,7 +121,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.attack.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -162,7 +162,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.block.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -191,7 +191,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.block.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -220,7 +220,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.block.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -249,7 +249,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.block.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -278,7 +278,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.dodge.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -319,7 +319,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.dodge.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -360,7 +360,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.dodge.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -401,7 +401,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.dodge.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -442,7 +442,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.hit.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -471,7 +471,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.hit.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -500,7 +500,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.hit.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -529,7 +529,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.hit.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -558,7 +558,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.idle.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -599,7 +599,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.idle.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -640,7 +640,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.idle.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -681,7 +681,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.idle.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -722,7 +722,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.jump.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -757,7 +757,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.jump.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -792,7 +792,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.jump.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -827,7 +827,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.jump.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -862,7 +862,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.run.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -915,7 +915,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.run.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -968,7 +968,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.run.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1021,7 +1021,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.run.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -1074,7 +1074,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.walk.down": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
@@ -1127,7 +1127,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.walk.left": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1180,7 +1180,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.walk.right": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
@@ -1233,7 +1233,7 @@
         88
       ],
       "flip": "horizontal",
-      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     },
     "hero.walk.up": {
       "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
@@ -1286,7 +1286,7 @@
         88
       ],
       "flip": "none",
-      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
     }
   }
 }

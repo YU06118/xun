@@ -970,6 +970,20 @@ func _build_status_panel() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	v.add_child(top)
+	# P1 成图 2.2：主角平静头像（仅 HD 像素画风且贴图存在时显示；无头像槽位时不占位）
+	if HdPixelHud.is_hd():
+		var portrait_tex := HdPixelHud.texture(HdPixelHud.PORTRAIT_IDLE)
+		if portrait_tex != null:
+			var portrait := TextureRect.new()
+			portrait.name = "HeroPortrait"
+			portrait.texture = portrait_tex
+			portrait.custom_minimum_size = Vector2(56, 56)
+			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			top.add_child(portrait)
 	# 等级徽章（金底墨字）
 	var lv_chip := PanelContainer.new()
 	lv_chip.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.72, 0.58, 0.36, 0.92), Color(UiTheme.GOLD_BRIGHT, 0.9), 1, 4, 10, 1))
@@ -985,6 +999,7 @@ func _build_status_panel() -> void:
 	_name_label = UiTheme.make_title_label("—", 28, UiTheme.MOON)
 	_name_label.add_theme_constant_override("outline_size", 3)
 	_name_label.add_theme_color_override("font_outline_color", Color(UiTheme.INK, 0.75))
+	_name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_name_label)
 	var sp0 := Control.new()
 	sp0.size_flags_horizontal = Control.SIZE_EXPAND_FILL

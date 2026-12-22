@@ -8,6 +8,8 @@ extends CanvasLayer
 signal finished
 
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
+## P1 成图 2.9：荒废古村大世界全景（加载页暗化背景，1920×1080）
+const BG_KEYART := "res://assets/art/keyart/loading_village.png"
 
 ## 小贴士池（骚话口径，与葫芦里的声音一致）；随机取一句。
 const TIPS: Array[String] = [
@@ -72,6 +74,23 @@ func _ensure_built() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(bg)
 
+	# 成图背景存在时铺底并压暗，保证标题/贴士可读；贴图缺失则保持纯墨底
+	if ResourceLoader.exists(BG_KEYART):
+		var bg_tex := load(BG_KEYART) as Texture2D
+		if bg_tex != null:
+			var bg_img := TextureRect.new()
+			bg_img.texture = bg_tex
+			bg_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			bg_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			bg_img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			bg_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_root.add_child(bg_img)
+			var shade := ColorRect.new()
+			shade.color = Color(0.018, 0.022, 0.028, 0.58)
+			shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_root.add_child(shade)
+
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(center)
@@ -79,6 +98,7 @@ func _ensure_built() -> void:
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 22)
+	v.custom_minimum_size = Vector2(760, 0)
 	center.add_child(v)
 
 	var title := UiTheme.make_title_label("醺", 64, UiTheme.GOLD_BRIGHT)

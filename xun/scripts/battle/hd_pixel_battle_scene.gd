@@ -6,6 +6,10 @@ extends RefCounted
 const HdPixel := preload("res://scripts/systems/hd_pixel.gd")
 
 const ANIM_PATH := "res://data/art/pixel_animations.json"
+## 成图 2.10：第一章祠堂·酒糟池战斗场（1600×900 逻辑场，PNG 高度补到 928 以满足 32 倍数校验）
+const BATTLE_AREA01_BG := "res://assets/art/hd_pixel/battle/battle_area01_bg.png"
+## 成图 2.18：跳跃落地尘土
+const VFX_LANDING_DUST := "vfx.landing_dust"
 
 static var _anim_cache: Dictionary = {}
 static var _tex_cache: Dictionary = {}
@@ -89,6 +93,13 @@ static func draw_static(ci: CanvasItem, area_id: String, bg: Color, ground: Colo
 	if not is_active():
 		return
 
+	# P1 成图 2.10：整张战斗场背景（只画前 1600×900，底部 28px 为 32 倍数补齐区）
+	var bg_tex := _tex_for(BATTLE_AREA01_BG)
+	if bg_tex != null:
+		ci.draw_texture_rect_region(bg_tex, Rect2(0.0, 0.0, 1600.0, 900.0), Rect2(0.0, 0.0, 1600.0, 900.0))
+		return
+
+	# 以下为成图缺失时的程序化回退（P1 占位版）
 	# 夜空（平涂色带，不平滑渐变）
 	ci.draw_rect(Rect2(0.0, 0.0, 1600.0, 250.0), Color("#141414"))
 	ci.draw_rect(Rect2(0.0, 250.0, 1600.0, 70.0), Color("#213B40"))
@@ -170,3 +181,11 @@ static func draw_leaf(ci: CanvasItem, pos: Vector2, frame_index: int, rot: float
 	ci.draw_set_transform(pos, rot, Vector2.ONE)
 	draw_anim(ci, "vfx.leaf", Vector2.ZERO, frame_index, Vector2.ONE, false, alpha)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## 跳跃落地尘土（成图 2.18）：progress 0→1 取 4 帧，anchor [24,24] 对齐落地点。
+static func draw_landing_dust(ci: CanvasItem, pos: Vector2, progress: float, alpha: float = 1.0) -> void:
+	if not is_active():
+		return
+	var fi := _frame_for_progress(VFX_LANDING_DUST, progress)
+	draw_anim(ci, VFX_LANDING_DUST, pos, fi, Vector2.ONE, false, alpha)

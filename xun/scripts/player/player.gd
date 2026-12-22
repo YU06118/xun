@@ -21,6 +21,7 @@ signal attack_requested(origin: Vector2, direction: Vector2, damage: int, reach:
 
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
 const HdPixel = preload("res://scripts/systems/hd_pixel.gd")
+const HdHeroPainter = preload("res://scripts/player/hd_hero_painter.gd")
 
 # —— 手感数值（契约 4.1 / 计划书 7.3）——
 const DODGE_DURATION := 0.22
@@ -1413,7 +1414,10 @@ func _draw() -> void:
 	# v1.14 破防喘气：半跪姿态不再下移脚点（原 foot.y += 14.0 会把整个人往地底下压，只露半截身子）
 	if guard_break_timer > 0.0:
 		pass
-	if _sprite_loaded and _hero_tex[facing4] != null:
+	# HD 像素分支（P1）：开关开启且资产齐备时画像素帧；关闭时沿用下面旧精灵/HeroPainter 表现
+	if HdPixel.is_enabled() and HdHeroPainter.has_assets():
+		HdHeroPainter.draw_body(self, Vector2(0.0, -vis_z))
+	elif _sprite_loaded and _hero_tex[facing4] != null:
 		var tex: Texture2D = _hero_tex[facing4]
 		var cells: Dictionary = _hero_cells[facing4]
 		var frame: int = 0

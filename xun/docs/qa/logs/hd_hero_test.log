@@ -1,0 +1,414 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS GameState 自动加载存在
+PASS 清单可读
+PASS 清单顶层字段齐全
+PASS HdHeroPainter 识别到主角资产
+PASS 动画键存在 hero.idle.down
+PASS 动画键存在 hero.idle.up
+PASS 动画键存在 hero.idle.left
+PASS 动画键存在 hero.idle.right
+PASS 动画键存在 hero.walk.down
+PASS 动画键存在 hero.walk.up
+PASS 动画键存在 hero.walk.left
+PASS 动画键存在 hero.walk.right
+PASS 动画键存在 hero.run.down
+PASS 动画键存在 hero.run.up
+PASS 动画键存在 hero.run.left
+PASS 动画键存在 hero.run.right
+PASS 动画键存在 hero.jump.down
+PASS 动画键存在 hero.jump.up
+PASS 动画键存在 hero.jump.left
+PASS 动画键存在 hero.jump.right
+PASS 动画键存在 hero.dodge.down
+PASS 动画键存在 hero.dodge.up
+PASS 动画键存在 hero.dodge.left
+PASS 动画键存在 hero.dodge.right
+PASS 动画键存在 hero.block.down
+PASS 动画键存在 hero.block.up
+PASS 动画键存在 hero.block.left
+PASS 动画键存在 hero.block.right
+PASS 动画键存在 hero.hit.down
+PASS 动画键存在 hero.hit.up
+PASS 动画键存在 hero.hit.left
+PASS 动画键存在 hero.hit.right
+PASS 动画键存在 hero.attack.down
+PASS 动画键存在 hero.attack.up
+PASS 动画键存在 hero.attack.left
+PASS 动画键存在 hero.attack.right
+PASS hero.idle.down 图集文件存在
+PASS hero.idle.down 图集宽高为 32 整数倍
+PASS hero.idle.down 帧尺寸与 frame_size 一致
+PASS hero.idle.down 帧落在图集内
+PASS hero.idle.down 帧尺寸与 frame_size 一致
+PASS hero.idle.down 帧落在图集内
+PASS hero.idle.down 帧尺寸与 frame_size 一致
+PASS hero.idle.down 帧落在图集内
+PASS hero.idle.down 帧尺寸与 frame_size 一致
+PASS hero.idle.down 帧落在图集内
+PASS hero.idle.down 锚点脚底居中 [32,88]
+PASS hero.walk.down 图集文件存在
+PASS hero.walk.down 图集宽高为 32 整数倍
+PASS hero.walk.down 帧尺寸与 frame_size 一致
+PASS hero.walk.down 帧落在图集内
+PASS hero.walk.down 帧尺寸与 frame_size 一致
+PASS hero.walk.down 帧落在图集内
+PASS hero.walk.down 帧尺寸与 frame_size 一致
+PASS hero.walk.down 帧落在图集内
+PASS hero.walk.down 帧尺寸与 frame_size 一致
+PASS hero.walk.down 帧落在图集内
+PASS hero.walk.down 帧尺寸与 frame_size 一致
+PASS hero.walk.down 帧落在图集内
+PASS hero.walk.down 帧尺寸与 frame_size 一致
+PASS hero.walk.down 帧落在图集内
+PASS hero.walk.down 锚点脚底居中 [32,88]
+PASS hero.run.down 图集文件存在
+PASS hero.run.down 图集宽高为 32 整数倍
+PASS hero.run.down 帧尺寸与 frame_size 一致
+PASS hero.run.down 帧落在图集内
+PASS hero.run.down 帧尺寸与 frame_size 一致
+PASS hero.run.down 帧落在图集内
+PASS hero.run.down 帧尺寸与 frame_size 一致
+PASS hero.run.down 帧落在图集内
+PASS hero.run.down 帧尺寸与 frame_size 一致
+PASS hero.run.down 帧落在图集内
+PASS hero.run.down 帧尺寸与 frame_size 一致
+PASS hero.run.down 帧落在图集内
+PASS hero.run.down 帧尺寸与 frame_size 一致
+PASS hero.run.down 帧落在图集内
+PASS hero.run.down 锚点脚底居中 [32,88]
+PASS hero.jump.down 图集文件存在
+PASS hero.jump.down 图集宽高为 32 整数倍
+PASS hero.jump.down 帧尺寸与 frame_size 一致
+PASS hero.jump.down 帧落在图集内
+PASS hero.jump.down 帧尺寸与 frame_size 一致
+PASS hero.jump.down 帧落在图集内
+PASS hero.jump.down 帧尺寸与 frame_size 一致
+PASS hero.jump.down 帧落在图集内
+PASS hero.jump.down 锚点脚底居中 [32,88]
+PASS hero.dodge.down 图集文件存在
+PASS hero.dodge.down 图集宽高为 32 整数倍
+PASS hero.dodge.down 帧尺寸与 frame_size 一致
+PASS hero.dodge.down 帧落在图集内
+PASS hero.dodge.down 帧尺寸与 frame_size 一致
+PASS hero.dodge.down 帧落在图集内
+PASS hero.dodge.down 帧尺寸与 frame_size 一致
+PASS hero.dodge.down 帧落在图集内
+PASS hero.dodge.down 帧尺寸与 frame_size 一致
+PASS hero.dodge.down 帧落在图集内
+PASS hero.dodge.down 锚点脚底居中 [32,88]
+PASS hero.block.down 图集文件存在
+PASS hero.block.down 图集宽高为 32 整数倍
+PASS hero.block.down 帧尺寸与 frame_size 一致
+PASS hero.block.down 帧落在图集内
+PASS hero.block.down 帧尺寸与 frame_size 一致
+PASS hero.block.down 帧落在图集内
+PASS hero.block.down 锚点脚底居中 [32,88]
+PASS hero.hit.down 图集文件存在
+PASS hero.hit.down 图集宽高为 32 整数倍
+PASS hero.hit.down 帧尺寸与 frame_size 一致
+PASS hero.hit.down 帧落在图集内
+PASS hero.hit.down 帧尺寸与 frame_size 一致
+PASS hero.hit.down 帧落在图集内
+PASS hero.hit.down 锚点脚底居中 [32,88]
+PASS hero.attack.down 图集文件存在
+PASS hero.attack.down 图集宽高为 32 整数倍
+PASS hero.attack.down 帧尺寸与 frame_size 一致
+PASS hero.attack.down 帧落在图集内
+PASS hero.attack.down 帧尺寸与 frame_size 一致
+PASS hero.attack.down 帧落在图集内
+PASS hero.attack.down 帧尺寸与 frame_size 一致
+PASS hero.attack.down 帧落在图集内
+PASS hero.attack.down 帧尺寸与 frame_size 一致
+PASS hero.attack.down 帧落在图集内
+PASS hero.attack.down 锚点脚底居中 [32,88]
+PASS hero.idle.up 图集文件存在
+PASS hero.idle.up 图集宽高为 32 整数倍
+PASS hero.idle.up 帧尺寸与 frame_size 一致
+PASS hero.idle.up 帧落在图集内
+PASS hero.idle.up 帧尺寸与 frame_size 一致
+PASS hero.idle.up 帧落在图集内
+PASS hero.idle.up 帧尺寸与 frame_size 一致
+PASS hero.idle.up 帧落在图集内
+PASS hero.idle.up 帧尺寸与 frame_size 一致
+PASS hero.idle.up 帧落在图集内
+PASS hero.idle.up 锚点脚底居中 [32,88]
+PASS hero.walk.up 图集文件存在
+PASS hero.walk.up 图集宽高为 32 整数倍
+PASS hero.walk.up 帧尺寸与 frame_size 一致
+PASS hero.walk.up 帧落在图集内
+PASS hero.walk.up 帧尺寸与 frame_size 一致
+PASS hero.walk.up 帧落在图集内
+PASS hero.walk.up 帧尺寸与 frame_size 一致
+PASS hero.walk.up 帧落在图集内
+PASS hero.walk.up 帧尺寸与 frame_size 一致
+PASS hero.walk.up 帧落在图集内
+PASS hero.walk.up 帧尺寸与 frame_size 一致
+PASS hero.walk.up 帧落在图集内
+PASS hero.walk.up 帧尺寸与 frame_size 一致
+PASS hero.walk.up 帧落在图集内
+PASS hero.walk.up 锚点脚底居中 [32,88]
+PASS hero.run.up 图集文件存在
+PASS hero.run.up 图集宽高为 32 整数倍
+PASS hero.run.up 帧尺寸与 frame_size 一致
+PASS hero.run.up 帧落在图集内
+PASS hero.run.up 帧尺寸与 frame_size 一致
+PASS hero.run.up 帧落在图集内
+PASS hero.run.up 帧尺寸与 frame_size 一致
+PASS hero.run.up 帧落在图集内
+PASS hero.run.up 帧尺寸与 frame_size 一致
+PASS hero.run.up 帧落在图集内
+PASS hero.run.up 帧尺寸与 frame_size 一致
+PASS hero.run.up 帧落在图集内
+PASS hero.run.up 帧尺寸与 frame_size 一致
+PASS hero.run.up 帧落在图集内
+PASS hero.run.up 锚点脚底居中 [32,88]
+PASS hero.jump.up 图集文件存在
+PASS hero.jump.up 图集宽高为 32 整数倍
+PASS hero.jump.up 帧尺寸与 frame_size 一致
+PASS hero.jump.up 帧落在图集内
+PASS hero.jump.up 帧尺寸与 frame_size 一致
+PASS hero.jump.up 帧落在图集内
+PASS hero.jump.up 帧尺寸与 frame_size 一致
+PASS hero.jump.up 帧落在图集内
+PASS hero.jump.up 锚点脚底居中 [32,88]
+PASS hero.dodge.up 图集文件存在
+PASS hero.dodge.up 图集宽高为 32 整数倍
+PASS hero.dodge.up 帧尺寸与 frame_size 一致
+PASS hero.dodge.up 帧落在图集内
+PASS hero.dodge.up 帧尺寸与 frame_size 一致
+PASS hero.dodge.up 帧落在图集内
+PASS hero.dodge.up 帧尺寸与 frame_size 一致
+PASS hero.dodge.up 帧落在图集内
+PASS hero.dodge.up 帧尺寸与 frame_size 一致
+PASS hero.dodge.up 帧落在图集内
+PASS hero.dodge.up 锚点脚底居中 [32,88]
+PASS hero.block.up 图集文件存在
+PASS hero.block.up 图集宽高为 32 整数倍
+PASS hero.block.up 帧尺寸与 frame_size 一致
+PASS hero.block.up 帧落在图集内
+PASS hero.block.up 帧尺寸与 frame_size 一致
+PASS hero.block.up 帧落在图集内
+PASS hero.block.up 锚点脚底居中 [32,88]
+PASS hero.hit.up 图集文件存在
+PASS hero.hit.up 图集宽高为 32 整数倍
+PASS hero.hit.up 帧尺寸与 frame_size 一致
+PASS hero.hit.up 帧落在图集内
+PASS hero.hit.up 帧尺寸与 frame_size 一致
+PASS hero.hit.up 帧落在图集内
+PASS hero.hit.up 锚点脚底居中 [32,88]
+PASS hero.attack.up 图集文件存在
+PASS hero.attack.up 图集宽高为 32 整数倍
+PASS hero.attack.up 帧尺寸与 frame_size 一致
+PASS hero.attack.up 帧落在图集内
+PASS hero.attack.up 帧尺寸与 frame_size 一致
+PASS hero.attack.up 帧落在图集内
+PASS hero.attack.up 帧尺寸与 frame_size 一致
+PASS hero.attack.up 帧落在图集内
+PASS hero.attack.up 帧尺寸与 frame_size 一致
+PASS hero.attack.up 帧落在图集内
+PASS hero.attack.up 锚点脚底居中 [32,88]
+PASS hero.idle.left 图集文件存在
+PASS hero.idle.left 图集宽高为 32 整数倍
+PASS hero.idle.left 帧尺寸与 frame_size 一致
+PASS hero.idle.left 帧落在图集内
+PASS hero.idle.left 帧尺寸与 frame_size 一致
+PASS hero.idle.left 帧落在图集内
+PASS hero.idle.left 帧尺寸与 frame_size 一致
+PASS hero.idle.left 帧落在图集内
+PASS hero.idle.left 帧尺寸与 frame_size 一致
+PASS hero.idle.left 帧落在图集内
+PASS hero.idle.left 锚点脚底居中 [32,88]
+PASS hero.walk.left 图集文件存在
+PASS hero.walk.left 图集宽高为 32 整数倍
+PASS hero.walk.left 帧尺寸与 frame_size 一致
+PASS hero.walk.left 帧落在图集内
+PASS hero.walk.left 帧尺寸与 frame_size 一致
+PASS hero.walk.left 帧落在图集内
+PASS hero.walk.left 帧尺寸与 frame_size 一致
+PASS hero.walk.left 帧落在图集内
+PASS hero.walk.left 帧尺寸与 frame_size 一致
+PASS hero.walk.left 帧落在图集内
+PASS hero.walk.left 帧尺寸与 frame_size 一致
+PASS hero.walk.left 帧落在图集内
+PASS hero.walk.left 帧尺寸与 frame_size 一致
+PASS hero.walk.left 帧落在图集内
+PASS hero.walk.left 锚点脚底居中 [32,88]
+PASS hero.run.left 图集文件存在
+PASS hero.run.left 图集宽高为 32 整数倍
+PASS hero.run.left 帧尺寸与 frame_size 一致
+PASS hero.run.left 帧落在图集内
+PASS hero.run.left 帧尺寸与 frame_size 一致
+PASS hero.run.left 帧落在图集内
+PASS hero.run.left 帧尺寸与 frame_size 一致
+PASS hero.run.left 帧落在图集内
+PASS hero.run.left 帧尺寸与 frame_size 一致
+PASS hero.run.left 帧落在图集内
+PASS hero.run.left 帧尺寸与 frame_size 一致
+PASS hero.run.left 帧落在图集内
+PASS hero.run.left 帧尺寸与 frame_size 一致
+PASS hero.run.left 帧落在图集内
+PASS hero.run.left 锚点脚底居中 [32,88]
+PASS hero.jump.left 图集文件存在
+PASS hero.jump.left 图集宽高为 32 整数倍
+PASS hero.jump.left 帧尺寸与 frame_size 一致
+PASS hero.jump.left 帧落在图集内
+PASS hero.jump.left 帧尺寸与 frame_size 一致
+PASS hero.jump.left 帧落在图集内
+PASS hero.jump.left 帧尺寸与 frame_size 一致
+PASS hero.jump.left 帧落在图集内
+PASS hero.jump.left 锚点脚底居中 [32,88]
+PASS hero.dodge.left 图集文件存在
+PASS hero.dodge.left 图集宽高为 32 整数倍
+PASS hero.dodge.left 帧尺寸与 frame_size 一致
+PASS hero.dodge.left 帧落在图集内
+PASS hero.dodge.left 帧尺寸与 frame_size 一致
+PASS hero.dodge.left 帧落在图集内
+PASS hero.dodge.left 帧尺寸与 frame_size 一致
+PASS hero.dodge.left 帧落在图集内
+PASS hero.dodge.left 帧尺寸与 frame_size 一致
+PASS hero.dodge.left 帧落在图集内
+PASS hero.dodge.left 锚点脚底居中 [32,88]
+PASS hero.block.left 图集文件存在
+PASS hero.block.left 图集宽高为 32 整数倍
+PASS hero.block.left 帧尺寸与 frame_size 一致
+PASS hero.block.left 帧落在图集内
+PASS hero.block.left 帧尺寸与 frame_size 一致
+PASS hero.block.left 帧落在图集内
+PASS hero.block.left 锚点脚底居中 [32,88]
+PASS hero.hit.left 图集文件存在
+PASS hero.hit.left 图集宽高为 32 整数倍
+PASS hero.hit.left 帧尺寸与 frame_size 一致
+PASS hero.hit.left 帧落在图集内
+PASS hero.hit.left 帧尺寸与 frame_size 一致
+PASS hero.hit.left 帧落在图集内
+PASS hero.hit.left 锚点脚底居中 [32,88]
+PASS hero.attack.left 图集文件存在
+PASS hero.attack.left 图集宽高为 32 整数倍
+PASS hero.attack.left 帧尺寸与 frame_size 一致
+PASS hero.attack.left 帧落在图集内
+PASS hero.attack.left 帧尺寸与 frame_size 一致
+PASS hero.attack.left 帧落在图集内
+PASS hero.attack.left 帧尺寸与 frame_size 一致
+PASS hero.attack.left 帧落在图集内
+PASS hero.attack.left 帧尺寸与 frame_size 一致
+PASS hero.attack.left 帧落在图集内
+PASS hero.attack.left 锚点脚底居中 [32,88]
+PASS hero.idle.right 图集文件存在
+PASS hero.idle.right 图集宽高为 32 整数倍
+PASS hero.idle.right 帧尺寸与 frame_size 一致
+PASS hero.idle.right 帧落在图集内
+PASS hero.idle.right 帧尺寸与 frame_size 一致
+PASS hero.idle.right 帧落在图集内
+PASS hero.idle.right 帧尺寸与 frame_size 一致
+PASS hero.idle.right 帧落在图集内
+PASS hero.idle.right 帧尺寸与 frame_size 一致
+PASS hero.idle.right 帧落在图集内
+PASS hero.idle.right 锚点脚底居中 [32,88]
+PASS hero.walk.right 图集文件存在
+PASS hero.walk.right 图集宽高为 32 整数倍
+PASS hero.walk.right 帧尺寸与 frame_size 一致
+PASS hero.walk.right 帧落在图集内
+PASS hero.walk.right 帧尺寸与 frame_size 一致
+PASS hero.walk.right 帧落在图集内
+PASS hero.walk.right 帧尺寸与 frame_size 一致
+PASS hero.walk.right 帧落在图集内
+PASS hero.walk.right 帧尺寸与 frame_size 一致
+PASS hero.walk.right 帧落在图集内
+PASS hero.walk.right 帧尺寸与 frame_size 一致
+PASS hero.walk.right 帧落在图集内
+PASS hero.walk.right 帧尺寸与 frame_size 一致
+PASS hero.walk.right 帧落在图集内
+PASS hero.walk.right 锚点脚底居中 [32,88]
+PASS hero.run.right 图集文件存在
+PASS hero.run.right 图集宽高为 32 整数倍
+PASS hero.run.right 帧尺寸与 frame_size 一致
+PASS hero.run.right 帧落在图集内
+PASS hero.run.right 帧尺寸与 frame_size 一致
+PASS hero.run.right 帧落在图集内
+PASS hero.run.right 帧尺寸与 frame_size 一致
+PASS hero.run.right 帧落在图集内
+PASS hero.run.right 帧尺寸与 frame_size 一致
+PASS hero.run.right 帧落在图集内
+PASS hero.run.right 帧尺寸与 frame_size 一致
+PASS hero.run.right 帧落在图集内
+PASS hero.run.right 帧尺寸与 frame_size 一致
+PASS hero.run.right 帧落在图集内
+PASS hero.run.right 锚点脚底居中 [32,88]
+PASS hero.jump.right 图集文件存在
+PASS hero.jump.right 图集宽高为 32 整数倍
+PASS hero.jump.right 帧尺寸与 frame_size 一致
+PASS hero.jump.right 帧落在图集内
+PASS hero.jump.right 帧尺寸与 frame_size 一致
+PASS hero.jump.right 帧落在图集内
+PASS hero.jump.right 帧尺寸与 frame_size 一致
+PASS hero.jump.right 帧落在图集内
+PASS hero.jump.right 锚点脚底居中 [32,88]
+PASS hero.dodge.right 图集文件存在
+PASS hero.dodge.right 图集宽高为 32 整数倍
+PASS hero.dodge.right 帧尺寸与 frame_size 一致
+PASS hero.dodge.right 帧落在图集内
+PASS hero.dodge.right 帧尺寸与 frame_size 一致
+PASS hero.dodge.right 帧落在图集内
+PASS hero.dodge.right 帧尺寸与 frame_size 一致
+PASS hero.dodge.right 帧落在图集内
+PASS hero.dodge.right 帧尺寸与 frame_size 一致
+PASS hero.dodge.right 帧落在图集内
+PASS hero.dodge.right 锚点脚底居中 [32,88]
+PASS hero.block.right 图集文件存在
+PASS hero.block.right 图集宽高为 32 整数倍
+PASS hero.block.right 帧尺寸与 frame_size 一致
+PASS hero.block.right 帧落在图集内
+PASS hero.block.right 帧尺寸与 frame_size 一致
+PASS hero.block.right 帧落在图集内
+PASS hero.block.right 锚点脚底居中 [32,88]
+PASS hero.hit.right 图集文件存在
+PASS hero.hit.right 图集宽高为 32 整数倍
+PASS hero.hit.right 帧尺寸与 frame_size 一致
+PASS hero.hit.right 帧落在图集内
+PASS hero.hit.right 帧尺寸与 frame_size 一致
+PASS hero.hit.right 帧落在图集内
+PASS hero.hit.right 锚点脚底居中 [32,88]
+PASS hero.attack.right 图集文件存在
+PASS hero.attack.right 图集宽高为 32 整数倍
+PASS hero.attack.right 帧尺寸与 frame_size 一致
+PASS hero.attack.right 帧落在图集内
+PASS hero.attack.right 帧尺寸与 frame_size 一致
+PASS hero.attack.right 帧落在图集内
+PASS hero.attack.right 帧尺寸与 frame_size 一致
+PASS hero.attack.right 帧落在图集内
+PASS hero.attack.right 帧尺寸与 frame_size 一致
+PASS hero.attack.right 帧落在图集内
+PASS hero.attack.right 锚点脚底居中 [32,88]
+PASS idle.right 复用 left 图集
+PASS idle.right 标记水平翻转
+PASS walk.right 复用 left 图集
+PASS walk.right 标记水平翻转
+PASS run.right 复用 left 图集
+PASS run.right 标记水平翻转
+PASS jump.right 复用 left 图集
+PASS jump.right 标记水平翻转
+PASS dodge.right 复用 left 图集
+PASS dodge.right 标记水平翻转
+PASS block.right 复用 left 图集
+PASS block.right 标记水平翻转
+PASS hit.right 复用 left 图集
+PASS hit.right 标记水平翻转
+PASS attack.right 复用 left 图集
+PASS attack.right 标记水平翻转
+PASS player.tscn 可加载
+PASS 待机默认 hero.idle.down
+PASS 低速移动 hero.walk.down
+PASS 高速移动 hero.run.down
+PASS 离地 hero.jump.down
+PASS 翻滚 hero.dodge.down
+PASS 格挡 hero.block.down
+PASS 普攻 hero.attack.down
+PASS 受击 hero.hit.down
+PASS 朝左 hero.idle.left
+PASS 朝右 hero.idle.right
+PASS 朝上 hero.idle.up
+PASS 朝下 hero.idle.down
+PASS 关闭开关 HdPixel.is_enabled()=false
+PASS 重新开启 HdPixel.is_enabled()=true
+RESULT pass=411 fail=0

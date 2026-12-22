@@ -316,6 +316,18 @@ func _world_link_test() -> void:
 		return
 	if _player != null:
 		_player.global_position = seal["pos"] + Vector2(12.0, 12.0)
+	# FB-019：封印开放门槛——主线已接取 / 规则收录 ≥2 / 探索点 ≥3；未达标前 interact 只给锁定提示
+	var qm := root.get_node_or_null("QuestManager")
+	if qm != null:
+		qm.accept("q1_main")
+	var rm := root.get_node_or_null("RuleManager")
+	if rm != null:
+		rm.collect_rule("R1-01")
+		rm.collect_rule("R1-02")
+	if gs != null:
+		gs.mark_explore("area_07", "fb19_n1")
+		gs.mark_explore("area_07", "fb19_n2")
+		gs.mark_explore("area_07", "fb19_n3")
 	_world.call("interact")
 	await create_timer(0.2).timeout
 	var last: Dictionary = _battle_configs[-1] if not _battle_configs.is_empty() else {}

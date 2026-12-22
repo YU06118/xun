@@ -30,3 +30,12 @@
 - 未使用未授权下载站素材。
 - 所有文件为脚本合成的原创波形，逐条可由 `generate_audio.py` 复现。
 - 若主线后续以正式配乐/录音替换试听版，需在 `audio_manifest.csv` 与本文档同步登记新来源与许可。
+
+## M7 收尾补充（非自制素材登记）
+
+| 素材 | 来源 | 许可 | 署名/版权 | 备注 |
+| --- | --- | --- | --- | --- |
+| 配音占位样本 `voice_placeholder_01.wav` | 模型 rhasspy/piper-voices `zh/zh_CN/huayan/medium`；引擎 rhasspy/piper `piper-tts 1.2.0` | MIT | rhasspy/piper-voices | 模型 63MB 不入库；引擎装在本地 venv；未接对话管线 |
+| 发行字体 `LXGWWenKai-Regular.ttf` v1.530 | https://github.com/lxgw/LxgwWenKai/releases/tag/v1.530 | SIL OFL 1.1 | Copyright 2021-2026 LXGW；保留 Reserved Font Name「霞鹜 / LXGW」 | 许可文本 `assets/fonts/OFL-1.1-LXGWWenKai.txt` |
+
+说明：MeloTTS（MIT）因 Python 3.12 无兼容 torch<2.0 wheel 不可用；OHF-Voice/piper1-gpl（GPL-3.0）按口径排除；未使用 edge-tts 或任何在线/付费 TTS。

@@ -190,7 +190,7 @@ func _init() -> void:
 	_row_count(DATA + "rules/rules.csv", 41, "rules")
 	_row_count(DATA + "rules/ghosts.csv", 8, "ghosts")
 	_row_count(DATA + "story/quests.csv", 3, "quests")
-	_row_count(DATA + "localization/zh_CN.csv", 282, "zh_CN")
+	_row_count(DATA + "localization/zh_CN.csv", 296, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
@@ -253,6 +253,17 @@ func _init() -> void:
 			ghost_ok = false
 			break
 	_check(ghost_ok, "ghosts 忌讳/压祟句非空")
+
+	# ---- v1.12 第八章改版：问天·天门一目 / 守瞳人 ----
+	var bosses := _read_csv(DATA + "numbers/bosses.csv")
+	var b8_rows := bosses.filter(func(r): return r.size() >= 2 and String(r[0]).strip_edges() == "b8")
+	_check(b8_rows.size() == 1 and String(b8_rows[0][1]).strip_edges() == "问天·天门一目", "b8 Boss 名为问天·天门一目")
+	_check(b8_rows.size() == 1 and String(b8_rows[0][11]).strip_edges() == "wentian_yanhe", "b8 掉落问天眼核")
+	_check(loot_ids.has("wentian_yanhe"), "道具 wentian_yanhe（问天眼核）存在")
+	_check(loot_ids.has("tianmen_tong"), "法宝 tianmen_tong（天门瞳）存在")
+	var g8_rows := ghosts.filter(func(r): return r.size() >= 12 and String(r[0]).strip_edges() == "G8")
+	_check(g8_rows.size() == 1 and String(g8_rows[0][4]).strip_edges() == "守瞳人", "G8 行当为守瞳人")
+	_check(g8_rows.size() == 1 and String(g8_rows[0][11]).strip_edges() == "只答所问，不答所求。", "G8 压祟句为只答所问，不答所求")
 
 	var wines := _read_csv(DATA + "numbers/wines.csv")
 	var wine_ok := true

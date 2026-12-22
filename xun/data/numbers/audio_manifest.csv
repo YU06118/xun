@@ -15,6 +15,22 @@ bgm_shop_rest,bgm,assets/audio/bgm/shop_rest.wav,商店·歇脚,1,33.000,generat
 bgm_tavern_late,bgm,assets/audio/bgm/tavern_late.wav,酒肆·深夜,1,33.333,generated,自制免限制,自制·ext01-audio,酒肆深夜,程序化有结构循环片段·试听版
 bgm_chase,bgm,assets/audio/bgm/chase.wav,追逐·逃,1,34.286,generated,自制免限制,自制·ext01-audio,追逐/逃离,程序化有结构循环片段·试听版
 bgm_dawn,bgm,assets/audio/bgm/dawn.wav,破晓·归,1,33.913,generated,自制免限制,自制·ext01-audio,结局破晓/希望,程序化有结构循环片段·试听版
+bgm_area02_bamboo,bgm,assets/audio/bgm/area02_bamboo.wav,幽篁·风过,1,32.727,generated,自制免限制,自制·ext01-audio,第二区幽篁迷雾林,程序化有结构循环片段·试听版
+bgm_area03_shrine,bgm,assets/audio/bgm/area03_shrine.wav,道观·钟寂,1,32.000,generated,自制免限制,自制·ext01-audio,第三区破败道观,程序化有结构循环片段·试听版
+bgm_area04_ferry,bgm,assets/audio/bgm/area04_ferry.wav,渡口·渡头,1,34.737,generated,自制免限制,自制·ext01-audio,第四区古镇渡口,程序化有结构循环片段·试听版
+bgm_area05_cellar,bgm,assets/audio/bgm/area05_cellar.wav,酒窖·幽光,1,34.286,generated,自制免限制,自制·ext01-audio,第五区地底酒窖·矿洞,程序化有结构循环片段·试听版
+bgm_area06_grave,bgm,assets/audio/bgm/area06_grave.wav,剑冢·霜寒,1,35.000,generated,自制免限制,自制·ext01-audio,第六区剑冢古战场,程序化有结构循环片段·试听版
+bgm_area07_mountain,bgm,assets/audio/bgm/area07_mountain.wav,山脉·云隐,1,34.286,generated,自制免限制,自制·ext01-audio,第七区妖隐山脉,程序化有结构循环片段·试听版
+bgm_area08_pass,bgm,assets/audio/bgm/area08_pass.wav,古道·破晓,1,33.913,generated,自制免限制,自制·ext01-audio,第八区登天古道,程序化有结构循环片段·试听版
+bgm_boss_area01,bgm,assets/audio/bgm/boss_area01.wav,祟战·一,1,33.750,generated,自制免限制,自制·ext01-audio,第一区 Boss 战,程序化有结构循环片段·试听版
+bgm_boss_area02,bgm,assets/audio/bgm/boss_area02.wav,祟战·二,1,34.545,generated,自制免限制,自制·ext01-audio,第二区 Boss 战,程序化有结构循环片段·试听版
+bgm_boss_area03,bgm,assets/audio/bgm/boss_area03.wav,祟战·三,1,34.286,generated,自制免限制,自制·ext01-audio,第三区 Boss 战,程序化有结构循环片段·试听版
+bgm_boss_area04,bgm,assets/audio/bgm/boss_area04.wav,祟战·四,1,34.030,generated,自制免限制,自制·ext01-audio,第四区 Boss 战,程序化有结构循环片段·试听版
+bgm_boss_area05,bgm,assets/audio/bgm/boss_area05.wav,祟战·五,1,34.000,generated,自制免限制,自制·ext01-audio,第五区 Boss 战,程序化有结构循环片段·试听版
+bgm_boss_area06,bgm,assets/audio/bgm/boss_area06.wav,祟战·六,1,34.783,generated,自制免限制,自制·ext01-audio,第六区 Boss 战,程序化有结构循环片段·试听版
+bgm_boss_area07,bgm,assets/audio/bgm/boss_area07.wav,祟战·七,1,34.839,generated,自制免限制,自制·ext01-audio,第七区 Boss 战,程序化有结构循环片段·试听版
+bgm_boss_area08,bgm,assets/audio/bgm/boss_area08.wav,祟战·八,1,34.286,generated,自制免限制,自制·ext01-audio,第八区 Boss 战,程序化有结构循环片段·试听版
+bgm_encounter_b,bgm,assets/audio/bgm/encounter_b.wav,遭遇战·二,1,33.443,generated,自制免限制,自制·ext01-audio,普通野外遭遇战·轮换二,程序化有结构循环片段·试听版
 amb_night_insects,ambient,assets/audio/ambient/night_insects.wav,夜色虫鸣,1,18.000,generated,自制免限制,自制·ext01-audio,古村夜晚/野外夜晚,程序化环境底噪·可循环
 amb_wind_forest,ambient,assets/audio/ambient/wind_forest.wav,风过林,1,18.000,generated,自制免限制,自制·ext01-audio,山林/树林,程序化环境底噪·可循环
 amb_hearth,ambient,assets/audio/ambient/hearth.wav,火塘灯笼,1,18.000,generated,自制免限制,自制·ext01-audio,酒肆火塘/灯笼,程序化环境底噪·可循环
@@ -54,7 +70,7 @@ sfx_battle_boss_down,sfx_battle,assets/audio/sfx/battle/boss_down.wav,Boss倒地
 sfx_battle_pickup_item,sfx_battle,assets/audio/sfx/battle/pickup_item.wav,拾取·物,0,0.470,generated,自制免限制,自制·ext01-audio,拾取,程序化短音效·试听版
 sfx_battle_pickup_gold,sfx_battle,assets/audio/sfx/battle/pickup_gold.wav,拾取·钱,0,0.510,generated,自制免限制,自制·ext01-audio,拾取,程序化短音效·试听版
 sfx_battle_block,sfx_battle,assets/audio/sfx/battle/block.wav,格挡,0,0.320,generated,自制免限制,自制·ext01-audio,格挡,程序化短音效·试听版
-sfx_battle_parry,sfx_battle,assets/audio/sfx/battle/parry.wav,弹反,0,0.520,generated,自制免限制,自制·ext01-audio,弹反,程序化短音效·试听版
+sfx_battle_parry,sfx_battle,assets/audio/sfx/battle/parry.wav,格挡·锐响,0,0.520,generated,自制免限制,自制·ext01-audio,格挡,程序化短音效·试听版
 sfx_battle_guard_break,sfx_battle,assets/audio/sfx/battle/guard_break.wav,破防,0,0.360,generated,自制免限制,自制·ext01-audio,破防,程序化短音效·试听版
 sfx_battle_stun,sfx_battle,assets/audio/sfx/battle/stun.wav,眩晕,0,0.620,generated,自制免限制,自制·ext01-audio,眩晕,程序化短音效·试听版
 sfx_battle_poison,sfx_battle,assets/audio/sfx/battle/poison.wav,中毒,0,0.820,generated,自制免限制,自制·ext01-audio,中毒,程序化短音效·试听版
@@ -111,3 +127,4 @@ sfx_ui_map_open,sfx_ui,assets/audio/sfx/ui/map_open.wav,地图开启,0,0.300,gen
 sfx_ui_map_close,sfx_ui,assets/audio/sfx/ui/map_close.wav,地图关闭,0,0.300,generated,自制免限制,自制·ext01-audio,地图关,程序化短音效·试听版
 sfx_ui_pause,sfx_ui,assets/audio/sfx/ui/pause.wav,暂停,0,0.200,generated,自制免限制,自制·ext01-audio,暂停,程序化短音效·试听版
 sfx_ui_resume,sfx_ui,assets/audio/sfx/ui/resume.wav,继续,0,0.200,generated,自制免限制,自制·ext01-audio,继续,程序化短音效·试听版
+voice_placeholder_01,voice,assets/audio/voice/voice_placeholder_01.wav,角色占位台词,0,2.694,模型,MIT,rhasspy/piper-voices,角色台词占位（未接对话管线）,piper-tts 1.2.0 + zh_CN-huayan-medium；模型不入库；脚本 tools/audio/generate_voice.py

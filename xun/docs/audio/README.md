@@ -25,7 +25,7 @@ xun/tools/audio/check_audio_manifest.py  校验脚本
 | --- | --- | --- | --- |
 | bgm | 16 | 场景背景乐，考究氛围 | 主菜单、古村白日/夜、酒肆、赶路、遭遇战、主祟战、酒窖/酿酒、渡口、山林、祠堂、悲凉结局、商店休息、酒肆深夜、追逐、破晓 |
 | ambient | 8 | 场景环境底噪，可叠加在 BGM 下层 | 夜色虫鸣、风过林、火塘灯笼、远水河面、酒肆人声底噪、雨、雷、庙堂空响 |
-| sfx_battle | 60 | 战斗反馈 | 普攻命中/挥空/暴击、受击、翻滚、喝酒、酒壶、灼烧、闪避、五系技能、压祟句、祟醒、Boss 阶段/狂暴/倒地、拾取、格挡/弹反/破防、状态、胜负、号角、妖祟等 |
+| sfx_battle | 60 | 战斗反馈 | 普攻命中/挥空/暴击、受击、翻滚、空中翻滚、喝酒、酒壶、灼烧、闪避、五系技能、压祟句、祟醒、Boss 阶段/狂暴/倒地、拾取、格挡/破防、状态、胜负、号角、妖祟等 |
 | sfx_ui | 28 | 界面反馈 | 面板开合、页签、hover/press、确认/取消、错误/成功、任务更新、规则收录、存读档、酿酒三段完美判定、升级/成就/获得物、对话框、地图、暂停/继续 |
 
 ## 3. 循环设置建议
@@ -56,3 +56,10 @@ python xun/tools/audio/check_audio_manifest.py
 ## 6. 授权
 
 全部为自制程序合成素材，授权口径 `自制免限制`。逐条来源与工具链见 `xun/docs/audio/licenses.md`。
+
+## 7. M7 收尾补充（v1.1）
+
+- 程序化 BGM 由 16 首增至 32 首：新增七区探索曲 7、八区 Boss 专属曲 8、普通战斗轮换曲 1，清单与接线见 `docs/qa/m7_audio.md` 第 3 节；重跑 `python3 tools/audio/generate_audio.py` 可复现全部程序化素材（旧素材校验和不变）。
+- 新增 1 条配音占位样本 `assets/audio/voice/voice_placeholder_01.wav`（piper MIT 路线试验，未接对话管线）；语音模型与引擎不入库，复现命令见 QA 报告第 5.2 节。
+- 发行字体霞鹜文楷 Regular v1.530（SIL OFL 1.1）登记在 `docs/credits.csv`，不在本音频目录计数内。
+- `audio_manifest.csv` 现含 `voice` 类型行；`check_audio_manifest.py` 已放开该类型。

@@ -52,6 +52,13 @@ var _banner_duration: float = 2.4
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _last_player_hp: int = -1
 
+
+## M7：经 AudioManager 按 manifest id 播放战斗音效；管理器缺失/缺文件静默返回。
+func _sfx(id: String, volume_db: float = 0.0) -> void:
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("play_sfx_id"):
+		am.call("play_sfx_id", id, volume_db)
+
 # —— 表现层内部状态 ——
 var _time: float = 0.0
 var _title_font: Font = null
@@ -734,14 +741,19 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		_spawn_hit_fx(hit_pos, dir, enemy.body_radius, crit, enemy.is_boss, float(enemy.defense))
 		_shake(0.16 if crit else 0.10, 4.2 if crit else 2.4)
 		if crit:
+			_sfx("sfx_battle_crit_hit_01", -3.0)
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "暴击 %d" % final_damage, Color("#F2C14E"), 18, 0.92, true)
 		else:
+			var hit_variants := ["sfx_battle_hit_light_01", "sfx_battle_hit_light_02", "sfx_battle_hit_light_03"]
+			_sfx(str(hit_variants[_rng.randi() % hit_variants.size()]), -6.0)
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "%d" % final_damage, Color("#F4EFE2"), 14, 0.78, false)
 		if was_alive and enemy.dead:
 			pass
 	# 命中至少一个敌人后才消耗预留灼烧；挥空则层数留在 WineEffects，下一击继续可用
 	if hit_any:
 		WineEffects.consume_burn_on_attack()
+	else:
+		_sfx("sfx_battle_swing_whiff_01", -8.0)
 	# 挥砍剑气（在命中结算之外也给一道出发弧光）
 	_spawn_slash_fx(origin, dir, reach, hit_any)
 
@@ -949,6 +961,7 @@ func _cast_skill(skill_id: String) -> Dictionary:
 	var row: Dictionary = ss.call("row", skill_id)
 	var is_ult := str(row.get("kind", "")) == "ultimate"
 	var mult: float = float(res.get("mult", 1.0))
+	_sfx("sfx_battle_skill_wind" if is_ult else "sfx_battle_skill_generic", -4.0)
 	var origin := Vector2.ZERO
 	var dir := Vector2.RIGHT
 	if _player is Node2D:
@@ -1033,6 +1046,7 @@ func _on_enemy_attack_landed(enemy) -> void:
 		abort_battle()
 		return
 	if bool(hit_res.get("blocked", false)):
+		_sfx("sfx_battle_block", -4.0)
 		_spawn_float_text(pn.global_position + Vector2(0.0, -32.0), "护盾", Color("#7FC8D8"), 15, 0.8, false)
 		_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, false)
 		_shake(0.08, 2.0)
@@ -1044,6 +1058,8 @@ func _on_enemy_attack_landed(enemy) -> void:
 		_player.take_damage(dmg, enemy.global_position)
 	# E1/E2：玩家受击打断客座前摇（打断返还次数/火粮）
 	_interrupt_guest_windups("受击")
+	var hurt_variants := ["sfx_battle_hurt_01", "sfx_battle_hurt_02", "sfx_battle_hurt_03"]
+	_sfx(str(hurt_variants[_rng.randi() % hurt_variants.size()]), -3.0)
 	# 敌方攻击命中玩家：落点冲击 + 轻震
 	_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, true)
 	_shake(0.12, 3.4)
@@ -1076,6 +1092,12 @@ func _on_enemy_phase_changed(enemy, phase_num) -> void:
 	if not _active or _finishing:
 		return
 	var phase_text: String = "二阶段" if int(phase_num) == 2 else "三阶段"
+	if int(phase_num) == 2:
+		_sfx("sfx_battle_boss_phase_01", -2.0)
+	else:
+		# 三阶段：阶段三鼓点层叠加狂暴层（boss_phase_02 + boss_phase_03）
+		_sfx("sfx_battle_boss_phase_02", -2.0)
+		_sfx("sfx_battle_boss_phase_03", -3.0)
 	_show_banner("%s · %s！" % [str(enemy.display_name), phase_text])
 	_spawn_float_text(_float_spawn_pos(enemy), phase_text, Color("#E05555"), 18, 1.3, true)
 	_phase_flash = 1.0
@@ -1110,6 +1132,7 @@ func _finish(victory: bool) -> void:
 		"area_id": _area_id,
 		"duration": snappedf(_battle_time, 0.01),
 	}
+	_sfx("sfx_battle_victory" if victory else "sfx_battle_defeat", -2.0)
 	if victory:
 		if int(result["exp"]) > 0:
 			GameState.add_exp(int(result["exp"]))

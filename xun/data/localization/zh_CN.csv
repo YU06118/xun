@@ -281,3 +281,17 @@ mg.dice.reject_no_bid,还没人喊价
 mg.dice.reject_unknown_npc,对手不存在
 mg.dice.reject_bet,赌注非法
 mg.dice.reject_mode,模式非法
+settings.language,语言
+settings.lang_zh_CN,简体中文
+settings.lang_zh_TW,繁體中文
+settings.lang_en_US,English
+settings.lang_ja_JP,日本語
+pause.back_to_title,回到标题
+settings.master_volume,主音量
+settings.muted,静音
+settings.muted_on,已静音
+settings.ambient_volume,环境音量
+settings.quality,画质
+settings.quality_low,低
+settings.quality_medium,中
+settings.quality_high,高

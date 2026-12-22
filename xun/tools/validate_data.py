@@ -112,7 +112,7 @@ CONTRACT = {
         "frenzy_behavior", "seal_flag"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
         "reward", "next_id", "desc"], 3),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 282),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 296),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
 }
@@ -436,6 +436,23 @@ def main():
             if not r[gh.index(f)].strip():
                 fail(f"ghosts {r[0]} 缺少 {f}")
     ok("ghosts 忌讳/三件事/压祟句齐全")
+
+    # v1.12 第八章改版口径：问天·天门一目 / 守瞳人
+    b8 = [r for r in tables["bosses.csv"][1] if r[0] == "b8"]
+    if not b8 or b8[0][1] != "问天·天门一目":
+        fail("b8 Boss 名应为「问天·天门一目」")
+    if not b8 or b8[0][tables["bosses.csv"][0].index("loot_id")] != "wentian_yanhe":
+        fail("b8 掉落应为 wentian_yanhe（问天眼核）")
+    g8 = [r for r in gb if r[0] == "G8"]
+    if not g8 or g8[0][gh.index("role")] != "守瞳人":
+        fail("G8 行当应为「守瞳人」")
+    if not g8 or g8[0][gh.index("press_line")] != "只答所问，不答所求。":
+        fail("G8 压祟句应为「只答所问，不答所求。」")
+    if "wentian_yanhe" not in loot_ids:
+        fail("道具 wentian_yanhe（问天眼核）未登记 loot.csv")
+    if "tianmen_tong" not in loot_ids:
+        fail("法宝 tianmen_tong（天门瞳）未登记 loot.csv")
+    ok("v1.12 第八章 Boss / 行当 / 掉落口径正确")
 
     # rules 校验
     rh, rb = tables["rules.csv"]

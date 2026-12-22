@@ -5,12 +5,17 @@
 
 extends Node
 
+signal locale_changed(locale: String)
+
 ## 表名（去 .csv 后缀）-> 行字典数组
 var tables: Dictionary = {}
 ## 当前加载根目录
 var root_dir: String = "res://data"
 ## 当前语言（t() 先查该语言表，缺失回落 zh_CN）
 var locale: String = "zh_CN"
+
+## 已确认可用的语言清单（M7 四语）
+const LOCALES: Array = ["zh_CN", "zh_TW", "en_US", "ja_JP"]
 
 const _SUBDIRS: Array[String] = ["numbers", "rules", "localization", "story", "generated", "legacy"]
 
@@ -126,6 +131,16 @@ func to_number(cell: Variant, fallback: float = 0.0) -> float:
 
 func to_int(cell: Variant, fallback: int = 0) -> int:
 	return int(to_number(cell, float(fallback)))
+
+
+## 切换当前语言；非法取值回落 zh_CN。变更后发 locale_changed，供可见界面刷新文案。
+func set_locale(lang: String) -> void:
+	var normalized := str(lang).strip_edges()
+	if not LOCALES.has(normalized):
+		normalized = "zh_CN"
+	if normalized != locale:
+		locale = normalized
+		locale_changed.emit(locale)
 
 
 func t(key: String, fallback: String = "") -> String:

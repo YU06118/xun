@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://dm0iu8mv0l154"
+
+[deps]
+
+files=["res://data/numbers/minigames_dice.display.translation", "res://data/numbers/minigames_dice.dice.translation", "res://data/numbers/minigames_dice.starting.translation", "res://data/numbers/minigames_dice.bet.translation", "res://data/numbers/minigames_dice.prefers.translation", "res://data/numbers/minigames_dice.taunt.translation"]
+
+source_file="res://data/numbers/minigames_dice.csv"
+dest_files=["res://data/numbers/minigames_dice.display.translation", "res://data/numbers/minigames_dice.dice.translation", "res://data/numbers/minigames_dice.starting.translation", "res://data/numbers/minigames_dice.bet.translation", "res://data/numbers/minigames_dice.prefers.translation", "res://data/numbers/minigames_dice.taunt.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

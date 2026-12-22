@@ -284,6 +284,7 @@ func open() -> void:
 	_dirty = false
 	_refresh_tab_styles()
 	_rebuild(true)
+	UiTheme.play_ui_sfx(self, "sfx_ui_panel_open", -8.0)
 	opened.emit()
 
 
@@ -293,6 +294,7 @@ func close() -> void:
 		return
 	_is_open = false
 	visible = false
+	UiTheme.play_ui_sfx(self, "sfx_ui_panel_close", -8.0)
 	_close_breakthrough_confirm()
 	closed.emit()
 
@@ -393,7 +395,7 @@ func _process(delta: float) -> void:
 
 
 func _on_tab_pressed(tab_index: int) -> void:
-	UiTheme.play_click(self)
+	UiTheme.play_ui_sfx(self, "sfx_ui_tab_switch", -8.0)
 	if _current_tab == tab_index:
 		return
 	_current_tab = tab_index
@@ -865,6 +867,7 @@ func _open_breakthrough_confirm(ready: Dictionary) -> void:
 
 func _close_breakthrough_confirm() -> void:
 	if _breakthrough_overlay != null and is_instance_valid(_breakthrough_overlay):
+		UiTheme.play_ui_sfx(self, "sfx_ui_cancel", -8.0)
 		_breakthrough_overlay.queue_free()
 	_breakthrough_overlay = null
 	_breakthrough_ready_info = {}
@@ -892,6 +895,7 @@ func submit_breakthrough(roll: float = -1.0) -> Dictionary:
 
 
 func _on_breakthrough_confirm() -> void:
+	UiTheme.play_ui_sfx(self, "sfx_ui_confirm", -8.0)
 	submit_breakthrough(-1.0)
 
 
@@ -1663,6 +1667,7 @@ func _on_confirm_talent() -> void:
 		return
 	var ts = gs.talent_system
 	var res: Dictionary = ts.confirm()
+	UiTheme.play_ui_sfx(self, "sfx_ui_confirm", -8.0)
 	if res.get("ok", false):
 		_set_status("天赋已确认锁定，后续更换需消耗忘忧散", true)
 	else:

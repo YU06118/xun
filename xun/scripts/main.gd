@@ -73,6 +73,7 @@ func _ready() -> void:
 	RuleManager.reset()
 	_build_nodes()
 	_connect_signals()
+	_apply_persisted_settings()
 	_enter_menu()
 
 
@@ -176,6 +177,9 @@ func _enter_menu() -> void:
 	_cancel_drink()
 	_state = State.MENU
 	get_tree().paused = false
+	var am := _audio()
+	if am != null and am.has_method("play_cue"):
+		am.call("play_cue", "menu")
 	_fx.call("set_mode", "menu")
 	_hud.call("set_dimmed", false)
 	_hud.call("set_intox_visible", true)
@@ -209,6 +213,9 @@ func _enter_world(fresh_game: bool) -> void:
 		QuestManager.accept(FIRST_QUEST_ID)
 	_state = State.WORLD
 	_world.call("set_world_active", true)
+	var am := _audio()
+	if am != null and am.has_method("play_cue"):
+		am.call("play_cue", am.call("cue_for_area", _world_area_id(), false))
 	_fx.call("set_mode", "world")
 	_hud.call("refresh")
 
@@ -243,6 +250,7 @@ func _on_continue_requested() -> void:
 	var slot: String = SaveManager.latest_slot()
 	if slot == "" or not SaveManager.load_game(slot):
 		return
+	_apply_persisted_settings()
 	_ensure_tracked_quest()
 	_enter_world(false)
 	_hud.call("show_toast", "已读取存档：%s" % slot, 3.0)
@@ -342,6 +350,9 @@ func _on_drink_wine_requested(wine_id: String) -> void:
 
 	GameState.flags["wines_drunk"] = int(GameState.flags.get("wines_drunk", 0)) + 1
 	QuestManager.report_event("wine_drunk")
+	var am := _audio()
+	if am != null and am.has_method("play_sfx_id"):
+		am.call("play_sfx_id", "sfx_battle_drink", -4.0)
 
 	_hud.call("show_toast", "饮下「%s」：%s" % [wine_name, str(row.get("desc", ""))], 3.5)
 	_hud.call("refresh")
@@ -393,6 +404,9 @@ func try_drink_slot(slot: int) -> void:
 	_drink_interruptible = GameState.in_battle
 	if player.has_method("set_input_enabled"):
 		player.set_input_enabled(false)
+	var am := _audio()
+	if am != null and am.has_method("play_sfx_id"):
+		am.call("play_sfx_id", "sfx_battle_wine_pour", -4.0)
 	_hud.call("set_drink_action", true, _wine_name(wine_id), 1.0)
 
 
@@ -443,6 +457,9 @@ func _finish_drink() -> void:
 	if quality == "":
 		return
 	_settle_slot_drink(wine_id, player, slot, quality)
+	var am := _audio()
+	if am != null and am.has_method("play_sfx_id"):
+		am.call("play_sfx_id", "sfx_battle_drink", -4.0)
 
 
 ## 校验酒表行存在且 effect_type 非空；未知类型由 WineEffects.apply_wine 返回失败。
@@ -494,6 +511,25 @@ func _current_player() -> Node:
 
 func _gm() -> Node:
 	return get_tree().root.get_node_or_null("GhostManager")
+
+
+func _audio() -> Node:
+	return get_tree().root.get_node_or_null("AudioManager")
+
+
+func _world_area_id() -> String:
+	if _world != null and "area_id" in _world:
+		return str(_world.get("area_id"))
+	return AREA_ID
+
+
+## 读档/启动后把持久化的语言与音频设置落到 DataTables / AudioManager。
+func _apply_persisted_settings() -> void:
+	var lang := GameState.get_language()
+	DataTables.set_locale(lang)
+	var am := _audio()
+	if am != null and am.has_method("apply_settings"):
+		am.call("apply_settings")
 
 
 func _gm_in_frenzy() -> bool:
@@ -560,6 +596,20 @@ func _on_battle_requested(config: Dictionary) -> void:
 	_fx.call("set_mode", "battle")
 	_hud.call("set_interact_hint", "")
 	GameState.in_battle = true
+	var am := _audio()
+	if am != null and am.has_method("play_cue"):
+		var is_boss: bool = str(_battle_config.get("boss", "")).strip_edges() != ""
+		var cue := "boss"
+		var battle_idx: int = int(GameState.flags.get("battle_count", 0))
+		if is_boss:
+			var aid := str(_battle_config.get("area_id", _world_area_id()))
+			var boss_cue := "boss_" + aid
+			if am.call("cue_keys").has(boss_cue):
+				cue = boss_cue
+		else:
+			cue = "battle_normal_b" if battle_idx % 2 == 1 else "battle_normal"
+		GameState.flags["battle_count"] = battle_idx + 1
+		am.call("play_cue", cue)
 	if not _first_battle_shown:
 		_first_battle_shown = true
 		_hud.call("show_system_line", SYSTEM_LINE_FIRST_BATTLE, 4.0)
@@ -591,6 +641,9 @@ func _on_battle_finished(result: Dictionary) -> void:
 		_hud.call("show_system_line", SYSTEM_LINE_DEFEAT, 3.5)
 	_state = State.WORLD
 	_world.call("set_world_active", true)
+	var am := _audio()
+	if am != null and am.has_method("play_cue"):
+		am.call("play_cue", am.call("cue_for_area", _world_area_id(), false))
 	_fx.call("set_mode", "world")
 	_hud.call("set_intox_visible", true)
 	_hud.call("refresh")
@@ -608,6 +661,9 @@ func _on_yami_toast(text: String, dur: float) -> void:
 func _on_yami_achievement(ach_id: String) -> void:
 	var key := "ach.ya_mimi.hello.name" if ach_id == "ACH_YA_MIMI_HELLO" else "ach.ya_mimi.ignore.name"
 	var name := DataTables.t(key, ach_id)
+	var am := _audio()
+	if am != null and am.has_method("play_sfx_id"):
+		am.call("play_sfx_id", "sfx_ui_achievement", -4.0)
 	if _hud != null:
 		_hud.call("show_toast", "成就解锁：%s" % name, 3.0)
 
@@ -773,6 +829,7 @@ func _on_loaded(slot: String) -> void:
 	_hud.call("set_intox_visible", true)
 	# 读档后把玩家放回出生点，并按 GameState 重新同步生命/灵力
 	_world.call("reset_world")
+	_apply_persisted_settings()
 	YamiSystem.on_reload()
 	_ensure_tracked_quest()
 	_state = State.WORLD

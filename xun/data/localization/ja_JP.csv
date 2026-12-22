@@ -66,6 +66,7 @@ brew.reason_no_active,現在醸造中の酒はない。
 brew.trial_note,同じ配方で二度失敗すると自動で記録される。
 brew.ferment_days,日数
 brew.distill_placeholder,蒸留のプレースホルダー演出（M5 で実際の表現を接続）
+brew.ferment_day_suffix,日
 attr.stage,小階
 attr.atk,攻撃
 attr.def,防御
@@ -84,6 +85,68 @@ attr.group_adv,上級属性
 attr.group_special,特色属性
 attr.give_dan,洗塵丹を付与（デバッグ）
 rulebook.rules_summary,この区域の掟 - 全 {total} 条 - 収録済み {collected} 条
+panel.tab_talent,天賦
+talent.slot,選択済み {used}/{max}
+talent.wangsan,忘憂散 {count}
+talent.select,選択
+talent.replace,付け替え
+talent.unselect,外す
+talent.give_wangsan,忘憂散 +1 を付与（デバッグ）
+talent.pick_to_replace,スロット満杯：付け替えたい天賦を選び、次に選択中の天賦を選んで交換（忘憂散を消費）
+talent.available,空きスロット {left}/{max}
+talent.hint,10 から 3 つ選ぶ。確認前は選び直し可、以降は忘憂散 1 つで 1 回交換。
+talent.reason_unknown,天賦が存在しない
+talent.reason_already_selected,この天賦は既にスロットに入っている
+talent.reason_slots_full,天賦が 3 つ満杯、交換には忘憂散が必要
+talent.reason_no_wangsan,忘憂散がない。交換できない
+talent.reason_remove_not_selected,この天賦は選択スロットにない
+talent.reason_add_already_selected,入れ替える天賦は既にスロットに入っている
+talent.reason_same_talent,元の天賦と同じものには交換できない
+talent.reason_locked,天賦は確認後ロック、交換は忘憂散のみ
+talent.reason_not_full,3 つ未選択では確認できない
+talent.confirm,天賦を確認
+talent.confirmed,ロック済み · 忘憂散 1 つで 1 回交換
+attr.breakthrough_title,境界突破
+attr.breakthrough_btn,突破
+attr.breakthrough_confirm,突破を確認
+attr.breakthrough_success,突破成功、「{realm}」に入った
+attr.breakthrough_failed,突破失敗。材料は消費済み、もう一度戦闘を経て再挑戦
+attr.breakthrough_no_material,材料が足りない
+attr.breakthrough_on_cooldown,クールダウン中、もう一度戦闘を経る必要がある
+attr.breakthrough_max_realm,最終境界に達し、突破できるものはない
+attr.breakthrough_not_ready,レベル上限未到達、Lv.{level} が必要
+attr.breakthrough_quest_not_ready,突破クエストがまだ準備できていない
+attr.breakthrough_rate,成功率 {rate}%
+attr.breakthrough_rate_first,天運必成
+attr.breakthrough_rate_insight,悟性 +{bonus}%
+attr.breakthrough_materials,突破材料
+attr.breakthrough_missing_note,材料リストは未定稿、既定では材料チェックを行わない
+attr.breakthrough_target,目標境界
+attr.breakthrough_confirm_title,突破を確認
+attr.breakthrough_confirm_materials,今回消費する材料
+attr.breakthrough_held,所持 {held}/{need}
+npc.ya_mimi.name,伝説のヤミー
+npc.ya_mimi.option.hello,ハロー
+npc.ya_mimi.option.ignore,無視する
+npc.ya_mimi.ignore_text,どこかの謎の暗黒勢力を怒らせ、恨みを買った
+npc.ya_mimi.revenge_text,どこかの謎の暗黒勢力がついに動いた
+item.ya_mimi_poop.name,うんこの塊
+item.ya_mimi_poop.desc,ヤミーからの贈り物。理由は聞くな、無視した代償だ。
+status.ya_mimi_shield.name,ヤミーの護盾
+ach.ya_mimi.hello.name,ハロー、ヤミー
+ach.ya_mimi.ignore.name,死んでもハローしない
+panel.tab_skill,スキル
+skill.actives,アクティブスキル
+skill.ultimates,流派奥義
+skill.loadout,装備中
+skill.learn,習得
+skill.equip,装備
+skill.unequip,外す
+skill.upgrade,強化
+skill.stats,倍率 {mult}% · 霊力 {mp} · クールダウン {cd}s
+skill.req_wine,必要な酒 {wine}
+skill.locked_chapter,第 {n} 章残醸で解放
+skill.guide_hint,発動前に対応する酒を飲み、8 秒の酒引きを得る
 panel.tab_equip,装備・法宝
 equip.section_gear,装備
 equip.section_artifact,法宝（{used}/{max}）
@@ -218,3 +281,17 @@ mg.dice.reject_no_bid,まだ宣言なし
 mg.dice.reject_unknown_npc,相手がいない
 mg.dice.reject_bet,賭けが不正
 mg.dice.reject_mode,モードが不正
+settings.language,言語
+settings.lang_zh_CN,簡体中国語
+settings.lang_zh_TW,繁體中国語
+settings.lang_en_US,英語
+settings.lang_ja_JP,日本語
+pause.back_to_title,タイトルへ戻る
+settings.master_volume,マスター音量
+settings.muted,ミュート
+settings.muted_on,ミュート中
+settings.ambient_volume,環境音量
+settings.quality,画質
+settings.quality_low,低
+settings.quality_medium,中
+settings.quality_high,高

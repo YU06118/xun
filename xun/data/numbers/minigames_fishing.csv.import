@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://b2seitj5ab3aq"
+
+[deps]
+
+files=["res://data/numbers/minigames_fishing.name.translation", "res://data/numbers/minigames_fishing.rarity.translation", "res://data/numbers/minigames_fishing.struggle.translation", "res://data/numbers/minigames_fishing.stamina.translation", "res://data/numbers/minigames_fishing.reel.translation", "res://data/numbers/minigames_fishing.reward.translation", "res://data/numbers/minigames_fishing.reward.translation", "res://data/numbers/minigames_fishing.reward.translation", "res://data/numbers/minigames_fishing.recipe.translation", "res://data/numbers/minigames_fishing.weight.translation", "res://data/numbers/minigames_fishing.weight.translation", "res://data/numbers/minigames_fishing.habitat.translation", "res://data/numbers/minigames_fishing.notes.translation"]
+
+source_file="res://data/numbers/minigames_fishing.csv"
+dest_files=["res://data/numbers/minigames_fishing.name.translation", "res://data/numbers/minigames_fishing.rarity.translation", "res://data/numbers/minigames_fishing.struggle.translation", "res://data/numbers/minigames_fishing.stamina.translation", "res://data/numbers/minigames_fishing.reel.translation", "res://data/numbers/minigames_fishing.reward.translation", "res://data/numbers/minigames_fishing.reward.translation", "res://data/numbers/minigames_fishing.reward.translation", "res://data/numbers/minigames_fishing.recipe.translation", "res://data/numbers/minigames_fishing.weight.translation", "res://data/numbers/minigames_fishing.weight.translation", "res://data/numbers/minigames_fishing.habitat.translation", "res://data/numbers/minigames_fishing.notes.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

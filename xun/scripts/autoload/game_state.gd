@@ -70,6 +70,11 @@ var current_chapter: int = 1
 var frenzy_protect: bool = false
 var settings: Dictionary = {"intox_filter_scale": 1.0}
 
+## 已确认可用的语言清单（M7 四语切换；简体/繁体/英文/日文）
+const LOCALES: Array = ["zh_CN", "zh_TW", "en_US", "ja_JP"]
+## 画质三档（M7）：低 / 中 / 高；旧档缺字段回落「中」
+const QUALITY_TIERS: Array = ["low", "medium", "high"]
+
 # ---- 境界属性（M4 补全）----
 var level: int = 1
 var exp: int = 0
@@ -171,6 +176,50 @@ func _reconcile_attrs() -> void:
 	for cn in stats_system.attr_defs():
 		if not attrs.has(cn):
 			attrs[cn] = 0
+
+
+# ---- 设置项（M7：语言 / 醉意滤镜 / 音频音量；存 settings 字典随存档往返）----
+
+func get_setting(key: String, default: Variant = null) -> Variant:
+	return settings.get(key, default)
+
+
+func set_setting(key: String, value: Variant) -> void:
+	settings[key] = value
+	state_changed.emit()
+
+
+func get_intox_filter_scale() -> float:
+	return clampf(float(settings.get("intox_filter_scale", 1.0)), 0.0, 1.0)
+
+
+func set_intox_filter_scale(scale: float) -> void:
+	settings["intox_filter_scale"] = clampf(scale, 0.0, 1.0)
+	state_changed.emit()
+
+
+## 当前语言；旧档缺字段回落简体中文。
+func get_language() -> String:
+	var lang := str(settings.get("language", "zh_CN"))
+	return lang if LOCALES.has(lang) else "zh_CN"
+
+
+func set_language(lang: String) -> void:
+	var normalized := str(lang).strip_edges()
+	settings["language"] = normalized if LOCALES.has(normalized) else "zh_CN"
+	state_changed.emit()
+
+
+## 当前画质档；旧档缺字段或非法值回落「中」。
+func get_quality_tier() -> String:
+	var tier := str(settings.get("quality_tier", "medium"))
+	return tier if QUALITY_TIERS.has(tier) else "medium"
+
+
+func set_quality_tier(tier: String) -> void:
+	var normalized := str(tier).strip_edges()
+	settings["quality_tier"] = normalized if QUALITY_TIERS.has(normalized) else "medium"
+	state_changed.emit()
 
 
 ## 初始库存表：type=wine 的行写入 wines，type=material 的行写入 materials（P2-2，数值入 CSV）

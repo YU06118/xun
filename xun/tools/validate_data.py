@@ -130,6 +130,7 @@ CONTRACT = {
     "system_lines.csv": (STORY_DIR, ["line_id", "chapter", "scene", "affection", "condition",
         "text", "example_ref"], 30),
     "npc_lines.csv": (STORY_DIR, ["npc_id", "chapter", "kind", "speaker", "text"], 27),
+    "npc_state_lines.csv": (STORY_DIR, ["npc_id", "quest_id", "state", "step", "speaker", "lines"], None),
     "areas.csv": (NUM_DIR, ["area_id", "chapter", "name", "title", "color_bg", "color_ground",
         "color_accent", "spawn_x", "spawn_y", "map_width", "map_height", "boss_id", "ghost_id",
         "wine_id", "role_name", "role_class", "signature_wine", "tavern_line", "tavern_conflict",
@@ -187,7 +188,8 @@ def main():
             ok(f"{fname} 行数 {len(body)}")
         # id 唯一（faces 以 enemy_id+face_id 为键、mech 以 boss_id+phase 为键，不做首列唯一）
         unique_skip = {"faces.csv", "trial_bosses_mech.csv", "breakthrough_mats.csv",
-            "ngplus.csv", "npc_lines.csv", "boss_b7_mech.csv", "boss_b7h_mech.csv", "boss_special_mech.csv"}
+            "ngplus.csv", "npc_lines.csv", "boss_b7_mech.csv", "boss_b7h_mech.csv", "boss_special_mech.csv",
+            "npc_state_lines.csv"}
         ids = [r[0] for r in body if r]
         if fname not in unique_skip and len(ids) != len(set(ids)):
             fail(f"{fname} 首列 id 存在重复")
@@ -526,6 +528,37 @@ def main():
         if qid and qid not in quest_ref_ids:
             fail(f"npcs {r[0]} quest_id 未命中 quests/sidequests.csv: {qid}")
     ok("npcs 对话/任务引用齐全")
+
+    # CH1-10：NPC 状态台词表（npc_state_lines）引用 / state / step / speaker / lines 口径
+    ns_h, ns_b = tables["npc_state_lines.csv"]
+    if len(ns_b) < 13:
+        fail(f"npc_state_lines 行数应 ≥13，实际 {len(ns_b)}")
+    else:
+        ok(f"npc_state_lines 行数 {len(ns_b)}（≥13）")
+    valid_states = {"unstarted", "active", "completed"}
+    for r in ns_b:
+        nid = r[ns_h.index("npc_id")]
+        qid = r[ns_h.index("quest_id")]
+        state = r[ns_h.index("state")]
+        step_raw = r[ns_h.index("step")].strip()
+        speaker = r[ns_h.index("speaker")].strip()
+        lines_raw = r[ns_h.index("lines")].strip()
+        if nid not in npc_ids:
+            fail(f"npc_state_lines {nid}/{qid} npc_id 未命中 npcs.csv")
+        if qid not in quest_ids:
+            fail(f"npc_state_lines {nid}/{qid} quest_id 未命中 quests.csv: {qid}")
+        if state not in valid_states:
+            fail(f"npc_state_lines {nid}/{qid} state 非法: {state}")
+        if not step_raw.lstrip("-").isdigit():
+            fail(f"npc_state_lines {nid}/{qid} step 非整数: {step_raw}")
+        elif int(step_raw) < -1:
+            fail(f"npc_state_lines {nid}/{qid} step 越界: {step_raw}")
+        if not speaker:
+            fail(f"npc_state_lines {nid}/{qid} speaker 为空")
+        parts = [p.strip() for p in lines_raw.split("|")]
+        if not lines_raw or not parts or any(p == "" for p in parts):
+            fail(f"npc_state_lines {nid}/{qid} lines 含空段")
+    ok("npc_state_lines NPC/任务引用、state/step/speaker/lines 口径正确")
 
     notes_h, notes_b = tables["notes.csv"]
     for r in notes_b:

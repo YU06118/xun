@@ -1,5 +1,6 @@
 # GitHub 动作玩法代码参考（只读调研）
 
+> **历史/状态横幅（2026-12-22 加）**：2026-12-20 只读调研快照（stars/协议为当日数值）。仅借鉴思路、未复制代码的结论仍成立；但「工程不含第三方」的延伸结论已作废，现行第三方登记见 `../audio/licenses.md` 与 `license_audit.md` 更正注记。正文保留原文，不回改。
 > 调研日期：2026-12-20。仅借鉴设计思路与实现模式，**不复制任何第三方代码**（所有建议均要求按《醺》契约用 GDScript 重写）。
 > 工具说明：当前环境未安装 `agent-reach` 命令（`agent-reach` 不可用），按 agent-reach skill 的兜底规则改用 GitHub REST API v3（只读 GET：search / contents / git trees）读取仓库元数据与源码。stars、push 时间为调研当日快照，会随时间变化。
 

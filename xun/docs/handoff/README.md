@@ -1,72 +1,57 @@
-# 《醺》外部 Agent 任务交接包
+# 《醺》任务交接与文档索引（现行版）
 
-本目录用于把与主线代码不冲突的独立任务分给其他 Agent 并行完成。外部 Agent 只在自己的 `ext/*` 分支工作，完成后 push 到同一个私有仓库；**最终合并权与实机总审在主线总控这边**。
+> 更新：2026-12-22。基线：`main` `c70b915`；文档修订分支 `feat/docs-audit-fix`（头 `1a9b8c2`）推进中、尚未合入 `main`——本文件随该分支合入后生效，合入前 `main` 上仍是旧版交接包说明（基线 `4773486`、EXT 分支预建等表述均已过时，勿按旧版执行）。
+> 唯一权威设计文档：《醺·游戏计划书》v1.15（含 2026-12-22 勘误注记），见 [specs/README.md](specs/README.md)。与本文或任何历史文档冲突时，以计划书 v1.15 与作者 2026-12-22 八项定版为准。
 
-- 私有仓库：`git@github.com:YU06118/xun.git`（SSH）或 `https://github.com/YU06118/xun`（需有仓库权限）
-- 游戏主线：`main`（当前基线提交 `4773486`，tag `v1.14`，后续由主线继续推进）
-- 交接文档分支：`docs/ext-handoff`
-- 对应外部任务分支（已预建）：
-  - `ext/audio-pack` → EXT-01 音频素材包
-  - `ext/l10n-en-ja` → EXT-02 英日本地化
-  - `ext/minigames` → EXT-03 副玩法三件套独立逻辑
-  - `ext/release-copy-qa` → EXT-04 商店文案与 M8 QA 矩阵
-- 计划书与任务书原文已放进 `xun/docs/handoff/specs/`，当前权威版本为《醺·游戏计划书》v1.15，配套文档与各文件状态见 [specs/README.md](specs/README.md)；外部 Agent 直接读这里的版本，不要另找旧版 v1.10 口径。
+## 现行口径（2026-12-22 八项定版摘要）
 
-## 任务总表
+- 语言：**文本四语**（简体中文/繁体中文/英文/日文）+ **AI 配音三语**（中文/英文/日文，繁体文本共用中文配音）。
+- 「夜渡留影」：第 4 章隐藏支线副本，**保留、v1.0 包含**（计划书 §4.12）。
+- BGM 目标 **32 首**（§10.6）；水墨分镜 **46 帧**（八章 34 + 四结局 12，§10.5）。
+- 成就数以代码实测为准：45个（含四人同归，隐藏5），目标数/物化数/可触发数分开写（§9.5、附录 C 为设计清单）。
+- 商店文案按完整愿景写，未落地项标注「开发中」；未定稿禁止直接填入 Steam 后台。
+- docx 保留但为**导出件**，md 为唯一源，不一致时以 md 为准。
+- QA/反馈截图移出主仓：仅为方案，尚未执行；在方案落地前不要自行删截图或改引用。
 
-| 编号 | 分支 | 任务 | 主要交付路径 | 依赖 |
-| --- | --- | --- | --- | --- |
-| EXT-01 | `ext/audio-pack` | M7 音频素材包（BGM/环境音/战斗与 UI 音效 + manifest + 授权清单） | `xun/assets/audio/**`、`xun/docs/audio/**`、`xun/data/numbers/audio_manifest.csv` | 无，可与主线并行 |
-| EXT-02 | `ext/l10n-en-ja` | 界面与短文本三语本地化（补 `en_US`、`ja_JP`） | `xun/data/localization/en_US.csv`、`ja_JP.csv`、`xun/docs/localization/**` | 无，可与主线并行 |
-| EXT-03 | `ext/minigames` | 钓鱼 / 种田 / 酒令大话骰三套纯逻辑模块 + 数据 + headless 测试 | `xun/scripts/minigames/**`、`xun/data/numbers/minigames_*.csv`、`xun/tests/test_ext_minigames_*.gd`、`xun/docs/ext/minigames/**` | 无，不改主线脚本；接线由主线做 |
-| EXT-04 | `ext/release-copy-qa` | Steam 商店文案、成就文案、制作名单模板、M8 QA 测试矩阵与发布检查表 | `xun/docs/release/**`、`xun/docs/qa/qa_matrix_m8.md` | 无，纯文档 |
+## 权威文档指针
 
-## 外部 Agent 操作步骤
+| 内容 | 位置 | 状态 |
+| --- | --- | --- |
+| 游戏计划书 v1.15（唯一权威版） | `specs/《醺·游戏计划书》v1.15.md` | 现行；旧版 v1.12–v1.14 与 v1.3 谱系已加历史存档横幅，只作追溯 |
+| 配套文档索引（含淮定稿位置、v1.3 冲突对照表） | [specs/README.md](specs/README.md) | 现行 |
+| 第 7 章章末 Boss「淮」设定定稿 | `specs/配套文档/《醺·第七章章末终章Boss「淮」设定定稿》.md` | 已定稿入仓；接梦外大将之后、不计八主祟，`b7h` 数值占位待补、未实装 |
+| 世界观设定稿 | `specs/配套文档/《醺·世界观设定稿》.md` | v1.5 参考稿 + 2026-12-22 勘误；旧「第 8 章守门人」口径作废 |
+| 剧情稿总索引与模板 | `xun/docs/story/README.md`、`_template.md` | 现行 |
+| 第一章全量剧情稿 | `xun/docs/story/《醺》第一章全量剧情稿.md` | 已合 `main`（约 29,221 汉字） |
+| 第二章「雾锁幽篁」全量剧情稿 | `xun/docs/story/《醺》第二章全量剧情稿.md` | 已合 `main`（约 19,605 汉字）；第 3–8 章逐章推进、尚未写 |
 
-```bash
-git clone git@github.com:YU06118/xun.git
-cd xun
-git fetch origin
-git switch ext/<你的任务分支>
-git pull --ff-only origin ext/<你的任务分支>
-```
+主角名定版：五名开头可选（沈酩/谢无咎/陆玄醺/顾长梦/江余）+ 自命名，青禾/阿盏/苏晚入随机起名池。阿寿为陈老栓之孙、早已喝池水变成假人（计划书原案）。
 
-1. 先读对应任务卡（`EXT-01_audio_pack.md` 等）和 `xun/docs/handoff/SUBMISSION_TEMPLATE.md`。
-2. 只改任务卡“允许路径”里的文件；**不要动** `main.gd`、`player.gd`、`battle_manager.gd`、`game_state.gd`、`world_area.gd`、`system_panel.gd` 等主线核心脚本，也不要改 `main` 分支。
-3. 自测通过后，在任务分支本地 commit（可多次），最后用 `docs/handoff/SUBMISSION_TEMPLATE.md` 的格式写交付说明，push 到同一任务分支。
-4. 不要新开 PR 直接合 `main`，不要 force push，不要改仓库可见性，不要删除别人的分支或文件。
+## EXT 外部任务：已全部关闭
 
-```bash
-git add <只 add 自己任务范围内的文件>
-git commit -m "feat(ext-01): ..."
-git push origin HEAD:ext/<你的任务分支>
-```
+EXT-01～04 四个外部任务均已交付并合入 `main`，原 `ext/*` 分支与任务卡中的 push 指令均已失效。四张任务卡与四份仓根交付说明已加「已交付关闭/归档」横幅并逐项列明与现行口径的冲突，正文保留作追溯，**不要再按任务卡开工**（任务卡依据的是 v1.3 谱系，与 v1.15 多处反向，见 specs/README 冲突对照表）。
 
-## 硬性纪律
+| 编号 | 任务 | 任务卡（已关闭） | 交付说明（已归档） |
+| --- | --- | --- | --- |
+| EXT-01 | M7 音频素材包 | `EXT-01_audio_pack.md` | 仓根 `DELIVERY_EXT-01.md` |
+| EXT-02 | 英日本地化 | `EXT-02_localization_en_ja.md` | 仓根 `DELIVERY_EXT-02.md` |
+| EXT-03 | 副玩法三件套独立逻辑 | `EXT-03_minigames_standalone.md` | 仓根 `DELIVERY_EXT-03.md` |
+| EXT-04 | 商店文案与 M8 QA 矩阵 | `EXT-04_release_copy_qa.md` | 仓根 `DELIVERY_EXT-04.md` |
 
-- **只在自己的 `ext/*` 分支提交**；`main` 由主线总控合入，外部 Agent 不得直接写 `main`。
-- **不碰主线正在开发的模块**：M3b、M3c、M4-1～M4-7、E1～E6、M5 主线内容与 M6 正文由主线内部子代理做；外部只做本文件列出的任务。
-- **不伪造证据**：文件没生成就不写完成；素材必须有合法来源和许可；测试失败要如实写失败项。
-- **不付费、不对外发布、不把私有仓库改 public**；下载素材只用 CC0 / CC-BY / OFL 或明确允许再分发的来源，并在授权清单写明。
-- **不提交密钥**；不提交 `.godot/` 缓存、导出产物、临时大文件。
-- **中文文件名可保留**，脚本/数据路径使用任务卡规定路径；CSV 用 UTF-8（无 BOM 或与现有表一致），换行与仓库一致。
-- 不修改 `xun/docs/handoff/specs/` 里的计划书原文；如认为任务卡与计划书冲突，按计划书原文执行并在交付说明里写明冲突点。
+已知未关闭的后续事项（不在 EXT 卡内，按各自跟踪推进）：本地化 `en_US` 引号转义损坏与 22 键修复分支待复验；成就数实测回填；音频授权清单按现行 manifest 重写；尚无真人试玩；Steam 流程未启动。
 
-## 主线总审流程（由主线总控/主代理执行）
+## 文档修订分支说明
 
-1. 检查外部分支只改了允许路径，`git diff --stat main...ext/<任务>` 无越界改动。
-2. 新开独立只读子代理审 diff + 文档口径 + 测试；必要时在本地 Windows 实机 Godot 4.8 上跑自测和集成验证。
-3. 发现 P0/P1 退回原任务分支整改，再由独立子代理复验。
-4. 复验通过后由主线总控合入 `main`（一次一个任务），推送 `main` 与任务分支；不直接采信外部 Agent 的“已完成”声明。
-5. 无法达到验收标准或与主线冲突的交付不合入，保留在 `ext/*` 分支并记录原因。
+- `feat/docs-audit-fix`：2026-12-22 仓库文档核查（100 份文档）后的修订分支，基线 `main` `c70b915`。修订内容包括历史文档存档横幅、计划书 v1.15 勘误、世界观与两章剧情稿修正、剧情索引/模板、EXT 卡与交付说明归档、本文件与 specs/README 现行化、配套方案冻结标记等。
+- 合入规矩与代码相同：分支推进、复验通过后才合 `main`，合入与推送串行；合入前不要把分支上的口径当作 `main` 现状引用，引用时注明分支。
+- 核查报告与八项定版是本分支的依据；报告中的 P0/P1/P2 条目未在本分支处理的（如 README 重写、release 组刷新、截图瘦身），以报告与后续任务为准，不要在本分支顺手扩大范围。
 
-## 当前主线不要外部 Agent 改的文件
+## 新任务交接规矩（现行）
 
-- `xun/scripts/autoload/*.gd`
-- `xun/scripts/main.gd`、`xun/scripts/player/player.gd`
-- `xun/scripts/battle/*.gd`、`xun/scripts/world/*.gd`
-- `xun/scripts/ui/*.gd`、`xun/scripts/systems/*.gd`（包括 `wine_effects.gd`、`brewing.gd` 等）
-- `xun/data/numbers/*.csv` 中已有表（`audio_manifest.csv`、`minigames_*.csv` 是外部新增表，可以用）
-- `xun/tests/` 下已有测试（只能新增 `test_ext_*.gd`）
-
-如果任务需要主线配合接线，写在 `INTEGRATION.md` 或任务交付说明里，由主线实现。
+- 私有仓库：`git@github.com:YU06118/xun.git`（SSH）或 `https://github.com/YU06118/xun`（需有仓库权限）。`main` 由主线总控合入，任何协作者/Agent 不直接写 `main`、不 force push、不改仓库可见性。
+- 每个模块走自己的 `feat/*` 分支；先读计划书 v1.15 对应章节与本文件指针，再动手。任务卡如与计划书冲突，以计划书为准并在交付说明中写明冲突点。
+- 交付说明按 `SUBMISSION_TEMPLATE.md` 写，附实测证据（命令与输出）；不伪造证据，未完成项如实列缺口。
+- 复验通过（实机交叉验证 + 独立复验）后才合 `main`，一次一个任务；不直接采信「已完成」声明。
+- 不付费、不对外发布；外部素材只用 CC0 / CC-BY / OFL 或明确允许再分发的来源，并在授权清单写明；不提交密钥、`.godot/` 缓存与导出产物。
+- 中文文件名可保留；脚本/数据路径用英文 snake_case；CSV 用 UTF-8（无 BOM 或与现有表一致），内嵌双引号按 CSV 规则转义（`""`），换行与仓库一致。
+- 历史文档（旧计划书、交接说明、EXT 卡、DELIVERY、旧 QA 报告）只加横幅、不改正文；现行文档改口径时同步更新索引与状态行。

@@ -420,7 +420,15 @@ func _test_panel_entry_transition() -> void:
 		return
 	var main: Node = packed.instantiate()
 	root.add_child(main)
+	var region: CanvasLayer = main.get_node_or_null("RegionPanel")
+	_check("区域总览启动默认隐藏", region != null and not region.visible)
 	main.call("_enter_world", true)
+	main.call("_open_region")
+	_check("M 打开区域总览后可见", region != null and region.visible and bool(region.call("is_open")))
+	var rlist: Node = region.get("_list") if region != null else null
+	_check("区域总览八区卡片已生成", rlist != null and rlist.get_child_count() == 8)
+	main.call("_close_region")
+	_check("关闭区域总览后隐藏", region != null and not region.visible)
 	main.call("_open_panel")
 	_check("面板打开状态 PANEL", main._state == main.State.PANEL)
 	main.call("_on_minigame_requested", "dice")

@@ -31,6 +31,14 @@ var _armor_label: Label
 var _guard_label: Label
 var _block_box: HBoxContainer
 var _block_segments: Array = []
+var _stamina_row: HBoxContainer = null
+var _stamina_bar: StatBar = null
+var _stamina_text: Label = null
+var _stamina_warn: Label = null
+var _stamina_out_timer: float = 0.0
+var _stamina_flash: float = 0.0
+var _stamina_warn_left: float = 0.0
+var _stamina_last_value: float = 100.0
 ## v1.11 雅咪护盾计数（0–2，不占背包）
 var _shield_label: Label
 var _gourd: GourdIcon
@@ -901,6 +909,37 @@ func _build_status_panel() -> void:
 	UiTheme.add_outline(_guard_label, 4)
 	block_row.add_child(_guard_label)
 
+	var stamina_row := HBoxContainer.new()
+	stamina_row.add_theme_constant_override("separation", 8)
+	v.add_child(stamina_row)
+	var stamina_tag := UiTheme.make_label(DataTables.t("hud.stamina", "体力"), 15, Color("#9FD8CE"))
+	stamina_tag.custom_minimum_size = Vector2(40, 0)
+	stamina_tag.add_theme_font_override("font", UiTheme.font_bold())
+	UiTheme.add_outline(stamina_tag, 4)
+	stamina_row.add_child(stamina_tag)
+	_stamina_bar = StatBar.new()
+	_stamina_bar.fill_color = Color("#7FC9BC")
+	_stamina_bar.fill_color_dark = Color("#2C4F4A")
+	_stamina_bar.border_color = Color(0.62, 0.82, 0.78, 0.8)
+	_stamina_bar.segment_count = 5
+	_stamina_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stamina_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_stamina_bar.custom_minimum_size = Vector2(0, 10)
+	stamina_row.add_child(_stamina_bar)
+	_stamina_text = UiTheme.make_label("", 15, UiTheme.MOON)
+	_stamina_text.add_theme_font_override("font", UiTheme.font_bold())
+	_stamina_text.custom_minimum_size = Vector2(112, 0)
+	_stamina_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UiTheme.add_outline(_stamina_text, 4)
+	stamina_row.add_child(_stamina_text)
+	_stamina_warn = UiTheme.make_label(DataTables.t("hud.stamina_deny", "体力不足"), 15, Color("#E8A24A"))
+	_stamina_warn.add_theme_font_override("font", UiTheme.font_bold())
+	UiTheme.add_outline(_stamina_warn, 4)
+	_stamina_warn.visible = false
+	_stamina_warn.custom_minimum_size = Vector2(48, 0)
+	v.add_child(_stamina_warn)
+	_stamina_row = stamina_row
+
 
 ## 状态面板右上角的小回纹徽记。
 class CrestMark extends Control:
@@ -1602,6 +1641,9 @@ func _connect_signals() -> void:
 		_connect_node_signal(gs, "mp_changed", Callable(self, "_on_any_signal"))
 		_connect_node_signal(gs, "state_changed", Callable(self, "_on_any_signal"))
 		_connect_node_signal(gs, "wine_slots_changed", Callable(self, "_on_any_signal"))
+		_connect_node_signal(gs, "stamina_changed", Callable(self, "_on_stamina_changed"))
+		_connect_node_signal(gs, "stamina_denied", Callable(self, "_on_stamina_denied"))
+		_connect_node_signal(gs, "hp_changed", Callable(self, "_on_vitals_changed"))
 	var qm := get_node_or_null("/root/QuestManager")
 	if qm != null:
 		_connect_node_signal(qm, "quest_started", Callable(self, "_on_any_signal"))
@@ -1626,6 +1668,62 @@ func _connect_node_signal(node: Node, sig: String, handler: Callable) -> void:
 ## 通用刷新入口：带默认值，可接收 0–4 个信号参数。
 func _on_any_signal(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null) -> void:
 	refresh()
+
+
+func _on_stamina_changed(current: Variant = null, _max_value: Variant = null) -> void:
+	var value: float = float(current)
+	if value < _stamina_last_value:
+		_stamina_flash = 0.25
+		_stamina_out_timer = 0.0
+	_stamina_last_value = value
+
+
+func _on_stamina_denied() -> void:
+	_stamina_warn_left = 0.5
+	_stamina_flash = 0.25
+	_stamina_out_timer = 0.0
+	if _stamina_warn != null:
+		_stamina_warn.visible = true
+
+
+func _on_vitals_changed(_a: Variant = null, _b: Variant = null) -> void:
+	_stamina_flash = 0.25
+
+
+func _update_stamina_bar(delta: float) -> void:
+	if _stamina_bar == null or _stamina_row == null:
+		return
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	var current: float = float(gs.get("stamina"))
+	var max_value: float = maxf(float(gs.get("max_stamina")), 1.0)
+	_stamina_bar.set_values(current, max_value)
+	if _stamina_text != null:
+		if bool(gs.get("debug_mode")):
+			_stamina_text.text = "%d / %d" % [int(round(current)), int(round(max_value))]
+		else:
+			_stamina_text.text = ""
+	if bool(gs.get("in_battle")):
+		_stamina_out_timer = 0.0
+	else:
+		_stamina_out_timer += delta
+	var alpha_target: float = 1.0 if _stamina_out_timer < 4.0 else 0.0
+	var alpha: float = _stamina_row.modulate.a
+	_stamina_row.modulate.a = move_toward(alpha, alpha_target, delta * 1.8)
+	if _stamina_flash > 0.0:
+		_stamina_flash = maxf(0.0, _stamina_flash - delta)
+		var amp: float = _stamina_flash / 0.25
+		_stamina_bar.modulate = Color(1.0 + 0.55 * amp, 1.0 + 0.5 * amp, 1.0 + 0.25 * amp, 1.0)
+		_stamina_bar.scale = Vector2(1.0 + 0.02 * amp, 1.0 + 0.06 * amp)
+		_stamina_bar.pivot_offset = _stamina_bar.size * 0.5
+	else:
+		_stamina_bar.modulate = Color.WHITE
+		_stamina_bar.scale = Vector2.ONE
+	if _stamina_warn_left > 0.0:
+		_stamina_warn_left = maxf(0.0, _stamina_warn_left - delta)
+		if _stamina_warn_left <= 0.0 and _stamina_warn != null:
+			_stamina_warn.visible = false
 
 
 func _on_rule_collected(rule_id: Variant = null) -> void:
@@ -1657,6 +1755,7 @@ func _process(delta: float) -> void:
 	if not _built or not visible:
 		return
 	_clock += delta
+	_update_stamina_bar(delta)
 	# 菸劇字幕倒计时
 	if _sys_left > 0.0:
 		_sys_left -= delta

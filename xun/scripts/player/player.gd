@@ -14,6 +14,8 @@ extends CharacterBody2D
 
 signal health_changed(hp: int, max_hp: int)
 signal mana_changed(mp: int, max_mp: int)
+signal stamina_changed(current: float, max_value: float)
+signal stamina_denied
 signal died
 signal attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float)
 
@@ -53,6 +55,16 @@ const BLOCK_DECAY_DELAY := 4.0      # 停止格挡后开始衰减的延迟（秒
 const BLOCK_DECAY_INTERVAL := 1.0   # 格挡值衰减间隔（秒）
 const BLOCK_DECAY_AMOUNT := 1       # 每个间隔扣除的格数
 const SUPER_ARMOR_DAMAGE_TAKEN := 0.70  # 霸体默认受伤系数：减伤 30%（受伤 70%）
+
+const STAMINA_MAX := 100.0
+const STAMINA_REGEN_DELAY := 0.8
+const STAMINA_REGEN_COMBAT := 18.0
+const STAMINA_REGEN_IDLE := 30.0
+const STAMINA_COST_DODGE := 20.0
+const STAMINA_COST_AIR_DODGE := 25.0
+const STAMINA_COST_JUMP := 10.0
+const STAMINA_COST_DOUBLE_JUMP := 15.0
+const STAMINA_COST_MULT_EASY := 0.8
 # 难度无敌帧（7.7 表）：简单 0.40 / 普通 0.30 / 困难 0.22 / 地狱 0.16
 const DIFFICULTY_IFRAMES := {"easy": 0.40, "normal": 0.30, "hard": 0.22, "hell": 0.16}
 # —— 醉意派生 / 霸体（M3-3，计划书 §8.4）——
@@ -78,6 +90,9 @@ var mp: int = 120
 var max_mp: int = 120
 var attack_power: int = 120
 var move_speed: float = DEFAULT_SPEED
+var stamina: float = STAMINA_MAX
+var max_stamina: float = STAMINA_MAX
+var _stamina_regen_delay_left: float = 0.0
 
 # —— 内部状态 ——
 var _rm: Node = null
@@ -206,6 +221,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
+	_tick_stamina(delta)
 	if _dead:
 		velocity = Vector2.ZERO
 		_moving = false
@@ -518,6 +534,7 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	_dodge_combo_window = 0.0
 	_prev_tier_id = ""
 	_was_dodging = false
+	reset_stamina()
 	_trail.clear()
 	_dust.clear()
 	_dust_spawn_timer = 0.0
@@ -535,6 +552,90 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	health_changed.emit(hp, max_hp)
 	mana_changed.emit(mp, max_mp)
 	queue_redraw()
+
+
+func _spend_stamina(amount: float) -> bool:
+	if _dead:
+		return false
+	var cost: float = amount * _stamina_cost_mult()
+	if stamina < cost:
+		stamina_denied.emit()
+		_push_stamina_denied()
+		return false
+	stamina = maxf(0.0, stamina - cost)
+	_stamina_regen_delay_left = STAMINA_REGEN_DELAY
+	stamina_changed.emit(stamina, max_stamina)
+	_push_stamina_state()
+	return true
+
+
+func _tick_stamina(delta: float) -> void:
+	if _dead:
+		return
+	if _stamina_regen_delay_left > 0.0:
+		_stamina_regen_delay_left = maxf(0.0, _stamina_regen_delay_left - delta)
+		return
+	if stamina >= max_stamina:
+		_push_stamina_state()
+		return
+	var rate: float = STAMINA_REGEN_COMBAT if GameState.in_battle else STAMINA_REGEN_IDLE
+	var before: float = stamina
+	stamina = minf(max_stamina, stamina + rate * delta)
+	if not is_equal_approx(before, stamina):
+		stamina_changed.emit(stamina, max_stamina)
+		_push_stamina_state()
+
+
+func get_stamina_ratio() -> float:
+	return clampf(stamina / maxf(max_stamina, 1.0), 0.0, 1.0)
+
+
+func reset_stamina() -> void:
+	stamina = max_stamina
+	_stamina_regen_delay_left = 0.0
+	stamina_changed.emit(stamina, max_stamina)
+	_push_stamina_state()
+
+
+func _stamina_cost_mult() -> float:
+	return STAMINA_COST_MULT_EASY if difficulty == "easy" else 1.0
+
+
+func _is_battle_player() -> bool:
+	var node: Node = get_parent()
+	while node != null:
+		if node.name == "Battle":
+			return true
+		node = node.get_parent()
+	return false
+
+
+func _stamina_authoritative() -> bool:
+	return GameState.in_battle == _is_battle_player()
+
+
+func _push_stamina_state() -> void:
+	if not _stamina_authoritative():
+		return
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	if not is_equal_approx(float(gs.get("stamina")), stamina):
+		gs.set("stamina", stamina)
+	if not is_equal_approx(float(gs.get("max_stamina")), max_stamina):
+		gs.set("max_stamina", max_stamina)
+	var emitted: float = float(gs.get("stamina_emitted"))
+	if gs.has_signal("stamina_changed") and not is_equal_approx(round(emitted), round(stamina)):
+		gs.set("stamina_emitted", stamina)
+		gs.stamina_changed.emit(stamina, max_stamina)
+
+
+func _push_stamina_denied() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	if gs.has_signal("stamina_denied"):
+		gs.stamina_denied.emit()
 
 
 func get_attack_damage() -> int:
@@ -600,6 +701,8 @@ func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 		dir = _facing
 	if dir.length() < 0.01:
 		dir = Vector2.DOWN
+	if not _spend_stamina(STAMINA_COST_DODGE):
+		return false
 	_dodge_dir = dir.normalized()
 	# v13 竹叶青为闪避率 buff，不改翻滚时长/冷却（旧 duration/cooldown 倍率口径已移除）
 	var dodge_duration: float = DODGE_DURATION
@@ -641,6 +744,9 @@ func try_jump() -> bool:
 		return false
 	var max_jumps: int = MAX_JUMPS_DOUBLE if double_jump_unlocked else MAX_JUMPS_BASE
 	if _jumps_used >= max_jumps:
+		return false
+	var jump_cost: float = STAMINA_COST_JUMP if _jumps_used <= 0 else STAMINA_COST_DOUBLE_JUMP
+	if not _spend_stamina(jump_cost):
 		return false
 	vz = JUMP_VELOCITY
 	z_height = maxf(z_height, 0.0)
@@ -721,6 +827,8 @@ func try_air_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 	if _air_dodge_used:
 		return false
 	if _is_control_locked():
+		return false
+	if not _spend_stamina(STAMINA_COST_AIR_DODGE):
 		return false
 	var dir: Vector2 = direction
 	if dir.length() < 0.01:

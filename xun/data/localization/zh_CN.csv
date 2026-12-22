@@ -214,13 +214,9 @@ ui.explore.tier.3,尽览
 ui.region_panel.locked,未开放
 ui.tavern.conflict_hint,夜话与规则簿记载相左
 boss.special.b7.name,梦外大将
-boss.special.b8.name,上一世的自己
 boss.special.b7.scout,梦外斥候
 boss.special.b7.foothold,落脚点
 boss.special.b7.eye_core,眼形核心
 boss.special.b7.blade_path,直线刀路
-boss.special.b8.mirror,镜像之姿
-boss.special.b8.volley,十六式
-boss.special.b8.gate_question,天门问答
 world.boss_seal.hint,F 挑战主祟
 world.boss_seal.sealed,主祟已封坛

@@ -173,13 +173,9 @@ ui.explore.tier.3,Fully explored
 ui.region_panel.locked,Locked
 ui.tavern.conflict_hint,Tavern tale contradicts the rulebook
 boss.special.b7.name,Dream-Outer General
-boss.special.b8.name,Previous-Life Self
 boss.special.b7.scout,Dream-Outer Scout
 boss.special.b7.foothold,foothold
 boss.special.b7.eye_core,eye core
 boss.special.b7.blade_path,geometric blade path
-boss.special.b8.mirror,mirrored stance
-boss.special.b8.volley,sixteen strikes
-boss.special.b8.gate_question,Gate inquiry
 world.boss_seal.hint,F challenge the main fiend
 world.boss_seal.sealed,main fiend sealed

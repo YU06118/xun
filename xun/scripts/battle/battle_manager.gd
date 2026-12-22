@@ -39,7 +39,7 @@ var _total_money: int = 0
 var _drop_items: Array = []
 var _boss_id: String = ""
 var _area_id: String = "area_01"
-## b7/b8 专属机制控制器；非主线关底 Boss 为 null
+## b7 专属机制控制器；非主线关底 Boss 为 null
 var _special: BossSpecialMechanics = null
 var _special_blades: Array = []
 var _battle_time: float = 0.0
@@ -747,35 +747,41 @@ func _skill_system() -> Variant:
 	return GameState.get("skill_system")
 
 
-# ————————————————————————————— b7/b8 专属机制钩子 —————————————————————————————
+## b7 三阶段抢点合格判定：基础流派大招三（unlock_chapter=7）或客座职业第 5 章大招（guest unlock_chapter=5）。
+func _is_b7_grab_ultimate(row: Dictionary, is_ult: bool) -> bool:
+	if not is_ult:
+		return false
+	var cls := str(row.get("class", ""))
+	var unlock := DataTables.to_int(row.get("unlock_chapter", 1), 1)
+	var ctype := "base"
+	if DataTables.has_table("classes"):
+		var crow := DataTables.get_row("classes", cls, "id")
+		if not crow.is_empty():
+			ctype = str(crow.get("type", "base"))
+	if ctype == "guest":
+		return unlock == 5
+	return unlock == 7
+
+
+# ————————————————————————————— b7 梦外大将专属机制钩子 —————————————————————————————
 
 func _ghost_manager() -> Node:
 	return get_tree().root.get_node_or_null("GhostManager") if is_inside_tree() else null
 
 
-## 主线关底 Boss（b7/b8）挂专属机制控制器；其余 Boss 保持原战斗流程。
+## 主线关底 Boss（b7）挂专属机制控制器；其余 Boss 保持原战斗流程。
 func _setup_special() -> void:
 	_special = null
 	_special_blades.clear()
-	if _boss_id != "b7" and _boss_id != "b8":
+	if _boss_id != "b7":
 		return
 	var ctl: BossSpecialMechanics = SpecialMechanics.new()
 	ctl.configure(_boss_id, DataTables)
-	# 压祟句本场已用：进战即施加机制锁（b7 禁撕隙拉落脚点 / b8 禁复制流派残酿）
+	# 压祟句本场已用：进战即施加机制锁（b7 禁撕隙拉落脚点）
 	var gm := _ghost_manager()
 	if gm != null and bool(gm.call("is_press_line_used", ctl.chapter)):
 		ctl.apply_press_lock()
 	_special = ctl
-
-
-## 玩家流派/技能/残酿快照，供 b8 镜像比对。
-func _player_snapshot() -> Dictionary:
-	var sect := str(GameState.sect)
-	var skills: Array = []
-	if GameState.get("skill_system") != null:
-		skills = (GameState.skill_system.loadout() as Array).duplicate()
-	var wines: Array = (GameState.wines.keys() as Array).duplicate()
-	return {"sect": sect, "skills": skills, "wines": wines}
 
 
 func _tick_special(delta: float) -> void:
@@ -784,7 +790,7 @@ func _tick_special(delta: float) -> void:
 	var hp_pct := 100.0
 	if not _enemies.is_empty() and is_instance_valid(_enemies[0]):
 		hp_pct = float(_enemies[0].hp) / float(_enemies[0].max_hp) * 100.0
-	_special.tick(delta, hp_pct, _player_snapshot())
+	_special.tick(delta, hp_pct)
 	for blade in _special.drain_blades():
 		blade["age"] = 0.0
 		_special_blades.append(blade)
@@ -798,7 +804,7 @@ func _tick_special(delta: float) -> void:
 			_special_blades.remove_at(i)
 
 
-## 召唤斥候/残影落地；缺 monsters 表行时走占位模板（不占八区配额）。
+## 召唤斥候落地；缺 monsters 表行时走占位模板（不占八区配额）。
 func _spawn_special_summon(enemy_id: String) -> void:
 	if enemy_id == "":
 		return
@@ -894,6 +900,9 @@ func _cast_skill(skill_id: String) -> Dictionary:
 		return res
 	var row: Dictionary = ss.call("row", skill_id)
 	var is_ult := str(row.get("kind", "")) == "ultimate"
+	# b7 三阶段：合格大招（基础四派大招三 / 客座第 5 章大招）抢回落脚点
+	if _special != null and int(_special.phase) == 3:
+		_special.grab_point(_is_b7_grab_ultimate(row, is_ult))
 	var mult: float = float(res.get("mult", 1.0))
 	var origin := Vector2.ZERO
 	var dir := Vector2.RIGHT
@@ -1052,8 +1061,8 @@ func _finish(victory: bool) -> void:
 		"area_id": _area_id,
 		"duration": snappedf(_battle_time, 0.01),
 	}
-	if _special != null and bool(_special.gate_question_pending):
-		result["gate_question_pending"] = true
+	if _special != null and bool(_special.sealed):
+		result["sealed"] = true
 	if victory:
 		if int(result["exp"]) > 0:
 			GameState.add_exp(int(result["exp"]))

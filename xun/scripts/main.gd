@@ -412,8 +412,7 @@ func _on_shrine_used() -> void:
 		return
 	SaveManager.save_game(SaveManager.AUTO_SLOT)
 	YamiSystem.on_rest()
-	_hud.call("show_toast", SHRINE_HINT, 3.5)
-	_hud.call("show_system_line", SYSTEM_LINE_SHRINE, 3.0)
+	# FB-030：土地庙台词由 world_area 按上香次数递进播报（第 4 次起沉默），此处不再叠旧 toast / 静态字幕条
 	_hud.call("refresh")
 
 

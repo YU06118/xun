@@ -157,3 +157,14 @@ equip.reason_not_found,Artifact not found
 equip.refine_cost,Refine: main {mat}×{n} + common {common}×{m}
 equip.nourish_cost,Nurture: money {money} + material {mat}×{n}
 equip.hint,"Ordinary gear has rank and affixes only, no enhancement. Only artifacts can be enhanced; failure drops 1 level but never breaks."
+hud.guest.face,Facemask
+hud.guest.fire,Ember Feast
+hud.sanity,Sanity
+hud.sanity.low,Not enough sanity to change face
+focus.select,Ember Discipline
+focus.nuanjin,Warm Ember
+focus.jinyu,Ember Domain
+focus.shihuo,Devourer
+focus.none,None
+focus.grain_cap,Current: {focus} · grain cap {cap}
+focus.changed,Focus switched: {focus}

@@ -23,7 +23,20 @@ static func ensure_actions() -> void:
 		"system_panel": KEY_TAB,
 		"map": KEY_M,
 		"pause": KEY_ESCAPE,
+		# E1/E2 客座职业机制：C 换脸 / V 开炉；不占常规技能键与快捷栏 1–4
+		"face_change": KEY_C,
+		"fire_furnace": KEY_V,
 	}
+	# 客座 3 个临时上阵位：Alt+Q / Alt+E / Alt+R（手柄 LT+X/Y/RB 预留）
+	var guest_keys: Dictionary = {"guest_slot_1": KEY_Q, "guest_slot_2": KEY_E, "guest_slot_3": KEY_R}
+	for action_name in guest_keys.keys():
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		if InputMap.action_get_events(action_name).is_empty():
+			var ev := InputEventKey.new()
+			ev.physical_keycode = guest_keys[action_name]
+			ev.alt_pressed = true
+			InputMap.action_add_event(action_name, ev)
 	for action_name in key_actions.keys():
 		var action: String = action_name
 		if not InputMap.has_action(action):

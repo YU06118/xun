@@ -21,6 +21,7 @@ var _hp_bar: StatBar
 var _hp_text: Label
 var _mp_bar: StatBar
 var _mp_text: Label
+var _sanity_text: Label
 var _intox_bar: IntoxBar
 var _intox_tier_label: Label
 var _intox_value_label: Label
@@ -50,6 +51,8 @@ var _slots: Array = []
 ## M4-5：技能栏（3 主动位 + 1 大招位）
 var _skill_bar: HBoxContainer = null
 var _skill_chips: Array = []
+## E1/E2：客座状态行（无面戏 / 吞火戏）
+var _guest_label: Label = null
 var _drink_panel: PanelContainer = null
 var _drink_label: Label
 var _drink_bar: StatBar
@@ -845,6 +848,21 @@ func _build_status_panel() -> void:
 	UiTheme.add_outline(_mp_text, 4)
 	mp_row.add_child(_mp_text)
 
+	var sanity_row := HBoxContainer.new()
+	sanity_row.add_theme_constant_override("separation", 8)
+	v.add_child(sanity_row)
+	var sanity_tag := UiTheme.make_label(DataTables.t("hud.sanity", "清明"), 17, Color("#C9B8D8"))
+	sanity_tag.custom_minimum_size = Vector2(40, 0)
+	sanity_tag.add_theme_font_override("font", UiTheme.font_bold())
+	UiTheme.add_outline(sanity_tag, 4)
+	sanity_row.add_child(sanity_tag)
+	_sanity_text = UiTheme.make_label("0 / 0", 17, UiTheme.MOON)
+	_sanity_text.add_theme_font_override("font", UiTheme.font_bold())
+	_sanity_text.custom_minimum_size = Vector2(112, 0)
+	_sanity_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UiTheme.add_outline(_sanity_text, 4)
+	sanity_row.add_child(_sanity_text)
+
 
 ## 状态面板右上角的小回纹徽记。
 class CrestMark extends Control:
@@ -1115,6 +1133,17 @@ func _build_skill_bar() -> void:
 	ult.is_ult = true
 	_skill_bar.add_child(ult)
 	_skill_chips.append(ult)
+	# E1/E2 客座状态行：随职业显示当前脸/戏谱格数、临时位、火粮/烬谱/返还次数
+	_guest_label = UiTheme.make_label("", 13, Color("#D9C9A8"))
+	_guest_label.name = "GuestStatusLabel"
+	_guest_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_guest_label.offset_left = -320.0
+	_guest_label.offset_right = 320.0
+	_guest_label.offset_top = -196.0
+	_guest_label.offset_bottom = -162.0
+	_guest_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_guest_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_guest_label)
 
 
 ## 刷新技能栏数据；技能系统缺失时整条隐藏。
@@ -1148,6 +1177,32 @@ func _refresh_skill_bar() -> void:
 	var uready: bool = bool(ss.call("can_cast", usid).get("ok", false))
 	ult.setup("X", usid, str(urow.get("name", usid)), int(ss.call("level_of", usid)),
 		int(ss.call("mp_cost", usid)), ucd, guide, uready, false, true)
+
+
+## E1/E2 客座状态行：按当前职业显示戏谱/烬谱格数、临时位与火粮/返还次数。
+func _refresh_guest() -> void:
+	if _guest_label == null:
+		return
+	var parts: Array = []
+	var fs: Variant = GameState.get("face_system")
+	var fr: Variant = GameState.get("fire_system")
+	if fs != null and bool(fs.call("is_unlocked")):
+		var entries: int = fs.call("spectrum_entries").size()
+		var loadout: Array = fs.call("temp_loadout")
+		var used := 0
+		for k in loadout:
+			if str(k) != "":
+				used += 1
+		var name: String = DataTables.t("hud.guest.face", "无面戏")
+		parts.append("%s：剩 %d 次 · 戏谱 %d 格 · 临时位 %d/3" % [
+			name, int(fs.changes_left), entries, used])
+	if fr != null and bool(fr.call("is_unlocked")):
+		var entries: int = fr.call("spectrum_entries").size()
+		var name: String = DataTables.t("hud.guest.fire", "吞火戏")
+		parts.append("%s：火粮 %d/%d · 烬谱 %d 格 · 返还 %d" % [
+			name, int(fr.grains), int(fr.grain_cap()), entries, int(fr.huilu_refunds_left)])
+	_guest_label.text = " ｜ ".join(parts)
+	_guest_label.visible = not parts.is_empty()
 
 
 ## 字幕条右侧收尾装饰（小菱形 + 短线）。
@@ -1332,6 +1387,11 @@ func refresh() -> void:
 	_hp_text.text = "%d / %d" % [int(round(hp)), int(round(max_hp))]
 	_mp_bar.set_values(mp, max_mp)
 	_mp_text.text = "%d / %d" % [int(round(mp)), int(round(max_mp))]
+	if _sanity_text != null:
+		var sanity: float = float(gs.sanity) if gs != null else 100.0
+		var sanity_max_v: float = float(gs.sanity_max()) if gs != null else 100.0
+		_sanity_text.text = "%d / %d" % [int(round(sanity)), int(round(sanity_max_v))]
+		_sanity_text.add_theme_color_override("font_color", Color("#F07060") if sanity < 20.0 else UiTheme.MOON)
 	# 左下：醉意
 	_intox_bar.value = intox
 	_intox_bar.queue_redraw()
@@ -1356,6 +1416,8 @@ func refresh() -> void:
 	_refresh_slots()
 	# M4-5 技能栏
 	_refresh_skill_bar()
+	# E1/E2 客座状态行
+	_refresh_guest()
 	# 边缘效果
 	_overlay.intoxication = intox
 

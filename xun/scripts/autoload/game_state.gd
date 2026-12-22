@@ -7,6 +7,7 @@ extends Node
 
 signal hp_changed(hp: float, max_hp: float)
 signal mp_changed(mp: float, max_mp: float)
+signal sanity_changed(sanity: float)
 signal intox_changed(intox: float)
 signal revive_changed(revive: int)
 signal wine_slots_changed()
@@ -27,6 +28,8 @@ var max_hp: float = 3000.0
 var hp: float = 3000.0
 var max_mp: float = 100.0
 var mp: float = 100.0
+## 清明（v1.11 §6.4.1）：0–上限，初始 100，百戏客上限 125；随存档往返。
+var sanity: float = 100.0
 var attack: float = 120.0
 var defense: float = 40.0
 var speed: float = 220.0
@@ -87,6 +90,9 @@ var skill_learned: Dictionary = {}
 var skill_loadout: Array = []
 ## M4-6 装备与法宝系统（equipment_system.gd）；五格装备 / 词条品阶 / 2·4 件套 / 法宝炼器蕴养器灵强化
 var equipment_system: EquipmentSystem
+## E1 无面戏系统（face_system.gd）；E2 吞火戏系统（fire_system.gd）；戏谱/烬谱/火粮状态随存档往返
+var face_system: FaceSystem
+var fire_system: FireSystem
 ## 可用自由属性点：初始 10，每级 +5，60 级累计 305（§6.3 行779）
 var attr_points: int = 10
 ## 已加点数：表41 中文属性名 -> 点数（酒量/气运键名沿用 M3a/M3c 既有口径）
@@ -145,6 +151,11 @@ func _ready() -> void:
 	# M4-6：装备与法宝系统；旧档坏值清洗后重算三围（装备加成计入最终面板）
 	equipment_system = EquipmentSystem.new(self, dt)
 	equipment_system.sanitize()
+	# E1/E2：无面戏 / 吞火戏系统；旧档缺字段时由各自 from_dict/sanitize 容错
+	face_system = FaceSystem.new(self, dt)
+	fire_system = FireSystem.new(self, dt)
+	face_system.sanitize()
+	fire_system.sanitize()
 	stats_system.recalc(self)
 
 
@@ -223,6 +234,53 @@ func spend_mp(amount: float) -> bool:
 		return false
 	mp = max(0.0, mp - amount)
 	mp_changed.emit(mp, max_mp)
+	state_changed.emit()
+	return true
+
+
+# ---- 清明（v1.11 §6.4.1）----
+
+## 清明参数读 sanity.csv；表缺失/键缺失回落脚本默认值。
+func sanity_param(key: String, fallback: float) -> float:
+	var dt := get_tree().root.get_node_or_null("DataTables")
+	if dt != null:
+		var row: Dictionary = dt.find_row("sanity", "key", key)
+		if not row.is_empty():
+			return _num(row.get("value", fallback), fallback)
+	return fallback
+
+
+## 清明上限：百戏客 125，其余 100（v1.11 §6.4.1 / §6.4.3）。
+func sanity_max() -> float:
+	var key := "cap_baixike" if sect == "baixike" else "cap_base"
+	return sanity_param(key, 125.0 if sect == "baixike" else 100.0)
+
+
+## 换脸消耗清明（v1.11 §6.4.3 表：10 清明/次）。
+func sanity_face_cost() -> int:
+	return int(sanity_param("face_cost", 10.0))
+
+
+## 换脸清明下限（v1.11 §6.4.3 表：低于 20 不可换）。
+func sanity_face_min() -> int:
+	return int(sanity_param("face_min", 20.0))
+
+
+## 增减清明；夹到 0..上限。
+func add_sanity(v: float) -> void:
+	sanity = clampf(sanity + v, 0.0, sanity_max())
+	sanity_changed.emit(sanity)
+	state_changed.emit()
+
+
+## 扣清明；不足返回 false 且不扣。
+func spend_sanity(n: float) -> bool:
+	if n < 0.0:
+		return false
+	if sanity < n:
+		return false
+	sanity = max(0.0, sanity - n)
+	sanity_changed.emit(sanity)
 	state_changed.emit()
 	return true
 
@@ -523,6 +581,7 @@ func to_dict() -> Dictionary:
 		"hp": hp,
 		"max_mp": max_mp,
 		"mp": mp,
+		"sanity": sanity,
 		"attack": attack,
 		"defense": defense,
 		"speed": speed,
@@ -561,6 +620,8 @@ func to_dict() -> Dictionary:
 		"break_cooldown": break_cooldown,
 		"breakthrough_count": breakthrough_count,
 		"equipment": equipment.duplicate(true),
+		"face_state": face_system.to_dict() if face_system != null else {},
+		"fire_state": fire_system.to_dict() if fire_system != null else {},
 		"flags": flags.duplicate(true),
 		"easter_egg": easter_egg.duplicate(true),
 		"unlocked_achievements": unlocked_achievements.duplicate(),
@@ -645,6 +706,7 @@ func from_dict(d: Dictionary) -> void:
 	talent_confirmed = bool(_cf) if _cf is bool else (int(_num(_cf, 0.0)) != 0)
 	# M4-5：流派 / 已学技能 / 上阵位容错——缺字段回落默认，坏类型丢弃；表外 id 末尾由 sanitize 清掉
 	sect = str(d.get("sect", sect))
+	sanity = clampf(_num(d.get("sanity", sanity), sanity), 0.0, sanity_max())
 	if d.has("skill_learned") and d["skill_learned"] is Dictionary:
 		skill_learned = _coerce_skill_learned(d["skill_learned"] as Dictionary)
 	else:
@@ -659,6 +721,11 @@ func from_dict(d: Dictionary) -> void:
 	breakthrough_count = clampi(int(_num(d.get("breakthrough_count", breakthrough_count), breakthrough_count)), 0, 999999)
 	if d.has("equipment") and d["equipment"] is Dictionary:
 		equipment = (d["equipment"] as Dictionary).duplicate(true)
+	# E1/E2：戏谱/烬谱/火粮容错还原；缺字段回落默认，坏类型由系统层清洗
+	if face_system != null and d.has("face_state") and d["face_state"] is Dictionary:
+		face_system.from_dict(d["face_state"] as Dictionary)
+	if fire_system != null and d.has("fire_state") and d["fire_state"] is Dictionary:
+		fire_system.from_dict(d["fire_state"] as Dictionary)
 	if d.has("flags") and d["flags"] is Dictionary:
 		flags = (d["flags"] as Dictionary).duplicate(true)
 	if d.has("easter_egg") and d["easter_egg"] is Dictionary:
@@ -685,6 +752,10 @@ func from_dict(d: Dictionary) -> void:
 		stats_system.recalc(self)
 	if skill_system != null:
 		skill_system.sanitize()
+	if face_system != null:
+		face_system.sanitize()
+	if fire_system != null:
+		fire_system.sanitize()
 	_sync_level = level
 	hp = clamp(hp, 0.0, max_hp)
 	mp = clamp(mp, 0.0, max_mp)
@@ -874,11 +945,17 @@ const WINE_SLOT_COUNT: int = 4
 var _slot_cooldowns: Dictionary = {}
 
 
+## 坏值清洗：清明夹到 0..上限（存档往返容错）。
+func sanitize() -> void:
+	sanity = clampf(sanity, 0.0, sanity_max())
+
+
 func reset() -> void:
 	max_hp = 3000.0
 	hp = 3000.0
 	max_mp = 100.0
 	mp = 100.0
+	sanity = sanity_param("initial", 100.0)
 	attack = 120.0
 	defense = 40.0
 	speed = 220.0
@@ -920,6 +997,15 @@ func reset() -> void:
 	equipment = {}
 	if equipment_system != null:
 		equipment_system.sanitize()
+	# E1/E2：新游戏复位戏谱/烬谱/火粮与升阶标记
+	if face_system != null:
+		face_system.stage = "basic"
+		face_system.reset_battle()
+	if fire_system != null:
+		fire_system.stage = "basic"
+		fire_system.focus = ""
+		fire_system.grains = 0
+		fire_system.reset_battle()
 	_sync_level = 1
 	_reconcile_attrs()
 	if realm_system != null:

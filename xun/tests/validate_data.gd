@@ -177,7 +177,7 @@ func _check_skills() -> void:
 func _init() -> void:
 	# 契约行数
 	_row_count(DATA + "numbers/realms.csv", 7, "realms")
-	_row_count(DATA + "numbers/monsters.csv", 40, "monsters")
+	_row_count(DATA + "numbers/monsters.csv", 41, "monsters")
 	_row_count(DATA + "numbers/bosses.csv", 10, "bosses")
 	_row_count(DATA + "numbers/wines.csv", 10, "wines")
 	_row_count(DATA + "numbers/classes.csv", 8, "classes")
@@ -190,7 +190,7 @@ func _init() -> void:
 	_row_count(DATA + "rules/rules.csv", 41, "rules")
 	_row_count(DATA + "rules/ghosts.csv", 8, "ghosts")
 	_row_count(DATA + "story/quests.csv", 3, "quests")
-	_row_count(DATA + "localization/zh_CN.csv", 199, "zh_CN")
+	_row_count(DATA + "localization/zh_CN.csv", 210, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
@@ -198,6 +198,7 @@ func _init() -> void:
 	_row_count(DATA + "numbers/attrs.csv", 15, "attrs")
 	_row_count(DATA + "numbers/stats_rules.csv", 12, "stats_rules")
 	_row_count(DATA + "numbers/combat_rules.csv", 16, "combat_rules")
+	_row_count(DATA + "numbers/sanity.csv", 11, "sanity")
 	_row_count(DATA + "numbers/ranks.csv", 5, "ranks")
 	_row_count(DATA + "numbers/affixes.csv", 10, "affixes")
 	_row_count(DATA + "numbers/equipments.csv", 19, "equipments")

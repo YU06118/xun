@@ -38,6 +38,8 @@ var _total_money: int = 0
 var _drop_items: Array = []
 var _boss_id: String = ""
 var _area_id: String = "area_01"
+## E3/E4 试炼 Boss 机制控制器（食面者 / 食火者）；非试炼关为空
+var _trial: TrialBoss = null
 var _battle_time: float = 0.0
 var _burn_tick_timer: float = 0.0   # 灼烧 DoT 结算累计计时（0.5s 一拍）
 var _bg_color: Color = Color("#141414")
@@ -236,6 +238,7 @@ func start_battle(config: Dictionary) -> void:
 	_refresh_backdrop()
 	_spawn_player()
 	_spawn_enemies(enemies_cfg, _boss_id)
+	_setup_trial_controller()
 	if _player == null or _enemies.is_empty():
 		push_warning("[BattleManager] 战斗初始化失败：玩家或敌人缺失（boss=%s, enemies=%s）" % [_boss_id, str(enemies_cfg)])
 		_active = false
@@ -478,6 +481,9 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 			"description": str(row.get("desc", "")),
 			"faction": "none",
 			"tags": _enemy_tags(str(row.get("id", boss_id))),
+			"trial_id": boss_id if boss_id in ["shi_mian_zhe", "shi_huo_zhe"] else "",
+			"performable": 1 if boss_id == "shi_mian_zhe" else 0,
+			"burnable": 1 if boss_id == "shi_huo_zhe" else 0,
 		})
 		var drop_item: String = str(row.get("loot_id", "")).strip_edges()
 		if drop_item != "":
@@ -514,6 +520,8 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 				"description": str(row2.get("desc", "")),
 				"faction": "none",
 				"tags": _enemy_tags(str(row2.get("id", id))),
+				"burnable": int(row2.get("burnable", 0)),
+				"performable": int(row2.get("performable", 1)),
 			})
 	var count: int = datas.size()
 	if count == 0:
@@ -560,6 +568,9 @@ func _process(delta: float) -> void:
 	if _ss != null:
 		_ss.call("tick", delta)
 	_handle_skill_inputs()
+	# E1/E2：客座前摇推进 + 临时位/C/V 路由；E3/E4：试炼 Boss 机制推进
+	_tick_guest_systems(delta)
+	_handle_guest_inputs()
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -741,6 +752,150 @@ func _skill_system() -> Variant:
 	return GameState.get("skill_system")
 
 
+# ————————————————————————————— E1/E2 客座系统钩子 —————————————————————————————
+
+func _face_system() -> Variant:
+	return GameState.get("face_system")
+
+
+func _fire_system() -> Variant:
+	return GameState.get("fire_system")
+
+
+func _nearest_alive_enemy() -> Variant:
+	var best: Variant = null
+	var best_dist := 1e18
+	for e in _enemies:
+		if not is_instance_valid(e):
+			continue
+		if e.has_method("is_alive") and not bool(e.is_alive()):
+			continue
+		var d: float = _player.global_position.distance_to(e.global_position) if _player != null else 0.0
+		if d < best_dist:
+			best_dist = d
+			best = e
+	return best
+
+
+## 客座前摇/烬谱推进；试炼 Boss 机制推进与待召唤物落地。
+func _tick_guest_systems(delta: float) -> void:
+	var fs: Variant = _face_system()
+	if fs != null:
+		fs.call("tick", delta)
+	var fr: Variant = _fire_system()
+	if fr != null:
+		fr.call("tick", delta)
+	if _trial == null:
+		return
+	var hp_pct := 100.0
+	if not _enemies.is_empty() and is_instance_valid(_enemies[0]):
+		hp_pct = float(_enemies[0].hp) / float(_enemies[0].max_hp) * 100.0
+	_trial.call("tick", delta, hp_pct)
+	var summons: Array = _trial.call("drain_summons")
+	for sid in summons:
+		var id := str(sid)
+		if id == "__hungry_fire__":
+			# 饿火 AOE 占位：全场火风逼近，实伤结算接 M5 动作/特效层
+			push_warning("[BattleManager] 食火者饿火（占位）")
+			continue
+		_spawn_enemy_summon(id)
+
+
+## 召唤物落地（试炼 Boss 吐纸人等）；首版按普通怪模板生成。
+func _spawn_enemy_summon(enemy_id: String) -> void:
+	if enemy_id == "":
+		return
+	var row: Dictionary = {}
+	if DataTables.has_table("monsters"):
+		row = DataTables.get_row("monsters", enemy_id, "id")
+	if row.is_empty():
+		# 召唤物（如纸扎戏子）不占 monsters 八区配额，走默认占位模板
+		push_warning("[BattleManager] 召唤物缺表，走占位模板：%s" % enemy_id)
+		row = {"id": enemy_id, "name": enemy_id, "region": 1, "hp": 200, "atk": 30, "def": 10, "exp": 40}
+	var data := {
+		"id": enemy_id,
+		"name": str(row.get("name", enemy_id)),
+		"kind": "normal",
+		"level": DataTables.to_int(row.get("region", 1), 1),
+		"max_hp": DataTables.to_int(row.get("hp", 60), 60),
+		"attack": DataTables.to_int(row.get("atk", 12), 12),
+		"defense": DataTables.to_int(row.get("def", 0), 0),
+		"speed": 90.0,
+		"attack_range": 62.0,
+		"attack_cooldown": 1.8,
+		"exp": DataTables.to_int(row.get("exp", 0), 0),
+		"money": 0,
+		"weak_wine": str(row.get("wine_tag", "")),
+		"description": str(row.get("desc", "")),
+		"faction": "none",
+		"tags": _enemy_tags(enemy_id),
+		"burnable": int(row.get("burnable", 0)),
+		"performable": int(row.get("performable", 1)),
+	}
+	var enemy := BattleEnemy.new()
+	add_child(enemy)
+	enemy.configure(data)
+	enemy.position = Vector2(400, 300) + Vector2(randf_range(-80.0, 80.0), randf_range(-60.0, 60.0))
+	_enemies.append(enemy)
+
+
+## C 换脸 / V 开炉 / Alt+Q/E/R 临时位路由；不占常规技能键与快捷栏 1–4。
+func _handle_guest_inputs() -> void:
+	if not _active or _finishing:
+		return
+	if _player == null or not is_instance_valid(_player):
+		return
+	var fs: Variant = _face_system()
+	var fr: Variant = _fire_system()
+	if Input.is_action_just_pressed("face_change") and fs != null:
+		var target: Variant = _nearest_alive_enemy()
+		var target_id := str(target.enemy_id) if target != null else ""
+		var res: Dictionary = fs.call("begin_face_change", target_id)
+		if not bool(res.get("ok", false)):
+			push_warning("[BattleManager] 换脸拒绝：%s" % str(res.get("reason", "")))
+	if Input.is_action_just_pressed("fire_furnace") and fr != null:
+		var res: Dictionary = fr.call("begin_furnace")
+		if not bool(res.get("ok", false)):
+			push_warning("[BattleManager] 开炉拒绝：%s" % str(res.get("reason", "")))
+	for i in range(3):
+		if Input.is_action_just_pressed("guest_slot_%d" % (i + 1)):
+			_cast_guest_slot(i)
+
+
+func _cast_guest_slot(slot: int) -> void:
+	var fs: Variant = _face_system()
+	if fs != null and bool(fs.call("is_unlocked")):
+		var loadout: Array = fs.call("temp_loadout")
+		if slot < loadout.size() and str(loadout[slot]) != "":
+			push_warning("[BattleManager] 戏谱临时位 %d 已上阵（实招接 M5 动作层）" % (slot + 1))
+			return
+	var fr: Variant = _fire_system()
+	if fr != null and bool(fr.call("is_unlocked")):
+		push_warning("[BattleManager] 烬谱临时位 %d 已上阵（实招接 M5 动作层）" % (slot + 1))
+
+
+## 受击/打断客座前摇：返还次数与火粮。
+func _interrupt_guest_windups(reason: String) -> void:
+	var fs: Variant = _face_system()
+	if fs != null:
+		fs.call("interrupt_windup", reason)
+	var fr: Variant = _fire_system()
+	if fr != null:
+		fr.call("interrupt_windup", reason)
+
+
+## 试炼关底控制器挂接。
+func _setup_trial_controller() -> void:
+	_trial = null
+	for e in _enemies:
+		if str(e.trial_id) == "shi_mian_zhe" or str(e.trial_id) == "shi_huo_zhe":
+			var ctrl := TrialBoss.new()
+			ctrl.configure(str(e.trial_id), DataTables)
+			e.trial = ctrl
+			_trial = ctrl
+			return
+
+
 ## 轮询 Q/E/R 主动位与 X 大招；输入动作在 InputSetup 已注册（§7.1）
 func _handle_skill_inputs() -> void:
 	if not _active or _finishing:
@@ -887,6 +1042,8 @@ func _on_enemy_attack_landed(enemy) -> void:
 	var dmg: int = res.damage
 	if _player.has_method("take_damage"):
 		_player.take_damage(dmg, enemy.global_position)
+	# E1/E2：玩家受击打断客座前摇（打断返还次数/火粮）
+	_interrupt_guest_windups("受击")
 	# 敌方攻击命中玩家：落点冲击 + 轻震
 	_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, true)
 	_shake(0.12, 3.4)
@@ -898,6 +1055,12 @@ func _on_enemy_died(enemy) -> void:
 	_kills += 1
 	_total_exp += int(enemy.exp_reward)
 	_total_money += int(enemy.drop_money)
+	# E2：击杀可燃敌人收烬（火相固定 + 杀式随机）；回炉回执：击杀目标返还 1 层火粮
+	var fr: Variant = _fire_system()
+	if fr != null and bool(fr.call("is_unlocked")):
+		if int(enemy.burnable) == 1:
+			fr.call("collect_ember", str(enemy.enemy_id))
+		fr.call("notify_target_killed")
 	_spawn_kill_fx(enemy.global_position, enemy.body_radius, enemy.is_boss)
 	_spawn_float_text(_float_spawn_pos(enemy), "击杀", Color("#E8C36A"), 15, 0.95, true)
 	_shake(0.18, 4.6 if enemy.is_boss else 2.6)
@@ -959,6 +1122,17 @@ func _finish(victory: bool) -> void:
 			GameState.materials[str(item_id)] = int(GameState.materials.get(str(item_id), 0)) + 1
 		if not _drop_items.is_empty():
 			result["drop_item"] = str(_drop_items[0])
+		# E3/E4 试炼通关回执：解锁反串/回炉升阶并切换对应系统阶段（设定稿 43/101）
+		if _boss_id == "shi_mian_zhe":
+			GameState.flags["fanshuan_unlocked"] = true
+			var fs: Variant = _face_system()
+			if fs != null:
+				fs.stage = "fanshuan"
+		elif _boss_id == "shi_huo_zhe":
+			GameState.flags["huilu_unlocked"] = true
+			var fr: Variant = _fire_system()
+			if fr != null:
+				fr.stage = "huilu"
 	else:
 		# 失败：玩家 HP 恢复到 max(1, max_hp*0.3) 写回 GameState（契约 4.3）
 		var restored: int = maxi(1, int(round(GameState.max_hp * 0.3)))
@@ -976,6 +1150,14 @@ func _finish(victory: bool) -> void:
 
 
 func _clear_battle() -> void:
+	# E1/E2：战斗结算清空戏谱/烬谱/临时位/前摇（脱战 10 秒口径由世界层计时器另接）
+	var fs: Variant = _face_system()
+	if fs != null:
+		fs.call("reset_battle")
+	var fr: Variant = _fire_system()
+	if fr != null:
+		fr.call("reset_battle")
+	_trial = null
 	if _player != null and is_instance_valid(_player):
 		if _player.has_method("set_input_enabled"):
 			_player.set_input_enabled(false)

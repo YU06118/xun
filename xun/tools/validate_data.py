@@ -80,6 +80,7 @@ CONTRACT = {
     "fire_strikes.csv": (NUM_DIR, ["id", "name", "effect", "mult", "desc"], 4),
     "trial_bosses_mech.csv": (NUM_DIR, ["boss_id", "phase", "hp_from", "hp_to", "mechanic",
         "value", "unit", "desc"], None),
+    "boss_special_mech.csv": (NUM_DIR, ["boss_id", "phase", "mechanic", "value", "unit", "desc"], None),
     "loot.csv": (NUM_DIR, ["id", "name", "type", "rarity", "price", "desc"], None),
     "shop.csv": (NUM_DIR, ["id", "item_id", "price", "stock", "desc"], None),
     "starting_inventory.csv": (NUM_DIR, ["item_id", "type", "count"], 11),
@@ -122,7 +123,7 @@ CONTRACT = {
         "description"], 32),
     "sidequests.csv": (STORY_DIR, ["id", "chapter", "area_id", "giver_npc", "title", "objective",
         "steps", "step_events", "reward", "next_id", "cp_flag", "desc"], 24),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 214),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 225),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description"], 44),
 }
@@ -164,7 +165,7 @@ def main():
         elif expect is not None:
             ok(f"{fname} 行数 {len(body)}")
         # id 唯一（faces 以 enemy_id+face_id 为键、mech 以 boss_id+phase 为键，不做首列唯一）
-        unique_skip = {"faces.csv", "trial_bosses_mech.csv", "breakthrough_mats.csv"}
+        unique_skip = {"faces.csv", "trial_bosses_mech.csv", "breakthrough_mats.csv", "boss_special_mech.csv"}
         ids = [r[0] for r in body if r]
         if fname not in unique_skip and len(ids) != len(set(ids)):
             fail(f"{fname} 首列 id 存在重复")

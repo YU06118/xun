@@ -13,6 +13,7 @@ const ScenePainter = preload("res://scripts/battle/battle_scene_painter.gd")
 const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
 const BATTLE_LABEL_OVERLAY := preload("res://scripts/ui/battle_label_overlay.gd")
+const SpecialMechanics = preload("res://scripts/systems/boss_special_mechanics.gd")
 
 signal battle_finished(result: Dictionary)
 
@@ -38,6 +39,9 @@ var _total_money: int = 0
 var _drop_items: Array = []
 var _boss_id: String = ""
 var _area_id: String = "area_01"
+## b7/b8 专属机制控制器；非主线关底 Boss 为 null
+var _special: BossSpecialMechanics = null
+var _special_blades: Array = []
 var _battle_time: float = 0.0
 var _burn_tick_timer: float = 0.0   # 灼烧 DoT 结算累计计时（0.5s 一拍）
 var _bg_color: Color = Color("#141414")
@@ -236,6 +240,7 @@ func start_battle(config: Dictionary) -> void:
 	_refresh_backdrop()
 	_spawn_player()
 	_spawn_enemies(enemies_cfg, _boss_id)
+	_setup_special()
 	if _player == null or _enemies.is_empty():
 		push_warning("[BattleManager] 战斗初始化失败：玩家或敌人缺失（boss=%s, enemies=%s）" % [_boss_id, str(enemies_cfg)])
 		_active = false
@@ -560,6 +565,7 @@ func _process(delta: float) -> void:
 	if _ss != null:
 		_ss.call("tick", delta)
 	_handle_skill_inputs()
+	_tick_special(delta)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -741,6 +747,101 @@ func _skill_system() -> Variant:
 	return GameState.get("skill_system")
 
 
+# ————————————————————————————— b7/b8 专属机制钩子 —————————————————————————————
+
+func _ghost_manager() -> Node:
+	return get_tree().root.get_node_or_null("GhostManager") if is_inside_tree() else null
+
+
+## 主线关底 Boss（b7/b8）挂专属机制控制器；其余 Boss 保持原战斗流程。
+func _setup_special() -> void:
+	_special = null
+	_special_blades.clear()
+	if _boss_id != "b7" and _boss_id != "b8":
+		return
+	var ctl: BossSpecialMechanics = SpecialMechanics.new()
+	ctl.configure(_boss_id, DataTables)
+	# 压祟句本场已用：进战即施加机制锁（b7 禁撕隙拉落脚点 / b8 禁复制流派残酿）
+	var gm := _ghost_manager()
+	if gm != null and bool(gm.call("is_press_line_used", ctl.chapter)):
+		ctl.apply_press_lock()
+	_special = ctl
+
+
+## 玩家流派/技能/残酿快照，供 b8 镜像比对。
+func _player_snapshot() -> Dictionary:
+	var sect := str(GameState.sect)
+	var skills: Array = []
+	if GameState.get("skill_system") != null:
+		skills = (GameState.skill_system.loadout() as Array).duplicate()
+	var wines: Array = (GameState.wines.keys() as Array).duplicate()
+	return {"sect": sect, "skills": skills, "wines": wines}
+
+
+func _tick_special(delta: float) -> void:
+	if _special == null:
+		return
+	var hp_pct := 100.0
+	if not _enemies.is_empty() and is_instance_valid(_enemies[0]):
+		hp_pct = float(_enemies[0].hp) / float(_enemies[0].max_hp) * 100.0
+	_special.tick(delta, hp_pct, _player_snapshot())
+	for blade in _special.drain_blades():
+		blade["age"] = 0.0
+		_special_blades.append(blade)
+	for sid in _special.drain_scouts():
+		_spawn_special_summon(str(sid))
+	# 刀路寿命：贯穿场地后淡出
+	for i in range(_special_blades.size() - 1, -1, -1):
+		var b: Dictionary = _special_blades[i]
+		b["age"] = float(b.get("age", 0.0)) + delta
+		if float(b["age"]) > 1.4:
+			_special_blades.remove_at(i)
+
+
+## 召唤斥候/残影落地；缺 monsters 表行时走占位模板（不占八区配额）。
+func _spawn_special_summon(enemy_id: String) -> void:
+	if enemy_id == "":
+		return
+	var row: Dictionary = {}
+	if DataTables.has_table("monsters"):
+		row = DataTables.get_row("monsters", enemy_id, "id")
+	if row.is_empty():
+		push_warning("[BattleManager] 机制召唤物缺表，走占位模板：%s" % enemy_id)
+		row = {"id": enemy_id, "name": enemy_id, "region": 7, "hp": 2000, "atk": 30000, "def": 1000, "exp": 4000}
+	var data := {
+		"id": str(row.get("id", enemy_id)),
+		"name": str(row.get("name", enemy_id)),
+		"kind": "elite",
+		"level": DataTables.to_int(row.get("region", 7), 7),
+		"max_hp": DataTables.to_int(row.get("hp", 2000), 2000),
+		"attack": DataTables.to_int(row.get("atk", 30000), 30000),
+		"defense": DataTables.to_int(row.get("def", 1000), 1000),
+		"speed": 90.0,
+		"attack_range": 62.0,
+		"attack_cooldown": 1.8,
+		"exp": DataTables.to_int(row.get("exp", 4000), 4000),
+		"money": 0,
+		"weak_wine": str(row.get("wine_tag", "")),
+		"description": str(row.get("desc", "")),
+		"faction": "none",
+		"tags": [],
+	}
+	var enemy = EnemyScript.new()
+	enemy.name = "Enemy_summon"
+	enemy.configure(data)
+	var bounds := _enemy_bounds()
+	var pos := Vector2(700.0, 450.0)
+	pos.x = clampf(pos.x, bounds.position.x + 60.0, bounds.end.x - 60.0)
+	enemy.position = pos
+	enemy.target = _player
+	enemy.bounds = bounds
+	_enemy_layer.add_child(enemy)
+	enemy.attack_landed.connect(_on_enemy_attack_landed)
+	enemy.died.connect(_on_enemy_died)
+	enemy.phase_changed.connect(_on_enemy_phase_changed)
+	_enemies.append(enemy)
+
+
 ## 轮询 Q/E/R 主动位与 X 大招；输入动作在 InputSetup 已注册（§7.1）
 func _handle_skill_inputs() -> void:
 	if not _active or _finishing:
@@ -896,6 +997,8 @@ func _on_enemy_died(enemy) -> void:
 	if not _active or _finishing:
 		return
 	_kills += 1
+	if _special != null and enemy != null and not bool(enemy.is_boss):
+		_special.notify_scout_killed()
 	_total_exp += int(enemy.exp_reward)
 	_total_money += int(enemy.drop_money)
 	_spawn_kill_fx(enemy.global_position, enemy.body_radius, enemy.is_boss)
@@ -938,6 +1041,8 @@ func _finish(victory: bool) -> void:
 	if _finishing:
 		return
 	_finishing = true
+	if _special != null:
+		_special.notify_boss_defeated()
 	var result: Dictionary = {
 		"victory": victory,
 		"exp": _total_exp if victory else 0,
@@ -947,6 +1052,8 @@ func _finish(victory: bool) -> void:
 		"area_id": _area_id,
 		"duration": snappedf(_battle_time, 0.01),
 	}
+	if _special != null and bool(_special.gate_question_pending):
+		result["gate_question_pending"] = true
 	if victory:
 		if int(result["exp"]) > 0:
 			GameState.add_exp(int(result["exp"]))
@@ -1004,6 +1111,8 @@ func _clear_battle() -> void:
 	_fx.clear()
 	_sparks.clear()
 	_player_slash.clear()
+	_special_blades.clear()
+	_special = null
 	_kills = 0
 	_total_exp = 0
 	_total_money = 0
@@ -1368,7 +1477,18 @@ func _draw_fx(ci: Node2D) -> void:
 				var vel: Vector2 = sp.get("vel", Vector2.ZERO)
 				if vel.length() > 1.0:
 					ci.draw_line(spos, spos - vel * 0.028, Color(col.r, col.g, col.b, 0.45 * fade2), 1.4, true)
-	# 6) 阶段切换闪光（酒红薄幕）
+	# 6) b7 一阶段直线刀路（空间裂缝）：冷色长条带，随年龄淡出
+	for b in _special_blades:
+		var bpos: Vector2 = b.get("pos", Vector2.ZERO)
+		var bdir: Vector2 = (b.get("dir", Vector2.RIGHT) as Vector2).normalized()
+		var bw: float = float(b.get("width", 46.0))
+		var breach: float = float(b.get("reach", 1600.0))
+		var bage: float = float(b.get("age", 0.0))
+		var bk: float = clampf(1.0 - bage / 1.4, 0.0, 1.0)
+		var bend: Vector2 = bpos + bdir * breach
+		ci.draw_line(bpos, bend, Color(0.62, 0.78, 0.95, 0.22 * bk), bw, true)
+		ci.draw_line(bpos, bend, Color(0.86, 0.94, 1.0, 0.5 * bk), 2.0, true)
+	# 7) 阶段切换闪光（酒红薄幕）
 	if _phase_flash > 0.0:
 		ci.draw_rect(Rect2(0.0, 0.0, 1600.0, 900.0), Color(0.55, 0.16, 0.16, 0.16 * _phase_flash))
 	# 7) 伤害飘字由 BattleLabelLayer 在屏幕空间 1:1 高清绘制（见 scripts/ui/battle_label_overlay.gd）

@@ -480,6 +480,10 @@ func interact() -> bool:
 			_interact_mechanic()
 		"press_line":
 			_interact_press_line()
+		"boss_seal":
+			_interact_boss_seal(target)
+		"boss_seal_sealed":
+			pass
 		_:
 			return false
 	return true
@@ -1454,6 +1458,8 @@ func _rebuild_interactables() -> void:
 	_interactables.append({"kind": "dummy", "pos": DUMMY_POS, "key": "dummy"})
 	# M3b：行当 / 忌讳 / 残酿技 / 压祟句白盒占位交互点（位置为占位排布，待 M5 场景落地替换）
 	_build_m3b_interactables()
+	# M5：本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）
+	_build_boss_seal()
 
 
 ## M3b 白盒占位点：领行当、三件事、忌讳物、残酿技调试、压祟句调试；文案/动作 ID 读 ghosts.csv。
@@ -1475,6 +1481,37 @@ func _build_m3b_interactables() -> void:
 	_interactables.append({"kind": "taboo", "pos": Vector2(1210, 380), "key": "taboo"})
 	_interactables.append({"kind": "mechanic", "pos": Vector2(1900, 700), "key": "mechanic"})
 	_interactables.append({"kind": "press_line", "pos": Vector2(2060, 830), "key": "press_line"})
+
+
+## 本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）；未封坛可 F 开战，已封坛显示占位。
+func _build_boss_seal() -> void:
+	var row := get_area_data()
+	var boss_id := str(row.get("boss_id", "")).strip_edges()
+	if boss_id == "":
+		return
+	var ghost_id := str(row.get("ghost_id", "")).strip_edges()
+	var sealed := false
+	if has_node("/root/GameState") and ghost_id != "":
+		sealed = bool(GameState.is_sealed(ghost_id))
+	var pos := Vector2(world_width - 320.0, 460.0)
+	var boss_row: Dictionary = {}
+	if DataTables.has_table("bosses"):
+		boss_row = DataTables.get_row("bosses", boss_id, "id")
+	var boss_name := str(boss_row.get("name", boss_id))
+	if sealed:
+		_interactables.append({"kind": "boss_seal_sealed", "pos": pos, "boss_id": boss_id,
+			"ghost_id": ghost_id, "key": "boss_seal_sealed:" + boss_id})
+	else:
+		_interactables.append({"kind": "boss_seal", "pos": pos, "boss_id": boss_id,
+			"boss_name": boss_name, "ghost_id": ghost_id, "key": "boss_seal:" + boss_id})
+
+
+## F 触发本区主祟 Boss 战（普通遭遇点之外的封印入口）。
+func _interact_boss_seal(target: Dictionary) -> void:
+	var boss_id := str(target.get("boss_id", ""))
+	if boss_id == "" or _pending_encounter_id != "":
+		return
+	battle_requested.emit({"enemies": [], "boss": boss_id, "area_id": area_id})
 
 
 ## 祟醒走位目标（本区忌讳物占位点）；无忌讳点时回退祠堂前广场。
@@ -1536,6 +1573,10 @@ func _find_nearest() -> Dictionary:
 			hint = "F 残酿技（+1 复苏）"
 		"press_line":
 			hint = "F 压祟句（+1 复苏）"
+		"boss_seal":
+			hint = "F 挑战主祟「%s」" % str(best.get("boss_name", ""))
+		"boss_seal_sealed":
+			hint = "主祟已封坛"
 	best["hint"] = hint
 	return best
 

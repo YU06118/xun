@@ -1,0 +1,19 @@
+boss_id,phase,mechanic,value,unit,desc
+b7,1,blade_path_cycle,3.0,秒,一阶段每 3 秒放出一道直线几何刀路（空间裂缝），玩家侧移躲避。
+b7,1,blade_reach,1600,像素,刀路贯穿场地纵深，从 Boss 身前打到对侧。
+b7,1,blade_width,46,像素,刀路判定宽度；玩家移出宽度即记为侧移闪避。
+b7,2,rift_drag_cycle,6.0,秒,二阶段每 6 秒撕一道隙：放一名梦外斥候，并拉走一块山脊落脚点。
+b7,2,scout_per_rift,1,个,每道隙放出的梦外斥候数量。
+b7,2,foothold_init,6,块,二阶段初始落脚点数量。
+b7,2,foothold_min,2,块,落脚点被拉走后最少保留的数量。
+b7,3,required_grabs,3,次,三阶段用本派大招三抢回落脚点，抢满后胸口眼形核心暴露。
+b7,3,eye_core_hp,3,层,胸口眼形核心层数；核心被打碎即通关破阶段。
+b7,press,press_lock_sec,5.0,秒,压祟句「三声别动，四声再退」：Boss 战一次，5 秒内不能撕隙拉走落脚点。
+b8,1,mirror_copy,1,开关,一阶段镜像玩家当前流派与已装备技能，招式与习惯走位一致。
+b8,2,sect_swap_cycle,8.0,秒,二阶段每 8 秒轮换一种基础流派，四派依次轮换。
+b8,2,open_wine_count,4,种,二阶段四种残酿能力全开，需用对应流派或残酿拆招。
+b8,2,arena_shrink_cycle,10.0,秒,场地边缘每 10 秒收缩一圈，逐渐缩成天门前一小块。
+b8,3,volley_total,16,式,三阶段十六式大招轮番轰下，每式需用本派大招或对应机制拆掉。
+b8,3,volley_interval,1.6,秒,十六式之间的间隔秒数。
+b8,press,press_lock_sec,5.0,秒,压祟句「天门前不说谎」：Boss 战一次，5 秒内不能复制流派与残酿。
+b8,end,gate_question,1,标记,封坛一击后进入天门问答过场；现版本为占位钩子与事件标记。

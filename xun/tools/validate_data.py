@@ -62,14 +62,16 @@ CONTRACT = {
         "atk_min", "atk_max", "def_min", "def_max", "exp_total", "break_to",
         "break_success", "break_mats"], 7),
     "monsters.csv": (NUM_DIR, ["id", "name", "region", "elite", "hp", "atk", "def",
-        "exp", "loot_id", "wine_tag", "burnable", "performable", "desc"], 41),
+        "exp", "loot_id", "wine_tag", "burnable", "performable", "desc",
+        "height_mode", "body_height"], 41),
     "bosses.csv": (NUM_DIR, ["id", "name", "chapter", "region", "seat", "phase1_hp",
         "phase2_hp", "phase3_hp", "atk", "def", "exp", "loot_id", "wine_tag",
         "rule_id", "desc"], 11),
     "wines.csv": (NUM_DIR, ["id", "name", "category", "effect_type", "effect_value",
         "duration", "intox_gain", "price", "desc"], 10),
     "skills.csv": (NUM_DIR, ["id", "class", "name", "kind", "tier", "mult", "mp_cost",
-        "cooldown", "req_wine", "unlock_chapter", "effect", "effect_value", "desc"], None),
+        "cooldown", "req_wine", "unlock_chapter", "effect", "effect_value", "desc",
+        "height_tag", "air_cast"], None),
     "classes.csv": (NUM_DIR, ["id", "name", "type", "role", "core_loop", "mechanic",
         "mechanic_name", "unlock_chapter", "active_count", "ultimate_count",
         "recommend_talents", "desc"], 8),
@@ -81,6 +83,7 @@ CONTRACT = {
     "trial_bosses_mech.csv": (NUM_DIR, ["boss_id", "phase", "hp_from", "hp_to", "mechanic",
         "value", "unit", "desc"], None),
     "boss_b7_mech.csv": (NUM_DIR, ["boss_id", "phase", "mechanic", "value", "unit", "desc"], None),
+    "boss_b7h_mech.csv": (NUM_DIR, ["boss_id", "phase", "mechanic", "value", "unit", "desc"], None),
     "boss_special_mech.csv": (NUM_DIR, ["boss_id", "phase", "mechanic", "value", "unit", "desc"], None),
     "loot.csv": (NUM_DIR, ["id", "name", "type", "rarity", "price", "desc"], None),
     "shop.csv": (NUM_DIR, ["id", "item_id", "price", "stock", "desc"], None),
@@ -181,7 +184,7 @@ def main():
             ok(f"{fname} 行数 {len(body)}")
         # id 唯一（faces 以 enemy_id+face_id 为键、mech 以 boss_id+phase 为键，不做首列唯一）
         unique_skip = {"faces.csv", "trial_bosses_mech.csv", "breakthrough_mats.csv",
-            "ngplus.csv", "npc_lines.csv", "boss_b7_mech.csv", "boss_special_mech.csv"}
+            "ngplus.csv", "npc_lines.csv", "boss_b7_mech.csv", "boss_b7h_mech.csv", "boss_special_mech.csv"}
         ids = [r[0] for r in body if r]
         if fname not in unique_skip and len(ids) != len(set(ids)):
             fail(f"{fname} 首列 id 存在重复")
@@ -550,7 +553,7 @@ def main():
             fail(f"sidequests {r[0]} cp_flag 署名非法: {flag}")
     ok("sidequests 接取人/事件/步骤/奖励分档/署名口径正确（24 条）")
 
-    # v1.13 口径：第 7 章双 Boss 占位；第 8 章新 Boss / 守瞳人 / 掉落
+    # v1.14/v1.15：第 7 章章末终章 Boss 淮（b7h）定稿；第 8 章新 Boss / 守瞳人 / 掉落
     bh2, bb2 = tables["bosses.csv"]
     by_id = {r[bh2.index("id")]: r for r in bb2}
     b8 = by_id.get("b8")
@@ -558,12 +561,18 @@ def main():
         fail("b8 应为问天·天门一目")
     b7h = by_id.get("b7h")
     if not b7h:
-        fail("缺 b7h 淮占位行")
+        fail("缺 b7h 淮行")
     else:
-        if int(b7h[bh2.index("chapter")]) != 7 or b7h[bh2.index("seat")] != "sub":
-            fail("b7h 应为第 7 章 sub 占位 Boss")
-        if b7h[bh2.index("loot_id")] or b7h[bh2.index("wine_tag")] or b7h[bh2.index("rule_id")]:
-            fail("b7h 掉落/酒/规则锁必须留空")
+        if b7h[bh2.index("name")] != "淮":
+            fail("b7h 名称应为淮")
+        if int(b7h[bh2.index("chapter")]) != 7 or int(b7h[bh2.index("region")]) != 7 or b7h[bh2.index("seat")] != "sub":
+            fail("b7h 应为第 7 章 region=7 sub Boss")
+        if (int(b7h[bh2.index("phase1_hp")]), int(b7h[bh2.index("phase2_hp")]), int(b7h[bh2.index("phase3_hp")])) != (100, 66, 33):
+            fail("b7h 阶段阈值应为 100/66/33")
+        if b7h[bh2.index("wine_tag")] != "zuixianniang" or b7h[bh2.index("rule_id")] != "R7-04":
+            fail("b7h 酒类特攻应为 zuixianniang、规则锁应为 R7-04")
+        if b7h[bh2.index("loot_id")] or int(b7h[bh2.index("atk")]) != 0 or int(b7h[bh2.index("def")]) != 0 or int(b7h[bh2.index("exp")]) != 0:
+            fail("b7h atk/def/exp 与 loot_id 按定稿保持待填（0/空）")
     gh2, gb2 = tables["ghosts.csv"]
     g8 = next((r for r in gb2 if r[gh2.index("ghost_id")] == "G8"), [])
     if g8:

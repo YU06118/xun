@@ -40,29 +40,52 @@ func _ys() -> Node:
 func _run() -> void:
 	# ---- 主菜单：版本号 / 彩蛋署名 ----
 	await _wait(0.5)
-	_check("版本号标签存在", _label_text_contains("v1.11"))
+	_check("版本号标签存在", _label_text_contains("v1.14"))
 	_check("彩蛋署名存在", _label_text_contains("彩蛋 NPC 原案：雅"))
 	await _shoot("01_menu_version_credit")
 
-	# ---- 大世界：新档必遇雅咪 ----
+	# ---- 大世界：新档必遇雅咪（24 px 四足宠 + 主动追逐）----
 	_main.call("_on_start_requested")
-	await _wait(0.8)
+	await _wait(0.5)
 	var ys := _ys()
 	_check("新档必遇雅咪", ys.is_cat_active())
-	await _shoot("02_world_cat_idle")
-
-	# ---- 靠近自动打开对话（两项） ----
 	var world: Node = _main.get_node_or_null("World")
 	var player: Node = world.call("get_player") if world != null else null
 	var cat: Node2D = ys.get("_cat")
-	if player != null and cat != null:
-		player.global_position = cat.position
-	await _wait(0.5)
 	var dlg: CanvasLayer = ys.get("_dialogue")
-	var open: bool = dlg != null and dlg.is_active()
-	_check("靠近自动打开对话", open)
-	_check("对话仅两项", dlg.get("_buttons").size() == 2)
-	await _shoot("03_dialogue_open")
+	if ys.is_dialogue_open():
+		ys.call("_close_dialogue")
+	if player != null and cat != null:
+		# 100 px 不触发：直接跑一次追逐更新，接触圈 24 px 未到不开对话。
+		var p100: Vector2 = player.global_position + Vector2(100.0, 0.0)
+		cat.position = p100
+		ys.call("_reset_chase_state", p100)
+		ys.call("update_chase", player, 0.35)
+		ys.call("update_chase", player, 0.0)
+		_check("相距 100 px 不触发对话", not ys.is_dialogue_open() and str(ys.call("get_chase_state")) == "chase")
+		# 把猫放在玩家斜后方约 200 px，等它主动跑近，捕「跑动靠近」。
+		var chase_pos: Vector2 = player.global_position + Vector2(-180.0, 90.0)
+		cat.position = chase_pos
+		ys.call("_reset_chase_state", chase_pos)
+		await _wait(0.55)
+		_check("出生缓冲后猫主动追逐主角（未开对话）", str(ys.call("get_chase_state")) == "chase" and bool(cat.get("moving")) and not ys.is_dialogue_open())
+		_check("追逐中与主角距离变小", cat.position.distance_to(player.global_position) < chase_pos.distance_to(player.global_position))
+		var body_px: float = await _measure_cat_body_height(cat)
+		_check("实机猫主体高度约 66–78 px（zoom=3）", body_px >= 66.0 and body_px <= 78.0)
+		await _wait(0.05)
+		await _shoot("02_world_cat_chase")
+
+		# 24 px 接触：猫跑近 → 0.15 秒顶撞 → 自动打开对话。
+		var bump_pos: Vector2 = player.global_position + Vector2(60.0, 0.0)
+		cat.position = bump_pos
+		ys.call("_reset_chase_state", bump_pos)
+		var wait_ms := Time.get_ticks_msec()
+		while not ys.is_dialogue_open() and Time.get_ticks_msec() - wait_ms < 1600:
+			await process_frame
+		var open: bool = dlg != null and dlg.is_active()
+		_check("24 px 接触顶撞后自动打开对话", open and ys.is_dialogue_open())
+		_check("对话仅两项", dlg.get("_buttons").size() == 2)
+		await _shoot("03_dialogue_open")
 
 	# ---- 真实鼠标点击「哈喽」 ----
 	_click_button(dlg.get("_buttons")[0])
@@ -189,6 +212,50 @@ func _scan_labels(node: Node, needle: String) -> bool:
 		if _scan_labels(child, needle):
 			return true
 	return false
+
+
+## 实机像素测量：对比「猫可见 / 猫隐藏」两帧，在猫屏幕坐标附近取差异像素的最上沿，
+## 用画布变换后的脚底基线 y 减去最上沿 y，得到猫主体（耳尖到脚底）实际渲染高度。
+func _measure_cat_body_height(cat: Node2D) -> float:
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var xform: Transform2D = cat.get_global_transform_with_canvas()
+	var origin: Vector2 = xform.origin
+	var zoom: float = xform.get_scale().y
+	var img_on: Image = root.get_texture().get_image()
+	cat.visible = false
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var img_off: Image = root.get_texture().get_image()
+	cat.visible = true
+	await process_frame
+	if img_on == null or img_off == null:
+		return 0.0
+	var w: int = mini(img_on.get_width(), img_off.get_width())
+	var h: int = mini(img_on.get_height(), img_off.get_height())
+	var x0: int = clampi(int(origin.x - 70.0), 0, w - 1)
+	var x1: int = clampi(int(origin.x + 70.0), 0, w - 1)
+	var y0: int = clampi(int(origin.y - 105.0), 0, h - 1)
+	var y1: int = clampi(int(origin.y + 30.0), 0, h - 1)
+	var top: int = 99999
+	var count: int = 0
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var c1: Color = img_on.get_pixel(x, y)
+			var c2: Color = img_off.get_pixel(x, y)
+			var diff: float = absf(c1.r - c2.r) + absf(c1.g - c2.g) + absf(c1.b - c2.b)
+			if diff > 0.10:
+				if y < top:
+					top = y
+				count += 1
+	if top == 99999:
+		print("CAT BODY rendered height=0.0 px (no diff pixels)")
+		return 0.0
+	var body_px: float = origin.y - float(top)
+	print("CAT BODY rendered height=%.1f px (camera zoom=%.2f, changed_px=%d, origin=(%.0f,%.0f), top_y=%d)" % [body_px, zoom, count, origin.x, origin.y, top])
+	return body_px
 
 
 func _shoot(name: String) -> void:

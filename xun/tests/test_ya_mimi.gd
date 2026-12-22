@@ -6,6 +6,8 @@
 
 extends SceneTree
 
+const YamiCatScript := preload("res://scripts/systems/ya_mimi_cat.gd")
+
 var _pass: int = 0
 var _fail: int = 0
 
@@ -13,6 +15,7 @@ var _main: Node = null
 var _world: Node = null
 var _gs: Node = null
 var _ys: Node = null
+var _player: Node = null
 
 
 func _initialize() -> void:
@@ -199,6 +202,127 @@ func _run() -> void:
 	_check("坏类型字段不崩", int(_gs.ya_mimi_node().get("ya_mimi_hellos", -1)) == 0)
 	# 还原快照，避免影响后续回归
 	_gs.from_dict(snap)
+
+	# ---- 15. 主动跟随与主动撞人（方案 A：24 px 四足宠 + 接触 24 px 顶撞开对话）----
+	_player = _world.call("get_player")
+	_check("玩家节点存在（追逐测试）", _player != null)
+	if _player == null:
+		_finish()
+		return
+	var cat: Node2D = _ys.get("_cat") as Node2D
+	_check("世界猫存在且 portrait_mode=false", cat != null and not bool(cat.get("portrait_mode")))
+	_check("世界猫高 24 px、含尾宽 32 px、阴影 14×4", cat != null and is_equal_approx(float(cat.call("world_height_px")), 24.0) and is_equal_approx(YamiCatScript.WORLD_WIDTH_WITH_TAIL, 32.0) and YamiCatScript.SHADOW_SIZE == Vector2(14.0, 4.0))
+	_check("世界猫 zoom=3 屏高 72 px（66–78）", cat != null and float(cat.call("world_screen_height", 3.0)) >= 66.0 and float(cat.call("world_screen_height", 3.0)) <= 78.0)
+	_check("世界猫不加入物理碰撞层", cat != null and not (cat is CollisionObject2D) and cat.get_child_count() == 0)
+	# 对话头像继续走原坐姿大头，scale 保持 1.5
+	var dlg_portrait: Node2D = (_ys.get("_dialogue") as CanvasLayer).get("_portrait") as Node2D
+	_check("对话头像 portrait_mode=true 且 scale=1.5", dlg_portrait != null and bool(dlg_portrait.get("portrait_mode")) and (dlg_portrait.scale - Vector2(1.5, 1.5)).length() < 0.001)
+
+	# 追逐常量
+	var cc: Dictionary = _ys.call("chase_config")
+	_check("接触半径 24 px", is_equal_approx(float(cc.get("contact_radius", 0.0)), 24.0))
+	_check("远/中/近速度 260/180/90", is_equal_approx(float(cc.get("speed_far", 0.0)), 260.0) and is_equal_approx(float(cc.get("speed_mid", 0.0)), 180.0) and is_equal_approx(float(cc.get("speed_near", 0.0)), 90.0))
+	_check("出生缓冲 0.35s / 顶撞 0.15s / 超距 420 / 身后 36 / 冷却 3s", is_equal_approx(float(cc.get("spawn_buffer", 0.0)), 0.35) and is_equal_approx(float(cc.get("bump_duration", 0.0)), 0.15) and is_equal_approx(float(cc.get("teleport_distance", 0.0)), 420.0) and is_equal_approx(float(cc.get("teleport_behind_offset", 0.0)), 36.0) and is_equal_approx(float(cc.get("teleport_cooldown", 0.0)), 3.0))
+	_check("卡住判定 1.2s / 8 px", is_equal_approx(float(cc.get("stuck_time", 0.0)), 1.2) and is_equal_approx(float(cc.get("stuck_min_move", 0.0)), 8.0))
+
+	# 重生缓冲：0.35 秒内不追逐、不判定撞击
+	_player.global_position = Vector2(500.0, 500.0)
+	_ys.call("_spawn_cat", true)
+	cat = _ys.get("_cat") as Node2D
+	var start_pos: Vector2 = _player.global_position + Vector2(200.0, 0.0)
+	cat.position = start_pos
+	_ys.call("_reset_chase_state", start_pos)
+	_ys.call("update_chase", _player, 0.2)
+	_check("出生缓冲内不追逐（位置不变）", cat.position.distance_to(start_pos) < 0.01 and str(_ys.call("get_chase_state")) == "spawn")
+	_ys.call("update_chase", _player, 0.2)
+	_check("出生缓冲结束进入 CHASE", str(_ys.call("get_chase_state")) == "chase")
+	# 远距 260：200 px 时 0.1s 前进 26 px，向左追人并翻转 scale.x
+	_ys.call("update_chase", _player, 0.1)
+	var moved_pos: Vector2 = cat.position
+	_check("远距 260 px/s 靠近主角（0.1s 约 26 px）", absf((start_pos.x - moved_pos.x) - 26.0) < 0.6 and moved_pos.distance_to(_player.global_position) < 200.0)
+	_check("跑动时 moving=true 且按方向翻转 scale.x<0", bool(cat.get("moving")) and (cat.get("velocity") as Vector2).x < -200.0 and int(cat.get("facing")) == -1 and cat.scale.x < 0.0)
+
+	# 100 px 距离调用追逐更新，不触发对话
+	var p100: Vector2 = _player.global_position + Vector2(100.0, 0.0)
+	cat.position = p100
+	_ys.call("_reset_chase_state", p100)
+	_ys.call("update_chase", _player, 0.35)
+	_ys.call("update_chase", _player, 0.0)
+	_check("100 px 不触发对话", not _ys.is_dialogue_open() and str(_ys.call("get_chase_state")) == "chase")
+	# 中距 150 px 用 180 px/s；会逐步追近
+	var p150: Vector2 = _player.global_position + Vector2(150.0, 0.0)
+	cat.position = p150
+	_ys.call("_reset_chase_state", p150)
+	_ys.call("update_chase", _player, 0.35)
+	_ys.call("update_chase", _player, 0.1)
+	_check("中距 180 px/s 靠近（150→132）", absf(cat.position.distance_to(_player.global_position) - 132.0) < 0.6)
+	# 近距 40 px 用 90 px/s 减速靠上，停在 24 px 接触圈并进入 BUMP
+	var p40: Vector2 = _player.global_position + Vector2(40.0, 0.0)
+	cat.position = p40
+	_ys.call("_reset_chase_state", p40)
+	_ys.call("update_chase", _player, 0.35)
+	_ys.call("update_chase", _player, 0.1)
+	_check("近距 90 px/s 减速靠上（40→31）", absf(cat.position.distance_to(_player.global_position) - 31.0) < 0.6)
+	# 24 px 内接触：先 0.15s 顶撞，再开对话；顶撞期间停步
+	var p20: Vector2 = _player.global_position + Vector2(20.0, 0.0)
+	cat.position = p20
+	_ys.call("_reset_chase_state", p20)
+	_ys.call("update_chase", _player, 0.35)
+	_ys.call("update_chase", _player, 0.0)
+	_check("24 px 内进入 BUMP 不立刻开对话", str(_ys.call("get_chase_state")) == "bump" and not _ys.is_dialogue_open() and is_equal_approx(float(cat.get("bump_t")), 0.0))
+	var bump_pos: Vector2 = cat.position
+	_ys.call("update_chase", _player, 0.1)
+	_check("顶撞前摇中停步且对话仍未打开", not _ys.is_dialogue_open() and cat.position.distance_to(bump_pos) < 0.01 and float(cat.get("bump_t")) > 0.0 and float(cat.get("bump_t")) < 1.0)
+	_ys.call("update_chase", _player, 0.05)
+	_check("顶撞 0.15s 跑完打开对话", _ys.is_dialogue_open() and str(_ys.call("get_chase_state")) == "dialogue")
+	_check("对话打开后 world_active=false 且猫停步", not bool(_world.get("_world_active")) and not bool(cat.get("moving")))
+	var dlg_pos: Vector2 = cat.position
+	_ys.call("update_chase", _player, 1.0)
+	_check("对话打开时 update_chase 不再移动", cat.position.distance_to(dlg_pos) < 0.01)
+	_ys.call("_close_dialogue")
+	# 世界非激活时停止移动
+	cat.position = p100
+	_ys.call("_reset_chase_state", p100)
+	_ys.call("update_chase", _player, 0.35)
+	_world.call("set_world_active", false)
+	var inactive_pos: Vector2 = cat.position
+	_ys.call("update_chase", _player, 1.0)
+	_check("世界非激活时猫停止移动", cat.position.distance_to(inactive_pos) < 0.01 and not bool(cat.get("moving")))
+	_world.call("set_world_active", true)
+
+	# 超过 420 px：瞬移到主角身后 36 px，冷却 3 秒
+	_player.set("_facing", Vector2.RIGHT)
+	var far_pos: Vector2 = _player.global_position + Vector2(500.0, 0.0)
+	cat.position = far_pos
+	_ys.call("_reset_chase_state", far_pos)
+	_ys.call("update_chase", _player, 0.35)
+	_ys.call("update_chase", _player, 0.0)
+	var behind_expected: Vector2 = _player.global_position - Vector2(36.0, 0.0)
+	_check("超过 420 px 瞬移到主角身后约 36 px（30–42）", cat.position.distance_to(behind_expected) < 0.6 and cat.position.distance_to(_player.global_position) >= 30.0 and cat.position.distance_to(_player.global_position) <= 42.0)
+	_check("瞬移冷却 3 秒", is_equal_approx(float(_ys.get("_teleport_cooldown_timer")), 3.0))
+	# 冷却中不重复瞬移：手动放远，1 秒后仍靠移动而不是瞬移
+	cat.position = far_pos + Vector2(100.0, 0.0)
+	_ys.call("update_chase", _player, 1.0)
+	_check("瞬移冷却中不重复瞬移", cat.position.distance_to(behind_expected) > 50.0 and float(_ys.get("_teleport_cooldown_timer")) > 1.5)
+	# 卡住 1.2 秒兜底瞬移
+	_ys.set("_teleport_cooldown_timer", 0.0)
+	var stuck_pos: Vector2 = _player.global_position + Vector2(200.0, 0.0)
+	cat.position = stuck_pos
+	_ys.call("_reset_chase_state", stuck_pos)
+	_ys.call("update_chase", _player, 0.35)
+	_ys.set("_stuck_anchor", cat.position)
+	_ys.set("_stuck_timer", 1.2)
+	_ys.call("update_chase", _player, 0.0)
+	_check("卡住 1.2 秒后瞬移到主角身后", cat.position.distance_to(behind_expected) < 0.6)
+	# 切区兜底：刷新区域与当前区域不一致时按原切区口径收起，避免跨区追人/弹对话
+	_ys.call("_spawn_cat", true)
+	cat = _ys.get("_cat") as Node2D
+	_ys.set("_spawn_area_id", "area_other")
+	_ys.call("update_chase", _player, 0.0)
+	_check("切区后自动收起猫（不跨区追逐）", not cat.visible and str(_ys.call("get_chase_state")) == "despawn")
+	# 清理：把猫收起，还原玩家朝向，不影响后续回归
+	_ys.call("_despawn_cat")
+	_player.set("_facing", Vector2.DOWN)
 	_finish()
 
 

@@ -26,6 +26,9 @@ signal brew_requested()
 signal minigame_requested(kind: String)
 
 @export var area_id: String = "area_01"
+## CH1-13：白盒调试交互点开关。默认 false：正式游玩隐藏行当/三件事/忌讳/残酿技/压祟句等调试占位点；
+## 测试或调试时置 true 并调用 _rebuild_interactables() 重建即可。封印入口属正式玩法，不受此开关影响。
+@export var debug_interactables: bool = false
 
 # —— 绘制辅助与渲染分层 ——
 const U := preload("res://scripts/world/world_paint_util.gd")
@@ -140,10 +143,11 @@ const TREE_DEFAULT := Vector2(260.0, 1220.0)
 const HALL_DEFAULT := Vector2(1350.0, 400.0)
 ## M3c 酿酒台默认位置（出生点西侧空地）
 const BREW_STATION_DEFAULT := Vector2(500.0, 1060.0)
-## M5-S5 副玩法占位点（M6 场景落地前为占位排布，待真实点位替换）
-const FISHING_SPOT_DEFAULT := Vector2(2180.0, 1080.0)
-const FARMING_SPOT_DEFAULT := Vector2(1580.0, 1320.0)
-const DICE_SPOT_DEFAULT := Vector2(1180.0, 760.0)
+## M5-S5 副玩法点位（CH1-13 对齐第一章可视地标；M6 场景落地后再按真实点位替换）
+## 钓鱼：酒糟池南岸；种田：自留地田块东埂；酒令骰：酒坊屋前空场
+const FISHING_SPOT_DEFAULT := Vector2(1980.0, 915.0)
+const FARMING_SPOT_DEFAULT := Vector2(780.0, 1420.0)
+const DICE_SPOT_DEFAULT := Vector2(1560.0, 600.0)
 const ENCOUNTER_SPOTS: Array = [Vector2(420.0, 1460.0), Vector2(2260.0, 1330.0), Vector2(330.0, 720.0)]
 ## M4-1：历练木桩位置（出生点南侧，靠近土地庙；白盒训练交互点，F 发放本级经验）
 const DUMMY_POS: Vector2 = Vector2(860.0, 1180.0)
@@ -1923,7 +1927,7 @@ func _rebuild_interactables() -> void:
 	_interactables.append({"kind": "stele", "pos": VILLAGE_STELE_POS, "key": "stele:village"})
 	# M3c 酿酒台
 	_interactables.append({"kind": "brew", "pos": _brew_pos, "key": "brew"})
-	# M5-S5 副玩法占位点（钓鱼 / 种田 / 酒令骰）
+	# M5-S5 副玩法正式入口（钓鱼 / 种田 / 酒令骰；CH1-13 对齐可视地标）
 	_interactables.append({"kind": "minigame", "mg_kind": "fishing", "pos": _fishing_pos, "key": "mg:fishing"})
 	_interactables.append({"kind": "minigame", "mg_kind": "farming", "pos": _farming_pos, "key": "mg:farming"})
 	_interactables.append({"kind": "minigame", "mg_kind": "dice", "pos": _dice_pos, "key": "mg:dice"})
@@ -1931,7 +1935,7 @@ func _rebuild_interactables() -> void:
 		var enc: Dictionary = _encounters[i]
 		_interactables.append({"kind": "encounter", "pos": enc["pos"], "enc": enc, "key": "enc:" + str(enc["id"])})
 	_interactables.append({"kind": "dummy", "pos": DUMMY_POS, "key": "dummy"})
-	# M3b：行当 / 忌讳 / 残酿技 / 压祟句白盒占位交互点（位置为占位排布，待 M5 场景落地替换）
+	# M3b：行当 / 忌讳 / 残酿技 / 压祟句白盒调试占位点（仅 debug_interactables=true 时注册）
 	_build_m3b_interactables()
 	# M5：本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）
 	_build_boss_seal()
@@ -1940,8 +1944,11 @@ func _rebuild_interactables() -> void:
 		_interactables.append({"kind": "xin_door", "pos": Vector2(2340.0, 300.0), "key": "xin_door"})
 
 
-## M3b 白盒占位点：领行当、三件事、忌讳物、残酿技调试、压祟句调试；文案/动作 ID 读 ghosts.csv。
+## M3b 白盒调试占位点：领行当、三件事、忌讳物、残酿技调试、压祟句调试；文案/动作 ID 读 ghosts.csv。
+## CH1-13：仅 debug_interactables=true 时注册；坐标对齐祠堂前广场 / 酒糟池沿可视地标。
 func _build_m3b_interactables() -> void:
+	if not debug_interactables:
+		return
 	var ghost: Dictionary = {}
 	var gm := _gm()
 	if gm != null:
@@ -1951,14 +1958,14 @@ func _build_m3b_interactables() -> void:
 		str(ghost.get("action_2", "add_oil")),
 		str(ghost.get("action_3", "fix_paper")),
 	]
-	var action_pos := [Vector2(1270, 440), Vector2(1430, 440), Vector2(1350, 520)]
-	_interactables.append({"kind": "role_claim", "pos": Vector2(1350, 470), "key": "role_claim"})
+	var action_pos := [Vector2(1230.0, 455.0), Vector2(1470.0, 455.0), Vector2(1290.0, 520.0)]
+	_interactables.append({"kind": "role_claim", "pos": Vector2(1350.0, 470.0), "key": "role_claim"})
 	for i in range(3):
 		if actions[i] != "":
 			_interactables.append({"kind": "action", "pos": action_pos[i], "action_id": actions[i], "key": "action:" + actions[i]})
-	_interactables.append({"kind": "taboo", "pos": Vector2(1210, 380), "key": "taboo"})
-	_interactables.append({"kind": "mechanic", "pos": Vector2(1900, 700), "key": "mechanic"})
-	_interactables.append({"kind": "press_line", "pos": Vector2(2060, 830), "key": "press_line"})
+	_interactables.append({"kind": "taboo", "pos": Vector2(1170.0, 490.0), "key": "taboo"})
+	_interactables.append({"kind": "mechanic", "pos": Vector2(1790.0, 690.0), "key": "mechanic"})
+	_interactables.append({"kind": "press_line", "pos": Vector2(2060.0, 905.0), "key": "press_line"})
 	# CH1-03：旧封坛点已停用（任何遭遇点胜利都能提前完成章节）；章节完成统一走主祟 Boss 胜利 → seal_current_boss()
 
 
@@ -1973,7 +1980,7 @@ func _build_boss_seal() -> void:
 	# 鑫为隐藏可选 Boss，封印节点不挂章节主祟封坛状态（复用 G5 仅作区域归属）。
 	if has_node("/root/GameState") and ghost_id != "" and boss_id != "xin":
 		sealed = bool(GameState.is_sealed(ghost_id))
-	var pos := Vector2(world_width - 320.0, 460.0)
+	var pos := _boss_seal_pos()
 	var boss_row: Dictionary = {}
 	if DataTables.has_table("bosses"):
 		boss_row = DataTables.get_row("bosses", boss_id, "id")
@@ -1991,13 +1998,21 @@ func _build_boss_seal() -> void:
 		if DataTables.has_table("bosses"):
 			b7h_row = DataTables.get_row("bosses", "b7h", "id")
 		var b7h_name: String = str(b7h_row.get("name", "淮"))
-		var b7h_pos := Vector2(world_width - 320.0, 560.0)
+		var b7h_pos := pos + Vector2(0.0, 100.0)
 		if b7h_sealed:
 			_interactables.append({"kind": "boss_seal_sealed", "pos": b7h_pos, "boss_id": "b7h",
 				"ghost_id": ghost_id, "key": "boss_seal_sealed:b7h"})
 		else:
 			_interactables.append({"kind": "boss_seal", "pos": b7h_pos, "boss_id": "b7h",
 				"boss_name": b7h_name, "ghost_id": ghost_id, "key": "boss_seal:b7h"})
+
+
+## CH1-13：本区主祟封印点坐标。第一章绑定祠堂前广场（祠堂正门前方可站立空地，不压祠堂碰撞体）；
+## 其余章节暂无逐区地标配置，沿用世界右侧通用公式。
+func _boss_seal_pos() -> Vector2:
+	if area_id == "area_01":
+		return _hall_pos + Vector2(0.0, 100.0)
+	return Vector2(world_width - 320.0, 460.0)
 
 
 ## F 触发本区主祟 Boss 战（普通遭遇点之外的封印入口）。

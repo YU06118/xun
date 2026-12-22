@@ -113,6 +113,9 @@ func _run() -> void:
 	_check("World 节点已构建", world != null)
 	if world == null:
 		return
+	# CH1-13：白盒调试占位点默认隐藏；本测试覆盖忌讳点，显式打开开关后重建
+	world.debug_interactables = true
+	world.call("_rebuild_interactables")
 
 	# FB-003：雾带为世界固定锚点，点位落在世界边界内，不挂玩家坐标
 	var bands: Array = world.get("_mist_bands")

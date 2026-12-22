@@ -3,7 +3,8 @@
 - 版本：v1.14（霸体 / 格挡破防 / 受击硬直版）
 - 构建日期：2026-12-22
 - 引擎：Godot Engine 4.8（GL Compatibility）
-- 导出平台：Windows Desktop x86_64、Linux x86_64（云端 Linux 环境导出，Linux 包仅作冒烟验证）
+- 导出平台：Windows Desktop x86_64、Linux x86_64（本地 Windows 重新导出；Linux 最终包在云端 Linux 环境 headless 冒烟通过）
+- 代码提交：`d491323`（v1.14 战斗规则 + 区域总览空白修复）
 - 制作人 / 策划 / 数值 / 验收：哲
 - 权威依据：《醺·游戏计划书》v1.14、《醺·v1.14 第七章与第八章改版交接说明》
 
@@ -32,9 +33,13 @@
 
 - 霸体：免控、受到伤害 −30%；不防规则报应、失魂、祟醒与格挡破防喘气；技能自带更高减伤时取最高值，不叠加。
 - 格挡值：每次成功格挡 +1 格，上限 5 格；同一招式多段攻击每 0.5 秒最多计 1 次。满 5 格立即破防，进入 2.5 秒「破防喘气」，期间不能移动 / 攻击 / 格挡 / 闪避 / 放技能，喘气结束清空格挡值；停止格挡 4 秒后格挡值每 1 秒自动 −1 格。
-- 受击硬直：主角普通受击硬直 0.45 秒；格挡成功不触发受击硬直。
+- 受击硬直：主角普通受击硬直 0.45 秒；格挡成功不触发受击硬直；受击保护无敌帧仅简单难度触发，玩家难度默认动态读取 `GameState`。
 
-### 5. 其他口径
+### 5. 界面修复
+
+- 区域总览启动时默认隐藏，不再在开场大世界常驻空白面板；按 M 打开后 8 个区域卡片铺满面板宽度。
+
+### 6. 其他口径
 
 - 雅咪彩蛋：全地图低概率随机刷新，每次检查 3%，探索中每 90 秒检查一次，冷却 60 秒，不设保底、不固定土地庙。
 - 本地化：简中 / 繁中 / 英 / 日四语。
@@ -45,27 +50,33 @@
 
 | 校验项 | 命令 / 脚本 | 结果 |
 | --- | --- | --- |
-| 数据表校验（Python） | `python3 tools/validate_data.py` | pass=176 fail=0 |
-| 剧情字数 / 节点校验 | `python3 tools/validate_story.py` | pass=5 fail=0 |
-| 音频清单校验 | `python3 tools/audio/check_audio_manifest.py` | pass=130 fail=0 |
-| 四语本地化校验 | `python3 tools/check_localization.py` | pass=1734 fail=0 |
-| 素材台账 / 署名校验 | `python3 tools/validate_credits.py` | pass=193 fail=0 warn=0 |
+| 数据表校验（Python） | `python tools/validate_data.py` | pass=176 fail=0 |
+| 剧情字数 / 节点校验 | `python tools/validate_story.py` | pass=5 fail=0 |
+| 音频清单校验 | `python tools/audio/check_audio_manifest.py` | pass=131 fail=0 |
+| 四语本地化校验 | `python tools/check_localization.py` | pass=1749 fail=0 |
+| 素材台账 / 署名校验 | `python tools/validate_credits.py` | pass=194 fail=0 warn=0 |
 | 数据表校验（Godot） | `--script res://tests/validate_data.gd` | pass=80 fail=0 |
-| 全量回归 | `run_reg.sh`（34 个测试脚本 + validate_data.gd） | total_pass=2954 total_fail=0 script_error=0 |
-| Windows 导出 | `--export-release "Windows Desktop"` | PE32+ x86-64 GUI，pck 嵌入，格式已核对 |
-| Linux 导出冒烟 | 导出二进制 `--headless --quit-after 30` | 进程启动正常退出，rc=0，无 SCRIPT ERROR；虚拟显示下 OpenGL 4.5（llvmpipe）初始化成功 |
+| 全量回归 | `tests/run_regression.ps1`（35 个 `test_*.gd` + validate_data.gd，36 条记录） | **RESULT pass=3026 fail=0 script_error=0**（exit 0） |
+| 1080p 60FPS 基准 | `tests/bench_60fps.gd`（opengl3，1920×1080，RTX 3050 Laptop） | `world_idle_60` 60.0 fps，p95=16.97 ms，exit 0；无垂直同步 world 102.9 fps、battle 84.6 fps |
+| Windows 导出真机 | 本地启动 `Xun.exe` | 主菜单 → 大世界正常，无空白区域总览；按 M 打开 8 区卡片；音频驱动 WASAPI |
+| Windows headless 冒烟 | `Xun.exe --headless --quit-after 120` | exit 0，无 `SCRIPT ERROR`；仅退出阶段既有 ObjectDB / 资源告警 |
+| Linux 导出冒烟 | 云端 Linux `./Xun.x86_64 --headless --quit-after 30` | exit 0，无 `SCRIPT ERROR`；仅退出阶段同类告警 |
+| pck 核对 | 两平台导出文件二进制扫描 | 均含内嵌 `GDPC`、`data/numbers/areas.csv`、`data/story/texts/overview.md`，不含 `tests/` 条目 |
 
-全量回归结果：total_pass=2954 total_fail=0 script_error=0（35 条记录：34 个测试脚本 + validate_data.gd），明细见 `docs/qa/m8_release.md`。
+全量回归结果：total_pass=3026 total_fail=0 script_error=0（36 条记录：35 个测试脚本 + validate_data.gd），明细见 `docs/qa/m8_release.md`，留档日志 `docs/qa/logs/reg_full_d491323.txt`，基准日志 `docs/qa/logs/m8_local_bench_1080.txt`。真机截图见发布包根目录 `验证截图/`。
 
 ## 三、已知限制与未验证项
 
-- **Windows exe 未在真机运行**：云端为 Linux 环境，无法启动 Windows 可执行文件；已核对 `file` 为 PE32+ x86-64 GUI、pck 嵌入且大小合理，但真实启动、存档读写、三语切换、四结局入口均未在 Windows 真机验证。
-- **60FPS / 独显表现未验**：云端为 llvmpipe 软件渲染，无法测量独显帧率与锁帧表现；`run/max_fps=60` 配置在位，真机帧率待验。
+- **导出包人工走查范围**：本地 Windows 真机已走主菜单 → 大世界 → 区域总览；存档读写、三语切换、四结局入口由 headless 全量回归覆盖，未在导出包内逐项人工点击。
+- **手柄与音频听感**：未接实体手柄；已确认 WASAPI 驱动正常初始化，未做人工听感验收；正式配乐与配音仍为占位。
 - **平衡未做人工试玩校准**：首版数值由 CSV 驱动、可调参；小怪刀数、Boss 时长等基准未经过真人试玩平衡，不声明「平衡已调优」。
 - **四结局 / 二周目真结局路径**：以 headless 脚本回归覆盖为准，未在导出构建内人工通关走查。
+- **冷启动帧毛刺**：1080p 基准首次冷启动曾出现 191 ms 单帧毛刺（56.3 fps、exit 2），后续干净复跑均 60.0 fps。
 - **淮为占位**：第七章章末终章 Boss 淮的全部设定待《第七章章末 Boss 设定集》。
+- **占位与未做项**：金钟 `tixiu_a9` 减伤 30% / 3 秒为占位；暂停菜单难度下拉与「无伤」档未做；跳跃键默认 `K` 待确认；`C` 键同时被换脸与压祟句占用；M6 正文缺口 197629 字。
+- **Linux 桌面**：最终 Linux 包只做 headless 冒烟，未做 Linux 桌面窗口与发行适配实测。
 - **外部事项未做**：SteamPipe 上传、商店页素材、预告片、定价与区域价格、无 Godot 环境的另一台电脑实测，均属发行侧待办，不在本构建内完成。
-- 音频在云端无声卡环境下回退 dummy 驱动；真机音频表现待验。
+- **GitHub 未推送**：按约定等待哲授权，`origin/main` 仍为旧 `a3428e2`。
 
 ## 四、占位项引用
 

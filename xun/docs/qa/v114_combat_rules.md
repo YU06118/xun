@@ -1,7 +1,7 @@
 # 《醺》v1.14 战斗规则 QA 报告（格挡值 / 破防喘气 / 霸体减伤 / 受击硬直）
 
 > 工程：`xun`（Godot 4.8 stable，GL Compatibility）
-> 分支：`feat/v114-combat-rules`（基于 `b10ce0a`，已合并 `main` 的 M8 发布收尾提交 `070f268` 修复 33 个数据 CSV 的 `.csv.import` 为 `keep`）
+> 分支：`feat/v114-combat-rules` 已与 M8 发布收尾合并，最终进入本地 `main`（代码提交 `d491323`；云端分支原停在 `92c7cc1`）。合并时统一 33 个数据 CSV 的 `.csv.import` 为 `keep`，并修复区域总览启动空白面板。
 > 权威依据：计划书 v1.14 §7.3 动作与手感、§7.6 异常状态与克制、§7.7 难度、附录 E 边界值速查；交接说明《醺·v1.14 第七章与第八章改版交接说明》第 0/1/4/5 节
 > 报告日期：2026-12-22（本地 Windows + Godot 4.8 实机复测修订）
 > 版本口径：代码 / 文档 / README / CREDITS 标题同步为 **v1.14**；历史交接规范文档未改动。
@@ -13,6 +13,7 @@ v1.14 四条战斗规则已在 `player.gd` / `battle_manager.gd` / `main.gd` / `
 - 新增 `tests/test_v114_combat_rules.gd`：**68 断言 / 0 失败**；既有 `tests/test_v113_actions.gd` 复跑 **70 / 0**（InputMap 手柄补全断言保持不变）。
 - 数据 / 本地化 / 台账 / 音频 / 剧情门禁全部 0 失败（数字见第 5 节）。
 - 实机截图探针 `tests/capture_v114_combat.gd`：**7 / 0**，3 张 1920×1080 PNG 落 `docs/qa/screenshots_v114/`，逐张核对非空白、HUD 元素可见。
+- 区域总览修复（随最终发布合入，非战斗规则）：`region_panel.gd` 启动默认隐藏、列表铺满宽度；`test_m5_minigames_ui.gd` 110 → 114 断言。
 - **未改动**：第 9 章 / 第 9 区 / 第 9 主祟 / 第 9 残酿 / 第 9 行当；b7 / b8 战斗机制；淮占位口径；成就仍 45。
 
 ## 1. 环境与工具链
@@ -108,7 +109,15 @@ v1.13 落地的动作特性在本轮未回退，复跑 `test_v113_actions.gd` **
 
 ### 5.1 全量回归
 
-本地 Windows（Godot 4.8 + Python 3.13.16）扫描 35 个 `test_*.gd` + `validate_data.gd`：**`RESULT pass=3022 fail=0 script_error=0`**（基线 2954；v1.13 动作 70 条 + v1.14 规则 68 条，合计新增 138 条）。首轮全量时 `test_b8_boss_mechanics.gd` 偶发 2 条失败，单跑连续 6 次 104/0，次轮全量也 104/0，按环境帧抖动记录并继续观察。
+本地 Windows（Godot 4.8 + Python 3.13.16）扫描 35 个 `test_*.gd` + `validate_data.gd`（36 条记录）：**`RESULT pass=3026 fail=0 script_error=0`**（exit 0；日志 `%TEMP%\xun_reg_full_d491323.log`，结果同步见 `docs/qa/m8_release.md`）。基线 2954（已含 v1.13 动作 70 条）；新增 v1.14 规则 68 条得中间态 3022；再叠加区域总览 4 条断言为 **3026**（`test_m5_minigames_ui.gd` 110→114）。此前偶发的 `test_b8_boss_mechanics.gd` 与 `test_m3c_brewing_panel.gd` 在最终全量中分别为 104/0、15/0。
+
+### 5.2 本地 Windows 真机与导出验证（2026-12-22）
+
+- 1080p 60FPS 基准：`tests/bench_60fps.gd`（opengl3、1920×1080、NVIDIA GeForce RTX 3050 Laptop GPU、NVIDIA 591.86）连续复跑 exit 0；留档日志 `docs/qa/logs/m8_local_bench_1080.txt`：`world_idle_60` 150 帧 / 2.50s → **60.0 fps**，p95=16.97 ms，max=20.37 ms；无垂直同步 world 102.9 fps、battle 84.6 fps。更早一轮冷启动曾出现单帧 191 ms 毛刺（56.3 fps、exit 2），后续干净复跑均 60.0 fps。
+- Windows 导出真机：`xun_win64_v1.14\Xun.exe` 启动主菜单正常（中文、字体、背景、版本标签 v1.14），点击「新的微醺」进入大世界，HUD / 任务追踪 / NPC 老周 / 烛剧字幕正常，**无空白区域总览遮罩**；按 M 打开区域总览，8 个区域卡片铺满面板宽度，Esc 关闭。窗口启动参数 1280×720；本地 125% DPI 下以逻辑坐标完成点击与按键。
+- 导出包音频驱动：本地窗口启动探测 `AudioServer` 为 `WASAPI` / `Default` / 96000 Hz，非 dummy。
+- Windows headless 冒烟：`Xun.exe --headless --quit-after 120` exit 0，无 `SCRIPT ERROR`；仅退出阶段既有 ObjectDB 泄漏 warning 与 1 个资源占用 ERROR。
+- Linux 包：本地导出的 `Xun.x86_64` 已上传到云端 Linux 环境运行 `--headless --quit-after 30`，exit 0、无 `SCRIPT ERROR`，stderr 仅同类退出阶段告警。两平台导出文件均核对到内嵌 `GDPC` pck、`data/numbers/areas.csv` 与 `data/story/texts/overview.md`，且不含 `tests/` 条目。
 
 ## 6. P2 遗留与已知缺口
 
@@ -116,7 +125,7 @@ v1.13 落地的动作特性在本轮未回退，复跑 `test_v113_actions.gd` **
 2. **喘气美术占位**：半跪姿态用身体下沉 + 断环裂纹表现，未接独立骨骼 / 动画帧；喘息音为程序生成占位 wav，正式美术音频替换后重跑 manifest 校验。
 3. **眩晕 / 定身 / 击退来源**：控制锁已预留 GameState.flags 钩子；对应状态机由 GhostManager / 祟醒模块接入后，霸体免控与硬直闸门自动生效。
 4. **难度入口与「无伤」档**：`GameState.get_difficulty/set_difficulty` 与玩家动态读取已接通（简单难度受击保护可真实触发），但暂停菜单尚未加难度下拉；7.7 的「无伤」挑战档（一次受伤即重来）尚未实现，仍为既有缺口。
-5. **帧抖动观察**：本地首轮全量 `test_b8_boss_mechanics.gd` 偶发 2 条失败，单跑 6 次与次轮全量均 104/0；后续合并后若再现需单独定位。
+5. **冷启动帧毛刺观察**：全量测试首轮偶发 `test_b8_boss_mechanics.gd` 2 条失败、`test_m3c_brewing_panel.gd` 11 条失败，单跑和最终全量均通过；1080p 基准首次冷启动曾出现 191 ms 单帧毛刺（56.3 fps、exit 2），后续干净复跑均 60.0 fps。保留为冷启动环境观察项。
 6. **未纳入本轮**：世界内容数据源、酿酒闭环、E1–E6 机制、任务步骤自动推进等既有遗留，沿用前序 QA 登记，不在 v1.14 战斗规则切片内处理。
 
 ## 7. 怎么跑
@@ -147,6 +156,7 @@ $G = 'D:\Tools\Godot\Godot_v4.8-stable_win64_console.exe'
 Set-Location xun
 & $G --headless --path . --import
 & $G --headless --path . --script res://tests/test_v114_combat_rules.gd
+& $G --rendering-driver opengl3 --resolution 1920x1080 --path . --script res://tests/bench_60fps.gd
 python tools/validate_data.py
 python tools/check_localization.py
 python tools/validate_credits.py

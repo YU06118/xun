@@ -1,0 +1,7 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 591.86 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 3050 Laptop GPU
+
+[bench] world_idle_60: 150 frames in 2.50s -> 60.0 fps, p95=16.97 ms, max=20.37 ms (max_fps=60, vsync=1)
+[bench] world_bench_novsync: 206 frames in 2.00s -> 102.9 fps, p95=12.64 ms, max=16.60 ms (max_fps=0, vsync=0)
+[bench] battle_bench_novsync: 170 frames in 2.01s -> 84.6 fps, p95=14.07 ms, max=16.20 ms (max_fps=0, vsync=0)
+[bench] RESULT idle_ok=true (frames=150 fps=60.0 p95=16.97ms)

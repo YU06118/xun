@@ -416,6 +416,8 @@ func interact() -> bool:
 			_interact_mechanic()
 		"press_line":
 			_interact_press_line()
+		"seal":
+			_interact_seal()
 		_:
 			return false
 	return true
@@ -1418,6 +1420,8 @@ func _build_m3b_interactables() -> void:
 	_interactables.append({"kind": "taboo", "pos": Vector2(1210, 380), "key": "taboo"})
 	_interactables.append({"kind": "mechanic", "pos": Vector2(1900, 700), "key": "mechanic"})
 	_interactables.append({"kind": "press_line", "pos": Vector2(2060, 830), "key": "press_line"})
+	# M6 封坛处：Boss 击败后在此完成章节（章节 id 由 GM_CHAPTER 推导）
+	_interactables.append({"kind": "seal", "pos": Vector2(1350, 560), "key": "seal"})
 
 
 ## 祟醒走位目标（本区忌讳物占位点）；无忌讳点时回退祠堂前广场。
@@ -1631,6 +1635,37 @@ func _interact_press_line() -> void:
 		_toast("压祟句用过，复苏度 +1（本场战斗一次）", 2.2)
 	else:
 		_toast("压祟句本场已经用过", 1.6)
+
+
+## M6 封坛处交互：Boss 击败后在此完成当前章节；未击败则提示先过 Boss。
+func _interact_seal() -> void:
+	var any_defeated := false
+	for enc in _encounters:
+		if bool(enc.get("defeated", false)):
+			any_defeated = true
+			break
+	if not any_defeated:
+		_toast("祟未封，先过 Boss 再来封坛", 2.2)
+		return
+	var res := _report_chapter_sealed()
+	if bool(res.get("ok", false)):
+		if str(res.get("reason", "")) == "already":
+			_toast("本章已封坛", 1.6)
+		else:
+			_toast("封坛完成：%s" % str(res.get("chapter_id", "")), 3.0)
+	else:
+		_toast("封坛处暂无章节可封", 1.6)
+
+
+## M6 章节完成钩子：Boss 封坛后调 StorySystem.complete_chapter；幂等，重复调用不报错。
+func _report_chapter_sealed() -> Dictionary:
+	if not has_node("/root/GameState"):
+		return {"ok": false, "reason": "no_game_state"}
+	var gs := GameState
+	if gs.get("story_system") == null:
+		return {"ok": false, "reason": "no_story_system"}
+	var chapter_id := "ch%02d" % GM_CHAPTER
+	return gs.story_system.complete_chapter(chapter_id)
 
 
 func _gm() -> Node:

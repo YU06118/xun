@@ -256,7 +256,7 @@
     ]
   },
   "loot.csv": {
-    "count": 29,
+    "count": 30,
     "ids": [
       "fuchen_qian",
       "dao_sui",
@@ -274,7 +274,8 @@
       "jiushi_dan",
       "jiangjun_ling",
       "mengwai_suanpian",
-      "shiyi_jiuwu",
+      "wentian_yanhe",
+      "tianmen_tong",
       "fake_mask",
       "tingwu",
       "niwan",

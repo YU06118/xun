@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://dutysrlbyedfj"
+
+[deps]
+
+files=["res://data/story/storyboards.parent.translation", "res://data/story/storyboards.shot.translation", "res://data/story/storyboards.cross.translation", "res://data/story/storyboards.cp.translation", "res://data/story/storyboards.boss.translation", "res://data/story/storyboards.half.translation", "res://data/story/storyboards.file.translation", "res://data/story/storyboards.note.translation"]
+
+source_file="res://data/story/storyboards.csv"
+dest_files=["res://data/story/storyboards.parent.translation", "res://data/story/storyboards.shot.translation", "res://data/story/storyboards.cross.translation", "res://data/story/storyboards.cp.translation", "res://data/story/storyboards.boss.translation", "res://data/story/storyboards.half.translation", "res://data/story/storyboards.file.translation", "res://data/story/storyboards.note.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

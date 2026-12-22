@@ -100,6 +100,8 @@ var face_system: FaceSystem
 var fire_system: FireSystem
 ## M5-S5 副玩法中枢（minigame_hub.gd）：钓鱼 / 种田 / 酒令骰模块实例、统计与奖励入账，随 minigames 存档段往返
 var minigame_hub: MinigameHub
+## M6 剧情系统（story_system.gd）：章节链 / 节点 / 四结局 / 二周目 / 隐藏出身；状态随存档往返
+var story_system: StorySystem
 ## 可用自由属性点：初始 10，每级 +5，60 级累计 305（§6.3 行779）
 var attr_points: int = 10
 ## 已加点数：表41 中文属性名 -> 点数（酒量/气运键名沿用 M3a/M3c 既有口径）
@@ -166,6 +168,8 @@ func _ready() -> void:
 	# M5-S5：副玩法中枢；新档先发新手种子，旧档由 from_dict 回填
 	minigame_hub = MinigameHub.new(self, dt)
 	minigame_hub.seed_starter()
+	# M6：剧情系统（章节链 / 结局 / 二周目）
+	story_system = StorySystem.new(self, dt)
 	stats_system.recalc(self)
 
 
@@ -676,6 +680,7 @@ func to_dict() -> Dictionary:
 		"equipment": equipment.duplicate(true),
 		"face_state": face_system.to_dict() if face_system != null else {},
 		"fire_state": fire_system.to_dict() if fire_system != null else {},
+		"story": story_system.to_dict() if story_system != null else {},
 		"flags": flags.duplicate(true),
 		"easter_egg": easter_egg.duplicate(true),
 		"unlocked_achievements": unlocked_achievements.duplicate(),
@@ -781,6 +786,10 @@ func from_dict(d: Dictionary) -> void:
 		face_system.from_dict(d["face_state"] as Dictionary)
 	if fire_system != null and d.has("fire_state") and d["fire_state"] is Dictionary:
 		fire_system.from_dict(d["fire_state"] as Dictionary)
+	# M6：剧情系统状态还原；旧档无 story 字段时回落默认
+	if story_system == null:
+		story_system = StorySystem.new(self, get_tree().root.get_node_or_null("DataTables"))
+	story_system.from_dict(d.get("story", {}))
 	if d.has("flags") and d["flags"] is Dictionary:
 		flags = (d["flags"] as Dictionary).duplicate(true)
 	if d.has("easter_egg") and d["easter_egg"] is Dictionary:
@@ -1069,6 +1078,8 @@ func reset() -> void:
 	# M5-S5：副玩法中枢复位并重新发放新手种子
 	if minigame_hub != null:
 		minigame_hub.reset()
+	if story_system != null:
+		story_system.reset()
 	_sync_level = 1
 	_reconcile_attrs()
 	if realm_system != null:

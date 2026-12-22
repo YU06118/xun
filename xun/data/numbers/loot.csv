@@ -15,7 +15,8 @@ hedeng_xin,河灯芯,material,purple,200,河水鬼主材。
 jiushi_dan,酒尸胆,material,purple,200,酒尸主材。
 jiangjun_ling,将军令,material,purple,200,将军残魂主材。
 mengwai_suanpian,梦外残片,material,purple,200,梦外大将主材。
-wentian_yanhe,问天眼核,material,gold,500,问天·天门一目主材。
+wentian_yanhe,问天眼核,material,gold,500,问天·天门一目主材，法宝炼器材料。
+tianmen_tong,天门瞳,artifact,blue,300,问天·天门一目概率掉落法宝。
 fake_mask,假人面具,accessory,green,150,概率掉落饰品。
 tingwu,听雾,artifact,blue,300,概率掉落法宝。
 niwan,泥丸,artifact,blue,300,概率掉落法宝。
@@ -23,7 +24,6 @@ yinlu_deng,引路灯,artifact,blue,300,概率掉落法宝。
 xingjiu_shi,醒酒石,artifact,blue,300,概率掉落法宝。
 duanqi,断旗,artifact,blue,300,概率掉落法宝。
 tianwai_tie,天外铁,artifact,blue,300,概率掉落法宝。
-tianmen_tong,天门瞳,artifact,blue,300,概率掉落法宝。
 xichen_dan,洗尘丹,consumable,blue,100,洗点道具，酒馆和悬赏可换；洗点后属性点全额返还。
 wangyou_san,忘忧散,consumable,blue,120,更换天赋道具，一次换一个。
 guihun_fu,归魂符,consumable,green,80,倒地原地复活道具。

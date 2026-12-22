@@ -1282,12 +1282,19 @@ func _build_achievement_tab() -> void:
 			v.add_theme_constant_override("separation", 0)
 			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			line.add_child(v)
+			var is_hidden := str(row.get("hidden", "0")).strip_edges() == "1"
+			var mask_name := is_hidden and not is_unlocked
 			var name_text := "%s　·　已达成" % str(row.get("name", "未命名成就")) if is_unlocked else "%s　·　未达成" % str(row.get("name", "未命名成就"))
+			if mask_name:
+				name_text = "隐藏成就　·　未达成"
 			var name_l := UiTheme.make_label(name_text, 21, UiTheme.GOLD_BRIGHT if is_unlocked else Color(UiTheme.MIST, 0.9))
 			name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(name_l)
 			var desc: String = str(row.get("description", "")).strip_edges()
 			var cond: String = str(row.get("condition", "")).strip_edges()
+			if mask_name:
+				desc = ""
+				cond = ""
 			var sub_text: String = desc
 			if cond != "":
 				sub_text = (desc + "　条件：" + cond) if desc != "" else ("条件：" + cond)

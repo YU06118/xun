@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://m5g18cabdieu"
+
+[deps]
+
+files=["res://data/story/ngplus.key.translation", "res://data/story/ngplus.detail.translation"]
+
+source_file="res://data/story/ngplus.csv"
+dest_files=["res://data/story/ngplus.key.translation", "res://data/story/ngplus.detail.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

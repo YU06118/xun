@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://p6a6xiw41y5j"
+
+[deps]
+
+files=["res://data/story/story_nodes.chapter.translation", "res://data/story/story_nodes.order.translation", "res://data/story/story_nodes.title.translation", "res://data/story/story_nodes.scene.translation", "res://data/story/story_nodes.next.translation", "res://data/story/story_nodes.text.translation"]
+
+source_file="res://data/story/story_nodes.csv"
+dest_files=["res://data/story/story_nodes.chapter.translation", "res://data/story/story_nodes.order.translation", "res://data/story/story_nodes.title.translation", "res://data/story/story_nodes.scene.translation", "res://data/story/story_nodes.next.translation", "res://data/story/story_nodes.text.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

@@ -190,7 +190,14 @@ func _init() -> void:
 	_row_count(DATA + "rules/rules.csv", 41, "rules")
 	_row_count(DATA + "rules/ghosts.csv", 8, "ghosts")
 	_row_count(DATA + "story/quests.csv", 3, "quests")
-	_row_count(DATA + "localization/zh_CN.csv", 296, "zh_CN")
+	_row_count(DATA + "story/chapters.csv", 9, "chapters")
+	_row_count(DATA + "story/story_nodes.csv", 45, "story_nodes")
+	_row_count(DATA + "story/endings.csv", 4, "endings")
+	_row_count(DATA + "story/ngplus.csv", 22, "ngplus")
+	_row_count(DATA + "story/storyboards.csv", 46, "storyboards")
+	_row_count(DATA + "story/system_lines.csv", 30, "system_lines")
+	_row_count(DATA + "story/npc_lines.csv", 27, "npc_lines")
+	_row_count(DATA + "localization/zh_CN.csv", 314, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
@@ -209,13 +216,14 @@ func _init() -> void:
 
 	# ---- v1.11 雅咪彩蛋：成就 / 道具 / 三语 / 配置 ----
 	var achievements := _read_csv(DATA + "legacy/achievements.csv")
-	_check(achievements.size() == 44, "achievements 行数=%d（期望 44）" % achievements.size())
+	_check(achievements.size() == 45, "achievements 行数=%d（期望 45）" % achievements.size())
 	var ach_ids: Array = []
 	for r in achievements:
 		if r.size() >= 1:
 			ach_ids.append(String(r[0]).strip_edges())
 	_check(ach_ids.has("ACH_YA_MIMI_HELLO"), "成就 ACH_YA_MIMI_HELLO 存在")
 	_check(ach_ids.has("ACH_YA_MIMI_IGNORE"), "成就 ACH_YA_MIMI_IGNORE 存在")
+	_check(ach_ids.has("ach_22"), "成就 ach_22（问天，真结局隐藏）存在")
 
 	var loot := _read_csv(DATA + "numbers/loot.csv")
 	var loot_ids: Array = []

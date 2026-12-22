@@ -12,6 +12,7 @@ const SLOT_COUNT: int = 5
 signal resume_requested
 signal saved(slot: String)
 signal loaded(slot: String)
+signal story_requested
 signal quit_to_title_requested
 signal quit_game_requested
 
@@ -115,6 +116,12 @@ func _ensure_built() -> void:
 	_resume_btn.add_theme_color_override("font_color", UiTheme.GOLD)
 	_resume_btn.pressed.connect(_on_resume_pressed)
 	left.add_child(_resume_btn)
+
+	var story_btn := UiTheme.make_button(DataTables.t("story.title", "剧情回望"), 22)
+	story_btn.name = "StoryButton"
+	story_btn.custom_minimum_size = Vector2(250, 50)
+	story_btn.pressed.connect(_on_story_pressed)
+	left.add_child(story_btn)
 
 	_title_btn = UiTheme.make_button(DataTables.t("pause.back_to_title", "回到标题"), 22)
 	_title_btn.name = "TitleButton"
@@ -597,6 +604,11 @@ func _on_load_slot(slot: String) -> void:
 func _on_resume_pressed() -> void:
 	UiTheme.play_click(self)
 	resume_requested.emit()
+
+
+func _on_story_pressed() -> void:
+	UiTheme.play_click(self)
+	story_requested.emit()
 
 
 func _on_title_pressed() -> void:

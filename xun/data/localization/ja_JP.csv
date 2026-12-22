@@ -1,4 +1,5 @@
 key,text
+key,text
 panel.tab_attr,属性・境界
 panel.tab_quest,任務
 panel.tab_achievement,実績
@@ -295,3 +296,20 @@ settings.quality,画質
 settings.quality_low,低
 settings.quality_medium,中
 settings.quality_high,高
+story.title,ストーリー回顧
+story.tab_chapter,章
+story.tab_storyboard,絵コンテ
+story.tab_ending,エンディング
+story.ending_unlocked,（解放済）
+story.ending_locked,（未解放）
+story.ending_triggered,エンディング解放：
+story.ending_blocked,条件未達：
+story.question_locked,第8章クリアで門の問答が解放。
+story.choice_wake,目覚める
+story.choice_stay,留まる
+story.choice_succeed,仙人に取って代わる
+story.sb_half,オープニング半頁
+story.sb_cross,見開き
+story.sb_closeup,ボス特写
+story.sb_farewell,CP別れコマ
+pause.story,ストーリー回顧

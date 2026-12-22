@@ -1,0 +1,47 @@
+sb_id,parent,shot_no,cross_page,cp_farewell,boss_closeup,half_page,file_path,note
+SB01-01,ch01,1,0,0,0,1,assets/art/storyboards/SB01-01.png,开场半页插画：荒村炊烟与田埂假人
+SB01-02,ch01,2,0,0,0,0,assets/art/storyboards/SB01-02.png,走访三户，村民眼神发直
+SB01-03,ch01,3,0,0,0,0,assets/art/storyboards/SB01-03.png,入夜铃声，假人站起
+SB01-04,ch01,4,1,0,1,0,assets/art/storyboards/SB01-04.png,Boss 千面假人水墨特写
+SB02-01,ch02,1,0,0,0,1,assets/art/storyboards/SB02-01.png,入雾林，雾如酒气沾袖
+SB02-02,ch02,2,0,0,0,0,assets/art/storyboards/SB02-02.png,唤名不应，竹影慢半步
+SB02-03,ch02,3,1,0,1,0,assets/art/storyboards/SB02-03.png,Boss 雾中巨物水墨特写
+SB03-01,ch03,1,0,0,0,1,assets/art/storyboards/SB03-01.png,破观投宿，半截残香
+SB03-02,ch03,2,0,0,0,0,assets/art/storyboards/SB03-02.png,泥胎睁眼，眼珠随人转
+SB03-03,ch03,3,0,0,0,0,assets/art/storyboards/SB03-03.png,前人字条：别让眼睁开
+SB03-04,ch03,4,1,0,1,0,assets/art/storyboards/SB03-04.png,Boss 成精神像水墨特写
+SB04-01,ch04,1,0,0,0,1,assets/art/storyboards/SB04-01.png,渡口灯市，河灯顺水
+SB04-02,ch04,2,0,0,0,0,assets/art/storyboards/SB04-02.png,河底旧影，同袍之袍
+SB04-03,ch04,3,0,0,0,0,assets/art/storyboards/SB04-03.png,沉船残酿半句名
+SB04-04,ch04,4,1,0,1,0,assets/art/storyboards/SB04-04.png,Boss 河水鬼水墨特写
+SB05-01,ch05,1,0,0,0,1,assets/art/storyboards/SB05-01.png,矿洞酒窖，黑水抓痕
+SB05-02,ch05,2,0,0,0,0,assets/art/storyboards/SB05-02.png,醉尸仰面轮廓熟人
+SB05-03,ch05,3,0,0,0,0,assets/art/storyboards/SB05-03.png,酒尸转过脸，自己的脸
+SB05-04,ch05,4,1,0,1,0,assets/art/storyboards/SB05-04.png,Boss 酒尸水墨特写
+SB06-01,ch06,1,0,0,0,1,assets/art/storyboards/SB06-01.png,剑冢鼓鸣，满谷插剑
+SB06-02,ch06,2,0,0,0,0,assets/art/storyboards/SB06-02.png,旧卒列队让路，将军认出主角
+SB06-03,ch06,3,0,0,0,0,assets/art/storyboards/SB06-03.png,上一世战场
+SB06-04,ch06,4,0,0,0,0,assets/art/storyboards/SB06-04.png,不归酿压帅帐
+SB06-05,ch06,5,1,0,1,0,assets/art/storyboards/SB06-05.png,Boss 将军残魂水墨特写
+SB07-01,ch07,1,0,0,0,1,assets/art/storyboards/SB07-01.png,夜入妖山，妖族外逃
+SB07-02,ch07,2,0,0,0,0,assets/art/storyboards/SB07-02.png,山火夜话：你在漏
+SB07-03,ch07,3,0,0,0,0,assets/art/storyboards/SB07-03.png,山脊梦外大将影子
+SB07-04,ch07,4,1,0,1,0,assets/art/storyboards/SB07-04.png,Boss 梦外大将水墨特写
+SB08-01,ch08,1,0,0,0,1,assets/art/storyboards/SB08-01.png,开场半页插画：登天天梯，云在脚下走
+SB08-02,ch08,2,0,0,0,0,assets/art/storyboards/SB08-02.png,倒悬宫殿，建筑头下脚上，三盏长明灯歪斜
+SB08-03,ch08,3,0,0,0,0,assets/art/storyboards/SB08-03.png,仙人与道侣的旧居残影
+SB08-04,ch08,4,0,0,0,0,assets/art/storyboards/SB08-04.png,前人留言残壁：千万别醒
+SB08-05,ch08,5,0,0,1,0,assets/art/storyboards/SB08-05.png,Boss 特写：天门前一目，半睁的天眼
+SBwake-01,ending_wake,1,0,0,0,0,assets/art/storyboards/SBwake-01.png,天门裂开，一人独自醒来
+SBwake-02,ending_wake,2,0,0,0,0,assets/art/storyboards/SBwake-02.png,醒后的现实仍是另一层梦
+SBwake-03,ending_wake,3,0,1,0,0,assets/art/storyboards/SBwake-03.png,CP 告别格：旧影在门缝后目送
+SBstay-01,ending_stay,1,0,0,0,0,assets/art/storyboards/SBstay-01.png,留下来补上缺口
+SBstay-02,ending_stay,2,0,0,0,0,assets/art/storyboards/SBstay-02.png,世界继续运转
+SBstay-03,ending_stay,3,0,1,0,0,assets/art/storyboards/SBstay-03.png,CP 告别格：没人记得你去了哪
+SBnewdream-01,ending_newdream,1,0,0,0,0,assets/art/storyboards/SBnewdream-01.png,取代仙人成为新的眼
+SBnewdream-02,ending_newdream,2,0,0,0,0,assets/art/storyboards/SBnewdream-02.png,按自己记忆重写世界
+SBnewdream-03,ending_newdream,3,0,1,0,0,assets/art/storyboards/SBnewdream-03.png,CP 告别格：忘了自己的名字
+SBtrue-01,ending_true,1,0,0,0,0,assets/art/storyboards/SBtrue-01.png,穿过天门到更高维现实
+SBtrue-02,ending_true,2,0,0,0,0,assets/art/storyboards/SBtrue-02.png,系统与主角分开
+SBtrue-03,ending_true,3,0,1,0,0,assets/art/storyboards/SBtrue-03.png,CP 告别格：道侣亲自现身
+SB07-05,ch07,5,0,0,0,0,assets/art/storyboards/SB07-05.png,望月台裂隙中的章末 Boss（占位，待设定集）

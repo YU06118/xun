@@ -296,11 +296,7 @@ func _physics_process(delta: float) -> void:
 			vz = 0.0
 		support_height = new_support
 
-	# 非攻击挥砍时，朝向跟随鼠标（俯视角 360° 瞄准，绘制用四向）
-	if input_enabled and _attack_swing <= 0.0 and _hit_stun <= 0.0:
-		var mouse_dir: Vector2 = get_global_mouse_position() - global_position
-		if mouse_dir.length() > 4.0:
-			_facing = mouse_dir
+	# 朝向已由 WASD 移动方向 / 攻击方向设定；不再跟随鼠标指针
 	queue_redraw()
 
 
@@ -558,7 +554,7 @@ func get_crit_chance() -> float:
 	return clampf(crit, 0.0, 100.0)
 
 
-## 普攻：朝鼠标方向发 attack_requested(origin, direction, damage, reach)。
+## 普攻：朝当前 WASD 输入方向（无输入时沿当前朝向）发 attack_requested(origin, direction, damage, reach)。
 ## 返回是否成功出手（冷却中 / 死亡返回 false）。
 ## 半醉及以上、翻滚结束窗口内出手走「醉步追斩」派生：倍率/范围更高，其余结算流程一致。
 func try_attack() -> bool:
@@ -573,8 +569,11 @@ func try_attack() -> bool:
 		reach *= COMBO_REACH_MULT
 		last_attack_variant = "drunk_step"
 		_dodge_combo_window = 0.0
-	var dir: Vector2 = get_global_mouse_position() - global_position
-	if dir.length() < 1.0:
+	var dir: Vector2 = Vector2(
+		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
+		Input.get_action_strength("move_down") - Input.get_action_strength("move_up")
+	)
+	if dir.length() < 0.01:
 		dir = _facing
 	if dir.length() < 0.001:
 		dir = Vector2.DOWN
@@ -1299,9 +1298,9 @@ func _draw() -> void:
 		bob = (0.5 + 0.5 * sin(_anim_time * 2.2)) * 0.5
 	var vis_z: float = z_height if height_system_enabled else 0.0
 	var foot := Vector2(0.0, -vis_z - bob)
-	# v1.14 破防喘气：半跪姿态，身体下沉、膝盖压低
+	# v1.14 破防喘气：半跪姿态不再下移脚点（原 foot.y += 14.0 会把整个人往地底下压，只露半截身子）
 	if guard_break_timer > 0.0:
-		foot.y += 14.0
+		pass
 	if _sprite_loaded and _hero_tex[facing4] != null:
 		var tex: Texture2D = _hero_tex[facing4]
 		var cells: Dictionary = _hero_cells[facing4]

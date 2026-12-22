@@ -293,6 +293,35 @@ func _run() -> void:
 	root.remove_child(dummy)
 	dummy.queue_free()
 
+	# ———————————————— 5) v1.15 朝向跟随 WASD 方向（不再跟随鼠标指针） ————————————————
+	_p.input_enabled = true
+	_p._facing = Vector2.DOWN
+	_p._hit_stun = 0.0
+	_p._attack_swing = 0.0
+	_p._attack_cooldown = 0.0
+	_p.is_blocking = false
+	Input.action_press("move_left")
+	await _wait_physics(0.1)
+	_check("按住 A（move_left）时朝向为左", _p._facing.x < -0.9)
+	Input.action_release("move_left")
+	Input.action_press("move_up")
+	await _wait_physics(0.1)
+	_check("按住 W（move_up）时朝向为上", _p._facing.y < -0.9)
+	Input.action_release("move_up")
+	await _wait_physics(0.1)
+	_check("松开方向键后保持最后朝向（不回到鼠标）", _p._facing.y < -0.9)
+	# 普攻方向跟随 WASD 输入
+	var captured_dirs: Array = []
+	var capture_cb := func(_origin: Vector2, direction: Vector2, _damage: int, _reach: float) -> void:
+		captured_dirs.append(direction)
+	_p.attack_requested.connect(capture_cb)
+	Input.action_press("move_right")
+	_p._attack_cooldown = 0.0
+	var attacked: bool = _p.try_attack()
+	Input.action_release("move_right")
+	_p.attack_requested.disconnect(capture_cb)
+	_check("普攻方向跟随 WASD（右）", attacked and captured_dirs.size() == 1 and (captured_dirs[0] as Vector2).x > 0.9)
+
 	root.remove_child(_p)
 	_p.queue_free()
 	_finish()

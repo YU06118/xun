@@ -1,24 +1,25 @@
 # 《醺》v1.14 战斗规则 QA 报告（格挡值 / 破防喘气 / 霸体减伤 / 受击硬直）
 
 > 工程：`xun`（Godot 4.8 stable，GL Compatibility）
-> 分支：`feat/v114-combat-rules`（基于本地 `main` b10ce0a，已合并 M6/M5、b7 梦外大将、b8 问天·天门一目、v1.13 动作）
+> 分支：`feat/v114-combat-rules`（基于 `b10ce0a`，已合并 `main` 的 M8 发布收尾提交 `070f268` 修复 33 个数据 CSV 的 `.csv.import` 为 `keep`）
 > 权威依据：计划书 v1.14 §7.3 动作与手感、§7.6 异常状态与克制、§7.7 难度、附录 E 边界值速查；交接说明《醺·v1.14 第七章与第八章改版交接说明》第 0/1/4/5 节
-> 报告日期：2026-12-22
+> 报告日期：2026-12-22（本地 Windows + Godot 4.8 实机复测修订）
 > 版本口径：代码 / 文档 / README / CREDITS 标题同步为 **v1.14**；历史交接规范文档未改动。
 
 ## 0. 结论先行
 
 v1.14 四条战斗规则已在 `player.gd` / `battle_manager.gd` / `main.gd` / `hud.gd` 落地，数值集中登记到 `data/numbers/combat_rules.csv`，四语键补齐，新增破防喘息占位音效并入 manifest / 台账。
 
-- 新增 `tests/test_v114_combat_rules.gd`：**61 断言 / 0 失败**；既有 `tests/test_v113_actions.gd` 复跑 **70 / 0**（InputMap 手柄补全断言保持不变）。
+- 新增 `tests/test_v114_combat_rules.gd`：**68 断言 / 0 失败**；既有 `tests/test_v113_actions.gd` 复跑 **70 / 0**（InputMap 手柄补全断言保持不变）。
 - 数据 / 本地化 / 台账 / 音频 / 剧情门禁全部 0 失败（数字见第 5 节）。
 - 实机截图探针 `tests/capture_v114_combat.gd`：**7 / 0**，3 张 1920×1080 PNG 落 `docs/qa/screenshots_v114/`，逐张核对非空白、HUD 元素可见。
 - **未改动**：第 9 章 / 第 9 区 / 第 9 主祟 / 第 9 残酿 / 第 9 行当；b7 / b8 战斗机制；淮占位口径；成就仍 45。
 
 ## 1. 环境与工具链
 
-- Godot：`Godot_v4.8-stable_linux.x86_64`，headless 跑单元测试；实机截图用 `xvfb-run -a --rendering-driver opengl3 --resolution 1920x1080`。
+- Godot：`Godot_v4.8-stable_linux.x86_64`（云端）与 `Godot_v4.8-stable_win64_console.exe`（本地 Windows 复测）；headless 跑单元测试；实机截图用 `xvfb-run -a --rendering-driver opengl3 --resolution 1920x1080`（云端）或本机窗口。
 - 首次进工作树先跑 `--import` 生成全局类与音频导入缓存；新增 `gasp.wav` 后需复跑一次 import，否则 `ResourceLoader.exists` 在本地缓存未生成时判缺文件。
+- 合并 `main` 的 M8 `070f268` 后，33 个数据 CSV 的 `.csv.import` 统一为 `keep`；此前 v114 分支停在 `b10ce0a`，这些 `.import` 仍是 `csv_translation`，`--import` 会异常崩溃并导致 131 个 wav 未生成 `.import`、`test_m7_audio` 10 条失败。合并后重新 `--import`，该问题消失（`test_m7_audio` 90/0）。
 - Python：`tools/validate_data.py`、`tools/check_localization.py`、`tools/validate_credits.py`、`tools/audio/check_audio_manifest.py`、`tools/validate_story.py`。
 
 ## 2. v1.13 动作 QA 段（既有回归，保持通过）
@@ -37,7 +38,7 @@ v1.13 落地的动作特性在本轮未回退，复跑 `test_v113_actions.gd` **
 | 验收项 | 落地实现 | 测试断言 |
 |---|---|---|
 | 每次成功格挡 +1 格，上限 5 格 | `player.gd` `block_stacks`，`BLOCK_MAX_STACKS=5`；`_register_block_stack()` 登记 | 格挡后 `block_stacks == 1`；叠满 5 触发喘气 |
-| 同招多段 0.5 秒窗口只计 1 次 | `_block_gain_window` 倒计时，窗口内不叠加 | 窗口内第二段不计；窗口归零后再挡计 1 格 |
+| 同招多段 0.5 秒窗口只计 1 次 | `_block_gain_windows[move_id]` 按招式 id 倒计时，窗口内同招不叠加、不同招式互不吞格；`battle_manager` 每次敌方攻击生成独立 `move_id` | 同招第二段不计；不同 `move_id` 在 0.5 秒内各计 1 格；窗口归零后同招再挡计 1 格 |
 | 满 5 格立即破防，2.5 秒半跪喘气 | `_enter_guard_break()` 置 `guard_break_timer=2.5`；`GUARD_BREAK_DURATION=2.5` | 满 5 格进入喘气，时长 ≈2.5 秒 |
 | 喘气中不能移动 / 攻击 / 格挡 / 闪避 / 放技能 / 用快捷栏 | `is_control_locked()` 覆盖喘气；`try_attack / try_dodge / try_jump / can_block / can_use_skill / can_use_quick_slot` 逐个加闸 | 六类入口逐个断言拒绝；空中翻滚同样拒绝 |
 | 喘气期间受击不刷新受击硬直 | 喘气分支跳过硬直 / 击退 / 闪白写入 | 喘气中受击后 `_hit_stun` 不被刷新 |
@@ -69,7 +70,7 @@ v1.13 落地的动作特性在本轮未回退，复跑 `test_v113_actions.gd` **
 |---|---|---|
 | 普通受击硬直 0.45 秒 | `HIT_STUN_TIME` 0.20 → **0.45** | 常量 ≈0.45；普通命中后硬直 ≈0.45 |
 | 硬直期间六类动作全禁 | 攻击 / 翻滚 / 跳跃 / 格挡 / 技能 / 快捷栏逐个闸门；空中翻滚同样拒绝 | 硬直中六类入口逐个断言拒绝；空中硬直不可翻滚 |
-| 受击保护（受击后无敌帧）仅简单难度 | 非格挡命中后，仅 `difficulty == "easy"` 写 `_invincible_timer`；普通 / 困难 / 地狱不给无敌帧 | 三档无无敌帧；简单难度保留无敌帧 |
+| 受击保护（受击后无敌帧）仅简单难度 | 非格挡命中后，仅 `difficulty == "easy"` 写 `_invincible_timer`；普通 / 困难 / 地狱不给无敌帧。`player.difficulty` 默认动态读取 `GameState.get_difficulty()`（`settings.difficulty`），显式赋值仅供测试/覆盖 | 三档无无敌帧；简单难度保留无敌帧；GameState 切简单后玩家动态读取并真实触发受击保护，非法值回落普通 |
 | 翻滚无敌帧四档不变 | `get_dodge_iframe()`：简单 0.40 / 普通 0.30 / 困难 0.22 / 地狱 0.16 | 四档逐档断言 |
 
 ### 3.4 同步项
@@ -95,52 +96,63 @@ v1.13 落地的动作特性在本轮未回退，复跑 `test_v113_actions.gd` **
 | 门禁 | 命令 | 结果 |
 |---|---|---|
 | v1.13 动作回归 | `$G --headless --path . --script res://tests/test_v113_actions.gd` | **70 / 0** |
-| v1.14 规则回归 | `$G --headless --path . --script res://tests/test_v114_combat_rules.gd` | **61 / 0** |
+| v1.14 规则回归 | `$G --headless --path . --script res://tests/test_v114_combat_rules.gd` | **68 / 0** |
 | 音频回归 | `$G --headless --path . --script res://tests/test_m7_audio.gd` | **90 / 0**（战斗音效 62 条） |
-| Python 数据校验 | `python3 tools/validate_data.py` | **176 / 0** |
+| Python 数据校验 | `python tools/validate_data.py` | **176 / 0** |
 | GDScript 数据校验 | `$G --headless --path . --script res://tests/validate_data.gd` | **80 / 0** |
-| 本地化 | `python3 tools/check_localization.py` | **1749 / 0** |
-| 台账 | `python3 tools/validate_credits.py` | **194 / 0** |
-| 音频清单 | `python3 tools/audio/check_audio_manifest.py` | **131 / 0** |
-| 剧情校验 | `python3 tools/validate_story.py` | **5 / 0** |
-| 全量回归 | `run_reg.sh <xun>` | 见第 5.1 节 |
+| 本地化 | `python tools/check_localization.py` | **1749 / 0** |
+| 台账 | `python tools/validate_credits.py` | **194 / 0** |
+| 音频清单 | `python tools/audio/check_audio_manifest.py` | **131 / 0** |
+| 剧情校验 | `python tools/validate_story.py` | **5 / 0** |
+| 全量回归 | `pwsh -File tests/run_regression.ps1`（本地 Windows）/ `run_reg.sh <xun>` | 见第 5.1 节 |
 
 ### 5.1 全量回归
 
-`run_reg.sh` 扫描 36 个 `test_*.gd`：**`RESULT total_pass=3015 total_fail=0 script_error=0`**（基线 2954，本轮新增 v1.14 规则断言 61 条）。并发帧抖动项 `test_m3b_world.gd` / `test_m3c_brewing_panel.gd` 单跑复核均通过。
+本地 Windows（Godot 4.8 + Python 3.13.16）扫描 35 个 `test_*.gd` + `validate_data.gd`：**`RESULT pass=3022 fail=0 script_error=0`**（基线 2954；v1.13 动作 70 条 + v1.14 规则 68 条，合计新增 138 条）。首轮全量时 `test_b8_boss_mechanics.gd` 偶发 2 条失败，单跑连续 6 次 104/0，次轮全量也 104/0，按环境帧抖动记录并继续观察。
 
 ## 6. P2 遗留与已知缺口
 
-1. **金钟减伤比例待定**：`tixiu_a9` 金钟文案未给减伤比例，本轮用默认 30% / 3 秒占位；体修技能数值模块落地后按设定稿核。
+1. **金钟减伤比例待定**：`tixiu_a9` 金钟文案未给减伤比例，当前用默认 30% / 3 秒占位；体修技能数值模块落地后按设定稿核。
 2. **喘气美术占位**：半跪姿态用身体下沉 + 断环裂纹表现，未接独立骨骼 / 动画帧；喘息音为程序生成占位 wav，正式美术音频替换后重跑 manifest 校验。
 3. **眩晕 / 定身 / 击退来源**：控制锁已预留 GameState.flags 钩子；对应状态机由 GhostManager / 祟醒模块接入后，霸体免控与硬直闸门自动生效。
-4. **llvmpipe 限制**：探针在 xvfb + opengl3 下跑通；若环境回退 llvmpipe 软件渲染，粒子 / 半透明断环叠加可能掉帧或发暗，未在物理 GPU 上复测；60 FPS 锁定与画面精细度以实机为准。
-5. **未纳入本轮**：世界内容数据源、酿酒闭环、E1–E6 机制、任务步骤自动推进等既有遗留，沿用前序 QA 登记，不在 v1.14 战斗规则切片内处理。
+4. **难度入口与「无伤」档**：`GameState.get_difficulty/set_difficulty` 与玩家动态读取已接通（简单难度受击保护可真实触发），但暂停菜单尚未加难度下拉；7.7 的「无伤」挑战档（一次受伤即重来）尚未实现，仍为既有缺口。
+5. **帧抖动观察**：本地首轮全量 `test_b8_boss_mechanics.gd` 偶发 2 条失败，单跑 6 次与次轮全量均 104/0；后续合并后若再现需单独定位。
+6. **未纳入本轮**：世界内容数据源、酿酒闭环、E1–E6 机制、任务步骤自动推进等既有遗留，沿用前序 QA 登记，不在 v1.14 战斗规则切片内处理。
 
 ## 7. 怎么跑
+
+云端 Linux：
 
 ```bash
 G=/home/user/tools/godot/Godot_v4.8-stable_linux.x86_64
 cd xun
-
-# 单元测试
+$G --headless --path . --import
 $G --headless --path . --script res://tests/test_v113_actions.gd
 $G --headless --path . --script res://tests/test_v114_combat_rules.gd
-
-# 校验门禁
 python3 tools/validate_data.py
 $G --headless --path . --script res://tests/validate_data.gd
 python3 tools/check_localization.py
 python3 tools/validate_credits.py
 python3 tools/audio/check_audio_manifest.py
 python3 tools/validate_story.py
-
-# 实机截图（PNG 落 docs/qa/screenshots_v114/，不入 git）
 xvfb-run -a $G --rendering-driver opengl3 --resolution 1920x1080 --path . \
   --script res://tests/capture_v114_combat.gd
-
-# 全量回归
 bash ../run_reg.sh .
+```
+
+本地 Windows（PowerShell 7）：
+
+```powershell
+$G = 'D:\Tools\Godot\Godot_v4.8-stable_win64_console.exe'
+Set-Location xun
+& $G --headless --path . --import
+& $G --headless --path . --script res://tests/test_v114_combat_rules.gd
+python tools/validate_data.py
+python tools/check_localization.py
+python tools/validate_credits.py
+python tools/audio/check_audio_manifest.py
+python tools/validate_story.py
+pwsh -File tests/run_regression.ps1
 ```
 
 ## 8. 依据文件索引

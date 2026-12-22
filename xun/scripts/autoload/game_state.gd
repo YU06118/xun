@@ -74,6 +74,8 @@ var settings: Dictionary = {"intox_filter_scale": 1.0}
 const LOCALES: Array = ["zh_CN", "zh_TW", "en_US", "ja_JP"]
 ## 画质三档（M7）：低 / 中 / 高；旧档缺字段回落「中」
 const QUALITY_TIERS: Array = ["low", "medium", "high"]
+## 难度（7.7）：简单 / 普通 / 困难 / 地狱；旧档缺字段或非法值回落「普通」。「无伤」挑战档尚未接入。
+const DIFFICULTIES: Array = ["easy", "normal", "hard", "hell"]
 
 # ---- 境界属性（M4 补全）----
 var level: int = 1
@@ -223,6 +225,18 @@ func get_quality_tier() -> String:
 func set_quality_tier(tier: String) -> void:
 	var normalized := str(tier).strip_edges()
 	settings["quality_tier"] = normalized if QUALITY_TIERS.has(normalized) else "medium"
+	state_changed.emit()
+
+
+## 当前难度（7.7）；旧档缺 settings.difficulty 或值非法回落「普通」。
+func get_difficulty() -> String:
+	var value := str(settings.get("difficulty", "normal")).strip_edges()
+	return value if DIFFICULTIES.has(value) else "normal"
+
+
+func set_difficulty(value: String) -> void:
+	var normalized := str(value).strip_edges()
+	settings["difficulty"] = normalized if DIFFICULTIES.has(normalized) else "normal"
 	state_changed.emit()
 
 

@@ -40,7 +40,7 @@ func _reset_case() -> void:
 	_p.is_blocking = false
 	_p.block_stacks = 0
 	_p.guard_break_timer = 0.0
-	_p._block_gain_window = 0.0
+	_p._block_gain_windows.clear()
 	_p._block_stop_timer = 0.0
 	_p._block_decay_accum = 0.0
 	_p._guard_break_fx_timer = 0.0
@@ -87,26 +87,30 @@ func _run() -> void:
 	# 正面普通攻击格挡成功 +1 格
 	_p._facing = Vector2.RIGHT
 	_p._update_block_state(true)
-	var baseline: int = _deal(100, Vector2(100, 0), {"kind": "normal"})
+	var baseline: int = _deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "slash_1"})
 	_check("正面格挡成功登记 1 格", _p.block_stacks == 1)
 	_check("正面格挡承受约 30% 伤害", baseline > 0 and baseline <= int(ceil(100.0 * 0.34)))
 
-	# 同招多段 0.5 秒窗口内只计 1 次：紧接着第二段不计数
-	var second: int = _deal(100, Vector2(100, 0), {"kind": "normal"})
-	_check("0.5 秒窗口内第二段格挡不叠加格挡值", _p.block_stacks == 1)
-	# 窗口结束后再挡：计 1 次
-	_p._block_gain_window = 0.0
-	var third: int = _deal(100, Vector2(100, 0), {"kind": "normal"})
-	_check("窗口结束后格挡再计 1 格", _p.block_stacks == 2)
-	_check("格挡仍承受约 30%", third > 0 and third <= int(ceil(100.0 * 0.34)))
+	# 同一招式多段 0.5 秒窗口内只计 1 次：紧接着第二段不计数
+	var second: int = _deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "slash_1"})
+	_check("同招 0.5 秒内第二段格挡不叠加格挡值", _p.block_stacks == 1)
+	# 不同招式在 0.5 秒内互不吞格
+	var other: int = _deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "thrust_2"})
+	_check("同 0.5 秒内不同招式各计 1 格", _p.block_stacks == 2)
+	_deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "thrust_2"})
+	_check("不同招式自身多段仍只计 1 次", _p.block_stacks == 2)
+	# 0.5 秒窗口结束后同一招式再挡：计 1 次
+	_p._tick_timers(0.5)
+	var third: int = _deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "slash_1"})
+	_check("窗口结束后同招格挡再计 1 格", _p.block_stacks == 3)
+	_check("格挡仍承受约 30%", other > 0 and third > 0 and third <= int(ceil(100.0 * 0.34)))
 
 	# 累积到 5 格 → 立即进入 2.5 秒破防喘气
 	_reset_case()
 	_p._facing = Vector2.RIGHT
 	_p._update_block_state(true)
 	for i in 5:
-		_p._block_gain_window = 0.0
-		_deal(100, Vector2(100, 0), {"kind": "normal"})
+		_deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "combo_%d" % i})
 	_check("满 5 格触发破防喘气", _p.block_stacks == 5 and _p.is_guard_break())
 	_check("破防喘气时长 ≈2.5 秒", is_equal_approx(_p.guard_break_timer, 2.5))
 
@@ -193,8 +197,7 @@ func _run() -> void:
 	_p._facing = Vector2.RIGHT
 	_p._update_block_state(true)
 	for i in 5:
-		_p._block_gain_window = 0.0
-		_deal(100, Vector2(100, 0), {"kind": "normal"})
+		_deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "armored_%d" % i})
 	_check("霸体期间满格挡值仍破防喘气", _p.is_guard_break())
 
 	# 技能霸体映射表：金刚不坏 5 秒 / 受伤 0.20；金钟 3 秒 / 受伤 0.70
@@ -261,6 +264,24 @@ func _run() -> void:
 	_check("困难难度翻滚无敌帧 0.22", is_equal_approx(_p.get_dodge_iframe(), 0.22))
 	_p.difficulty = "hell"
 	_check("地狱难度翻滚无敌帧 0.16", is_equal_approx(_p.get_dodge_iframe(), 0.16))
+
+	# 难度接 GameState.settings：动态读取，旧档缺字段回落普通
+	var gs: Node = root.get_node("GameState")
+	_reset_case()
+	_p._difficulty_override = ""
+	gs.set_difficulty("easy")
+	_check("GameState 难度被玩家动态读取（简单）", _p.difficulty == "easy" and is_equal_approx(_p.get_dodge_iframe(), 0.40))
+	_deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "diff_easy"})
+	_check("GameState 简单难度受击保护真实生效", _p._invincible_timer > 0.0)
+	_reset_case()
+	_p._difficulty_override = ""
+	gs.set_difficulty("normal")
+	_deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "diff_normal"})
+	_check("GameState 普通难度受击无保护", _p._invincible_timer <= 0.0)
+	gs.set_difficulty("bogus")
+	_check("非法难度回落普通", gs.get_difficulty() == "normal")
+	_check("玩家读取回落后的普通难度", _p.difficulty == "normal" and is_equal_approx(_p.get_dodge_iframe(), 0.30))
+	gs.set_difficulty("normal")
 
 	root.remove_child(_p)
 	_p.queue_free()

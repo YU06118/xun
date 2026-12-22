@@ -64,6 +64,7 @@ var _banner_timer: float = 0.0
 var _banner_duration: float = 2.4
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _last_player_hp: int = -1
+var _enemy_attack_seq: Dictionary = {}  # enemy instance id -> 本次战斗内的攻击序号（生成 move_id）
 
 
 ## M7：经 AudioManager 按 manifest id 播放战斗音效；管理器缺失/缺文件静默返回。
@@ -1368,7 +1369,7 @@ func _on_enemy_attack_landed(enemy) -> void:
 		float(enemy.attack), enemy.level, GameState.defense, GameState.level)
 	var dmg: int = res.damage
 	if _player.has_method("take_damage"):
-		_player.take_damage(dmg, enemy.global_position, {"kind": "normal"})
+		_player.take_damage(dmg, enemy.global_position, {"kind": "normal", "move_id": _next_enemy_move_id(enemy)})
 	# E1/E2：玩家受击打断客座前摇（打断返还次数/火粮）
 	_interrupt_guest_windups("受击")
 	var hurt_variants := ["sfx_battle_hurt_01", "sfx_battle_hurt_02", "sfx_battle_hurt_03"]
@@ -1376,6 +1377,14 @@ func _on_enemy_attack_landed(enemy) -> void:
 	# 敌方攻击命中玩家：落点冲击 + 轻震
 	_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, true)
 	_shake(0.12, 3.4)
+
+
+## 每次敌方攻击命中生成一个 move_id；同一多段招式的后续段应复用同一 id（0.5 秒内只计 1 格）。
+func _next_enemy_move_id(enemy) -> String:
+	var key: String = str(enemy.get_instance_id())
+	var seq: int = int(_enemy_attack_seq.get(key, 0)) + 1
+	_enemy_attack_seq[key] = seq
+	return "enemy:%s:%d" % [key, seq]
 
 
 func _on_enemy_died(enemy) -> void:

@@ -94,7 +94,18 @@ var _hit_stun := 0.0
 var _knockback_velocity := Vector2.ZERO
 var _facing := Vector2.DOWN
 # —— v1.13 跳跃 / 空中状态 ——
-var difficulty: String = "normal"  # easy / normal / hard / hell，可读现有难度配置
+## 难度（7.7）：默认从 GameState.settings.difficulty 读取；显式赋值时以赋值为准（供测试/特殊模式覆盖）。
+var difficulty: String:
+	get:
+		if _difficulty_override != "":
+			return _difficulty_override
+		var gs: Node = get_node_or_null("/root/GameState")
+		if gs != null and gs.has_method("get_difficulty"):
+			return str(gs.call("get_difficulty"))
+		return "normal"
+	set(value):
+		_difficulty_override = str(value).strip_edges()
+var _difficulty_override: String = ""
 var z_height: float = 0.0          # 离地高度（px），0 为贴地
 var vz: float = 0.0                 # 垂直速度（上升为正）
 var is_airborne: bool = false
@@ -112,7 +123,7 @@ var _air_afterimage_timer: float = 0.0
 # —— v1.14 格挡值 / 破防喘气 ——
 var block_stacks: int = 0               # 当前格挡值（0..5）
 var guard_break_timer: float = 0.0      # >0 即破防喘气中
-var _block_gain_window: float = 0.0     # 同招多段去重窗口倒计时
+var _block_gain_windows: Dictionary = {}  # 招式 move_id -> 同招多段去重窗口剩余秒数
 var _block_stop_timer: float = 0.0       # 停止格挡累计时长
 var _block_decay_accum: float = 0.0      # 衰减间隔累计
 var _guard_break_fx_timer: float = 0.0   # 喘气碎裂表现时长
@@ -294,8 +305,13 @@ func _tick_timers(delta: float) -> void:
 	if _air_afterimage_timer > 0.0:
 		_air_afterimage_timer = maxf(0.0, _air_afterimage_timer - delta)
 	# —— v1.14 格挡值 / 破防喘气倒计时与衰减 ——
-	if _block_gain_window > 0.0:
-		_block_gain_window = maxf(0.0, _block_gain_window - delta)
+	if not _block_gain_windows.is_empty():
+		for key in _block_gain_windows.keys():
+			var remain: float = float(_block_gain_windows[key]) - delta
+			if remain <= 0.0:
+				_block_gain_windows.erase(key)
+			else:
+				_block_gain_windows[key] = remain
 	if _guard_break_fx_timer > 0.0:
 		_guard_break_fx_timer = maxf(0.0, _guard_break_fx_timer - delta)
 	if guard_break_timer > 0.0:
@@ -466,7 +482,7 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	# v1.14 格挡值 / 破防喘气 / 霸体复位（复活 / 切场景 / 读档不跨战斗残留）
 	block_stacks = 0
 	guard_break_timer = 0.0
-	_block_gain_window = 0.0
+	_block_gain_windows.clear()
 	_block_stop_timer = 0.0
 	_block_decay_accum = 0.0
 	_guard_break_fx_timer = 0.0
@@ -701,12 +717,15 @@ func _tick_block_decay(delta: float) -> void:
 		_block_decay_accum = 0.0
 
 
-## 一次成功格挡登记 1 格格挡值；同招多段在 0.5 秒窗口内只计 1 次。
-func _register_block_stack() -> void:
-	if guard_break_timer > 0.0 or _block_gain_window > 0.0:
+## 一次成功格挡登记 1 格格挡值；同一招式（move_id）多段在 0.5 秒窗口内只计 1 次，不同招式互不吞格。
+func _register_block_stack(move_id: String = "") -> void:
+	if guard_break_timer > 0.0:
+		return
+	var mid: String = move_id if move_id != "" else "_anonymous"
+	if float(_block_gain_windows.get(mid, 0.0)) > 0.0:
 		return
 	block_stacks = mini(BLOCK_MAX_STACKS, block_stacks + 1)
-	_block_gain_window = BLOCK_MULTI_WINDOW
+	_block_gain_windows[mid] = BLOCK_MULTI_WINDOW
 	if block_stacks >= BLOCK_MAX_STACKS:
 		_enter_guard_break()
 
@@ -919,7 +938,7 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dic
 	if is_blocking and _is_blockable_source(source) and _is_frontal(from_position):
 		applied = int(round(float(applied) * BLOCK_DAMAGE_TAKEN))
 		blocked = true
-		_register_block_stack()
+		_register_block_stack(str(source.get("move_id", "")))
 		_block_ring_timer = BLOCK_HITSTOP
 		_block_hitstop_timer = BLOCK_HITSTOP
 		_play_block_fx()
@@ -1016,7 +1035,7 @@ func _die() -> void:
 	# 死亡清格挡值 / 破防喘气 / 霸体，不残留到下一场战斗
 	block_stacks = 0
 	guard_break_timer = 0.0
-	_block_gain_window = 0.0
+	_block_gain_windows.clear()
 	_block_stop_timer = 0.0
 	_block_decay_accum = 0.0
 	super_armor_timer = 0.0

@@ -73,7 +73,7 @@ var ghost_states: Dictionary = {}
 var current_chapter: int = 1
 ## 祟醒保护：祟醒期间生命不低于 1（GhostManager 置位/复位）
 var frenzy_protect: bool = false
-var settings: Dictionary = {"intox_filter_scale": 1.0}
+var settings: Dictionary = {"intox_filter_scale": 1.0, "art_style_hd_pixel": true}
 
 ## 已确认可用的语言清单（M7 四语切换；简体/繁体/英文/日文）
 const LOCALES: Array = ["zh_CN", "zh_TW", "en_US", "ja_JP"]
@@ -206,6 +206,20 @@ func get_intox_filter_scale() -> float:
 
 func set_intox_filter_scale(scale: float) -> void:
 	settings["intox_filter_scale"] = clampf(scale, 0.0, 1.0)
+	state_changed.emit()
+
+
+## 高清像素画风开关（方案 B，P0）：默认开启；旧档缺字段或非布尔值回落开启。
+## 关闭时回退旧绘制与旧镜头 zoom，保证任意阶段可回退。
+func is_hd_pixel_enabled() -> bool:
+	var v: Variant = settings.get("art_style_hd_pixel", true)
+	if v is bool:
+		return v
+	return true
+
+
+func set_hd_pixel_enabled(enabled: bool) -> void:
+	settings["art_style_hd_pixel"] = enabled
 	state_changed.emit()
 
 

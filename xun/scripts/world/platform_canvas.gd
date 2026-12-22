@@ -6,6 +6,7 @@ extends Node2D
 ## 实体排序仍按地面 y 进行（见 world_area 实体层），本画布只负责平台自身按地面 y 先后绘制。
 
 const Rules := preload("res://scripts/systems/height_rules.gd")
+const HdPixel := preload("res://scripts/systems/hd_pixel.gd")
 
 # 层 1 / 层 2 的顶面填充、轮廓与侧面配色（色相 / 亮度可区分两层）。
 const _TOP_COLORS: Dictionary = {
@@ -46,7 +47,8 @@ func get_platforms() -> Array:
 
 func _draw() -> void:
 	# FB-014：默认隐藏白盒；调试开关打开后才绘制色块。
-	if not debug_draw_boxes:
+	# P0 高清像素：正式画面一律不画白盒（即使调试开关打开），保留节点与平台数据接口。
+	if not HdPixel.should_draw_whitebox(debug_draw_boxes):
 		return
 	if _platforms.is_empty():
 		return

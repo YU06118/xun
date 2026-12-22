@@ -20,6 +20,7 @@ signal died
 signal attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float)
 
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
+const HdPixel = preload("res://scripts/systems/hd_pixel.gd")
 
 # —— 手感数值（契约 4.1 / 计划书 7.3）——
 const DODGE_DURATION := 0.22
@@ -1373,6 +1374,9 @@ func _draw_shadow(foot: Vector2) -> void:
 
 
 func _draw() -> void:
+	# HD 像素（P0）：把整体绘制平移到最近整数美术像素（只动渲染，global_position 逻辑坐标不变）
+	if HdPixel.is_enabled():
+		draw_set_transform(HdPixel.render_snap_offset(global_position), 0.0, Vector2.ONE)
 	var facing4: int = _get_facing4()
 	var mov_phase: float = _anim_time * 9.0
 

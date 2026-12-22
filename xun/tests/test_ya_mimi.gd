@@ -212,7 +212,7 @@ func _run() -> void:
 	var cat: Node2D = _ys.get("_cat") as Node2D
 	_check("世界猫存在且 portrait_mode=false", cat != null and not bool(cat.get("portrait_mode")))
 	_check("世界猫高 24 px、含尾宽 32 px、阴影 14×4", cat != null and is_equal_approx(float(cat.call("world_height_px")), 24.0) and is_equal_approx(YamiCatScript.WORLD_WIDTH_WITH_TAIL, 32.0) and YamiCatScript.SHADOW_SIZE == Vector2(14.0, 4.0))
-	_check("世界猫 zoom=3 屏高 72 px（66–78）", cat != null and float(cat.call("world_screen_height", 3.0)) >= 66.0 and float(cat.call("world_screen_height", 3.0)) <= 78.0)
+	_check("世界猫 HD 像素 zoom=2.0 屏高 48 px（44–52）", cat != null and float(cat.call("world_screen_height", 2.0)) >= 44.0 and float(cat.call("world_screen_height", 2.0)) <= 52.0)
 	_check("世界猫不加入物理碰撞层", cat != null and not (cat is CollisionObject2D) and cat.get_child_count() == 0)
 	# 对话头像继续走原坐姿大头，scale 保持 1.5
 	var dlg_portrait: Node2D = (_ys.get("_dialogue") as CanvasLayer).get("_portrait") as Node2D

@@ -17,6 +17,7 @@ const B8Mechanics = preload("res://scripts/systems/boss_b8_mechanics.gd")
 const B7hMechanics = preload("res://scripts/systems/boss_b7h_mechanics.gd")
 const B1Mechanics = preload("res://scripts/systems/boss_b1_mechanics.gd")
 const XinMechanics = preload("res://scripts/systems/boss_xin_mechanics.gd")
+const HdPixel = preload("res://scripts/systems/hd_pixel.gd")
 
 signal battle_finished(result: Dictionary)
 
@@ -138,6 +139,7 @@ class BannerOrnament extends Control:
 
 
 func _ready() -> void:
+	HdPixel.apply_nearest_filter(self)
 	_rng.randomize()
 	_title_font = HeroPainter.get_title_font()
 	_body_font = HeroPainter.get_kai_font()
@@ -474,8 +476,9 @@ func _setup_camera(p: Node) -> void:
 	cam.limit_top = int(_field_rect.position.y)
 	cam.limit_right = int(_field_rect.end.x)
 	cam.limit_bottom = int(_field_rect.end.y)
-	cam.zoom = Vector2(2.2, 2.2)
-	cam.position_smoothing_enabled = true
+	# HD 像素（P0）：战斗相机 zoom 统一 2.0；关闭开关回退 2.2
+	cam.zoom = HdPixel.battle_camera_zoom()
+	cam.position_smoothing_enabled = not HdPixel.is_enabled()
 	cam.position_smoothing_speed = 8.0
 	cam.offset = Vector2.ZERO
 	cam.make_current()
@@ -701,6 +704,11 @@ func _process(delta: float) -> void:
 	# 动态前景重绘
 	if _fx_layer != null and is_instance_valid(_fx_layer):
 		_fx_layer.queue_redraw()
+	# HD 像素（P0）：相机位置与震屏偏移吸附整数美术像素（只动渲染，不改逻辑坐标）
+	if HdPixel.is_enabled():
+		if _cam != null and is_instance_valid(_cam):
+			_cam.offset = HdPixel.snap_vec(_cam.offset)
+		HdPixel.snap_camera(_cam)
 
 
 func _standard_defense(level: int) -> float:

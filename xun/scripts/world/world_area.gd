@@ -29,6 +29,7 @@ signal minigame_requested(kind: String)
 
 # —— 绘制辅助与渲染分层 ——
 const U := preload("res://scripts/world/world_paint_util.gd")
+const HdPixel := preload("res://scripts/systems/hd_pixel.gd")
 const S := preload("res://scripts/world/world_scene_painter.gd")
 const WORLD_LABEL_OVERLAY := preload("res://scripts/ui/world_label_overlay.gd")
 const POOL_WATER_SHADER := preload("res://assets/shaders/pool_water.gdshader")
@@ -256,6 +257,7 @@ var _stele_backdrop: ColorRect = null
 
 
 func _ready() -> void:
+	HdPixel.apply_nearest_filter(self)
 	_ensure_input_actions()
 	area_id = _start_area_id()
 	_load_area_config()
@@ -305,6 +307,9 @@ func _process(delta: float) -> void:
 			_layer_dynamic.queue_redraw()
 		if _layer_front != null:
 			_layer_front.queue_redraw()
+	# HD 像素（P0）：相机位置吸附整数美术像素（只动渲染，不改玩家逻辑坐标）
+	if _player != null:
+		HdPixel.snap_camera(_player.get_node_or_null("Camera") as Camera2D)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1672,6 +1677,9 @@ func _setup_camera() -> void:
 	if cam == null:
 		push_warning("[WorldArea] 玩家节点缺少 Camera 子节点，无法设置相机限位")
 		return
+	# HD 像素（P0）：大世界相机 zoom 统一 2.0；关闭开关回退 3.0。整数像素吸附由 round 相机位置完成
+	cam.zoom = HdPixel.world_camera_zoom()
+	cam.position_smoothing_enabled = not HdPixel.is_enabled()
 	cam.limit_left = 0
 	cam.limit_top = 0
 	cam.limit_right = int(ceil(world_width))

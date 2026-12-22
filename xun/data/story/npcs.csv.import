@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://cr5kl8ugu7flh"
+
+[deps]
+
+files=["res://data/story/npcs.area.translation", "res://data/story/npcs.chapter.translation", "res://data/story/npcs.name.translation", "res://data/story/npcs.role.translation", "res://data/story/npcs.x.translation", "res://data/story/npcs.y.translation", "res://data/story/npcs.dialogue.translation", "res://data/story/npcs.quest.translation", "res://data/story/npcs.description.translation"]
+
+source_file="res://data/story/npcs.csv"
+dest_files=["res://data/story/npcs.area.translation", "res://data/story/npcs.chapter.translation", "res://data/story/npcs.name.translation", "res://data/story/npcs.role.translation", "res://data/story/npcs.x.translation", "res://data/story/npcs.y.translation", "res://data/story/npcs.dialogue.translation", "res://data/story/npcs.quest.translation", "res://data/story/npcs.description.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

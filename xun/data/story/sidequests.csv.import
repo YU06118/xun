@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://4ev4vl15ukbt"
+
+[deps]
+
+files=["res://data/story/sidequests.chapter.translation", "res://data/story/sidequests.area.translation", "res://data/story/sidequests.giver.translation", "res://data/story/sidequests.title.translation", "res://data/story/sidequests.objective.translation", "res://data/story/sidequests.steps.translation", "res://data/story/sidequests.step.translation", "res://data/story/sidequests.reward.translation", "res://data/story/sidequests.cp.translation", "res://data/story/sidequests.desc.translation"]
+
+source_file="res://data/story/sidequests.csv"
+dest_files=["res://data/story/sidequests.chapter.translation", "res://data/story/sidequests.area.translation", "res://data/story/sidequests.giver.translation", "res://data/story/sidequests.title.translation", "res://data/story/sidequests.objective.translation", "res://data/story/sidequests.steps.translation", "res://data/story/sidequests.step.translation", "res://data/story/sidequests.reward.translation", "res://data/story/sidequests.cp.translation", "res://data/story/sidequests.desc.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

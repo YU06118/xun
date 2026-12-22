@@ -178,7 +178,7 @@ func _init() -> void:
 	# 契约行数
 	_row_count(DATA + "numbers/realms.csv", 7, "realms")
 	_row_count(DATA + "numbers/monsters.csv", 41, "monsters")
-	_row_count(DATA + "numbers/bosses.csv", 10, "bosses")
+	_row_count(DATA + "numbers/bosses.csv", 11, "bosses")
 	_row_count(DATA + "numbers/wines.csv", 10, "wines")
 	_row_count(DATA + "numbers/classes.csv", 8, "classes")
 	_row_count(DATA + "numbers/talents.csv", 10, "talents")
@@ -197,7 +197,12 @@ func _init() -> void:
 	_row_count(DATA + "story/storyboards.csv", 46, "storyboards")
 	_row_count(DATA + "story/system_lines.csv", 30, "system_lines")
 	_row_count(DATA + "story/npc_lines.csv", 27, "npc_lines")
-	_row_count(DATA + "localization/zh_CN.csv", 314, "zh_CN")
+	_row_count(DATA + "story/sidequests.csv", 24, "sidequests")
+	_row_count(DATA + "story/npcs.csv", 33, "npcs")
+	_row_count(DATA + "story/dialogues.csv", 33, "dialogues")
+	_row_count(DATA + "story/notes.csv", 32, "notes")
+	_row_count(DATA + "numbers/areas.csv", 8, "areas")
+	_row_count(DATA + "localization/zh_CN.csv", 328, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
@@ -210,7 +215,7 @@ func _init() -> void:
 	_row_count(DATA + "numbers/affixes.csv", 10, "affixes")
 	_row_count(DATA + "numbers/equipments.csv", 19, "equipments")
 	_row_count(DATA + "numbers/sets.csv", 2, "sets")
-	_row_count(DATA + "numbers/artifacts.csv", 6, "artifacts")
+	_row_count(DATA + "numbers/artifacts.csv", 7, "artifacts")
 	_row_count(DATA + "numbers/artifact_enhance.csv", 4, "artifact_enhance")
 	_row_count(DATA + "numbers/equipment_rules.csv", 10, "equipment_rules")
 
@@ -256,11 +261,11 @@ func _init() -> void:
 	var ghosts := _read_csv(DATA + "rules/ghosts.csv")
 	var ghost_ok := true
 	for r in ghosts:
-		# taboo(5) / action_1(8) / action_2(9) / action_3(10) / press_line(11)
-		if r.size() < 19 or String(r[5]).strip_edges() == "" or String(r[11]).strip_edges() == "":
+		# 21 列：taboo(5) / action_1(8) / action_2(9) / action_3(10) / press_line(11) / boss_id(19)
+		if r.size() != 21 or String(r[5]).strip_edges() == "" or String(r[11]).strip_edges() == "" or String(r[19]).strip_edges() == "":
 			ghost_ok = false
 			break
-	_check(ghost_ok, "ghosts 忌讳/压祟句非空")
+	_check(ghost_ok, "ghosts 21 列/忌讳/压祟句/boss_id 非空")
 
 	# ---- v1.12 第八章改版：问天·天门一目 / 守瞳人 ----
 	var bosses := _read_csv(DATA + "numbers/bosses.csv")

@@ -17,6 +17,7 @@ var _root: Control
 var _overlay: Vignette
 var _level_label: Label
 var _name_label: Label
+var _area_label: Label
 var _hp_bar: StatBar
 var _hp_text: Label
 var _mp_bar: StatBar
@@ -802,6 +803,16 @@ func _build_status_panel() -> void:
 	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(crest)
 
+	# M5：区域 + 探索度行
+	var area_row := HBoxContainer.new()
+	area_row.add_theme_constant_override("separation", 8)
+	v.add_child(area_row)
+	var area_tag := UiTheme.make_label(DataTables.t("ui.hud.area", "区域"), 16, Color("#B9C6B8"))
+	area_tag.custom_minimum_size = Vector2(40, 0)
+	area_row.add_child(area_tag)
+	_area_label = UiTheme.make_label("—", 17, UiTheme.MOON)
+	area_row.add_child(_area_label)
+
 	var hp_row := HBoxContainer.new()
 	hp_row.add_theme_constant_override("separation", 8)
 	v.add_child(hp_row)
@@ -1383,6 +1394,26 @@ func refresh() -> void:
 	# 左上：等级 / 名字 / HP / MP
 	_level_label.text = "Lv.%d" % level
 	_name_label.text = "逐火者"
+	# M5：区域名 + 探索度档位
+	var area_name := "—"
+	var explore_text := ""
+	var dt := get_node_or_null("/root/DataTables")
+	if gs != null and dt != null:
+		var aid: String = gs.current_area_id()
+		var row: Dictionary = dt.get_row("areas", aid, "area_id")
+		if not row.is_empty():
+			area_name = str(row.get("name", aid))
+			var visited: Array = gs.explore_visited(aid)
+			var total: int = dt.to_int(row.get("explore_points", 8), 8)
+			var tier := _explore_tier(visited.size(), total)
+			var tier_names: Array = [
+				dt.t("ui.explore.tier.0", "未到访"),
+				dt.t("ui.explore.tier.1", "粗探"),
+				dt.t("ui.explore.tier.2", "深访"),
+				dt.t("ui.explore.tier.3", "尽览"),
+			]
+			explore_text = "%s %d/%d" % [str(tier_names[tier]), visited.size(), total]
+	_area_label.text = "%s · %s" % [area_name, explore_text]
 	_hp_bar.set_values(hp, max_hp)
 	_hp_text.text = "%d / %d" % [int(round(hp)), int(round(max_hp))]
 	_mp_bar.set_values(mp, max_mp)
@@ -1420,6 +1451,10 @@ func refresh() -> void:
 	_refresh_guest()
 	# 边缘效果
 	_overlay.intoxication = intox
+
+
+func _explore_tier(n: int, total: int) -> int:
+	return GameState.explore_tier(n, total)
 
 
 func _refresh_quest() -> void:

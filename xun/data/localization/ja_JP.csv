@@ -1,5 +1,4 @@
 key,text
-key,text
 panel.tab_attr,属性・境界
 panel.tab_quest,任務
 panel.tab_achievement,実績
@@ -313,3 +312,18 @@ story.sb_cross,見開き
 story.sb_closeup,ボス特写
 story.sb_farewell,CP別れコマ
 pause.story,ストーリー回顧
+ui.region_panel.title,区域総覧
+ui.region_panel.area,向かう
+ui.region_panel.explore,探索度
+ui.region_panel.role,職分
+ui.region_panel.tavern,酒肆の夜話
+ui.region_panel.rules,規則収録
+ui.region_panel.sealed,封壇
+ui.region_panel.close_hint,Esc で閉じる
+ui.hud.area,区域
+ui.explore.tier.0,未訪問
+ui.explore.tier.1,下見
+ui.explore.tier.2,踏破
+ui.explore.tier.3,極め探
+ui.region_panel.locked,未開放
+ui.tavern.conflict_hint,夜話は規則簿と食い違う

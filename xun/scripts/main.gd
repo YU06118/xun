@@ -12,6 +12,7 @@ const DIALOGUE_SCRIPT := preload("res://scripts/ui/dialogue_box.gd")
 const PANEL_SCRIPT := preload("res://scripts/ui/system_panel.gd")
 const BREW_PANEL_SCRIPT := preload("res://scripts/ui/brewing_panel.gd")
 const MINIGAME_PANEL_SCRIPT := preload("res://scripts/ui/minigame_panel.gd")
+const REGION_PANEL_SCRIPT := preload("res://scripts/ui/region_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
 const STORY_OVERLAY_SCRIPT := preload("res://scripts/ui/story_overlay.gd")
 const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
@@ -31,7 +32,7 @@ const SYSTEM_LINE_SHRINE := "香火钱老子替你欠着。身上那点晦气，
 const DRINK_ACTION_TIME := 0.6
 const SLOT_KEY_ACTIONS := ["item_1", "item_2", "item_3", "item_4"]
 
-enum State { MENU, WORLD, BATTLE, DIALOGUE, PANEL, PAUSE, BREW, MINIGAME, STORY }
+enum State { MENU, WORLD, BATTLE, DIALOGUE, PANEL, PAUSE, BREW, MINIGAME, REGION, STORY }
 
 var _state: int = State.MENU
 var _menu: CanvasLayer = null
@@ -42,6 +43,7 @@ var _dialogue: CanvasLayer = null
 var _panel: CanvasLayer = null
 var _brew_panel: CanvasLayer = null
 var _minigame_panel: CanvasLayer = null
+var _region_panel: CanvasLayer = null
 var _pause: CanvasLayer = null
 var _fx: CanvasLayer = null
 ## M6 剧情回望层（三页签）
@@ -126,6 +128,12 @@ func _build_nodes() -> void:
 	_minigame_panel.connect("panel_closed", Callable(self, "_close_minigame"))
 	if GameState.minigame_hub != null:
 		_minigame_panel.setup(GameState.minigame_hub)
+	# M5 区域面板（只读）
+	_region_panel = REGION_PANEL_SCRIPT.new() as CanvasLayer
+	_region_panel.name = "RegionPanel"
+	add_child(_region_panel)
+	_region_panel.connect("area_selected", Callable(self, "_on_region_selected"))
+	_region_panel.connect("panel_closed", Callable(self, "_on_region_panel_closed"))
 
 	_pause = PAUSE_SCRIPT.new() as CanvasLayer
 	_pause.name = "PauseMenu"
@@ -639,6 +647,9 @@ func _on_battle_finished(result: Dictionary) -> void:
 	_world.visible = true
 	_world.call("on_battle_finished", result)
 	if victory:
+		# M5：主祟战胜利后封坛写档（普通遭遇 boss 位为空，不封坛）。
+		if str(_battle_config.get("boss", "")) != "":
+			_world.call("seal_current_boss")
 		_hud.call("show_toast", "战斗胜利：经验 +%d，浮生钱 +%d" % [
 			DataTables.to_int(result.get("exp", 0), 0),
 			DataTables.to_int(result.get("money", 0), 0),
@@ -743,7 +754,10 @@ func _ensure_black_overlay() -> void:
 
 
 func _spawn_position() -> Vector2:
-	var row: Dictionary = DataTables.get_row("areas", AREA_ID, "area_id")
+	var aid: String = GameState.current_area_id()
+	var row: Dictionary = DataTables.get_row("areas", aid, "area_id")
+	if row.is_empty():
+		row = DataTables.get_row("areas", AREA_ID, "area_id")
 	return Vector2(
 		DataTables.to_number(row.get("spawn_x", 700), 700.0),
 		DataTables.to_number(row.get("spawn_y", 1100), 1100.0)
@@ -896,8 +910,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif is_map:
 		if _state == State.WORLD:
-			_hud.call("show_toast", "大地图将在 M2 开放", 2.0)
-			get_viewport().set_input_as_handled()
+			_open_region()
 
 
 func _handle_tab() -> void:
@@ -917,6 +930,8 @@ func _handle_escape() -> void:
 			_close_brew()
 		State.MINIGAME:
 			_close_minigame()
+		State.REGION:
+			_close_region()
 		State.DIALOGUE:
 			# 关闭对话（不触发 dialogue_finished，由这里恢复世界）
 			_dialogue.call("hide_box")
@@ -1014,3 +1029,58 @@ func _close_minigame() -> void:
 	_minigame_panel.call("close_panel")
 	_hud.call("set_dimmed", false)
 	_resume_world()
+
+
+# ——————————————————————————————— M5 区域面板 / 区域切换 ———————————————————————————————
+
+func _open_region() -> void:
+	if _state != State.WORLD:
+		return
+	_cancel_drink()
+	_state = State.REGION
+	_world.call("set_world_active", false)
+	_fx.call("set_mode", "panel")
+	_hud.call("set_dimmed", true)
+	_hud.call("set_interact_hint", "")
+	_region_panel.call("open")
+
+
+func _close_region() -> void:
+	if _state != State.REGION:
+		return
+	_region_panel.call("close")
+	_hud.call("set_dimmed", false)
+	_resume_world()
+
+
+func _on_region_panel_closed() -> void:
+	if _state == State.REGION and bool(_region_panel.call("is_open")):
+		_close_region()
+
+
+## 面板选中区域：世界侧校验区域表存在后切换；未开放/缺行回提示并留在本世界。
+func _on_region_selected(area_id: String) -> void:
+	if _state != State.REGION:
+		return
+	if _world == null:
+		return
+	if bool(_world.call("switch_area", area_id)):
+		GameState.set_current_area(area_id)
+		_region_panel.call("refresh")
+		_hud.call("refresh")
+		SaveManager.save_game(SaveManager.AUTO_SLOT)
+		_hud.call("show_toast", "已前往：%s" % area_id, 2.5)
+	else:
+		_hud.call("show_toast", "该区域尚未开放", 2.0)
+
+
+## 供外部/测试切换区域；成功返回 true。
+func _switch_area(area_id: String) -> bool:
+	if _world == null:
+		return false
+	var ok: bool = bool(_world.call("switch_area", area_id))
+	if ok:
+		GameState.set_current_area(area_id)
+		_hud.call("refresh")
+		SaveManager.save_game(SaveManager.AUTO_SLOT)
+	return ok

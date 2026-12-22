@@ -1,5 +1,4 @@
 key,text
-key,text
 panel.tab_attr,Attributes & Realm
 panel.tab_quest,Quests
 panel.tab_achievement,Achievements
@@ -29,7 +28,7 @@ ghost.press_line,Blight-Press Line
 ghost.role_claim,Claim Role
 ghost.mechanic,Remnant Art
 ghost.hidden,Hidden Thing
-ghost.retort_l1,"""Look at you, steady as can be. Nothing's going to happen."""
+ghost.retort_l1,"""""""Look at you, steady as can be. Nothing's going to happen."""""""
 ghost.frenzy_line,The light's out. Don't turn back toward the sound.
 ghost.hidden_found,Something seems to be hidden here.
 quest.track,Track
@@ -93,7 +92,7 @@ talent.select,Select
 talent.replace,Replace
 talent.unselect,Unequip
 talent.give_wangsan,Grant +1 Forgetfulness Pill (Debug)
-talent.pick_to_replace,"""Slots full: pick the talent to bring in, then pick a selected talent to swap out (consumes a Forgetfulness Pill)"""
+talent.pick_to_replace,"""""""Slots full: pick the talent to bring in, then pick a selected talent to swap out (consumes a Forgetfulness Pill)"""""""
 talent.available,Open slots {left}/{max}
 talent.hint,Pick 3 of 10. Rechoose before confirming; afterward each swap costs a Forgetfulness Pill.
 talent.reason_unknown,Talent not found
@@ -129,12 +128,12 @@ attr.breakthrough_held,Held {held}/{need}
 npc.ya_mimi.name,A Legendary Ya-Mi
 npc.ya_mimi.option.hello,Hello
 npc.ya_mimi.option.ignore,Ignore it
-npc.ya_mimi.ignore_text,"""You have offended a mysterious dark force, and it holds a grudge."""
+npc.ya_mimi.ignore_text,"""""""You have offended a mysterious dark force, and it holds a grudge."""""""
 npc.ya_mimi.revenge_text,The mysterious dark force has finally struck.
 item.ya_mimi_poop.name,A Pile of Poop
 item.ya_mimi_poop.desc,A gift from Ya-Mi. Don't ask. It's the price of ignoring her.
 status.ya_mimi_shield.name,Ya-Mi's Shield
-ach.ya_mimi.hello.name,"""Hello, Ya-Mi"""
+ach.ya_mimi.hello.name,"""""""Hello, Ya-Mi"""""""
 ach.ya_mimi.ignore.name,Never Say Hello
 panel.tab_skill,Skills
 skill.actives,Active Skills
@@ -163,7 +162,7 @@ equip.wear,Equip
 equip.unequip,Unequip
 equip.rank,Rank
 equip.affix,Affix
-equip.set_name,"""Set """"{name}"""""""
+equip.set_name,"""""""Set """"""""{name}"""""""""""""""
 equip.set_bonus_2,2-piece
 equip.set_bonus_4,4-piece
 equip.nourish,Nurture
@@ -180,13 +179,13 @@ equip.stat_mp,MP {v}
 equip.stat_speed,SPD {v}
 equip.stat_crit,Crit {v}
 equip.stat_dodge,Dodge {v}
-equip.ok_wear,"""Equipped """"{name}"""""""
-equip.ok_unequip,"""Removed """"{name}"""""""
+equip.ok_wear,"""""""Equipped """"""""{name}"""""""""""""""
+equip.ok_unequip,"""""""Removed """"""""{name}"""""""""""""""
 equip.ok_nourish,Nurtured to Lv.{lv}
-equip.ok_spirit,"""Spirit """"{name}"""" awakened"""
+equip.ok_spirit,"""""""Spirit """"""""{name}"""""""" awakened"""""""
 equip.ok_enhance,Enhanced to +{lv}
-equip.ok_enhance_fail,"""Enhance failed, dropped 1 level (+{lv})"""
-equip.ok_refine,"""Refined: obtained """"{name}"""""""
+equip.ok_enhance_fail,"""""""Enhance failed, dropped 1 level (+{lv})"""""""
+equip.ok_refine,"""""""Refined: obtained """"""""{name}"""""""""""""""
 equip.reason_unknown,Equipment not found
 equip.reason_already_equipped,Already worn
 equip.reason_empty_slot,Slot is empty
@@ -198,7 +197,7 @@ equip.reason_max_level,At max level
 equip.reason_not_found,Artifact not found
 equip.refine_cost,Refine: main {mat}×{n} + common {common}×{m}
 equip.nourish_cost,Nurture: money {money} + material {mat}×{n}
-equip.hint,"""Ordinary gear has rank and affixes only, no enhancement. Only artifacts can be enhanced; failure drops 1 level but never breaks."""
+equip.hint,"""""""Ordinary gear has rank and affixes only, no enhancement. Only artifacts can be enhanced; failure drops 1 level but never breaks."""""""
 hud.guest.face,Facemask
 hud.guest.fire,Ember Feast
 hud.sanity,Sanity
@@ -231,7 +230,7 @@ mg.fish.phase_hooked,Fighting
 mg.fish.phase_caught,Caught
 mg.fish.phase_escaped,Escaped
 mg.fish.caught,{name} ({rarity}) coins +{money} x{qty}
-mg.fish.escaped_missed,"""Too late, the fish got away"""
+mg.fish.escaped_missed,"""""""Too late, the fish got away"""""""
 mg.fish.escaped_snap,Line snapped under tension
 mg.fish.escaped_nofish,No fish here
 mg.fish.rarity_common,Common
@@ -265,11 +264,11 @@ mg.dice.your_dice,Your dice
 mg.dice.bid_text,{q} x {f}s
 mg.dice.turn_you,Your turn
 mg.dice.turn_npc,Opponent turn
-mg.dice.win,"""You win, coins +{n}"""
-mg.dice.lose,"""You lose, coins -{n}"""
+mg.dice.win,"""""""You win, coins +{n}"""""""
+mg.dice.lose,"""""""You lose, coins -{n}"""""""
 mg.dice.debt,Debt {n} coins · wine debt {m} jars
 mg.dice.interest,One jar of wine interest recorded
-mg.dice.locked,"""Three losses, leave the table"""
+mg.dice.locked,"""""""Three losses, leave the table"""""""
 mg.dice.repay,Repay
 mg.dice.repay_ok,Debt cleared: {n} coins · {m} wine jars
 mg.dice.repay_no_debt,No debt owed
@@ -313,3 +312,18 @@ story.sb_cross,Spread
 story.sb_closeup,Boss close-up
 story.sb_farewell,CP farewell panel
 pause.story,Story Review
+ui.region_panel.title,Region Overview
+ui.region_panel.area,Go
+ui.region_panel.explore,Exploration
+ui.region_panel.role,Role
+ui.region_panel.tavern,Tavern Talk
+ui.region_panel.rules,Rule Entries
+ui.region_panel.sealed,Sealed
+ui.region_panel.close_hint,Esc to close
+ui.hud.area,Area
+ui.explore.tier.0,Not visited
+ui.explore.tier.1,Briefly explored
+ui.explore.tier.2,Explored deeply
+ui.explore.tier.3,Fully explored
+ui.region_panel.locked,Locked
+ui.tavern.conflict_hint,Tavern tale contradicts the rulebook

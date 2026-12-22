@@ -1,5 +1,4 @@
 key,text
-key,text
 panel.tab_attr,屬性境界
 panel.tab_quest,任務
 panel.tab_achievement,成就
@@ -313,3 +312,18 @@ story.sb_cross,跨頁共用
 story.sb_closeup,Boss 特寫
 story.sb_farewell,CP 告別格
 pause.story,劇情回望
+ui.region_panel.title,區域總覽
+ui.region_panel.area,前往
+ui.region_panel.explore,探索度
+ui.region_panel.role,行當
+ui.region_panel.tavern,酒肆夜話
+ui.region_panel.rules,規則收錄
+ui.region_panel.sealed,封罈
+ui.region_panel.close_hint,Esc 關閉
+ui.hud.area,區域
+ui.explore.tier.0,未到訪
+ui.explore.tier.1,粗探
+ui.explore.tier.2,深訪
+ui.explore.tier.3,盡覽
+ui.region_panel.locked,未開放
+ui.tavern.conflict_hint,夜話與規則簿記載相左

@@ -74,7 +74,7 @@ func _test_table_loaded() -> void:
 	_check("品阶表 5 行", es.rank_row("su") != {} and es.rank_row("jin") != {})
 	_check("词条表可查", not es.affix_row("fx_atk_1").is_empty())
 	_check("套装表 2 行", es.set_row("songlin") != {} and es.set_row("yanxia") != {})
-	_check("法宝表 6 行", es.artifact_rows().size() == 6)
+	_check("法宝表 7 行", es.artifact_rows().size() == 7)
 	_check("强化规则表可查", absf(es.rule("artifact_slot_max", 3.0) - 3.0) < 0.001)
 	_check("法宝槽上限读 CSV", es.artifact_capacity() == 3)
 	# P2-4：烟霞佩闪避值落在 dodge_add，暴击列应为 0

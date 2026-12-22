@@ -166,7 +166,18 @@ func _row(id: String) -> Dictionary:
 	var dt := _data_tables()
 	if dt == null:
 		return {}
-	return dt.find_row("quests", "id", id)
+	var r: Dictionary = dt.find_row("quests", "id", id)
+	if r.is_empty():
+		r = dt.find_row("sidequests", "id", id)
+	return r
+
+
+## 支线步骤绑定事件（step_events 列，逐行对齐 steps；空事件表示手动推进）。
+func _step_events(id: String) -> Array:
+	var row := _row(id)
+	if row.is_empty():
+		return []
+	return str(row.get("step_events", "")).split(";")
 
 
 func _steps(id: String) -> Array:
@@ -249,12 +260,21 @@ func accept(id: String) -> bool:
 	return start_quest(id)
 
 
-## 旧事件入账：v13 任务按 step 推进；样例事件暂记到 legacy 事件表，不自动完成目标。
+## 事件入账：legacy 事件计数保留；M5 起进行中支线当前步绑定事件命中即推进一步。
+## 事件集合：talk_npc / read_note / enemy_killed / wine_drunk / battle_won / explore_mark。
 func report_event(event_name: String, amount: int = 1) -> void:
 	if event_name == "":
 		return
 	var legacy: Dictionary = flags_legacy_events()
 	legacy[event_name] = int(legacy.get(event_name, 0)) + amount
+	for id in _quests.keys():
+		var state: Dictionary = _quests[id]
+		if str(state.get("status", "")) != "active":
+			continue
+		var evs := _step_events(id)
+		var step := int(state.get("step", 0))
+		if step < evs.size() and str(evs[step]).strip_edges() == event_name:
+			complete_step(id, step)
 
 
 func flags_legacy_events() -> Dictionary:

@@ -654,7 +654,7 @@ func _process_burns(tick: float) -> void:
 		var burn_ratio := CombatFormula.rule("burn_dps_per_stack", WineEffects.BURN_DPS_PER_STACK)
 		var dot: int = maxi(1, int(round(float(enemy.burn_stacks) * burn_ratio * tick)))
 		# DoT 不触发受击闪白/击退，出小额灼烧伤害字（普通字号，非暴击大字）
-		enemy.take_damage(dot, enemy.global_position, false)
+		_deal_player_damage(enemy, dot, enemy.global_position, false)
 		if not enemy.dead:
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-8.0, 8.0)), "%d" % dot, Color("#E8834A"), 12, 0.6, false)
 		if not enemy.dead and enemy.burn_time <= 0.0:
@@ -721,7 +721,7 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		# M4-3：天赋动态攻击加成（t9 醉意≥60 攻击 +15%；t10 对眩晕/倒地敌人 +20%，控制状态接入前占位）
 		var hit_pos: Vector2 = enemy.global_position
 		var was_alive: bool = not enemy.dead
-		enemy.take_damage(final_damage, origin)
+		_deal_player_damage(enemy, final_damage, origin)
 		# 灼烧 DoT：命中存活敌人挂/刷新层数（层数上限由 WineEffects 常量约束）
 		if burn_stacks > 0 and not enemy.dead:
 			_apply_burn(enemy, burn_stacks)
@@ -761,6 +761,28 @@ func _is_b7_grab_ultimate(row: Dictionary, is_ult: bool) -> bool:
 	if ctype == "guest":
 		return unlock == 5
 	return unlock == 7
+
+
+## 玩家命中敌人的伤害结算统一入口（普攻 / 技能 / 灼烧 DoT）。
+## b7 三阶段封坛闭环：核心未破前 Boss 血条（封禁条）不归零、不提前胜利；
+## 眼核暴露后命中转打眼核一层，本体不掉血；核心破碎即封坛收束。
+func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true) -> void:
+	if _special == null or not bool(enemy.is_boss):
+		enemy.take_damage(amount, origin, flash)
+		return
+	if int(_special.phase) != 3 or bool(_special.sealed):
+		enemy.take_damage(amount, origin, flash)
+		return
+	if bool(_special.core_exposed()):
+		# 眼核已暴露：本次命中打眼核一层，本体不掉血
+		if bool(_special.damage_eye_core()):
+			_finish(true)
+			return
+		return
+	# 核心未暴露：本体伤害压到血条 1 点，封禁条不归零
+	var hp: int = int(enemy.hp)
+	if hp > 1:
+		enemy.take_damage(mini(amount, hp - 1), origin, flash)
 
 
 # ————————————————————————————— b7 梦外大将专属机制钩子 —————————————————————————————
@@ -928,7 +950,7 @@ func _cast_skill(skill_id: String) -> Dictionary:
 				continue
 		var value: int = _skill_damage(enemy, mult)
 		var was_alive: bool = not enemy.dead
-		enemy.take_damage(value, origin)
+		_deal_player_damage(enemy, value, origin)
 		_spawn_hit_fx(enemy.global_position, dir, enemy.body_radius, false, enemy.is_boss, float(enemy.defense))
 		if is_ult:
 			_shake(0.22, 5.0)
@@ -1049,6 +1071,9 @@ func _on_player_died() -> void:
 func _finish(victory: bool) -> void:
 	if _finishing:
 		return
+	# b7 封坛闭环：核心未破（未封坛）不判胜利，走失败重来路径；血条钳制在结算层已拦截提前归零
+	if victory and _special != null and not bool(_special.sealed):
+		victory = false
 	_finishing = true
 	if _special != null:
 		_special.notify_boss_defeated()

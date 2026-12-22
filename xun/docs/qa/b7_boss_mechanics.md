@@ -25,7 +25,7 @@
 | --- | --- | --- | --- | --- |
 | 一 显形 | 100%–66% | 直线几何刀路、空间裂缝，侧移躲避 | `phase=1`；`_blade_timer` 周期到点生成刀路 `{pos, dir, width, reach}` | `drain_blades()` → `BattleManager._special_blades`，冷色长条带绘制；命中由 `blade_hit_test` 判定 |
 | 二 定则 | 66%–33% | 撕隙放斥候、拉走山脊落脚点，场地缩窄 | `phase=2`；`_rift_timer` 周期到点（锁定期外）：`footholds` 减 1（保底 2），追加 `mengwai_chihou` | `drain_scouts()` → `_spawn_special_summon` 落地为精英召唤物；击杀回执 `notify_scout_killed` |
-| 三 封坛 | 33%–0% | 大招三/客座第 5 章大招或职业机制抢 3 次落脚点，打碎眼形核心，封坛一击收束 | `phase=3`；`grabbed_points` 计合格抢点；满 3 次 `core_exposed()`；`eye_core_hp` 3 层击碎后 `eye_core_broken/sealed=true` | 合格大招判定在 `BattleManager._is_b7_grab_ultimate`；核心打碎即封坛，回执 `result.sealed=true`，由 Main 走现有 `seal_current_boss` 封 G7 写档 |
+| 三 封坛 | 33%–0% | 大招三/客座第 5 章大招或职业机制抢 3 次落脚点，打碎眼形核心，封坛一击收束 | `phase=3`；`grabbed_points` 计合格抢点；满 3 次 `core_exposed()`；`eye_core_hp` 3 层击碎后 `eye_core_broken/sealed=true` | **战斗层已接线（P1-1 整改）**：`BattleManager._deal_player_damage` 统一收口普攻/技能/灼烧 DoT；三阶段未封坛时核心未暴露→本体血条钳在 1 点不归零；核心暴露→命中转打眼核一层、本体不掉血；核心破碎即 `_finish(true)` 封坛收束。`_finish` 兜底：b7 `sealed` 非真时不判胜利，转失败重来。Main 封档消费 `result.sealed`：带 sealed 标记时仅 `sealed=true` 才写封坛，无标记旧 Boss 沿用胜利即封坛 |
 
 ## 3. 机制参数（`data/numbers/boss_b7_mech.csv`，10 行）
 
@@ -59,11 +59,22 @@ WIP 状态：b7/b8 混在同一控制器与测试中，b7 三阶段未补完，a
 | 旧测试 `test_b7_b8_boss_mechanics.gd`（含 b8 用例） | 删除；新增 `tests/test_b7_boss_mechanics.gd`（b7 专用，101 断言） |
 | 本地化含 4 条 b8 旧键（`boss.special.b8.*`） | 四语 CSV 已删；保留 7 条 b7/世界入口键，尾部键序三语一致 |
 
-## 5. 测试与校验数字
+## 5. P1-1 整改记录（复验「有条件通过」后）
+
+复验指出：首轮 `damage_eye_core()`/`core_exposed()` 仅控制器与单测引用，战斗层无调用点；`result["sealed"]` 为死信号，Main 封档不读 sealed；纯 DPS 打空血条即可胜利封 G7，绕过规则锁。本轮整改：
+
+1. `BattleManager._deal_player_damage(enemy, amount, origin, flash)` 收口三处玩家伤害（普攻、技能、灼烧 DoT）；非 b7 / 已封坛走原 `take_damage`。
+2. b7 三阶段未封坛：核心未暴露→本体伤害钳在血条 1 点；核心暴露→命中转打眼核一层，本体不掉血；眼核破碎即 `_finish(true)`。
+3. `_finish` 兜底：`victory && _special != null && !sealed` 强制 `victory=false`，转失败重来路径。
+4. `main.gd` 封档：回执含 `sealed` 键时仅 `sealed=true` 调 `seal_current_boss()`；无标记旧 Boss 行为不变。
+5. 控制器补 `is_sealed()` 读取封装。
+6. 补真实战斗层测试（`test_b7_boss_mechanics.gd` 场景一/二）：打血到 33% 进三阶段→未抢点不胜利、核心未暴露→抢 3 点暴露→眼核受击→核心碎→`sealed=true`→回执带 sealed；另断言未破核心时血条压到 1 点也不直接胜利。
+
+## 6. 测试与校验数字
 
 ### 单测 `tests/test_b7_boss_mechanics.gd`
 
-- 结果：`RESULT pass=101 fail=0`，无 SCRIPT ERROR / Parse Error。
+- 结果：`RESULT pass=115 fail=0`，无 SCRIPT ERROR / Parse Error。
 - 覆盖：
   - 三阶段阈值：开场一阶段、66/33 读 CSV、65% 进二阶段、32% 进三阶段、血量回升回一阶段（6 断言）
   - 一阶段刀路：周期生成、字段齐全、宽度 46、中线命中、侧移闪避、纵深外不命中、第二周期再出刀（8 断言）
@@ -75,6 +86,7 @@ WIP 状态：b7/b8 混在同一控制器与测试中，b7 三阶段未补完，a
   - 数据映射：area_07→b7、G7、b7 第 7 章、R7-03、G7 压祟句效果 `boss7_no_rift_drag_5s`、主材/法宝 loot id 命中、机制表 10 行且招式键非空（10 断言）
   - 本地化：7 键 × 四语（zh_CN/en_US/ja_JP/zh_TW）齐全非空（28 断言）
   - 世界链路：World 构建、area_07 封印入口存在、指向 b7、回执 `boss=b7`、`area_id=area_07`（5 断言）
+  - 真实战斗层封坛闭环（P1-1 新增）：b7 战斗启动、挂载控制器、压至三阶段、未破核心血条不归零、未抢点核心未暴露/不发胜利回执、抢满 3 点暴露、眼核剩 1 层、核心未碎不封坛、本体血条保留、核心破碎 sealed、回执胜利带 sealed；场景二血条钳 1 点不胜利（14 断言）
 
 ### 校验
 
@@ -85,13 +97,13 @@ WIP 状态：b7/b8 混在同一控制器与测试中，b7 三阶段未补完，a
 | 本地化校验 | `python3 tools/check_localization.py` | `L10N CHECK pass=912 fail=4`；4 条为基线历史旧债（en/ja 缺 talent/breakthrough 等旧键集与顺序），本轮新增 7 键三语齐全、顺序一致，未新增 fail |
 | 全量回归 | `run_reg.sh <xun>` | `total_pass=2058 total_fail=11 script_error=0`；唯一失败 `test_m3c_brewing_panel.gd` 为已知并发抖动，单跑 `pass=15 fail=0`（与提示口径一致），非本轮引入 |
 
-## 6. area_07 触发验证
+## 7. area_07 触发验证
 
 - 数据：`areas.csv` area_07 → `boss_id=b7`、`ghost_id=G7`、`wine_id=shan_gui_niang`；`bosses.csv` b7 行在位（chapter 7、66/33、R7-03）。
 - 世界链路测试（`_world_link_test`）：`main.tscn` 启动 → 切 area_07 → `_build_boss_seal` 生成封印节点 → 走近按 F → `battle_requested` 回执 `{boss: "b7", area_id: "area_07"}`，5 项断言全过。
 - 封档：胜利后 Main 调 `world.seal_current_boss()`，按 area_07 `ghost_id=G7` 写 `GameState.sealed.G7`，幂等；已封坛节点显示「主祟已封坛」占位。
 
-## 7. 遗留与待确认
+## 8. 遗留与待确认
 
 1. **斥候召唤物缺表**：`mengwai_chihou` 不在 `monsters.csv`，战斗层走占位模板（region 7 精英，hp/atk/def/exp 兜底）；待内容代理补 monsters 行与名称/数值，本轮不改共享表。
 2. **概率法宝掉落**：`tianwai_tie`（天外铁）概率掉落行与掉落权重由内容层/m5-content 配置；本轮机制侧只保证 `bosses.loot_id` 主材回执链路与 loot id 容错，测试未断言概率。
@@ -101,7 +113,7 @@ WIP 状态：b7/b8 混在同一控制器与测试中，b7 三阶段未补完，a
 6. **平衡数值**：周期、宽度、落脚点数量、核心层数、斥候属性均为 CSV 占位默认值，待策划复核。
 7. **合并 v1.12 内容分支后需复核**：area_07 行的 boss_id/ghost_id、b7 行阈值与规则锁、G7 压祟句效果、loot 引用若被内容分支调整，需重跑本测试与全量回归；`bosses.csv` b8 行旧名/旧规则在内容分支清理前，本分支不做改动。
 
-## 8. 淮占位边界确认
+## 9. 淮占位边界确认
 
 - 本轮未实现淮的任何战斗、阶段、招式、血量/数值、场地、BGM、规则锁、台词、掉落、成就或后续去向；代码、CSV、测试、本地化、QA 中除本边界说明外不出现淮的设定内容。
 - 旧第 8 章绑定词（守门人、纸鹤、无脸引路人、枯禅、天门前不说谎、上一世的自己、复制流派、借淮、折鹤）未出现在本轮新增/修改的代码与数据文件中（已扫描）。

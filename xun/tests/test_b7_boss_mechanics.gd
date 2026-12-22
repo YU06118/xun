@@ -13,6 +13,7 @@ var _main: Node = null
 var _world: Node = null
 var _player: Node = null
 var _battle_configs: Array = []
+var _battle_results: Array = []
 
 const NEW_KEYS: Array[String] = [
 	"boss.special.b7.name", "boss.special.b7.scout", "boss.special.b7.foothold",
@@ -40,6 +41,7 @@ func _run() -> void:
 	_test_data_mapping()
 	_test_localization()
 	await _world_link_test()
+	await _battle_layer_seal_test()
 	_finish()
 
 
@@ -318,6 +320,78 @@ func _world_link_test() -> void:
 
 func _on_battle_requested(config: Dictionary) -> void:
 	_battle_configs.append(config.duplicate(true))
+
+
+func _on_battle_finished(result: Dictionary) -> void:
+	_battle_results.append(result.duplicate(true))
+
+
+# ————————————————————————————— 真实战斗层封坛闭环 —————————————————————————————
+
+func _battle_layer_seal_test() -> void:
+	var packed := load("res://scenes/battle/battle.tscn") as PackedScene
+	if packed == null:
+		_check("battle.tscn 可加载", false)
+		return
+	# 场景一：三阶段完整闭环（压到三阶段 → 未抢点不胜利 → 抢 3 点暴露 → 打碎核心 → sealed 回执）
+	var bm = packed.instantiate()
+	root.add_child(bm)
+	await process_frame
+	bm.battle_finished.connect(_on_battle_finished)
+	bm.start_battle({"boss": "b7", "area_id": "area_07"})
+	_check("b7 战斗启动", bm.is_active() and not bm.get_enemies().is_empty())
+	if bm.get_enemies().is_empty():
+		bm.queue_free()
+		return
+	var boss = bm.get_enemies()[0]
+	var ctl = bm.get("_special")
+	_check("b7 挂载专属控制器", ctl != null)
+	boss.hp = int(boss.max_hp * 0.30)
+	bm.call("_tick_special", 0.1)
+	_check("血量压至三阶段", int(ctl.phase) == 3)
+	# 未抢点前：大额伤害不胜利、核心未暴露、血条不归零
+	var before := _battle_results.size()
+	bm.call("_deal_player_damage", boss, 9999, Vector2.ZERO)
+	_check("未破核心时血条不归零", int(boss.hp) >= 1)
+	_check("未抢点前核心未暴露", not bool(ctl.core_exposed()))
+	_check("未抢点前不发出胜利回执", _battle_results.size() == before and not bool(ctl.sealed))
+	# 抢满 3 点
+	for _i in 3:
+		ctl.grab_point(true)
+	_check("抢满 3 点后核心暴露", bool(ctl.core_exposed()))
+	# 前两层眼核：本体不掉血、不封坛
+	bm.call("_deal_player_damage", boss, 9999, Vector2.ZERO)
+	bm.call("_deal_player_damage", boss, 9999, Vector2.ZERO)
+	_check("眼核剩 1 层", int(ctl.eye_core_hp) == 1)
+	_check("核心未碎前不封坛", not bool(ctl.sealed))
+	_check("眼核未破时本体血条保留", int(boss.hp) >= 1)
+	# 第三层击碎核心 → 封坛收束
+	bm.call("_deal_player_damage", boss, 9999, Vector2.ZERO)
+	_check("核心破碎 sealed=true", bool(ctl.sealed))
+	_check("回执带 sealed 且胜利", not _battle_results.is_empty() and bool(_battle_results[-1].get("victory", false)) and bool(_battle_results[-1].get("sealed", false)))
+	bm.queue_free()
+	await process_frame
+
+	# 场景二：核心未破，血条被压到 1 点也不直接胜利
+	var bm2 = packed.instantiate()
+	root.add_child(bm2)
+	await process_frame
+	bm2.battle_finished.connect(_on_battle_finished)
+	bm2.start_battle({"boss": "b7", "area_id": "area_07"})
+	if bm2.get_enemies().is_empty():
+		bm2.queue_free()
+		return
+	var boss2 = bm2.get_enemies()[0]
+	var ctl2 = bm2.get("_special")
+	boss2.hp = int(boss2.max_hp * 0.30)
+	bm2.call("_tick_special", 0.1)
+	boss2.hp = 1
+	var before2 := _battle_results.size()
+	bm2.call("_deal_player_damage", boss2, 9999, Vector2.ZERO)
+	_check("场景二：血条钳在 1 点", int(boss2.hp) == 1)
+	_check("场景二：不发出胜利回执", _battle_results.size() == before2 and not bool(ctl2.sealed))
+	bm2.queue_free()
+	await process_frame
 
 
 func _finish() -> void:

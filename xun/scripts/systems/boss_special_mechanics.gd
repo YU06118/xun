@@ -97,6 +97,11 @@ func is_b7() -> bool:
 	return boss_id == B7_ID
 
 
+## 封坛是否成功（眼形核心破碎）。
+func is_sealed() -> bool:
+	return sealed
+
+
 ## 每帧推进。hp_pct 为当前血量百分比 0–100。
 func tick(delta: float, hp_pct: float) -> void:
 	if delta <= 0.0:

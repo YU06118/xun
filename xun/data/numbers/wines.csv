@@ -8,4 +8,4 @@ nverhong,女儿红,商店,heal_pct_cleanse,0.4,0,22,90,回复 40% 生命并解�
 zuixianniang,醉仙酿,商店,cd_reduce_temp,0.25,20,25,150,20 秒内技能冷却 −25%。
 leiyinjiu,雷音酒,掉落,thunder_temp,0.3,30,25,120,30 秒内攻击带雷，对阴邪类 +30%。
 huangquanniang,黄泉酿,掉落,ghost_bonus_temp,0.5,30,30,120,30 秒内对鬼类 +50%。
-wangchuanlao,忘川醪,剧情限定,clear_intox_full,1.0,0,0,0,清空醉意并回满生命与灵力；剧情限定，普通战斗不能随便喝。
+wangchuanlao,忘川醪,剧情限定,clear_intox_full,1.0,0,0,0,清空醉意并回满生命与灵力；只能带入第 8 章战斗（含一谎蛇精英与问天·天门一目）与二周目隐藏奖励，不能带入前 7 章（含第七章章末 Boss 淮）与挑战重打。

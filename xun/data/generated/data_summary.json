@@ -57,7 +57,7 @@
     ]
   },
   "bosses.csv": {
-    "count": 10,
+    "count": 11,
     "ids": [
       "b1",
       "b2",
@@ -66,6 +66,7 @@
       "b5",
       "b6",
       "b7",
+      "b7h",
       "b8",
       "shi_mian_zhe",
       "shi_huo_zhe"
@@ -256,7 +257,7 @@
     ]
   },
   "loot.csv": {
-    "count": 29,
+    "count": 31,
     "ids": [
       "fuchen_qian",
       "dao_sui",
@@ -274,7 +275,8 @@
       "jiushi_dan",
       "jiangjun_ling",
       "mengwai_suanpian",
-      "shiyi_jiuwu",
+      "wentian_yanhe",
+      "tianmen_tong",
       "fake_mask",
       "tingwu",
       "niwan",
@@ -286,7 +288,8 @@
       "wangyou_san",
       "guihun_fu",
       "shimian_houng",
-      "luxin_tan"
+      "luxin_tan",
+      "item_ya_mimi_poop"
     ]
   },
   "shop.csv": {
@@ -331,7 +334,7 @@
     ]
   },
   "brewing_config.csv": {
-    "count": 10,
+    "count": 11,
     "ids": [
       "heat_base_half_width",
       "heat_min_half_width",
@@ -341,6 +344,7 @@
       "premium_mult",
       "heat_segments",
       "heat_cursor_speed",
+      "heat_cursor_amplitude",
       "initial_day",
       "trial_record_count"
     ]
@@ -366,7 +370,7 @@
     ]
   },
   "stats_rules.csv": {
-    "count": 11,
+    "count": 12,
     "ids": [
       "initial_attr_points",
       "attr_points_per_level",
@@ -378,7 +382,8 @@
       "crit_base",
       "dodge_base",
       "base_speed",
-      "base_mp"
+      "base_mp",
+      "crit_dmg_cap"
     ]
   },
   "rules.csv": {

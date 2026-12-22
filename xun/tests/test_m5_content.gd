@@ -34,7 +34,7 @@ const PLAN_NPC_NAMES := {
 	"npc_05_kuang": "石老黑", "npc_05_huofu": "阿酿", "npc_05_laoku": "独眼七", "npc_05_taofu": "金算盘",
 	"npc_06_baizu": "青锋", "npc_06_laobing": "赵哑子", "npc_06_furen": "苏婆婆", "npc_06_shuoshu": "老铁",
 	"npc_07_humian": "阿狸", "npc_07_liehu": "狼七", "npc_07_miaozhu": "槐公", "npc_07_sheng": "鹿婆婆",
-	"npc_08_shoubei": "无脸引路人", "npc_08_lvzhe": "枯禅", "npc_08_zhike": "道侣残影", "npc_08_shoumen": "守门人·淮",
+	"npc_08_shoubei": "扫阶人「无名」", "npc_08_lvzhe": "问碑翁", "npc_08_zhike": "道侣残影", "npc_08_shoumen": "醒者残影",
 }
 
 
@@ -73,6 +73,7 @@ func _run() -> void:
 	_check_sidequest_flow()
 	_check_reward_tiers()
 	_check_cp_flags()
+	_check_v112_caliber()
 	_check_fallback()
 
 
@@ -386,7 +387,6 @@ func _check_cp_flags() -> void:
 		"sq5_01": "鸣｜客座·逐火者",
 		"sq6_01": "鸣｜客座·司烬客",
 		"sq7_01": "鸣｜客座·百戏客",
-		"sq8_03": "淮｜守门人·淮",
 	}
 	var rows: Array = _dt.get_table("sidequests")
 	for r in rows:
@@ -396,6 +396,54 @@ func _check_cp_flags() -> void:
 			_check("%s 署名非空且一致" % qid, flag == expect[qid])
 		else:
 			_check("%s 无客座署名" % qid, flag == "")
+
+
+# ---------------- v1.13 改版口径 ----------------
+
+func _check_v112_caliber() -> void:
+	var bosses: Array = _dt.get_table("bosses")
+	var b8: Dictionary = _dt.find_row("bosses", "id", "b8")
+	_check("b8 Boss 为问天·天门一目", str(b8.get("name", "")) == "问天·天门一目")
+	var b7h: Dictionary = _dt.find_row("bosses", "id", "b7h")
+	_check("b7h 淮占位行存在", not b7h.is_empty())
+	if not b7h.is_empty():
+		_check("b7h 为第 7 章章末占位", int(b7h.get("chapter", 0)) == 7 and str(b7h.get("seat", "")) == "sub")
+		_check("b7h 掉落/酒/规则锁留空", str(b7h.get("loot_id", "")) == "" and str(b7h.get("wine_tag", "")) == "" and str(b7h.get("rule_id", "")) == "")
+		_check("b7h 名字标注占位", str(b7h.get("name", "")).contains("占位"))
+
+	var g8: Dictionary = _dt.find_row("ghosts", "ghost_id", "G8")
+	_check("G8 行当为守瞳人", str(g8.get("role", "")) == "守瞳人")
+	_check("G8 忌讳为闭眼对天门许愿", str(g8.get("taboo", "")) == "闭眼对天门许愿")
+	_check("G8 压祟句为只答所问，不答所求", str(g8.get("press_line", "")) == "只答所问，不答所求。")
+	var g7: Dictionary = _dt.find_row("ghosts", "ghost_id", "G7")
+	_check("G7 压祟句注明对淮效果待设定集", str(g7.get("press_effect", "")).contains("淮"))
+
+	var loot_ids: Array = _col(_dt.get_table("loot"), "id")
+	_check("掉落问天眼核在 loot 表", loot_ids.has("wentian_yanhe"))
+	_check("掉落法宝天门瞳在 loot 表", loot_ids.has("tianmen_tong"))
+	var art_ids: Array = _col(_dt.get_table("artifacts"), "id")
+	_check("法宝天门瞳在 artifacts 表", art_ids.has("tianmen_tong"))
+
+	var old_words: Array = ["无脸引路人", "枯禅", "守门人", "拆开纸鹤", "天门前不说谎", "上一世的自己", "复制流派"]
+	var npc_rows: Array = _dt.get_table("npcs")
+	var npc_bad: Array = []
+	for r in npc_rows:
+		if str(r.get("area_id", "")) != "area_08":
+			continue
+		for w in old_words:
+			if str(r.get("name", "")).contains(w) or str(r.get("role", "")).contains(w) or str(r.get("description", "")).contains(w):
+				npc_bad.append(str(r.get("npc_id", "")))
+	_check("R8 NPC 无旧第八章称谓", npc_bad.is_empty())
+
+	var sq_bad: Array = []
+	for r in _dt.get_table("sidequests"):
+		if int(r.get("chapter", 0)) != 8:
+			continue
+		var blob := "%s %s %s %s" % [r.get("title", ""), r.get("objective", ""), r.get("steps", ""), r.get("desc", "")]
+		for w in old_words:
+			if blob.contains(w):
+				sq_bad.append(str(r.get("id", "")))
+	_check("R8 支线无旧第八章称谓", sq_bad.is_empty())
 
 
 func _col(rows: Array, key: String) -> Array:

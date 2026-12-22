@@ -178,7 +178,7 @@ func _init() -> void:
 	# 契约行数
 	_row_count(DATA + "numbers/realms.csv", 7, "realms")
 	_row_count(DATA + "numbers/monsters.csv", 40, "monsters")
-	_row_count(DATA + "numbers/bosses.csv", 10, "bosses")
+	_row_count(DATA + "numbers/bosses.csv", 11, "bosses")
 	_row_count(DATA + "numbers/wines.csv", 10, "wines")
 	_row_count(DATA + "numbers/classes.csv", 8, "classes")
 	_row_count(DATA + "numbers/talents.csv", 10, "talents")
@@ -207,13 +207,13 @@ func _init() -> void:
 	_row_count(DATA + "numbers/affixes.csv", 10, "affixes")
 	_row_count(DATA + "numbers/equipments.csv", 19, "equipments")
 	_row_count(DATA + "numbers/sets.csv", 2, "sets")
-	_row_count(DATA + "numbers/artifacts.csv", 6, "artifacts")
+	_row_count(DATA + "numbers/artifacts.csv", 7, "artifacts")
 	_row_count(DATA + "numbers/artifact_enhance.csv", 4, "artifact_enhance")
 	_row_count(DATA + "numbers/equipment_rules.csv", 10, "equipment_rules")
 
 	# ---- v1.11 雅咪彩蛋：成就 / 道具 / 三语 / 配置 ----
 	var achievements := _read_csv(DATA + "legacy/achievements.csv")
-	_check(achievements.size() == 44, "achievements 行数=%d（期望 44）" % achievements.size())
+	_check(achievements.size() == 45, "achievements 行数=%d（期望 45）" % achievements.size())
 	var ach_ids: Array = []
 	for r in achievements:
 		if r.size() >= 1:

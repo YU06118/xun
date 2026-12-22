@@ -11,11 +11,13 @@ signal panel_closed
 const BrewingScript := preload("res://scripts/systems/brewing.gd")
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
 
-## 火候轨道自绘控件：墨底槽轨 + 鎏金黄区 + 月白光标 + 命中段数点
+## 火候轨道自绘控件：墨底槽轨 + 刻度 + 鎏金黄区高亮 + 随区变色的移动指针 + 命中段数点
 class HeatTrack extends Control:
 	var zone: Dictionary = {}
 	var cursor: float = 0.5
 	var hits: Array = []
+	## 最近一段判定结果：null 未停火 / true 命中 / false 脱靶
+	var last_hit: Variant = null
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -25,25 +27,39 @@ class HeatTrack extends Control:
 		var w := size.x
 		var h := size.y
 		var bar := Rect2(0.0, h * 0.30, w, h * 0.40)
-		# 槽轨墨底
-		draw_rect(bar, Color(0.07, 0.075, 0.08, 0.96), true)
-		draw_rect(bar, Color(0.69, 0.553, 0.341, 0.5), false, 1.4)
 		var center := float(zone.get("center", 0.5))
 		var half := float(zone.get("half", 0.12))
 		var zx := (center - half) * w
 		var zw := half * 2.0 * w
-		# 黄区：鎏金渐变感（上亮下暗）
+		# 槽轨墨底
+		draw_rect(bar, Color(0.07, 0.075, 0.08, 0.96), true)
+		draw_rect(bar, Color(0.69, 0.553, 0.341, 0.5), false, 1.4)
+		# 目标区高亮：鎏金上下分层 + 外圈淡金描边
 		draw_rect(Rect2(zx, h * 0.30, zw, h * 0.20), Color(0.85, 0.68, 0.25, 0.55), true)
 		draw_rect(Rect2(zx, h * 0.50, zw, h * 0.20), Color(0.69, 0.52, 0.18, 0.72), true)
-		draw_rect(Rect2(zx, h * 0.30, zw, h * 0.40), Color(0.85, 0.68, 0.25, 0.18), false, 1.0)
+		draw_rect(Rect2(zx, h * 0.30, zw, h * 0.40), Color(0.85, 0.68, 0.25, 0.30), false, 1.6)
+		# 刻度：0–1 每 0.1 一格，端点与中点为长刻线
+		for i in range(11):
+			var t := float(i) / 10.0
+			var tx := t * w
+			var major := i == 0 or i == 10 or i == 5
+			var ty0 := h * 0.70
+			var ty1 := ty0 - (h * 0.07 if major else h * 0.04)
+			draw_line(Vector2(tx, ty0), Vector2(tx, ty1), Color(0.72, 0.66, 0.50, 0.55 if major else 0.35), 1.2)
 		# 中心参考线
 		draw_line(Vector2(center * w, h * 0.18), Vector2(center * w, h * 0.82), Color(0.9, 0.87, 0.8, 0.22), 1.0)
-		# 光标月白竖线 + 顶部小尖
+		# 指针：在黄区内转鎏金，区外月白；竖线 + 顶部小尖 + 轨上菱形
 		var cx := clampf(cursor, 0.0, 1.0) * w
-		draw_line(Vector2(cx, h * 0.12), Vector2(cx, h * 0.88), Color(0.91, 0.89, 0.83), 3.0)
+		var in_zone := absf(cursor - center) <= half + 1e-6
+		var pointer := Color(0.85, 0.68, 0.25) if in_zone else Color(0.91, 0.89, 0.83)
+		draw_line(Vector2(cx, h * 0.12), Vector2(cx, h * 0.88), pointer, 3.0)
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(cx - 7.0, h * 0.12), Vector2(cx + 7.0, h * 0.12), Vector2(cx, h * 0.02)]),
-			Color(0.91, 0.89, 0.83))
+			pointer)
+		var diamond := PackedVector2Array([
+			Vector2(cx, h * 0.30), Vector2(cx + 6.0, h * 0.50),
+			Vector2(cx, h * 0.70), Vector2(cx - 6.0, h * 0.50)])
+		draw_colored_polygon(diamond, pointer)
 		# 段数命中点
 		var n := maxi(hits.size(), 1)
 		for i in hits.size():
@@ -63,6 +79,8 @@ var _result: Dictionary = {}
 var _root_ctrl: Control = null
 var _body: VBoxContainer = null
 var _bottom: HBoxContainer = null
+var _feedback_label: Label = null
+var _last_hit: Variant = null
 
 
 func _ready() -> void:
@@ -76,6 +94,7 @@ func _ready() -> void:
 
 func open_panel() -> void:
 	_result = {}
+	_last_hit = null
 	var active: Dictionary = _active_brew()
 	if active.is_empty():
 		_page = "select"
@@ -192,7 +211,10 @@ func _build_select() -> void:
 		btn.pressed.connect(_on_select_button.bind(wine_id))
 		_body.add_child(btn)
 		if not bool(status.get("ok", false)):
-			_add_row(_body, _loc("brew.materials", "材料"), str(status.get("reason", "")))
+			var reason := str(status.get("reason", ""))
+			if str(status.get("reason_key", "")) == "brew.reason_no_material":
+				reason = _material_shortfall_text(row)
+			_add_row(_body, _loc("brew.materials", "材料"), reason)
 		var desc := str(row.get("desc", ""))
 		if desc != "":
 			var d := UiTheme.make_label(desc, 18, UiTheme.PAPER_DIM)
@@ -270,9 +292,16 @@ func _build_heat() -> void:
 	_track.zone = zone
 	_track.hits = hits
 	_track.cursor = _cursor
+	_track.last_hit = _last_hit
 	_body.add_child(_track)
 	_add_row(_body, _loc("brew.heat_segment", "火候段"),
 		"%d / %d" % [hits.size(), _brewing.heat_segment_count()])
+	_feedback_label = UiTheme.make_label("", 20, UiTheme.MOON)
+	if _last_hit != null:
+		_feedback_label.text = _loc("brew.heat_hit", "正中火候！") if bool(_last_hit) else _loc("brew.heat_miss", "火候偏了……")
+		_feedback_label.add_theme_color_override("font_color",
+			Color(0.42, 0.78, 0.46) if bool(_last_hit) else Color(0.78, 0.34, 0.32))
+	_body.add_child(_feedback_label)
 	var confirm_btn := UiTheme.make_accent_button(_loc("brew.confirm", "停火"), 22)
 	confirm_btn.pressed.connect(_on_confirm_heat)
 	_body.add_child(confirm_btn)
@@ -280,9 +309,21 @@ func _build_heat() -> void:
 
 
 func _on_confirm_heat() -> void:
+	UiTheme.play_click(self)
 	var res: Dictionary = _brewing.stop_heat(_cursor)
 	if not bool(res.get("ok", false)):
 		return
+	var hit: bool = bool(res.get("hit", false))
+	_last_hit = hit
+	if _track != null:
+		_track.last_hit = hit
+	if _feedback_label != null:
+		_feedback_label.text = _loc("brew.heat_hit", "正中火候！") if hit else _loc("brew.heat_miss", "火候偏了……")
+		_feedback_label.add_theme_color_override("font_color",
+			Color(0.42, 0.78, 0.46) if hit else Color(0.78, 0.34, 0.32))
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.call("play_sfx_id", "sfx_ui_brew_good" if hit else "sfx_ui_brew_fail")
 	var active: Dictionary = _active_brew()
 	if str(active.get("stage", "")) == "finished":
 		_result = _brewing.finish_brew()
@@ -350,6 +391,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			for b in btns:
 				if str(b.get_meta("wine_id", "")) == "":
 					continue
+				if (b as Button).disabled:
+					continue
 				if pick == slot:
 					b.emit_signal("pressed")
 					get_viewport().set_input_as_handled()
@@ -407,6 +450,19 @@ func _material_text(row: Dictionary) -> String:
 		var have: int = gs.material_count(str(mat_id)) if gs != null else 0
 		parts.append("%s×%d(%d)" % [_brewing.material_name(str(mat_id)), int(mats[mat_id]), have])
 	return " ".join(parts)
+
+
+## 材料不足时列出每种材料「现有/需求」：成品酒（浊酒/青梅酿/高粱烧）不算酿酒材料，
+## 这里只按配方 materials 字段核对背包。
+func _material_shortfall_text(row: Dictionary) -> String:
+	var gs := _game_state()
+	var mats: Dictionary = _brewing.materials_of(row)
+	var parts: Array[String] = []
+	for mat_id in mats:
+		var need := int(mats[mat_id])
+		var have: int = gs.material_count(str(mat_id)) if gs != null else 0
+		parts.append("%s %d/%d" % [_brewing.material_name(str(mat_id)), have, need])
+	return "、".join(parts)
 
 
 # ---- 取数 ----

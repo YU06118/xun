@@ -5,6 +5,7 @@ extends CanvasLayer
 ## 屏幕边缘暗角 / 醉意晕影 / 报应红边脉动。全部代码构建，所有 Control 的 mouse_filter 均为 IGNORE。
 
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
+const HdPixelHud := preload("res://scripts/ui/hd_pixel_hud.gd")
 const TIER_TICKS: Array = [20.0, 40.0, 60.0, 85.0, 100.0]
 const TIER_NAMES: Array = ["微醺", "半醉", "大醉", "醉生"]
 const TIER_COLORS: Array = [Color("#C9A14A"), Color("#D98B55"), Color("#C9604A"), Color("#D8453C")]
@@ -107,6 +108,9 @@ class StatBar extends Control:
 			lag_ratio = r
 
 	func _draw() -> void:
+		if HdPixelHud.is_hd():
+			_draw_hd()
+			return
 		var w: float = maxf(size.x, 1.0)
 		var h: float = maxf(size.y, 1.0)
 		var r: float = 2.0
@@ -156,6 +160,31 @@ class StatBar extends Control:
 		draw_circle(Vector2(5.0, h - 5.0), 1.6, Color(UiTheme.GOLD_BRIGHT, 0.85))
 		draw_circle(Vector2(w - 5.0, h - 5.0), 1.6, Color(UiTheme.GOLD_BRIGHT, 0.85))
 
+	## HD 像素分支：像素条框 + 平铺填充条（按语义色着色），刻度与残影保留。
+	func _draw_hd() -> void:
+		var w: float = maxf(size.x, 1.0)
+		var h: float = maxf(size.y, 1.0)
+		var frame := HdPixelHud.bar_frame_stylebox()
+		if frame != null:
+			draw_style_box(frame, Rect2(0.0, 0.0, w, h))
+		var ratio: float = clampf(value / max_value, 0.0, 1.0)
+		var inner := Rect2(5.0, 3.0, w - 10.0, h - 6.0)
+		if show_lag and lag_ratio > ratio + 0.004:
+			var lw: float = maxf(inner.size.x * clampf(lag_ratio, 0.0, 1.0), 1.0)
+			draw_rect(Rect2(inner.position + Vector2(lw - 8.0 if lw > 8.0 else 0.0, 0.0), Vector2(8.0 if lw > 8.0 else lw, inner.size.y)), Color(0.95, 0.82, 0.58, 0.55))
+		if ratio > 0.0:
+			var fw: float = maxf(inner.size.x * ratio, 1.5)
+			var fill_tex: Texture2D = HdPixelHud.bar_fill_texture()
+			if fill_tex != null:
+				draw_texture_rect(fill_tex, Rect2(inner.position, Vector2(fw, inner.size.y)), true, fill_color)
+			else:
+				draw_rect(Rect2(inner.position, Vector2(fw, inner.size.y)), fill_color)
+			draw_rect(Rect2(inner.position + Vector2(0.0, inner.size.y - 3.0), Vector2(fw, 3.0)), Color(fill_color_dark.r, fill_color_dark.g, fill_color_dark.b, 0.62))
+		if segment_count > 1:
+			for i in range(1, segment_count):
+				var tx: float = 5.0 + (w - 10.0) * float(i) / float(segment_count)
+				draw_line(Vector2(tx, 3.0), Vector2(tx, h - 3.0), Color(0.0, 0.0, 0.0, 0.42), 1.0)
+
 
 ## 醉意条：5 档刻度 20 / 40 / 60 / 85 / 100；五段色带 + 游标 + 刻度数字；酒液随醉意由青转金再转酒红。
 class IntoxBar extends Control:
@@ -181,6 +210,9 @@ class IntoxBar extends Control:
 		return low.lerp(Color("#A8363A"), clampf((t - 0.5) * 2.1, 0.0, 1.0))
 
 	func _draw() -> void:
+		if HdPixelHud.is_hd():
+			_draw_hd()
+			return
 		var w: float = maxf(size.x, 1.0)
 		var bar_h: float = 24.0
 		var r: float = 2.0
@@ -234,6 +266,44 @@ class IntoxBar extends Control:
 		draw_circle(Vector2(5.0, 5.0), 1.6, Color(UiTheme.GOLD_BRIGHT, 0.85))
 		draw_circle(Vector2(w - 5.0, 5.0), 1.6, Color(UiTheme.GOLD_BRIGHT, 0.85))
 		# 刻度数字（楷体）
+		var f: Font = UiTheme.font_bold()
+		if f != null:
+			for tick_v in TIER_TICKS:
+				var tv2: float = float(tick_v)
+				var tx2: float = r + inner_w * tv2 / 100.0
+				var label_text: String = str(int(tv2))
+				var tw: float = f.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+				var lx: float = clampf(tx2 - tw * 0.5, 0.0, w - tw)
+				draw_string(f, Vector2(lx, bar_h + 16.0), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.68, 0.71, 0.70, 0.95))
+
+	## HD 像素分支：像素条框 + 平铺酒液填充，档位刻度与数字保留。
+	func _draw_hd() -> void:
+		var w: float = maxf(size.x, 1.0)
+		var bar_h: float = 24.0
+		var r: float = 2.0
+		var inner_w: float = w - r * 2.0
+		var frame := HdPixelHud.bar_frame_stylebox()
+		if frame != null:
+			draw_style_box(frame, Rect2(0.0, 0.0, w, bar_h))
+		var bounds: Array = [0.0, 20.0, 40.0, 60.0, 85.0, 100.0]
+		for i in range(5):
+			var xa: float = r + inner_w * float(bounds[i]) / 100.0
+			var xb: float = r + inner_w * float(bounds[i + 1]) / 100.0
+			var tc: Color = TIER_COLORS[i] if i < TIER_COLORS.size() else UiTheme.GOLD
+			draw_rect(Rect2(xa, r, xb - xa, bar_h - r * 2.0), Color(tc, 0.10 + 0.03 * float(i)))
+		var ratio: float = clampf(shown / 100.0, 0.0, 1.0)
+		if ratio > 0.001:
+			var fw: float = maxf(inner_w * ratio, 2.0)
+			var fill := _fill_color()
+			var fill_tex: Texture2D = HdPixelHud.bar_fill_texture()
+			if fill_tex != null:
+				draw_texture_rect(fill_tex, Rect2(r, r, fw, bar_h - r * 2.0), true, fill)
+			else:
+				draw_rect(Rect2(r, r, fw, bar_h - r * 2.0), fill)
+		for tick_v in TIER_TICKS:
+			var tv: float = float(tick_v)
+			var tx: float = r + inner_w * tv / 100.0
+			draw_line(Vector2(tx, r), Vector2(tx, bar_h - r), Color(0.91, 0.894, 0.847, 0.55), 1.0)
 		var f: Font = UiTheme.font_bold()
 		if f != null:
 			for tick_v in TIER_TICKS:
@@ -460,6 +530,7 @@ class WineSlot extends Control:
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		custom_minimum_size = Vector2(100, 58)
+		clip_contents = true
 
 	func setup(p_key: String, p_wine_id: String, p_name: String, p_count: int, p_cd: float) -> void:
 		key_text = p_key
@@ -470,6 +541,9 @@ class WineSlot extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
+		if HdPixelHud.is_hd():
+			_draw_hd()
+			return
 		var w: float = maxf(size.x, 1.0)
 		var h: float = maxf(size.y, 1.0)
 		var empty: bool = wine_id == "" or count <= 0
@@ -514,6 +588,50 @@ class WineSlot extends Control:
 			if f != null:
 				draw_string(f, Vector2(28.0, 42.0), "无酒", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.46, 0.45, 0.42, 0.8))
 
+	## HD 像素分支：槽位九宫格 + 淡底酒坛图标，键帽/酒名/数量/冷却文案不动。
+	func _draw_hd() -> void:
+		var w: float = maxf(size.x, 1.0)
+		var h: float = maxf(size.y, 1.0)
+		var empty: bool = wine_id == "" or count <= 0
+		var cooling: bool = cooldown > 0.0
+		var slot := HdPixelHud.slot_stylebox(not empty and not cooling)
+		if slot != null:
+			draw_style_box(slot, Rect2(0.0, 0.0, w, h))
+		var icon: Texture2D = HdPixelHud.icon_texture("wine")
+		if icon != null:
+			draw_texture_rect(icon, Rect2((w - 64.0) * 0.5, (h - 64.0) * 0.5, 64.0, 64.0), false, Color(1, 1, 1, 0.22))
+		var f: Font = UiTheme.font_bold()
+		var border: Color = Color(UiTheme.GOLD, 0.70)
+		if empty:
+			border = Color(0.34, 0.33, 0.31, 0.55)
+		elif cooling:
+			border = Color(0.42, 0.36, 0.26, 0.70)
+		var key_size: float = 18.0
+		draw_rect(Rect2(4.0, 4.0, key_size, key_size), Color(0.12, 0.11, 0.10, 0.98))
+		draw_rect(Rect2(4.0, 4.0, key_size, key_size), border, false, 1.2)
+		if f != null:
+			var kt: float = f.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			draw_string(f, Vector2(4.0 + (key_size - kt) * 0.5, 17.5), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.93, 0.84, 0.64, 0.98))
+		var label: String = wine_name if not empty else "空"
+		if label.length() > 4:
+			label = label.substr(0, 4) + "…"
+		var name_color: Color = Color(0.86, 0.80, 0.68, 0.95)
+		if empty:
+			name_color = Color(0.50, 0.49, 0.46, 0.85)
+		if f != null:
+			draw_string(f, Vector2(28.0, 18.0), label, HORIZONTAL_ALIGNMENT_LEFT, w - 50.0, 14, name_color)
+		var count_text: String = "×%d" % count if count > 0 else "—"
+		if f != null:
+			var cw: float = f.get_string_size(count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			draw_string(f, Vector2(w - cw - 6.0, 18.0), count_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, name_color)
+		if cooling:
+			if f != null:
+				var cd_text: String = "冷却 %.1fs" % cooldown
+				draw_string(f, Vector2(28.0, 42.0), cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.80, 0.72, 0.55, 0.95))
+		elif empty:
+			if f != null:
+				draw_string(f, Vector2(28.0, 42.0), "无酒", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.46, 0.45, 0.42, 0.8))
+
 
 ## M4-5：技能筹码（主动/大招）。键帽 + 技能名 + 等级灵力副行；冷却压暗幕秒数；大招显示酒引。
 class SkillChip extends Control:
@@ -531,6 +649,7 @@ class SkillChip extends Control:
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		custom_minimum_size = Vector2(104, 58)
+		clip_contents = true
 
 	func setup(p_key: String, p_id: String, p_name: String, p_level: int, p_mp: int,
 			p_cd: float, p_guide: float, p_ready: bool, p_locked: bool, p_ult: bool) -> void:
@@ -547,6 +666,9 @@ class SkillChip extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
+		if HdPixelHud.is_hd():
+			_draw_hd()
+			return
 		var w: float = maxf(size.x, 1.0)
 		var h: float = maxf(size.y, 1.0)
 		var empty: bool = skill_id == ""
@@ -594,6 +716,62 @@ class SkillChip extends Control:
 		if f != null and sub != "":
 			draw_string(f, Vector2(28.0, 42.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, sub_color)
 		# 冷却暗幕 + 秒数
+		if cooling:
+			draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), Color(0.02, 0.02, 0.02, 0.62))
+			if f != null:
+				var cd_text: String = "%.1f" % cooldown
+				var cw: float = f.get_string_size(cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+				draw_string(f, Vector2((w - cw) * 0.5, h * 0.62), cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.82, 0.6, 0.98))
+
+	## HD 像素分支：槽位九宫格 + 淡底技能图标，键帽/名称/副行/冷却暗幕不动。
+	func _draw_hd() -> void:
+		var w: float = maxf(size.x, 1.0)
+		var h: float = maxf(size.y, 1.0)
+		var empty: bool = skill_id == ""
+		var cooling: bool = cooldown > 0.0
+		var selected: bool = (not empty) and (not locked) and (not cooling) and (is_ult and is_ready)
+		var slot := HdPixelHud.slot_stylebox(selected)
+		if slot != null:
+			draw_style_box(slot, Rect2(0.0, 0.0, w, h))
+		var icon: Texture2D = HdPixelHud.icon_texture("skill")
+		if icon != null:
+			draw_texture_rect(icon, Rect2((w - 64.0) * 0.5, (h - 64.0) * 0.5, 64.0, 64.0), false, Color(1, 1, 1, 0.22))
+		var f: Font = UiTheme.font_bold()
+		var border: Color = Color(UiTheme.GOLD, 0.70)
+		if empty or locked:
+			border = Color(0.34, 0.33, 0.31, 0.55)
+		elif cooling:
+			border = Color(0.42, 0.36, 0.26, 0.70)
+		elif is_ult and is_ready:
+			border = Color(UiTheme.WINE_BRIGHT, 0.9)
+		var key_size: float = 18.0
+		draw_rect(Rect2(4.0, 4.0, key_size, key_size), Color(0.12, 0.11, 0.10, 0.98))
+		draw_rect(Rect2(4.0, 4.0, key_size, key_size), border, false, 1.2)
+		if f != null:
+			var kt: float = f.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			draw_string(f, Vector2(4.0 + (key_size - kt) * 0.5, 17.5), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.93, 0.84, 0.64, 0.98))
+		var label: String = skill_name if not empty else ("未解锁" if locked else "空")
+		if label.length() > 4:
+			label = label.substr(0, 4) + "…"
+		var name_color: Color = Color(0.86, 0.80, 0.68, 0.95)
+		if empty or locked:
+			name_color = Color(0.50, 0.49, 0.46, 0.85)
+		if f != null:
+			draw_string(f, Vector2(28.0, 18.0), label, HORIZONTAL_ALIGNMENT_LEFT, w - 50.0, 14, name_color)
+		var sub: String = ""
+		var sub_color: Color = Color(0.62, 0.60, 0.55, 0.9)
+		if not empty:
+			if is_ult:
+				if guide_remaining > 0.0:
+					sub = "酒引 %.1fs" % guide_remaining
+					sub_color = Color(0.72, 0.86, 0.62, 0.95)
+				else:
+					sub = "需先饮酒"
+					sub_color = Color(0.80, 0.60, 0.50, 0.95)
+			else:
+				sub = "Lv.%d · 灵 %d" % [level, mp_cost]
+		if f != null and sub != "":
+			draw_string(f, Vector2(28.0, 42.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, sub_color)
 		if cooling:
 			draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), Color(0.02, 0.02, 0.02, 0.62))
 			if f != null:
@@ -773,6 +951,7 @@ func _ignore_mouse_recursive(node: Node) -> void:
 
 func _build_status_panel() -> void:
 	var panel: PanelContainer = UiTheme.make_decor_panel_container(Color(0.058, 0.055, 0.052, 0.80), Color(UiTheme.GOLD, 0.72), 16, 12)
+	HdPixelHud.apply_panel(panel, HdPixelHud.panel_stylebox())
 	panel.name = "StatusPanel"
 	panel.anchor_left = 0.0
 	panel.anchor_right = 0.0
@@ -794,6 +973,7 @@ func _build_status_panel() -> void:
 	# 等级徽章（金底墨字）
 	var lv_chip := PanelContainer.new()
 	lv_chip.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.72, 0.58, 0.36, 0.92), Color(UiTheme.GOLD_BRIGHT, 0.9), 1, 4, 10, 1))
+	# HD 像素画风下保留原金底墨字等级徽章：换成像素槽位底会让墨色字不可读
 	lv_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(lv_chip)
 	_level_label = UiTheme.make_label("Lv.1", 22, UiTheme.INK_DEEP)
@@ -959,6 +1139,7 @@ class CrestMark extends Control:
 
 func _build_intox_panel() -> void:
 	var panel: PanelContainer = UiTheme.make_decor_panel_container(Color(0.058, 0.055, 0.052, 0.80), Color(UiTheme.GOLD, 0.72), 14, 10)
+	HdPixelHud.apply_panel(panel, HdPixelHud.panel_stylebox())
 	panel.name = "IntoxPanel"
 	_intox_panel = panel
 	panel.anchor_left = 0.0
@@ -1036,6 +1217,7 @@ func _build_intox_panel() -> void:
 
 func _build_quest_panel() -> void:
 	_quest_panel = UiTheme.make_decor_panel_container(Color(0.060, 0.056, 0.050, 0.82), Color(UiTheme.GOLD, 0.70), 18, 14)
+	HdPixelHud.apply_panel(_quest_panel, HdPixelHud.panel_stylebox())
 	_quest_panel.name = "QuestPanel"
 	_quest_panel.anchor_left = 1.0
 	_quest_panel.anchor_right = 1.0
@@ -1136,6 +1318,7 @@ func _build_bottom_box() -> void:
 	_sys_panel.name = "SystemLinePanel"
 	_sys_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sys_panel.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.05, 0.047, 0.043, 0.86), Color(UiTheme.GOLD, 0.62), 1, 6, 14, 8))
+	HdPixelHud.apply_panel(_sys_panel, HdPixelHud.panel_stylebox())
 	_sys_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_bottom_box.add_child(_sys_panel)
 	var sys_row := HBoxContainer.new()
@@ -1168,6 +1351,7 @@ func _build_bottom_box() -> void:
 	hint_sb.shadow_size = 8
 	hint_sb.shadow_offset = Vector2(0, 3)
 	_hint_panel.add_theme_stylebox_override("panel", hint_sb)
+	HdPixelHud.apply_panel(_hint_panel, HdPixelHud.panel_stylebox())
 	_hint_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_bottom_box.add_child(_hint_panel)
 	var hint_row := HBoxContainer.new()
@@ -1350,6 +1534,7 @@ func show_toast(text: String, duration: float = 2.5) -> void:
 	sb.shadow_size = 8
 	sb.shadow_offset = Vector2(0, 3)
 	panel.add_theme_stylebox_override("panel", sb)
+	HdPixelHud.apply_panel(panel, HdPixelHud.panel_stylebox())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1607,6 +1792,7 @@ func set_drink_action(active: bool, wine_name: String, ratio: float) -> void:
 		_drink_panel.name = "DrinkActionPanel"
 		var sb := UiTheme.make_sb(Color(0.05, 0.045, 0.04, 0.92), Color(UiTheme.GOLD, 0.75), 1, 8, 14, 8)
 		_drink_panel.add_theme_stylebox_override("panel", sb)
+		HdPixelHud.apply_panel(_drink_panel, HdPixelHud.panel_stylebox())
 		# 顶部居中窄条，不挡画面中央（FB-029）
 		_drink_panel.anchor_left = 0.5
 		_drink_panel.anchor_right = 0.5

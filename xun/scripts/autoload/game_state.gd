@@ -93,6 +93,8 @@ var equipment_system: EquipmentSystem
 ## E1 无面戏系统（face_system.gd）；E2 吞火戏系统（fire_system.gd）；戏谱/烬谱/火粮状态随存档往返
 var face_system: FaceSystem
 var fire_system: FireSystem
+## M5-S5 副玩法中枢（minigame_hub.gd）：钓鱼 / 种田 / 酒令骰模块实例、统计与奖励入账，随 minigames 存档段往返
+var minigame_hub: MinigameHub
 ## 可用自由属性点：初始 10，每级 +5，60 级累计 305（§6.3 行779）
 var attr_points: int = 10
 ## 已加点数：表41 中文属性名 -> 点数（酒量/气运键名沿用 M3a/M3c 既有口径）
@@ -156,6 +158,9 @@ func _ready() -> void:
 	fire_system = FireSystem.new(self, dt)
 	face_system.sanitize()
 	fire_system.sanitize()
+	# M5-S5：副玩法中枢；新档先发新手种子，旧档由 from_dict 回填
+	minigame_hub = MinigameHub.new(self, dt)
+	minigame_hub.seed_starter()
 	stats_system.recalc(self)
 
 
@@ -626,6 +631,7 @@ func to_dict() -> Dictionary:
 		"easter_egg": easter_egg.duplicate(true),
 		"unlocked_achievements": unlocked_achievements.duplicate(),
 		"misc": misc.duplicate(true),
+		"minigames": minigame_hub.to_dict() if minigame_hub != null else {},
 	}
 
 
@@ -740,6 +746,11 @@ func from_dict(d: Dictionary) -> void:
 		misc = _coerce_int_dict(d["misc"] as Dictionary)
 	else:
 		misc = {}
+	# M5-S5：副玩法中枢容错回填；缺段 / 坏类型回落默认，种田天数与 GameState.day 同源
+	if minigame_hub == null:
+		minigame_hub = MinigameHub.new(self, null)
+	minigame_hub.restore(d.get("minigames", {}))
+	minigame_hub.sync_day(day)
 
 	# 读档口径：只按还原后的等级/境界重算基准上限与攻防；当前生命/灵力保留存档值并夹到新上限，不强制回满
 	realm_system.recalc_base_only(self)
@@ -1006,6 +1017,9 @@ func reset() -> void:
 		fire_system.focus = ""
 		fire_system.grains = 0
 		fire_system.reset_battle()
+	# M5-S5：副玩法中枢复位并重新发放新手种子
+	if minigame_hub != null:
+		minigame_hub.reset()
 	_sync_level = 1
 	_reconcile_attrs()
 	if realm_system != null:

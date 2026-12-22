@@ -146,3 +146,75 @@ focus.shihuo,噬火
 focus.none,未選択
 focus.grain_cap,現在の侧重 {focus} · 火粮上限 {cap} 層
 focus.changed,侧重を切替：{focus}
+mg.hub.title,酒場のミニゲーム
+mg.hub.entry,酒場のミニゲーム
+mg.hub.tab_fishing,釣り
+mg.hub.tab_farming,畑
+mg.hub.tab_dice,ライアーズダイス
+mg.hub.close,離脱（Esc）
+mg.hub.fish_count,釣果 {n} · 図鑑 {m}
+mg.hub.day,第 {n} 日
+mg.fish.cast,竿を出す
+mg.fish.hook,合わせる
+mg.fish.reeling,押して巻く
+mg.fish.progress,進行
+mg.fish.tension,張力
+mg.fish.stamina,体力
+mg.fish.phase_idle,待機
+mg.fish.phase_waiting,魚信待ち
+mg.fish.phase_bite,きた！合わせて
+mg.fish.phase_hooked,格闘中
+mg.fish.phase_caught,釣り上げ
+mg.fish.phase_escaped,逃げられた
+mg.fish.caught,{name}（{rarity}）銭 +{money} ×{qty}
+mg.fish.escaped_missed,合わせ遅れで逃げた
+mg.fish.escaped_snap,糸が切れた
+mg.fish.escaped_nofish,魚がいない
+mg.fish.rarity_common,普通
+mg.fish.rarity_uncommon,珍しい
+mg.fish.rarity_rare,希少
+mg.fish.rarity_epic,珍品
+mg.fish.rarity_legendary,伝説
+mg.farm.choose_seed,種を選ぶ
+mg.farm.plant,播種
+mg.farm.water,水やり
+mg.farm.advance,一日休む
+mg.farm.harvest,収穫
+mg.farm.plot_empty,空き畝
+mg.farm.plot_growing,{name} 育成 {g}/{d}
+mg.farm.plot_ready,{name} 実った
+mg.farm.reject_no_seeds,種が足りない
+mg.farm.harvest_ok,収穫：{name}×{n}
+mg.farm.reject_plot,畝が範囲外
+mg.farm.reject_unknown,未知の作物
+mg.farm.reject_occupied,畝は埋まっている
+mg.farm.reject_empty,畝が空
+mg.farm.reject_not_mature,まだ熟していない
+mg.farm.reject_water_cap,水やり上限
+mg.dice.quantity,個数
+mg.dice.face,目
+mg.dice.start,開始
+mg.dice.bid,宣言
+mg.dice.challenge,勝負
+mg.dice.bet,賭け {n}
+mg.dice.your_dice,あなたの賽
+mg.dice.bid_text,{q} 個の {f}
+mg.dice.turn_you,あなたの番
+mg.dice.turn_npc,相手の番
+mg.dice.win,勝ち、銭 +{n}
+mg.dice.lose,負け、銭 -{n}
+mg.dice.debt,借金 {n} 銭 · 利酒 {m} 壺
+mg.dice.interest,利酒一壺を記録
+mg.dice.locked,三敗で退席
+mg.dice.repay,返済
+mg.dice.repay_ok,返済完了：浮生銭 {n}・利酒 {m} 壺
+mg.dice.repay_no_debt,借金なし
+mg.dice.repay_poor,浮生銭が足りない
+mg.dice.no_match,対局なし
+mg.dice.reject_quantity,個数が範囲外
+mg.dice.reject_face,目が範囲外
+mg.dice.reject_low,宣言が小さい
+mg.dice.reject_no_bid,まだ宣言なし
+mg.dice.reject_unknown_npc,相手がいない
+mg.dice.reject_bet,賭けが不正
+mg.dice.reject_mode,モードが不正

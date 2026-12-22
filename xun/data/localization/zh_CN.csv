@@ -209,3 +209,75 @@ focus.shihuo,噬火
 focus.none,未选择
 focus.grain_cap,当前侧重 {focus} · 火粮上限 {cap} 层
 focus.changed,已切换侧重：{focus}
+mg.hub.title,酒肆小游戏
+mg.hub.entry,酒肆小游戏
+mg.hub.tab_fishing,钓鱼
+mg.hub.tab_farming,种田
+mg.hub.tab_dice,酒令骰
+mg.hub.close,离开（Esc）
+mg.hub.fish_count,渔获 {n} 条 · 图鉴 {m} 种
+mg.hub.day,第 {n} 天
+mg.fish.cast,抛竿
+mg.fish.hook,起竿
+mg.fish.reeling,按住收线
+mg.fish.progress,进度
+mg.fish.tension,张力
+mg.fish.stamina,体力
+mg.fish.phase_idle,待竿
+mg.fish.phase_waiting,等待咬钩
+mg.fish.phase_bite,咬钩了！提竿
+mg.fish.phase_hooked,拉扯中
+mg.fish.phase_caught,钓起
+mg.fish.phase_escaped,跑鱼
+mg.fish.caught,{name}（{rarity}）浮生钱 +{money} ×{qty}
+mg.fish.escaped_missed,错过咬钩，鱼跑了
+mg.fish.escaped_snap,张力崩断，线脱了
+mg.fish.escaped_nofish,水里没鱼
+mg.fish.rarity_common,常见
+mg.fish.rarity_uncommon,少见
+mg.fish.rarity_rare,稀有
+mg.fish.rarity_epic,珍品
+mg.fish.rarity_legendary,传说
+mg.farm.choose_seed,选种子
+mg.farm.plant,播种
+mg.farm.water,浇水
+mg.farm.advance,歇一日
+mg.farm.harvest,收获
+mg.farm.plot_empty,空地
+mg.farm.plot_growing,{name} 生长 {g}/{d}
+mg.farm.plot_ready,{name} 已成熟
+mg.farm.reject_no_seeds,种子不够
+mg.farm.harvest_ok,收获入库：{name}×{n}
+mg.farm.reject_plot,地块越界
+mg.farm.reject_unknown,未知作物
+mg.farm.reject_occupied,这块地已经种了
+mg.farm.reject_empty,这块地是空的
+mg.farm.reject_not_mature,还没熟，不能收
+mg.farm.reject_water_cap,浇水已到上限
+mg.dice.quantity,个数
+mg.dice.face,点数
+mg.dice.start,开局
+mg.dice.bid,喊价
+mg.dice.challenge,开盅
+mg.dice.bet,赌注 {n}
+mg.dice.your_dice,你的骰
+mg.dice.bid_text,{q} 个 {f} 点
+mg.dice.turn_you,轮到你
+mg.dice.turn_npc,轮到对方
+mg.dice.win,你赢了，浮生钱 +{n}
+mg.dice.lose,你输了，浮生钱 -{n}
+mg.dice.debt,欠债 {n} 浮生钱 · 利酒 {m} 坛
+mg.dice.interest,利息一坛酒已记账
+mg.dice.locked,已输满三次，离桌吧
+mg.dice.repay,还款
+mg.dice.repay_ok,还款结清：浮生钱 {n} · 利酒 {m} 坛
+mg.dice.repay_no_debt,没有欠款
+mg.dice.repay_poor,浮生钱不够还债
+mg.dice.no_match,还没开局
+mg.dice.reject_quantity,个数越界
+mg.dice.reject_face,点数越界
+mg.dice.reject_low,喊法不够大
+mg.dice.reject_no_bid,还没人喊价
+mg.dice.reject_unknown_npc,对手不存在
+mg.dice.reject_bet,赌注非法
+mg.dice.reject_mode,模式非法

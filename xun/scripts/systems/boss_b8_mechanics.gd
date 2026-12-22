@@ -1,5 +1,5 @@
-## BossB8Mechanics 第八章关底 Boss「问天·天门一目」专属机制控制器（v1.12 口径）
-## 口径依据：v1.12 主计划书 §4.8 行 899–906、§3.5.6 行 329、§3.5.10 行 381、§G.8 行 2610–2612。
+## BossB8Mechanics 第八章关底 Boss「问天·天门一目」专属机制控制器（v1.13 口径）
+## 口径依据：v1.13 主计划书 §4.8 行 899–906、§3.5.6、§3.5.10、§G.8 行 2617/2619。
 ## 身份：天路上没被回答的追问与不敢说出口的真话凝成的一只半睁眼，无脸，不借任何人的模样。
 ## 数据驱动：阶段阈值读 bosses.csv，机制参数读 boss_special_mech.csv；控制器只跑状态机与回执，
 ## 不直接改战斗数值。召唤物 id 为占位，落地怪物表由内容代理补；掉落表行同此。
@@ -136,6 +136,21 @@ func mech_text(mechanic: String, fallback: String) -> String:
 	return str(m.get("raw", fallback))
 
 
+## 取本地化文案（DataTables 可用时），缺表回退中文占位。
+func label(key: String, fallback: String) -> String:
+	if _dt != null and _dt.has_method("t"):
+		return str(_dt.t(key, fallback))
+	return fallback
+
+
+func label_name() -> String: return label("boss.special.b8.name", "问天·天门一目")
+func label_ball() -> String: return label("boss.special.b8.ball", "答案球")
+func label_pillar() -> String: return label("boss.special.b8.pillar", "问柱")
+func label_eyelayer() -> String: return label("boss.special.b8.eyelayer", "眼睑")
+func label_eye_core() -> String: return label("boss.special.b8.eye_core", "眼核")
+func label_gate_question() -> String: return label("boss.special.b8.gate_question", "天门问答")
+
+
 ## 每帧推进。hp_pct 为当前血量百分比 0–100；
 ## snapshot = {perception: bool}（酒气感知/阴阳眼照改写层能力）。
 func tick(delta: float, hp_pct: float, snapshot: Dictionary = {}) -> void:
@@ -207,6 +222,14 @@ func back_attack_valid() -> bool:
 	return not gaze_active
 
 
+## 选下一枚未命中答案球下标；无剩余返回 -1（战斗层按几何就近选位的占位简化）。
+func next_ball_index() -> int:
+	for i in range(answer_balls.size()):
+		if not bool(answer_balls[i].get("hit", false)):
+			return i
+	return -1
+
+
 ## 打中一枚答案球。返回 {result: "true"/"false", summons: Array, name_stolen: int}。
 func hit_ball(index: int) -> Dictionary:
 	if phase != 1 or index < 0 or index >= answer_balls.size():
@@ -255,6 +278,14 @@ func _tick_phase2(delta: float) -> void:
 ## 是否具备照出改写层的能力（酒气感知 / 阴阳眼）。
 func can_perceive() -> bool:
 	return bool(_snapshot.get("perception", false))
+
+
+## 选下一根未解决问柱下标；无剩余返回 -1（战斗层按几何就近选位的占位简化）。
+func next_pillar_index() -> int:
+	for i in range(pillars.size()):
+		if not bool(pillars[i].get("resolved", false)):
+			return i
+	return -1
 
 
 ## 打中一根问柱。返回 {result: "correct"/"wrong"/"invalid", shrink: bool, name_stolen: int}。
@@ -352,7 +383,10 @@ func can_rewrite() -> bool:
 
 
 ## 压祟句「只答所问，不答所求」：5 秒不能涂改规则簿与改写答案。
+## 一场一次幂等：已在锁定期不重复刷新计时。
 func apply_press_lock() -> void:
+	if press_lock > 0.0:
+		return
 	press_lock = float(mech_param("press_lock_sec", "value", 5.0))
 
 
@@ -407,6 +441,13 @@ func from_dict(d: Dictionary) -> void:
 	drop_tianmen_tong = bool(d.get("drop_tianmen_tong", false))
 	if d.has("phase"):
 		phase = clampi(_safe_int(d.get("phase", phase), phase), 1, 3)
+	# 回读问柱已解决位（P2-1）
+	var resolved: Variant = d.get("pillars_resolved", [])
+	if resolved is Array:
+		for pid in resolved:
+			var pi := _safe_int(pid, -1)
+			if pi >= 0 and pi < pillars.size():
+				pillars[pi]["resolved"] = true
 
 
 func _safe_int(v: Variant, fallback: int) -> int:

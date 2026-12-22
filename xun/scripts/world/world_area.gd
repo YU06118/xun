@@ -1574,9 +1574,9 @@ func _find_nearest() -> Dictionary:
 		"press_line":
 			hint = "F 压祟句（+1 复苏）"
 		"boss_seal":
-			hint = "F 挑战主祟「%s」" % str(best.get("boss_name", ""))
+			hint = "%s「%s」" % [DataTables.t("world.boss_seal.hint", "F 挑战主祟"), str(best.get("boss_name", ""))]
 		"boss_seal_sealed":
-			hint = "主祟已封坛"
+			hint = DataTables.t("world.boss_seal.sealed", "主祟已封坛")
 	best["hint"] = hint
 	return best
 

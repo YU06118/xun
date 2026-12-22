@@ -698,6 +698,9 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			in_arc = dir.dot(to_e / dist) >= arc_cos
 		if not in_arc:
 			continue
+		# b8 凝视锁定期：绕背偷袭判无效（背击失效）
+		if _b8 != null and bool(enemy.is_boss) and not _b8_backstab_valid() and _b8_is_rear_hit(enemy, origin):
+			continue
 		# 普攻伤害 = 攻击 × (1 − 减伤率) × 等级压制 × 暴击倍率 × 克制倍率；
 		# 醉意/酒 buff 与天赋动态加成汇总进 extra_mult（沿用既有乘区，不重复叠加）。
 		var wine_mult: float = WineEffects.get_damage_multiplier(enemy.tags)
@@ -724,6 +727,8 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		# 灼烧 DoT：命中存活敌人挂/刷新层数（层数上限由 WineEffects 常量约束）
 		if burn_stacks > 0 and not enemy.dead:
 			_apply_burn(enemy, burn_stacks)
+		if _b8 != null and bool(enemy.is_boss):
+			_b8_on_boss_hit(enemy, "normal")
 		hit_any = true
 		_spawn_hit_fx(hit_pos, dir, enemy.body_radius, crit, enemy.is_boss, float(enemy.defense))
 		_shake(0.16 if crit else 0.10, 4.2 if crit else 2.4)
@@ -774,8 +779,78 @@ func _tick_b8(delta: float) -> void:
 		hp_pct = float(_enemies[0].hp) / float(_enemies[0].max_hp) * 100.0
 	# 酒气感知/阴阳眼能力位待 M6 接入，现占位 false
 	_b8.tick(delta, hp_pct, {"perception": false})
+	# R8-03「醒了吗」：默认不答（静默合规）；玩家主动作答/错误输入才 answered=true（占位）
+	if _b8.wake_question_active:
+		_b8.answer_wake(false)
 	for sid in _b8.drain_summons():
 		_spawn_b8_summon(str(sid))
+
+
+## 客座职业（第二大招）名单；其余为本派流派大招四。
+const _B8_GUEST_CLASSES: Array[String] = ["sijinke", "baixike", "chaixiren", "xiluren"]
+
+
+## 取 b8 主祟本体（kind=boss）；召唤物为 elite，不计入。
+func _b8_boss_enemy():
+	for e in _enemies:
+		if e != null and is_instance_valid(e) and bool(e.is_boss):
+			return e
+	return null
+
+
+## 测试/外部读取 b8 控制器状态。
+func b8_controller() -> RefCounted:
+	return _b8
+
+
+## 凝视期间背击是否有效（无控制器或控制器放行时为 true）。
+func _b8_backstab_valid() -> bool:
+	return _b8 == null or _b8.back_attack_valid()
+
+
+## 攻击/技能命中 b8 主祟后的机制分发。
+## source: "normal" / "active" / "ult"；ult_kind 仅大招传入（sect_ult_4 / guest_ult_2）。
+func _b8_on_boss_hit(enemy, source: String, ult_kind: String = "") -> void:
+	if _b8 == null or enemy == null:
+		return
+	var pos: Vector2 = enemy.global_position
+	match _b8.phase:
+		1:
+			var bi := _b8.next_ball_index()
+			if bi < 0:
+				return
+			var br: Dictionary = _b8.hit_ball(bi)
+			if str(br.get("result", "")) == "true":
+				_spawn_float_text(pos, "剥落%s" % _b8.label_eyelayer(), Color("#D8C58A"), 14, 0.9, true)
+			else:
+				_spawn_float_text(pos, "收名 · %s" % _b8.label_ball(), Color("#C86A6A"), 13)
+		2:
+			var pi := _b8.next_pillar_index()
+			if pi < 0:
+				return
+			var pr: Dictionary = _b8.hit_pillar(pi)
+			if str(pr.get("result", "")) == "correct":
+				_spawn_float_text(pos, "封印松动", Color("#D8C58A"), 14, 0.9, true)
+			else:
+				_spawn_float_text(pos, "收名 · 缩圈", Color("#C86A6A"), 13)
+		3:
+			if source == "ult":
+				if _b8.break_eyelayer(ult_kind):
+					_spawn_float_text(pos, "击破%s（剩余 %d）" % [_b8.label_eyelayer(), _b8.eyelayers_left], Color("#E8C36A"), 14, 0.9, true)
+			# 四层破完眼核显形后，命中走封坛收束；未显形前非合格方式不绕过眼睑
+			if _b8.core_exposed and _b8.strike_core():
+				_spawn_float_text(pos, _b8.label_eye_core() + "显形 · 封坛", Color("#F2C14E"), 16, 1.1, true)
+
+
+## 判断本次命中是否落在主祟背后（凝视锁定期绕背偷袭判无效）。
+func _b8_is_rear_hit(enemy, origin: Vector2) -> bool:
+	if enemy == null:
+		return false
+	var e_facing: float = float(enemy.get("_facing", -1.0))
+	if e_facing == 0.0:
+		e_facing = -1.0
+	var side: float = signf(origin.x - enemy.global_position.x)
+	return side != 0.0 and side != e_facing
 
 
 ## 召唤物落地；缺怪物表行时走占位模板（不占八区配额）。
@@ -887,6 +962,9 @@ func _cast_skill(skill_id: String) -> Dictionary:
 	for enemy in _enemies.duplicate():
 		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
 			continue
+		# b8 凝视锁定期：绕背偷袭判无效
+		if _b8 != null and bool(enemy.is_boss) and not _b8_backstab_valid() and _b8_is_rear_hit(enemy, origin):
+			continue
 		if not is_ult:
 			var to_e: Vector2 = enemy.global_position - origin
 			var dist: float = to_e.length()
@@ -900,6 +978,9 @@ func _cast_skill(skill_id: String) -> Dictionary:
 		var value: int = _skill_damage(enemy, mult)
 		var was_alive: bool = not enemy.dead
 		enemy.take_damage(value, origin)
+		if _b8 != null and bool(enemy.is_boss):
+			var ult_kind := "guest_ult_2" if _B8_GUEST_CLASSES.has(str(row.get("class", ""))) else "sect_ult_4"
+			_b8_on_boss_hit(enemy, "ult" if is_ult else "active", ult_kind)
 		_spawn_hit_fx(enemy.global_position, dir, enemy.body_radius, false, enemy.is_boss, float(enemy.defense))
 		if is_ult:
 			_shake(0.22, 5.0)
@@ -1019,7 +1100,8 @@ func _finish(victory: bool) -> void:
 	if _finishing:
 		return
 	_finishing = true
-	if _b8 != null:
+	# 仅胜利才走 Boss 击败回执；失败不挂天门问答钩子、不落 Boss 掉落
+	if _b8 != null and victory:
 		_b8.notify_boss_defeated()
 	var result: Dictionary = {
 		"victory": victory,
@@ -1030,9 +1112,9 @@ func _finish(victory: bool) -> void:
 		"area_id": _area_id,
 		"duration": snappedf(_battle_time, 0.01),
 	}
-	if _b8 != null and bool(_b8.gate_question_pending):
+	if _b8 != null and victory and bool(_b8.gate_question_pending):
 		result["gate_question_pending"] = true
-	if _b8 != null and not (_b8.pending_drops as Array).is_empty():
+	if _b8 != null and victory and not (_b8.pending_drops as Array).is_empty():
 		result["boss_drops"] = (_b8.pending_drops as Array).duplicate()
 	if victory:
 		if int(result["exp"]) > 0:

@@ -11,10 +11,13 @@
 
 v1.13 新第八章关底 Boss「问天·天门一目」三阶段专属机制已在本分支实现并通过 headless 验收：
 
-- 单测 `test_b8_boss_mechanics.gd`：**pass=104 fail=0，0 SCRIPT ERROR**（断言 ≥45 达标）。
-- 全量回归 `run_reg.sh`：**total_pass=2072 total_fail=0 script_error=0**，既有测试未删改弱。
+- 控制器单测 `test_b8_boss_mechanics.gd`：**pass=104 fail=0，0 SCRIPT ERROR**。
+- 战斗层流程测试 `test_b8_battle_flow.gd`：**pass=34 fail=0，0 SCRIPT ERROR**（经 BattleManager 命中分发/背击守卫/结算回执走通三阶段）。
+- 全量回归 `run_reg.sh`：**total_pass=2106 total_fail=0 script_error=0**，既有测试未删改弱。
 - 数据校验：`validate_data.py` **pass=146 fail=0**；`validate_data.gd` **pass=65 fail=0**。
 - 本地化：`check_localization.py` **pass=917 fail=4**；4 条 fail 为基线既有债（en_US/ja_JP 键集合与顺序与 zh_CN 不一致），本分支未新增 fail。
+
+**战斗层接线（复验 P1-1 整改）**：`battle_manager.gd` 已把控制器接口接入真实战斗流程——普攻/主动技/大招命中 b8 主祟时按阶段分发 `hit_ball`/`hit_pillar`/`break_eyelayer`；大招按流派判定 `sect_ult_4`/客座 `guest_ult_2`；眼核显形后命中走 `strike_core()` 封坛收束；凝视期间背击命中在攻击弧判定处被挡下；「醒了吗」管理器默认静默不答；失败结算不挂天门问答钩子、不落 Boss 掉落。
 
 **范围边界（与内容代理分工）**：本分支只做机制控制器、最小战斗/世界链路接入、机制 CSV、测试与 QA。`bosses.csv / ghosts.csv / rules.csv / npcs.csv / loot.csv` 等内容表由另一代理在 `feat/m5-content` 上修改，本分支未触碰；测试按 `id=b8`、`ghost_id=G8` 健壮匹配，合并后需复核名称、行当、压祟句效果与掉落表行。
 
@@ -95,10 +98,11 @@ v1.13 新第八章关底 Boss「问天·天门一目」三阶段专属机制已�
 | `scripts/systems/boss_b8_mechanics.gd` | 新增：`BossB8Mechanics` 控制器（RefCounted），三阶段状态机、压祟锁、掉落回执、序列化往返与坏档容错 |
 | `data/numbers/boss_special_mech.csv` | 新增：16 行 b8 机制参数（答案球/凝视/问柱/眼睑/破层枚举/问话窗口/压祟锁/掉落概率） |
 | `data/numbers/boss_special_mech.csv.import` | 新增：CSV 侧车导入配置 |
-| `scripts/battle/battle_manager.gd` | 增量接入：仅 `_boss_id=="b8"` 挂 `_b8` 控制器；进战查压祟句标记上锁；每帧 `tick` 并落地召唤物；结束回执透传 `gate_question_pending` 与 `boss_drops`；`_clear_battle` 置空 |
+| `scripts/battle/battle_manager.gd` | 增量接入：仅 `_boss_id=="b8"` 挂 `_b8` 控制器；命中分发答案球/问柱/眼睑破层；大招流派判定；凝视背击守卫；眼核显形封坛；失败结算不挂钩子；召唤落地；结束回执透传 `gate_question_pending` 与 `boss_drops` |
 | `scripts/autoload/ghost_manager.gd` | 增量：只读接口 `is_press_line_used(chapter)` |
-| `scripts/world/world_area.gd` | 增量：`boss_seal/boss_seal_sealed` 交互点构建、`interact` 分派、提示文案 |
-| `tests/test_b8_boss_mechanics.gd` | 新增：三阶段/压祟/掉落/链路/往返/坏档/本地化测试 |
+| `scripts/world/world_area.gd` | 增量：`boss_seal/boss_seal_sealed` 交互点构建、`interact` 分派、提示走本地化键 |
+| `tests/test_b8_boss_mechanics.gd` | 新增：控制器三阶段/压祟/掉落/链路/往返/坏档/本地化测试 |
+| `tests/test_b8_battle_flow.gd` | 新增：经 BattleManager 接口走通三阶段、背击守卫、胜负结算回执差异 |
 | `tests/validate_data.gd` | 同步：`zh_CN.csv` 行数字面量 214 → 222 |
 | `tools/validate_data.py` | 同步：注册 `boss_special_mech.csv` 契约与 `unique_skip`；`zh_CN.csv` 行数 214 → 222 |
 | `data/localization/{zh_CN,en_US,ja_JP,zh_TW}.csv` | 各新增 8 键（Boss 名/答案球/问柱/眼睑/眼核/天门问答/封印提示/已封坛） |
@@ -109,8 +113,9 @@ v1.13 新第八章关底 Boss「问天·天门一目」三阶段专属机制已�
 
 | 校验项 | 结果 |
 | --- | --- |
-| `test_b8_boss_mechanics.gd` 单测 | pass=104 fail=0，0 SCRIPT ERROR |
-| 全量回归 `run_reg.sh` | total_pass=2072 total_fail=0 script_error=0 |
+| `test_b8_boss_mechanics.gd` 控制器单测 | pass=104 fail=0，0 SCRIPT ERROR |
+| `test_b8_battle_flow.gd` 战斗层流程 | pass=34 fail=0，0 SCRIPT ERROR |
+| 全量回归 `run_reg.sh` | total_pass=2106 total_fail=0 script_error=0 |
 | `validate_data.py` | pass=146 fail=0 |
 | `validate_data.gd` | pass=65 fail=0 |
 | `check_localization.py` | pass=917 fail=4（4 条为基线既有债，未新增） |

@@ -39,3 +39,6 @@
 | assets/art/hd_pixel/ui/hud_icon_skill.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，技能图标 |
 | assets/art/hd_pixel/ui/hud_icon_slot.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，快捷槽图标 |
 | assets/art/hd_pixel/ui/hud_icon_wine.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，酒坛图标 |
+| assets/art/hd_pixel/tiles/world_tiles.png | 本工程程序化像素生成（tools/art/gen_world_pixel.py，纯标准库 zlib/struct 写 PNG） | 本项目 | 项目自有 | 否 | 第一章 荒废古村（area_01） | P1 占位；32×32 地块：泥土/草/苔/泥/石/田土/田埂/水洼 |
+| assets/art/hd_pixel/props/world_props.png | 本工程程序化像素生成（tools/art/gen_world_pixel.py） | 本项目 | 项目自有 | 否 | 第一章 荒废古村（area_01） | P1 占位；小道具：酒坛/竹篮/水缸/石磨/柴垛/树桩/石墩/石碑/篱笆/草垛/晾衣绳/酿酒台 |
+| assets/art/hd_pixel/props/world_buildings.png | 本工程程序化像素生成（tools/art/gen_world_pixel.py） | 本项目 | 项目自有 | 否 | 第一章 荒废古村（area_01） | P1 占位；祠堂/四栋旧屋/土地庙/老井/老槐树为整张像素图，非 32 图块拼接 |

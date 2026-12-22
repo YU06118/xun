@@ -763,57 +763,71 @@ static func _draw_boss(ci: CanvasItem, r: float, phase: int, walk: float, windup
 		ellipse(ci, Vector2(0.0, -r * 0.3), r * 1.5, r * 1.6, Color(0.86, 0.3, 0.3, p_glow * 0.5), 28)
 		ellipse_line(ci, Vector2(0.0, -r * 0.3), r * 1.5 + p_glow * 10.0, r * 1.6 + p_glow * 10.0, Color(0.9, 0.42, 0.36, 0.25 + p_glow), 2.0, 30)
 
-	# 背后六臂（三对：上举、侧展、下垂；随前摇轮流挥动）
+	# 背后六臂（三对：上兜头、前探、下垂；厚袍袖 + 傀儡木臂，不再细短对称张开）
 	var arm_k: float = 0.0
 	if windup >= 0.0:
 		arm_k = clampf(1.0 - windup / 0.28, 0.0, 1.0)
-	for side_i in 3:
+	# 三组手臂：肩点 / 肘点 / 手点（左右各一，y 偏移稍后补）
+	var arms: Array = [
+		# 上组：屈肘兜在头侧，收拢不张开
+		[[Vector2(-r * 0.42, -r * 0.62), Vector2(-r * 1.02, -r * 1.12), Vector2(-r * 0.84, -r * 0.7)],
+			[Vector2(r * 0.42, -r * 0.62), Vector2(r * 1.02, -r * 1.12), Vector2(r * 0.84, -r * 0.7)]],
+		# 中组：前探微垂，前摇时朝玩家一侧抬臂
+		[[Vector2(-r * 0.55, -r * 0.42), Vector2(-r * 1.14, -r * 0.3), Vector2(-r * 1.3, r * 0.02)],
+			[Vector2(r * 0.55, -r * 0.42), Vector2(r * 1.14, -r * 0.3), Vector2(r * 1.3, r * 0.02)]],
+		# 下组：垂落袍侧，末端收在袍摆边，不外张
+		[[Vector2(-r * 0.5, -r * 0.1), Vector2(-r * 0.96, r * 0.34), Vector2(-r * 0.9, r * 0.62)],
+			[Vector2(r * 0.5, -r * 0.1), Vector2(r * 0.96, r * 0.34), Vector2(r * 0.9, r * 0.62)]],
+	]
+	for pair_i in arms.size():
 		for s in [-1.0, 1.0]:
-			var sh_x: float = s * r * 0.52
-			var sh_y: float = -r * (0.62 - float(side_i) * 0.2) + y
-			var ang: float = -1.5 + float(side_i) * 0.62
-			if float(side_i) == 2.0 and arm_k > 0.0 and s == dir:
-				ang = lerpf(ang, -0.2 - arm_k * 0.5, arm_k)
-			var arm_len: float = r * (1.0 + 0.08 * float(side_i))
-			var elbow := Vector2(sh_x, sh_y) + Vector2(s * cos(ang * 0.6) * arm_len * 0.55, sin(ang) * arm_len * 0.6)
-			var hand := elbow + Vector2(s * cos(ang * 0.3) * arm_len * 0.5, sin(ang + 0.25) * arm_len * 0.55 + sin(time * 1.6 + float(side_i) + s) * 3.0)
-			# 上臂（宽袖，暗面 + 亮边）
-			ci.draw_line(Vector2(sh_x, sh_y), elbow, c_wine_d, r * 0.24, true)
-			ci.draw_line(Vector2(sh_x, sh_y), elbow, c_wine, r * 0.17, true)
-			ci.draw_line(Vector2(sh_x, sh_y), elbow, Color(c_wine_l.r, c_wine_l.g, c_wine_l.b, 0.55), r * 0.05, true)
-			# 前臂（露出纸白傀儡手臂 + 金环）
-			ci.draw_line(elbow, hand, c_wine_d, r * 0.16, true)
-			ci.draw_line(elbow, hand, c_gold_d, r * 0.1, true)
-			ci.draw_line(elbow, hand, c_gold, r * 0.05, true)
-			# 金腕环
-			var wrist: Vector2 = elbow.lerp(hand, 0.78)
-			ci.draw_line(wrist + Vector2(-r * 0.06, -r * 0.04), wrist + Vector2(r * 0.06, r * 0.04), c_gold_l, r * 0.09, true)
-			# 傀儡手（三指）
+			var idx: int = 0 if s < 0.0 else 1
+			var pts: Array = arms[pair_i][idx]
+			var sh: Vector2 = pts[0] + Vector2(0.0, y)
+			var el: Vector2 = pts[1] + Vector2(0.0, y)
+			var hd: Vector2 = pts[2] + Vector2(0.0, y)
+			if pair_i == 1 and arm_k > 0.0 and s == dir:
+				el = el.lerp(Vector2(s * r * 1.3, -r * 0.55), arm_k)
+				hd = hd.lerp(Vector2(s * r * 1.5, -r * 0.3), arm_k)
+			# 上臂（厚袍袖，暗底 + 主色 + 亮边）
+			ci.draw_line(sh, el, c_wine_d, r * 0.3, true)
+			ci.draw_line(sh, el, c_wine, r * 0.2, true)
+			ci.draw_line(sh, el, Color(c_wine_l.r, c_wine_l.g, c_wine_l.b, 0.5), r * 0.06, true)
+			# 前臂（傀儡木臂 + 金环）
+			ci.draw_line(el, hd, WOOD, r * 0.18, true)
+			ci.draw_line(el, hd, WOOD_L, r * 0.11, true)
+			ci.draw_line(el, hd, c_gold, r * 0.05, true)
+			var wrist: Vector2 = el.lerp(hd, 0.78)
+			ci.draw_line(wrist + Vector2(-r * 0.07, -r * 0.05), wrist + Vector2(r * 0.07, r * 0.05), c_gold_l, r * 0.1, true)
+			# 傀儡手（三指，粗短收拢）
 			for k in 3:
-				var fa: float = -0.5 + float(k) * 0.5
-				var ftip: Vector2 = hand + Vector2(s * cos(fa) * r * 0.26, sin(fa) * r * 0.26)
-				ci.draw_line(hand, ftip, c_mask_d, r * 0.055, true)
-				ci.draw_line(hand + Vector2(0.0, -1.0), ftip, c_gold, r * 0.02, true)
+				var fa: float = -0.55 + float(k) * 0.55
+				var ftip: Vector2 = hd + Vector2(s * cos(fa) * r * 0.24, sin(fa) * r * 0.24)
+				ci.draw_line(hd, ftip, c_mask_d, r * 0.07, true)
+				ci.draw_line(hd + Vector2(0.0, -1.0), ftip, c_gold, r * 0.025, true)
 
-	# 酒红大袍（肩宽、下摆如墨云翻卷）
-	poly(ci, [Vector2(-r * 0.6, -r * 0.76 + y), Vector2(r * 0.6, -r * 0.76 + y), Vector2(r * 0.84, -r * 0.2 + y), Vector2(r * 1.08 + sway * 6.0, r * 0.68 + y),
-		Vector2(r * 0.56 + sway * 4.0, r * 0.56 + y), Vector2(r * 0.22 + sway * 3.0, r * 0.78 + y), Vector2(-r * 0.18 + sway * 3.0, r * 0.6 + y),
-		Vector2(-r * 0.6 + sway * 4.0, r * 0.8 + y), Vector2(-r * 1.06 + sway * 6.0, r * 0.62 + y), Vector2(-r * 0.84, -r * 0.2 + y)], c_wine_d)
-	poly(ci, [Vector2(-r * 0.52, -r * 0.72 + y), Vector2(r * 0.52, -r * 0.72 + y), Vector2(r * 0.76, -r * 0.16 + y), Vector2(r * 0.94 + sway * 6.0, r * 0.56 + y),
-		Vector2(r * 0.42 + sway * 4.0, r * 0.46 + y), Vector2(r * 0.14 + sway * 3.0, r * 0.64 + y), Vector2(-r * 0.14 + sway * 3.0, r * 0.48 + y),
-		Vector2(-r * 0.5 + sway * 4.0, r * 0.66 + y), Vector2(-r * 0.92 + sway * 6.0, r * 0.5 + y), Vector2(-r * 0.74, -r * 0.16 + y)], c_wine)
-	# 袍面亮褶与暗褶
-	for i in 5:
-		var f: float = float(i) / 4.0
-		var x0: float = lerpf(-r * 0.5, r * 0.5, f) * 0.8
-		var x1: float = lerpf(-r * 0.86, r * 0.9, f) + sway * 5.0
-		ci.draw_line(Vector2(x0, -r * 0.5 + y), Vector2(x1, r * 0.58 + y), Color(0.12, 0.04, 0.05, 0.4), 1.8, true)
-	ci.draw_line(Vector2(r * 0.2, -r * 0.68 + y), Vector2(r * 0.62 + sway * 5.0, r * 0.44 + y), Color(c_wine_l.r, c_wine_l.g, c_wine_l.b, 0.5), r * 0.12, true)
-	# 下摆鎏金卷云纹（三道弧）
-	for i in 3:
-		var cy2: float = r * (0.4 + float(i) * 0.09) + y
-		ci.draw_arc(Vector2(sway * 4.0, cy2), r * (0.7 - float(i) * 0.16), 0.15, PI - 0.15, 12, Color(c_gold.r, c_gold.g, c_gold.b, 0.55), 2.0, true)
-	ci.draw_line(Vector2(-r * 0.98 + sway * 6.0, r * 0.52 + y), Vector2(r * 1.0 + sway * 6.0, r * 0.5 + y), c_gold, 2.4, true)
+	# 厚重长袍（宽肩垂坠，下摆贴地成压场袍影，不再灯笼状）
+	# 背后暗廓（比袍身大一圈，压出体量感）
+	poly(ci, [Vector2(-r * 0.86, -r * 0.72 + y), Vector2(r * 0.86, -r * 0.72 + y), Vector2(r * 1.12, r * 0.3 + y),
+		Vector2(r * 1.3, r * 0.8 + y), Vector2(r * 0.5, r * 0.84 + y), Vector2(0.0, r * 0.78 + y),
+		Vector2(-r * 0.5, r * 0.84 + y), Vector2(-r * 1.3, r * 0.8 + y), Vector2(-r * 1.12, r * 0.3 + y)], c_ink_l)
+	# 袍身主层（上窄下宽，垂坠到地）
+	poly(ci, [Vector2(-r * 0.72, -r * 0.7 + y), Vector2(r * 0.72, -r * 0.7 + y), Vector2(r * 0.66, -r * 0.18 + y),
+		Vector2(r * 1.18, r * 0.72 + y), Vector2(r * 0.42, r * 0.7 + y), Vector2(0.0, r * 0.64 + y),
+		Vector2(-r * 0.42, r * 0.7 + y), Vector2(-r * 1.18, r * 0.72 + y), Vector2(-r * 0.66, -r * 0.18 + y)], c_wine)
+	# 袍身亮面（左）与暗面（右），两层明暗
+	poly(ci, [Vector2(-r * 0.66, -r * 0.66 + y), Vector2(-r * 0.12, -r * 0.66 + y), Vector2(-r * 0.16, r * 0.58 + y),
+		Vector2(-r * 0.42, r * 0.66 + y), Vector2(-r * 1.06, r * 0.66 + y)], c_wine_l)
+	poly(ci, [Vector2(r * 0.66, -r * 0.66 + y), Vector2(r * 0.16, -r * 0.66 + y), Vector2(r * 0.16, r * 0.58 + y),
+		Vector2(r * 0.42, r * 0.66 + y), Vector2(r * 1.06, r * 0.66 + y)], c_wine_d)
+	# 竖向褶裥
+	for i in 6:
+		var f: float = float(i) / 5.0
+		var x0: float = lerpf(-r * 0.5, r * 0.5, f) * 0.7
+		var x1: float = lerpf(-r * 1.0, r * 1.0, f) + sway * 5.0
+		ci.draw_line(Vector2(x0, -r * 0.5 + y), Vector2(x1, r * 0.6 + y), Color(0.12, 0.04, 0.05, 0.35), 1.8, true)
+	# 下摆鎏金压边
+	ci.draw_line(Vector2(-r * 1.12 + sway * 5.0, r * 0.66 + y), Vector2(r * 1.12 + sway * 5.0, r * 0.66 + y), c_gold, 2.2, true)
 
 	# 胸前交领（月白内衬 + 金纹） + 腰封（鎏金大带扣）
 	poly(ci, [Vector2(-r * 0.24, -r * 0.76 + y), Vector2(0.0, -r * 0.36 + y), Vector2(r * 0.24, -r * 0.76 + y), Vector2(r * 0.1, -r * 0.8 + y), Vector2(0.0, -r * 0.56 + y), Vector2(-r * 0.1, -r * 0.8 + y)], c_mask_d)
@@ -846,22 +860,26 @@ static func _draw_boss(ci: CanvasItem, r: float, phase: int, walk: float, windup
 
 	# —— 主头：巨大的千面主面（多层脸谱叠加，正中主面清晰） ——
 	var hc := Vector2(0.0, -r * 1.08 + y)
-	# 后层错位面具（左右各一，歪斜叠着，营造"千面"）
-	for s in [-1.0, 1.0]:
-		var oc: Vector2 = hc + Vector2(s * r * 0.42, r * 0.1)
-		ellipse(ci, oc, r * 0.3, r * 0.4, c_mask_d)
+	# 后层错位面具（左 / 右 / 后上三张，歪斜叠着，叠出"千面"层次）
+	var rear: Array = [
+		[Vector2(-r * 0.46, r * 0.1), c_mask_d],
+		[Vector2(r * 0.46, r * 0.1), c_mask_d],
+		[Vector2(0.0, -r * 0.26), c_mask_dd],
+	]
+	for rm in rear:
+		var oc: Vector2 = hc + rm[0]
+		ellipse(ci, oc, r * 0.3, r * 0.4, rm[1])
 		ellipse_line(ci, oc, r * 0.3, r * 0.4, c_gold_d, 2.0, 18)
-		ellipse(ci, oc + Vector2(s * r * 0.08, -r * 0.02), r * 0.07, r * 0.1, c_ink)
+		ellipse(ci, oc + Vector2(0.0, -r * 0.02), r * 0.07, r * 0.1, c_ink)
 		ci.draw_arc(oc + Vector2(0.0, r * 0.1), r * 0.13, deg_to_rad(20.0), deg_to_rad(160.0), 8, c_wine_d, 2.0, true)
-		# 侧面具的下半裂痕
-		ci.draw_line(oc + Vector2(s * r * 0.2, -r * 0.28), oc + Vector2(s * r * 0.12, r * 0.3), c_mask_dd, 1.4, true)
-	# 主面轮廓（略呈面具的弧线，下巴尖）
-	poly(ci, [hc + Vector2(-r * 0.44, -r * 0.34), hc + Vector2(0.0, -r * 0.56), hc + Vector2(r * 0.44, -r * 0.34), hc + Vector2(r * 0.42, r * 0.1),
-		hc + Vector2(r * 0.26, r * 0.4), hc + Vector2(0.0, r * 0.52), hc + Vector2(-r * 0.26, r * 0.4), hc + Vector2(-r * 0.42, r * 0.1)], c_mask_d)
-	poly(ci, [hc + Vector2(-r * 0.4, -r * 0.32), hc + Vector2(0.0, -r * 0.52), hc + Vector2(r * 0.4, -r * 0.32), hc + Vector2(r * 0.38, r * 0.08),
-		hc + Vector2(r * 0.22, r * 0.36), hc + Vector2(0.0, r * 0.46), hc + Vector2(-r * 0.22, r * 0.36), hc + Vector2(-r * 0.38, r * 0.08)], c_mask)
+		ci.draw_line(oc + Vector2(rm[0].x * 0.4, -r * 0.28), oc + Vector2(rm[0].x * 0.26, r * 0.3), c_mask_dd, 1.4, true)
+	# 主面轮廓（大面具，略呈面具弧线，下巴尖）
+	poly(ci, [hc + Vector2(-r * 0.48, -r * 0.34), hc + Vector2(0.0, -r * 0.58), hc + Vector2(r * 0.48, -r * 0.34), hc + Vector2(r * 0.46, r * 0.1),
+		hc + Vector2(r * 0.28, r * 0.42), hc + Vector2(0.0, r * 0.55), hc + Vector2(-r * 0.28, r * 0.42), hc + Vector2(-r * 0.46, r * 0.1)], c_mask_d)
+	poly(ci, [hc + Vector2(-r * 0.43, -r * 0.32), hc + Vector2(0.0, -r * 0.54), hc + Vector2(r * 0.43, -r * 0.32), hc + Vector2(r * 0.41, r * 0.08),
+		hc + Vector2(r * 0.24, r * 0.38), hc + Vector2(0.0, r * 0.48), hc + Vector2(-r * 0.24, r * 0.38), hc + Vector2(-r * 0.41, r * 0.08)], c_mask)
 	# 面具左侧阴影面
-	poly(ci, [hc + Vector2(-r * 0.4, -r * 0.32), hc + Vector2(-r * 0.08, -r * 0.48), hc + Vector2(-r * 0.04, r * 0.44), hc + Vector2(-r * 0.22, r * 0.36), hc + Vector2(-r * 0.38, r * 0.08)], c_mask_d)
+	poly(ci, [hc + Vector2(-r * 0.43, -r * 0.32), hc + Vector2(-r * 0.08, -r * 0.5), hc + Vector2(-r * 0.04, r * 0.46), hc + Vector2(-r * 0.24, r * 0.38), hc + Vector2(-r * 0.41, r * 0.08)], c_mask_d)
 	# 金色面具边饰（额前鎏金云纹冠 + 两侧垂饰）
 	ci.draw_arc(hc + Vector2(0.0, -r * 0.3), r * 0.4, deg_to_rad(200.0), deg_to_rad(340.0), 10, c_gold, 3.0, true)
 	poly(ci, [hc + Vector2(-r * 0.14, -r * 0.5), hc + Vector2(0.0, -r * 0.74), hc + Vector2(r * 0.14, -r * 0.5), hc + Vector2(r * 0.06, -r * 0.44), hc + Vector2(0.0, -r * 0.58), hc + Vector2(-r * 0.06, -r * 0.44)], c_gold)

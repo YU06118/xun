@@ -423,6 +423,15 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, flash: bool
 	return dmg
 
 
+## 治疗（b1 献脸假人击破后 Boss 回血）；不超过最大生命。
+func heal(amount: int) -> void:
+	if dead or not active or amount <= 0:
+		return
+	hp = mini(max_hp, hp + amount)
+	_hp_bar_timer = 3.0
+	queue_redraw()
+
+
 func _update_phase() -> void:
 	if not is_boss or max_hp <= 0:
 		return

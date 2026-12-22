@@ -15,3 +15,14 @@ b8,end,gate_question,1,标记,封坛后天门问答过场占位钩子（R8-04 �
 b8,drop,drop_tianyan_core,1,个,掉落问天眼核（具体掉落表行由内容代理补）。
 b8,drop,drop_fusheng_qian,1,笔,掉落浮生钱（数量由内容表定）。
 b8,drop,drop_tianmen_tong_prob,0.25,概率,概率法宝「天门瞳」掉率占位。
+b1,1,move_pool,swipe,招,一阶段基础招式：近身挥击。
+b1,1,face_swap,1,标记,一阶段五张脸轮换（无召唤/远程）。
+b1,2,move_pool,swipe;spin_swipe,招,二阶段新增轮转双臂扫击。
+b1,2,summon_interval,6.0,秒,献脸小假人召唤周期。
+b1,2,summon_id,m1_1,怪,献脸小假人（复用田埂假人模板）。
+b1,2,face_heal,260,点,每张献脸假人被击破后 Boss 回血。
+b1,3,move_pool,swipe;spin_swipe;slam,招,三阶段专属砸地（第二个月亮全屏砸地）。
+b1,3,slam_interval,5.0,秒,三阶段砸地周期。
+b1,3,slam_damage,180,点,三阶段砸地命中伤害。
+b1,3,slam_radius,320,像素,三阶段砸地判定半径。
+b1,3,enrage,1.2,倍率,三阶段本体攻击与攻速强化倍率。

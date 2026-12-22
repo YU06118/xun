@@ -1198,6 +1198,63 @@ func _resolve_dialogue(dialogue_id: String, fallback_speaker: String, npc_id: St
 	return {"speaker": speaker, "lines": lines}
 
 
+## CH1-10：按任务状态解析 NPC 台词（表 npc_state_lines）。
+## 状态优先级：is_completed → completed；is_active → active，先精确 step 行，再回落 step=-1 通配行；否则 unstarted。
+## 无任务 / 无 QuestManager / 缺表 / 缺行 / 台词为空时回落原 npc.speaker/lines。
+func _resolve_npc_lines(npc: Dictionary) -> Dictionary:
+	var fallback_speaker: String = str(npc.get("speaker", npc.get("name", "村民")))
+	if fallback_speaker.strip_edges() == "":
+		fallback_speaker = str(npc.get("name", "村民"))
+	var fallback_lines: Array = (npc.get("lines", []) as Array).duplicate()
+	var quest_id: String = str(npc.get("quest_id", "")).strip_edges()
+	if quest_id == "" or not has_node("/root/DataTables"):
+		return {"speaker": fallback_speaker, "lines": fallback_lines}
+	var qm := get_node_or_null("/root/QuestManager")
+	if qm == null:
+		return {"speaker": fallback_speaker, "lines": fallback_lines}
+	var rows: Array = DataTables.get_table("npc_state_lines")
+	if rows.is_empty():
+		return {"speaker": fallback_speaker, "lines": fallback_lines}
+	var state: String = "unstarted"
+	if bool(qm.is_completed(quest_id)):
+		state = "completed"
+	elif bool(qm.is_active(quest_id)):
+		state = "active"
+	var step: int = int(qm.get_step(quest_id))
+	var npc_id: String = str(npc.get("npc_id", "")).strip_edges()
+	var wildcard_row: Dictionary = {}
+	for row in rows:
+		if str(row.get("npc_id", "")).strip_edges() != npc_id:
+			continue
+		if str(row.get("quest_id", "")).strip_edges() != quest_id:
+			continue
+		if str(row.get("state", "")).strip_edges() != state:
+			continue
+		var row_step: int = int(row.get("step", -1))
+		if state == "active" and row_step == step:
+			return _parse_state_row(row, fallback_speaker, fallback_lines)
+		if row_step == -1 and wildcard_row.is_empty():
+			wildcard_row = row
+	if not wildcard_row.is_empty():
+		return _parse_state_row(wildcard_row, fallback_speaker, fallback_lines)
+	return {"speaker": fallback_speaker, "lines": fallback_lines}
+
+
+## 解析状态台词行；speaker 缺省回落原名，lines 按 | 拆分并 strip 丢弃空段，空行回落原台词。
+func _parse_state_row(row: Dictionary, fallback_speaker: String, fallback_lines: Array) -> Dictionary:
+	var speaker: String = str(row.get("speaker", "")).strip_edges()
+	if speaker == "":
+		speaker = fallback_speaker
+	var lines: Array = []
+	for part in str(row.get("lines", "")).split("|", false):
+		var text: String = str(part).strip_edges()
+		if text != "":
+			lines.append(text)
+	if lines.is_empty():
+		lines = fallback_lines
+	return {"speaker": speaker, "lines": lines}
+
+
 func _fallback_lines_for(npc_id: String, npc_name: String) -> Array:
 	var by_name: Dictionary = {
 		"陈老栓": [
@@ -2302,15 +2359,16 @@ func _interact_note(target: Dictionary) -> void:
 
 func _interact_npc(target: Dictionary) -> void:
 	var npc: Dictionary = target["npc"]
-	var speaker: String = str(npc.get("speaker", npc.get("name", "村民")))
+	var resolved: Dictionary = _resolve_npc_lines(npc)
+	var speaker: String = str(resolved.get("speaker", npc.get("name", "村民")))
 	if speaker == "":
 		speaker = str(npc.get("name", "村民"))
-	var lines: Array = (npc.get("lines", []) as Array).duplicate()
+	var lines: Array = (resolved.get("lines", []) as Array).duplicate()
 	dialogue_requested.emit(speaker, lines)
 	if has_node("/root/QuestManager"):
 		QuestManager.report_event("talk_npc")
 		var quest_id: String = str(npc.get("quest_id", ""))
-		if quest_id != "":
+		if quest_id != "" and not QuestManager.is_active(quest_id) and not QuestManager.is_completed(quest_id):
 			QuestManager.accept(quest_id)
 	# CH1-01/02：NPC 对话记探索点；「走访三户」按 npc_id 去重计数
 	var npc_id: String = str(npc.get("npc_id", ""))

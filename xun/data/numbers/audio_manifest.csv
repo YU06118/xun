@@ -54,7 +54,7 @@ sfx_battle_boss_down,sfx_battle,assets/audio/sfx/battle/boss_down.wav,Boss倒地
 sfx_battle_pickup_item,sfx_battle,assets/audio/sfx/battle/pickup_item.wav,拾取·物,0,0.470,generated,自制免限制,自制·ext01-audio,拾取,程序化短音效·试听版
 sfx_battle_pickup_gold,sfx_battle,assets/audio/sfx/battle/pickup_gold.wav,拾取·钱,0,0.510,generated,自制免限制,自制·ext01-audio,拾取,程序化短音效·试听版
 sfx_battle_block,sfx_battle,assets/audio/sfx/battle/block.wav,格挡,0,0.320,generated,自制免限制,自制·ext01-audio,格挡,程序化短音效·试听版
-sfx_battle_parry,sfx_battle,assets/audio/sfx/battle/parry.wav,弹反,0,0.520,generated,自制免限制,自制·ext01-audio,弹反,程序化短音效·试听版
+sfx_battle_dodge_chime,sfx_battle,assets/audio/sfx/battle/dodge_chime.wav,闪避·叮,0,0.520,generated,自制免限制,自制·ext01-audio,无敌帧吃伤害提示,程序化短音效·试听版
 sfx_battle_guard_break,sfx_battle,assets/audio/sfx/battle/guard_break.wav,破防,0,0.360,generated,自制免限制,自制·ext01-audio,破防,程序化短音效·试听版
 sfx_battle_stun,sfx_battle,assets/audio/sfx/battle/stun.wav,眩晕,0,0.620,generated,自制免限制,自制·ext01-audio,眩晕,程序化短音效·试听版
 sfx_battle_poison,sfx_battle,assets/audio/sfx/battle/poison.wav,中毒,0,0.820,generated,自制免限制,自制·ext01-audio,中毒,程序化短音效·试听版

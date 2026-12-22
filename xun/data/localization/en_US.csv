@@ -240,3 +240,5 @@ mg.dice.reject_no_bid,No bid yet
 mg.dice.reject_unknown_npc,Opponent not found
 mg.dice.reject_bet,Invalid bet
 mg.dice.reject_mode,Invalid mode
+action.block,Block
+action.jump,Jump

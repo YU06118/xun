@@ -155,3 +155,5 @@ mg.dice.reject_no_bid,還沒人喊價
 mg.dice.reject_unknown_npc,對手不存在
 mg.dice.reject_bet,賭注非法
 mg.dice.reject_mode,模式非法
+action.block,格擋
+action.jump,跳躍

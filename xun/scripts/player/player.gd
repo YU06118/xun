@@ -3,6 +3,8 @@ extends CharacterBody2D
 ## 《醺》玩家角色（契约 4.1）
 ## 俯视角移动：WASD 走位、空格翻滚（0.22s 位移 + 无敌帧，冷却 0.7s）、
 ## 鼠标左键普攻（0.35s 冷却，朝鼠标方向发 attack_requested）。
+## v1.13：最小可行跳跃 + 离地高度/空中状态；空中翻滚（复用 dodge 键）；
+## 通用格挡（block 键，按住正面减伤 70%）。
 ## 带 Camera 子节点；美术：优先加载 assets/art/chars/hero_{down,up,left,right}.png
 ## 四向精灵表（4 帧行走），缺失时回退到 hero_painter.gd 的精细程序化像素绘制
 ## （正常比例旧袍人物：发丝、衣褶、腰带、剑鞘、酒葫芦、四向五官）。
@@ -27,6 +29,22 @@ const HIT_FLASH_TIME := 0.16
 const HIT_STUN_TIME := 0.20  # 受击硬直约 0.2 秒（计划书 7.3）
 const KNOCKBACK_SPEED := 300.0
 const DEFAULT_SPEED := 220.0
+# —— v1.13 跳跃 / 离地高度（7.3 跳跃可躲地面技能、跨矮沟）——
+const JUMP_VELOCITY := 380.0
+const GRAVITY := 1100.0
+const MAX_JUMPS_BASE := 1          # 拿糟魂酿前单段跳（7.3）
+const MAX_JUMPS_DOUBLE := 2       # 二段跳解锁后上限；工程暂无二段跳获取途径，钩子预留
+# —— v1.13 空中翻滚（7.3 / 附录 E）——
+const AIR_DODGE_DISTANCE := 72.0  # 约一个身位（人物高 76px）
+const AIR_DODGE_DURATION := 0.22
+const AIR_DODGE_AFTERIMAGE := 0.15  # 水墨残影时长（秒）
+# —— v1.13 通用格挡（7.3 / 附录 E）——
+const BLOCK_DAMAGE_TAKEN := 0.30   # 正面普通伤害 −70%（承受 30%）
+const BLOCK_SPEED_MULT := 0.55     # 格挡移速 −45%
+const BLOCK_HITSTOP := 0.05        # 挡下伤害顿帧（秒）；顿帧钩子，暂无全局 hitstop 管线
+const BLOCK_FRONT_DOT := 0.17      # 正面弧 ≈ 80°：点积 ≥ 此值算正面
+# 难度无敌帧（7.7 表）：简单 0.40 / 普通 0.30 / 困难 0.22 / 地狱 0.16
+const DIFFICULTY_IFRAMES := {"easy": 0.40, "normal": 0.30, "hard": 0.22, "hell": 0.16}
 # —— 醉意派生 / 霸体（M3-3，计划书 §8.4）——
 const SUPER_ARMOR_DURATION := 3.0   # 跨入大醉档获得 3 秒霸体
 const DODGE_COMBO_WINDOW := 0.6     # 翻滚结束后派生可用窗口（秒）
@@ -65,6 +83,22 @@ var _hit_flash := 0.0
 var _hit_stun := 0.0
 var _knockback_velocity := Vector2.ZERO
 var _facing := Vector2.DOWN
+# —— v1.13 跳跃 / 空中状态 ——
+var difficulty: String = "normal"  # easy / normal / hard / hell，可读现有难度配置
+var z_height: float = 0.0          # 离地高度（px），0 为贴地
+var vz: float = 0.0                 # 垂直速度（上升为正）
+var is_airborne: bool = false
+var double_jump_unlocked: bool = false
+var _jumps_used: int = 0
+# —— v1.13 空中翻滚 ——
+var _air_dodge_used: bool = false  # 本轮离地是否已用过空中翻滚
+var _air_dodge_timer: float = 0.0
+var _air_dodge_dir := Vector2.ZERO
+# —— v1.13 通用格挡 ——
+var is_blocking: bool = false
+var _block_hitstop_timer: float = 0.0
+var _block_ring_timer: float = 0.0
+var _air_afterimage_timer: float = 0.0
 # —— 祟醒失控（M3b）——
 var _frenzy: bool = false
 var _frenzy_origin: Vector2 = Vector2.ZERO
@@ -98,7 +132,7 @@ var _sprite_loaded := false
 func _ensure_input_actions() -> void:
 	var key_actions: Dictionary = {
 		"move_up": KEY_W, "move_down": KEY_S, "move_left": KEY_A, "move_right": KEY_D,
-		"dodge": KEY_SPACE,
+		"dodge": KEY_SPACE, "block": KEY_SHIFT, "press_line": KEY_C, "jump": KEY_K,
 	}
 	for action_name in key_actions.keys():
 		if not InputMap.has_action(action_name):
@@ -159,14 +193,30 @@ func _physics_process(delta: float) -> void:
 		)
 		if _attack_cooldown <= 0.0 and Input.is_action_just_pressed("attack"):
 			try_attack()
+		if Input.is_action_just_pressed("jump"):
+			try_jump()
+		# 格挡：按住 block 进入姿态；松开收招（仅地面可格挡）
+		_update_block_state(Input.is_action_pressed("block"))
 		if _dodge_cooldown <= 0.0 and _dodge_timer <= 0.0 and Input.is_action_just_pressed("dodge"):
 			var dd: Vector2 = input_dir.normalized() if input_dir.length() > 0.01 else _facing
-			try_dodge(dd)
+			if is_airborne:
+				try_air_dodge(dd)
+			else:
+				try_dodge(dd)
 
-	# —— 位移：受击硬直 > 翻滚 > 常规移动 ——
+	# —— 垂直高度积分：上升 / 下落 / 落地 ——
+	_integrate_vertical(delta)
+
+	# —— 位移：受击硬直 > 空中翻滚 > 地面翻滚 > 格挡走步 > 常规移动 ——
 	if _hit_stun > 0.0:
 		velocity = _knockback_velocity
 		_moving = false
+	elif _air_dodge_timer > 0.0:
+		# 空中翻滚：水平位移约一个身位，垂直速度 vz 不变（不碰 vz）
+		velocity = _air_dodge_dir * (AIR_DODGE_DISTANCE / AIR_DODGE_DURATION)
+		_moving = false
+		if _trail.is_empty() or global_position.distance_to(_trail[_trail.size() - 1]["pos"]) > 7.0:
+			_trail.append({"pos": global_position, "life": AIR_DODGE_AFTERIMAGE, "facing": _get_facing4(), "dir": _air_dodge_dir})
 	elif _dodge_timer > 0.0:
 		velocity = _dodge_dir * DODGE_SPEED
 		_moving = false
@@ -180,10 +230,13 @@ func _physics_process(delta: float) -> void:
 			_spawn_dodge_dust(2)
 	elif input_dir.length() > 0.01:
 		var dir: Vector2 = input_dir.normalized()
-		# 移速 = 基础移速 × 醉意档位移速系数（v13 口径；酒无移速 buff）
+		# 移速 = 基础移速 × 醉意档位移速系数（v13 口径；酒无移速 buff）× 格挡减速
 		var speed_mult: float = GameState.intox_speed_mult()
+		if is_blocking:
+			speed_mult *= BLOCK_SPEED_MULT
 		velocity = dir * move_speed * speed_mult
-		_facing = dir
+		if not is_blocking:
+			_facing = dir
 		_moving = true
 		# 行走时偶尔踢起细尘
 		_walk_fx_time -= delta
@@ -211,6 +264,14 @@ func _tick_timers(delta: float) -> void:
 		_dodge_timer = maxf(0.0, _dodge_timer - delta)
 	if _dodge_cooldown > 0.0:
 		_dodge_cooldown = maxf(0.0, _dodge_cooldown - delta)
+	if _air_dodge_timer > 0.0:
+		_air_dodge_timer = maxf(0.0, _air_dodge_timer - delta)
+	if _block_hitstop_timer > 0.0:
+		_block_hitstop_timer = maxf(0.0, _block_hitstop_timer - delta)
+	if _block_ring_timer > 0.0:
+		_block_ring_timer = maxf(0.0, _block_ring_timer - delta)
+	if _air_afterimage_timer > 0.0:
+		_air_afterimage_timer = maxf(0.0, _air_afterimage_timer - delta)
 	if _invincible_timer > 0.0:
 		_invincible_timer = maxf(0.0, _invincible_timer - delta)
 	if _attack_cooldown > 0.0:
@@ -354,6 +415,17 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	_hit_flash = 0.0
 	_hit_stun = 0.0
 	_knockback_velocity = Vector2.ZERO
+	# v1.13 空中 / 格挡状态复位
+	z_height = 0.0
+	vz = 0.0
+	is_airborne = false
+	_jumps_used = 0
+	_air_dodge_used = false
+	_air_dodge_timer = 0.0
+	is_blocking = false
+	_block_hitstop_timer = 0.0
+	_block_ring_timer = 0.0
+	_air_afterimage_timer = 0.0
 	super_armor_timer = 0.0
 	last_attack_variant = ""
 	_dodge_combo_window = 0.0
@@ -399,7 +471,7 @@ func get_crit_chance() -> float:
 ## 返回是否成功出手（冷却中 / 死亡返回 false）。
 ## 半醉及以上、翻滚结束窗口内出手走「醉步追斩」派生：倍率/范围更高，其余结算流程一致。
 func try_attack() -> bool:
-	if _dead or _attack_cooldown > 0.0 or _frenzy:
+	if _dead or _attack_cooldown > 0.0 or _frenzy or is_blocking:
 		return false
 	var combo: bool = _dodge_combo_window > 0.0 and GameState.intox_tier() >= 2
 	var damage: int = get_attack_damage()
@@ -431,7 +503,7 @@ func try_attack() -> bool:
 
 ## 翻滚：0.22s 位移 + 无敌帧，冷却 0.7s（从触发时计）。返回是否成功。
 func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
-	if _dead or _dodge_cooldown > 0.0 or _dodge_timer > 0.0 or _frenzy:
+	if _dead or _dodge_cooldown > 0.0 or _dodge_timer > 0.0 or _frenzy or is_blocking:
 		return false
 	var dir: Vector2 = direction
 	if dir.length() < 0.01:
@@ -454,6 +526,183 @@ func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 
 func is_dodging() -> bool:
 	return _dodge_timer > 0.0
+
+
+# ——————————————————————————————— v1.13 跳跃 / 空中状态 ———————————————————————————————
+
+## 按难度取闪避无敌帧（7.7 表：0.40 / 0.30 / 0.22 / 0.16）。地面与空中翻滚共用此档。
+func get_dodge_iframe() -> float:
+	return float(DIFFICULTY_IFRAMES.get(difficulty, DIFFICULTY_IFRAMES["normal"]))
+
+
+## 是否离地（空中）。
+func is_in_air() -> bool:
+	return is_airborne or z_height > 0.0
+
+
+## 设置二段跳是否解锁（7.3：拿糟魂酿后二段跳；工程暂无获取途径，钩子预留）。
+func set_double_jump_unlocked(unlocked: bool) -> void:
+	double_jump_unlocked = unlocked
+
+
+## 跳跃：地面起跳；二段跳解锁后空中可再跳一次。返回是否成功起跳。
+func try_jump() -> bool:
+	if _dead or _frenzy or not input_enabled or is_blocking:
+		return false
+	var max_jumps: int = MAX_JUMPS_DOUBLE if double_jump_unlocked else MAX_JUMPS_BASE
+	if _jumps_used >= max_jumps:
+		return false
+	vz = JUMP_VELOCITY
+	z_height = maxf(z_height, 0.0)
+	is_airborne = true
+	_jumps_used += 1
+	return true
+
+
+## 垂直高度积分：重力下落，触地落地并重置空中计数。
+func _integrate_vertical(delta: float) -> void:
+	if not is_airborne and z_height <= 0.0 and is_zero_approx(vz):
+		return
+	vz -= GRAVITY * delta
+	z_height += vz * delta
+	if z_height <= 0.0:
+		_land()
+
+
+## 落地：重置跳跃次数与空中翻滚次数（落地 / 抓边 / 站上平台共用此入口）。
+func _land() -> void:
+	z_height = 0.0
+	vz = 0.0
+	is_airborne = false
+	_jumps_used = 0
+	_air_dodge_used = false
+	_air_dodge_timer = 0.0
+
+
+## 外部钩子：抓边 / 站上平台 / 落地平台时调用，重置空中翻滚与跳跃计数。
+func notify_grounded() -> void:
+	_land()
+
+
+# ——————————————————————————————— v1.13 空中翻滚 ———————————————————————————————
+
+## 空中翻滚是否进行中。
+func is_air_dodging() -> bool:
+	return _air_dodge_timer > 0.0
+
+
+## 本轮离地是否已用过空中翻滚。
+func air_dodge_used() -> bool:
+	return _air_dodge_used
+
+
+## 控制锁：受击硬直 / 眩晕 / 失魂期间不可触发空中翻滚。
+## 眩晕、失魂状态机尚未接入工程；读 GameState.flags 预留钩子，后续模块置位即生效。
+func _is_control_locked() -> bool:
+	if _hit_stun > 0.0:
+		return true
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs != null:
+		var flags: Dictionary = gs.get("flags")
+		if bool(flags.get("stunned", false)) or bool(flags.get("soul_loss", false)):
+			return true
+	return false
+
+
+## 空中翻滚：仅离地状态可触发；沿移动输入方向（无输入沿面朝方向）翻滚约一个身位，
+## 不改变垂直速度 vz；每轮离地 1 次，二段跳不刷新；可取消空中普攻后摇。
+## 不耗灵力 / 酒 / 复苏度，不占天赋位与技能位，开局即用。
+func try_air_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
+	if _dead or _frenzy or not input_enabled:
+		return false
+	if not is_in_air():
+		return false
+	if _air_dodge_used:
+		return false
+	if _is_control_locked():
+		return false
+	var dir: Vector2 = direction
+	if dir.length() < 0.01:
+		dir = _facing
+	if dir.length() < 0.01:
+		dir = Vector2.DOWN
+	_air_dodge_dir = dir.normalized()
+	_air_dodge_used = true
+	_air_dodge_timer = AIR_DODGE_DURATION
+	_air_afterimage_timer = AIR_DODGE_AFTERIMAGE
+	# 取消空中普攻后摇
+	_attack_swing = 0.0
+	# 垂直速度不变：此处不写 vz
+	_facing = _air_dodge_dir
+	# 空中翻滚无敌帧与地面闪避同难度档
+	_invincible_timer = get_dodge_iframe()
+	_trail.append({"pos": global_position, "life": AIR_DODGE_AFTERIMAGE, "facing": _get_facing4(), "dir": _air_dodge_dir})
+	_play_air_dodge_fx()
+	return true
+
+
+# ——————————————————————————————— v1.13 通用格挡 ———————————————————————————————
+
+## 是否满足格挡姿态条件：存活、非失控、输入可用、贴地、非空中翻滚、无硬直。
+func can_block() -> bool:
+	return not _dead and not _frenzy and input_enabled and not is_in_air() \
+		and _air_dodge_timer <= 0.0 and _hit_stun <= 0.0
+
+
+## 轮询格挡键：按下且可格挡 → 进入姿态；松开 / 条件丢失 → 收招。
+func _update_block_state(pressed: bool) -> void:
+	if pressed and can_block():
+		if not is_blocking:
+			is_blocking = true
+			_face_nearest_enemy()
+	else:
+		is_blocking = false
+
+
+## 格挡期间禁止主动技能释放（技能位轮询处调用）。
+func is_block_active() -> bool:
+	return is_blocking
+
+
+## 面向最近敌人（格挡姿态）；无敌人节点时保持当前朝向。
+func _face_nearest_enemy() -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var best: Node2D = null
+	var best_dist := INF
+	for child in parent.get_children():
+		if child == self or not (child is Node2D):
+			continue
+		if not (child.has_method("is_dead") or child.get("body_radius") != null or child.is_in_group("enemy")):
+			continue
+		if child.get("dead") == true or child.get("active") == false:
+			continue
+		var d: float = global_position.distance_to((child as Node2D).global_position)
+		if d < best_dist:
+			best_dist = d
+			best = child
+	if best != null:
+		var dir: Vector2 = (best.global_position - global_position)
+		if dir.length() > 0.01:
+			_facing = dir.normalized()
+
+
+## 本次受伤是否可被格挡：规则报应 / 持续伤害 / Boss 红光不可格挡攻击无效。
+## source 约定：{"kind": "normal"|"rule_punish"|"dot"|"red", "unblockable": bool}
+func _is_blockable_source(source: Dictionary) -> bool:
+	if bool(source.get("unblockable", false)):
+		return false
+	var kind: String = str(source.get("kind", "normal"))
+	return kind == "normal"
+
+
+## 正面判定：来攻方向（来源 − 玩家）与面朝方向点积达到正面弧。
+func _is_frontal(from_position: Vector2) -> bool:
+	var incoming: Vector2 = from_position - global_position
+	if incoming.length() < 0.01:
+		return true
+	return incoming.normalized().dot(_facing) >= BLOCK_FRONT_DOT
 
 
 # ---- M3b 祟醒失控模板 ----
@@ -530,10 +779,12 @@ func get_dodge_combo_window() -> float:
 
 ## 受击：翻滚/受击保护中免疫；扣血、写回 GameState.hp、击退、闪白；死亡发 died。
 ## 受伤倍率由 RuleManager 提供；v1.3 基线恒为 1.0（失魂受伤倍率归后续 GhostManager 模块），世界与战斗两条路径都经此结算，只乘一次。
-func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
+func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dictionary = {}) -> void:
 	if _dead or amount <= 0:
 		return
-	if _dodge_timer > 0.0 or _invincible_timer > 0.0:
+	if _dodge_timer > 0.0 or _air_dodge_timer > 0.0 or _invincible_timer > 0.0:
+		if _dodge_timer > 0.0 or _air_dodge_timer > 0.0:
+			_play_dodge_chime()
 		return
 	if _rm == null or not is_instance_valid(_rm):
 		_rm = get_node_or_null("/root/RuleManager")
@@ -541,6 +792,14 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
 	if _rm != null and _rm.has_method("get_damage_taken_multiplier"):
 		multiplier = float(_rm.call("get_damage_taken_multiplier"))
 	var applied: int = int(round(float(amount) * multiplier))
+	# —— v1.13 格挡：正面普通攻击 −70%；背击 / 报应 / DoT / 红光不可格挡 ——
+	var blocked: bool = false
+	if is_blocking and _is_blockable_source(source) and _is_frontal(from_position):
+		applied = int(round(float(applied) * BLOCK_DAMAGE_TAKEN))
+		blocked = true
+		_block_ring_timer = BLOCK_HITSTOP
+		_block_hitstop_timer = BLOCK_HITSTOP
+		_play_block_fx()
 	# 祟醒失控：生命不低于 1，不硬直/击退，不掉到死亡（§3.5.9 行 283 / §8.3.3 行 1002）
 	if GameState.frenzy_protect:
 		hp = maxi(1, hp - applied)
@@ -557,14 +816,15 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO) -> void:
 		if hp <= 0:
 			_die()
 		return
-	_invincible_timer = HIT_INVINCIBLE_TIME
-	_hit_flash = HIT_FLASH_TIME
-	_hit_stun = HIT_STUN_TIME
-	_attack_swing = 0.0
-	self_modulate = Color(1.85, 1.7, 1.6)
-	var push: Vector2 = global_position - from_position
-	if push.length() > 0.01:
-		_knockback_velocity = push.normalized() * KNOCKBACK_SPEED
+	if not blocked:
+		_invincible_timer = HIT_INVINCIBLE_TIME
+		_hit_flash = HIT_FLASH_TIME
+		_hit_stun = HIT_STUN_TIME
+		_attack_swing = 0.0
+		self_modulate = Color(1.85, 1.7, 1.6)
+		var push: Vector2 = global_position - from_position
+		if push.length() > 0.01:
+			_knockback_velocity = push.normalized() * KNOCKBACK_SPEED
 	GameState.hp = hp
 	GameState.hp_changed.emit(GameState.hp, GameState.max_hp)
 	health_changed.emit(hp, max_hp)
@@ -655,6 +915,29 @@ func _on_state_changed(_hp: float = 0.0, _max_hp: float = 0.0) -> void:
 	_load_from_state()
 	health_changed.emit(hp, max_hp)
 	mana_changed.emit(mp, max_mp)
+
+
+# ——————————————————————————————— v1.13 反馈钩子 ———————————————————————————————
+
+## 格挡挡下伤害：墨色盾纹 / 酒气环（绘制读 _block_ring_timer）+ 短促金属声。
+## 音频素材缺失时 play_sfx 静默返回；顿帧 _block_hitstop_timer=0.05s 为钩子，
+## 全局 hitstop 管线尚未接入，后续模块读取此变量接管时间冻结。
+func _play_block_fx() -> void:
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.play_sfx("res://assets/audio/sfx/battle/block.wav", -6.0)
+
+
+## 空中翻滚出手：酒气环反馈（残影由 _trail 携带 0.15s 寿命）。
+func _play_air_dodge_fx() -> void:
+	pass
+
+
+## 无敌帧吃掉伤害时：墨点破碎 + 短促“叮”声钩子（素材缺失静默）。
+func _play_dodge_chime() -> void:
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.play_sfx("res://assets/audio/sfx/battle/dodge_chime.wav", -4.0)
 
 
 # ——————————————————————————————— 粒子 ———————————————————————————————
@@ -803,7 +1086,7 @@ func _draw() -> void:
 		HeroPainter.ellipse(self, Vector2(0.0, 12.0), 26.0, 9.0, Color(0.05, 0.06, 0.07, 0.35), 22)
 
 	# 4) 受击保护 / 翻滚无敌：月白双环微光
-	if (_invincible_timer > 0.0 or _dodge_timer > 0.0) and not _dead:
+	if (_invincible_timer > 0.0 or _dodge_timer > 0.0 or _air_dodge_timer > 0.0) and not _dead:
 		var pulse: float = 0.5 + 0.5 * sin(_anim_time * 16.0)
 		var a: float = 0.16 + 0.10 * pulse
 		HeroPainter.ellipse_line(self, Vector2(0.0, -32.0), 20.0 + pulse * 1.6, 32.0, Color(0.86, 0.92, 0.94, a), 1.6, 26)
@@ -818,6 +1101,23 @@ func _draw() -> void:
 		if glow > 0.01:
 			var gp: Vector2 = _attack_dir * 26.0 + Vector2(0.0, -20.0)
 			HeroPainter.ellipse(self, gp, 10.0 + 10.0 * (1.0 - glow), 8.0, Color(0.72, 0.26, 0.26, 0.16 * glow), 18)
+
+	# 5.5) v1.13 格挡：墨色盾纹（面朝方向半弧）+ 酒气环；挡下瞬间 _block_ring_timer 提亮
+	if is_blocking and not _dead:
+		var block_pulse: float = 0.5 + 0.5 * sin(_anim_time * 10.0)
+		var ring_a: float = 0.22 + 0.10 * block_pulse
+		if _block_ring_timer > 0.0:
+			ring_a = 0.55
+		# 面朝方向盾纹半弧
+		var fwd: Vector2 = _facing
+		var side := Vector2(-fwd.y, fwd.x)
+		var arc_center := Vector2(0.0, -30.0) + fwd * 10.0
+		for i in 5:
+			var ang: float = lerpf(-deg_to_rad(60.0), deg_to_rad(60.0), float(i) / 4.0)
+			var dir_arc: Vector2 = fwd * cos(ang) + side * sin(ang)
+			var p0: Vector2 = arc_center + dir_arc * 20.0
+			draw_line(p0, p0 + dir_arc * 6.0, Color(0.16, 0.18, 0.22, ring_a), 2.0, true)
+		HeroPainter.ellipse_line(self, Vector2(0.0, -30.0), 22.0, 34.0, Color(0.30, 0.34, 0.40, ring_a * 0.7), 1.4, 24)
 
 	# 6) 翻滚时脚下小尘圈 + 速度线
 	if _dodge_timer > 0.0:

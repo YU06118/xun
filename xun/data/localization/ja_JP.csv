@@ -218,3 +218,5 @@ mg.dice.reject_no_bid,まだ宣言なし
 mg.dice.reject_unknown_npc,相手がいない
 mg.dice.reject_bet,賭けが不正
 mg.dice.reject_mode,モードが不正
+action.block,ガード
+action.jump,ジャンプ

@@ -15,6 +15,7 @@ const MINIGAME_PANEL_SCRIPT := preload("res://scripts/ui/minigame_panel.gd")
 const REGION_PANEL_SCRIPT := preload("res://scripts/ui/region_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
 const STORY_OVERLAY_SCRIPT := preload("res://scripts/ui/story_overlay.gd")
+const LOADING_PAGE_SCRIPT := preload("res://scripts/ui/loading_page.gd")
 const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
 const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 
@@ -48,6 +49,11 @@ var _pause: CanvasLayer = null
 var _fx: CanvasLayer = null
 ## M6 剧情回望层（三页签）
 var _story: CanvasLayer = null
+## 新档开场加载页 / 序章播片（FB-009）
+var _loading_page: CanvasLayer = null
+var _intro_active: bool = false
+## 开场流程开关；headless 下自动跳过（测试直调内部方法可置 true）
+var intro_enabled: bool = true
 
 var _battle_config: Dictionary = {}
 var _first_battle_shown: bool = false
@@ -144,6 +150,11 @@ func _build_nodes() -> void:
 	_story.name = "StoryOverlay"
 	add_child(_story)
 
+	# 新档开场加载页（FB-009，层 17）
+	_loading_page = LOADING_PAGE_SCRIPT.new() as CanvasLayer
+	_loading_page.name = "LoadingPage"
+	add_child(_loading_page)
+
 
 func _connect_signals() -> void:
 	# 主菜单
@@ -176,9 +187,11 @@ func _connect_signals() -> void:
 	_pause.connect("quit_game_requested", Callable(self, "_on_quit_game"))
 	_pause.connect("story_requested", Callable(self, "_on_story_requested"))
 	_story.connect("story_closed", Callable(self, "_on_story_closed"))
+	_loading_page.connect("finished", Callable(self, "_on_loading_finished"))
 
 	# 系统事件
 	QuestManager.quest_completed.connect(Callable(self, "_on_quest_completed"))
+	QuestManager.tracker_changed.connect(Callable(self, "_on_tracker_changed"))
 	RuleManager.mark_added.connect(Callable(self, "_on_mark_added"))
 	RuleManager.marks_cleared.connect(Callable(self, "_on_marks_cleared"))
 
@@ -242,6 +255,8 @@ func _resume_world() -> void:
 	_state = State.WORLD
 	_world.call("set_world_active", true)
 	_fx.call("set_mode", "world")
+	# 对话/面板关闭后恢复左下醉意面板（FB-022：读木牌后整套 HUD 消失）
+	_hud.call("set_intox_visible", true)
 	_hud.call("refresh")
 
 
@@ -258,8 +273,83 @@ func _on_start_requested() -> void:
 	_first_panel_shown = false
 	_first_wine_shown = false
 	_enter_world(true)
+	if intro_enabled and not _is_headless():
+		_begin_intro()
+	else:
+		_show_start_hints()
+
+
+## 开场提示（操作键位 + 葫芦开场台词）；序章播片结束后才弹出。
+func _show_start_hints() -> void:
 	_hud.call("show_toast", "WASD 移动 · 左键 普攻 · 空格 翻滚 · F 交互 · Tab 系统面板 · Esc 暂停", 5.0)
 	_hud.call("show_system_line", SYSTEM_LINE_START, 5.0)
+
+
+## —— 新档开场：加载页 → 序章翻页播片（FB-009）——
+
+func _begin_intro() -> void:
+	_intro_active = true
+	_world.call("set_world_active", false)
+	_loading_page.call("open")
+
+
+func _on_loading_finished() -> void:
+	if not _intro_active:
+		return
+	var slides := _build_prologue_slides()
+	if slides.is_empty():
+		_finish_intro()
+		return
+	_story.call("open_prologue", slides)
+
+
+func _finish_intro() -> void:
+	_intro_active = false
+	_story.call("close")
+	_world.call("set_world_active", true)
+	_state = State.WORLD
+	_fx.call("set_mode", "world")
+	_hud.call("refresh")
+	_show_start_hints()
+
+
+func _on_tracker_changed() -> void:
+	if _hud != null:
+		_hud.call("refresh")
+
+
+## 解析序章正文（texts/ch00.md）为翻页卡片：每个 ## 小节一张，标题取小节名。
+func _build_prologue_slides() -> Array:
+	var out: Array = []
+	var ss: Variant = GameState.get("story_system")
+	var text: String = ""
+	if ss != null:
+		text = str(ss.call("chapter_text", "ch00"))
+	if text.strip_edges() == "" or text.strip_edges() == "（正文缺失）":
+		return out
+	var current_title := ""
+	var current_lines: Array[String] = []
+	var fallback_title := "序章·葫芦初醒"
+	for raw in text.split("\n"):
+		var line := raw.strip_edges()
+		if line.begins_with("## "):
+			if current_title != "":
+				out.append({"title": current_title, "text": "\n".join(current_lines).strip_edges()})
+			current_title = line.lstrip("#").strip_edges()
+			current_lines = []
+		elif line.begins_with("# "):
+			fallback_title = line.lstrip("#").strip_edges()
+		elif line != "":
+			current_lines.append(line)
+	if current_title != "":
+		out.append({"title": current_title, "text": "\n".join(current_lines).strip_edges()})
+	if out.is_empty():
+		out.append({"title": fallback_title, "text": text})
+	return out
+
+
+func _is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"
 
 
 func _on_continue_requested() -> void:
@@ -437,6 +527,10 @@ func _process(delta: float) -> void:
 	if _state == State.WORLD:
 		YamiSystem.tick(delta)
 		YamiSystem.update_chase(_current_player(), delta)
+	# 翻滚可打断饮酒（FB-029）：受击打断同口径，白喝不扣量，随后接翻滚
+	if _drink_active and Input.is_action_just_pressed("dodge"):
+		_interrupt_drink_by_dodge()
+		return
 	if not _drink_active:
 		return
 	# 暂停态兜底：进程树暂停时动作计时不走（进入暂停已在 _open_pause 取消动作）
@@ -505,6 +599,14 @@ func _interrupt_drink() -> void:
 	# 白喝：酒不生效、不扣数量，记一次（§8.4）
 	GameState.bump_wasted_drink()
 	_hud.call("show_toast", "酒被打断，白喝了（%s）" % _wine_name(_drink_wine_id), 2.5)
+
+
+## 翻滚打断饮酒（FB-029）：与受击打断同口径——白喝、不扣量、不生效；恢复输入后接翻滚。
+func _interrupt_drink_by_dodge() -> void:
+	var player: Node = _current_player()
+	_interrupt_drink()
+	if player != null and player.has_method("try_dodge"):
+		player.call("try_dodge", Vector2.ZERO)
 
 
 func _cancel_drink() -> void:
@@ -606,6 +708,25 @@ func _settle_slot_drink(wine_id: String, player: Node, slot: int, quality: Strin
 
 # ——————————————————————————————— 战斗 ———————————————————————————————
 
+## 胜利结算提示文案：经验 / 浮生钱 / 掉落逐项列出；为 0 的项不显示（FB-023）。
+func _victory_settlement_text(result: Dictionary) -> String:
+	var parts: Array[String] = []
+	var exp := DataTables.to_int(result.get("exp", 0), 0)
+	var money := DataTables.to_int(result.get("money", 0), 0)
+	if exp > 0:
+		parts.append("经验 +%d" % exp)
+	if money > 0:
+		parts.append("浮生钱 +%d" % money)
+	var drop_id := str(result.get("drop_item", ""))
+	if drop_id != "":
+		var drop_row := DataTables.get_row("loot", drop_id, "id")
+		var drop_name := str(drop_row.get("name", drop_id)) if not drop_row.is_empty() else drop_id
+		parts.append("掉落：%s" % drop_name)
+	if parts.is_empty():
+		return "战斗胜利"
+	return "战斗胜利（%s）" % "、".join(parts)
+
+
 func _on_battle_requested(config: Dictionary) -> void:
 	if _state != State.WORLD:
 		return
@@ -660,10 +781,7 @@ func _on_battle_finished(result: Dictionary) -> void:
 				should_seal = bool(result.get("sealed", false))
 			if should_seal:
 				_world.call("seal_current_boss")
-		_hud.call("show_toast", "战斗胜利：经验 +%d，浮生钱 +%d" % [
-			DataTables.to_int(result.get("exp", 0), 0),
-			DataTables.to_int(result.get("money", 0), 0),
-		], 3.5)
+		_hud.call("show_toast", _victory_settlement_text(result), 3.5)
 	else:
 		# 失败：回世界并把玩家放回出生点（生命剩三成由 BattleManager 写回）
 		var player: Node = _world.call("get_player")
@@ -858,6 +976,10 @@ func _on_story_requested() -> void:
 
 
 func _on_story_closed() -> void:
+	# 序章播片结束：回到可操作世界（FB-009）
+	if bool(_story.call("is_prologue")):
+		_finish_intro()
+		return
 	if _state != State.STORY:
 		return
 	_story.call("close")

@@ -231,7 +231,7 @@ func _test_data_mapping() -> void:
 	_check("b7 属第 7 章", int(b7.get("chapter", 0)) == 7)
 	_check("b7 规则锁 R7-03", str(b7.get("rule_id", "")) == "R7-03")
 	var g7: Dictionary = _dt.find_row("ghosts", "chapter", "7")
-	_check("G7 压祟句禁撕隙效果", str(g7.get("press_effect", "")) == "boss7_no_rift_drag_5s")
+	_check("G7 压祟句含 b7 禁撕隙效果（并挂 b7h 5 秒锁）", str(g7.get("press_effect", "")).contains("boss7_no_rift_drag_5s") and str(g7.get("press_effect", "")).contains("boss7_no_vanish_summon_5s"))
 	_check("b7 主材掉落 id 在 loot 表", _dt.get_row("loot", "mengwai_suanpian", "id").size() > 0)
 	_check("概率法宝天外铁 id 在 loot 表", _dt.get_row("loot", "tianwai_tie", "id").size() > 0)
 	var rows: Array = _dt.get_table("boss_b7_mech")

@@ -14,6 +14,7 @@ const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
 const BATTLE_LABEL_OVERLAY := preload("res://scripts/ui/battle_label_overlay.gd")
 const B8Mechanics = preload("res://scripts/systems/boss_b8_mechanics.gd")
+const B7hMechanics = preload("res://scripts/systems/boss_b7h_mechanics.gd")
 
 signal battle_finished(result: Dictionary)
 
@@ -53,6 +54,8 @@ var _special: BossSpecialMechanics = null
 var _special_blades: Array = []
 ## b8 问天·天门一目专属机制控制器；其余 Boss 保持原战斗流程
 var _b8: BossB8Mechanics = null
+## b7h 第七章章末终章 Boss「淮」专属机制控制器；其余战斗为 null
+var _b7h: BossB7hMechanics = null
 var _battle_time: float = 0.0
 var _burn_tick_timer: float = 0.0   # 灼烧 DoT 结算累计计时（0.5s 一拍）
 var _bg_color: Color = Color("#141414")
@@ -275,6 +278,7 @@ func start_battle(config: Dictionary) -> void:
 	_setup_trial_controller()
 	_setup_special()
 	_setup_b8()
+	_setup_b7h()
 	if _player == null or _enemies.is_empty():
 		push_warning("[BattleManager] 战斗初始化失败：玩家或敌人缺失（boss=%s, enemies=%s）" % [_boss_id, str(enemies_cfg)])
 		_active = false
@@ -620,6 +624,7 @@ func _process(delta: float) -> void:
 	_handle_guest_inputs()
 	_tick_special(delta)
 	_tick_b8(delta)
+	_tick_b7h(delta)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -708,8 +713,8 @@ func _process_burns(tick: float) -> void:
 		var burn_ratio := CombatFormula.rule("burn_dps_per_stack", WineEffects.BURN_DPS_PER_STACK)
 		var dot: int = maxi(1, int(round(float(enemy.burn_stacks) * burn_ratio * tick)))
 		# DoT 不触发受击闪白/击退，出小额灼烧伤害字（普通字号，非暴击大字）
-		_deal_player_damage(enemy, dot, enemy.global_position, false)
-		if not enemy.dead:
+		var applied: bool = _deal_player_damage(enemy, dot, enemy.global_position, false, "dot")
+		if applied and not enemy.dead:
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-8.0, 8.0)), "%d" % dot, Color("#E8834A"), 12, 0.6, false)
 		if not enemy.dead and enemy.burn_time <= 0.0:
 			enemy.burn_stacks = 0
@@ -839,7 +844,11 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		# M4-3：天赋动态攻击加成（t9 醉意≥60 攻击 +15%；t10 对眩晕/倒地敌人 +20%，控制状态接入前占位）
 		var hit_pos: Vector2 = enemy.global_position + Vector2(0.0, -float(_node_get(enemy, "z_height", 0.0)))
 		var was_alive: bool = not enemy.dead
-		_deal_player_damage(enemy, final_damage, origin)
+		var applied: bool = _deal_player_damage(enemy, final_damage, origin, true, "normal")
+		if not applied:
+			# b7h 魂浴 miss：已由结算层出 MISS 飘字，不挂灼烧/背击/命中特效
+			hit_any = true
+			continue
 		# 灼烧 DoT：命中存活敌人挂/刷新层数（层数上限由 WineEffects 常量约束）
 		if burn_stacks > 0 and not enemy.dead:
 			_apply_burn(enemy, burn_stacks)
@@ -1035,23 +1044,53 @@ func _is_b7_grab_ultimate(row: Dictionary, is_ult: bool) -> bool:
 ## 玩家命中敌人的伤害结算统一入口（普攻 / 技能 / 灼烧 DoT）。
 ## b7 三阶段封坛闭环：核心未破前 Boss 血条（封禁条）不归零、不提前胜利；
 ## 眼核暴露后命中转打眼核一层，本体不掉血；核心破碎即封坛收束。
-func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true) -> void:
+func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true, attack_kind: String = "normal") -> bool:
+	if _b7h != null and _is_b7h_boss(enemy):
+		return _deal_b7h_player_damage(enemy, amount, origin, flash, attack_kind)
 	if _special == null or not bool(enemy.is_boss):
 		enemy.take_damage(amount, origin, flash)
-		return
+		return true
 	if int(_special.phase) != 3 or bool(_special.sealed):
 		enemy.take_damage(amount, origin, flash)
-		return
+		return true
 	if bool(_special.core_exposed()):
 		# 眼核已暴露：本次命中打眼核一层，本体不掉血
 		if bool(_special.damage_eye_core()):
 			_finish(true)
-			return
-		return
+		return true
 	# 核心未暴露：本体伤害压到血条 1 点，封禁条不归零
 	var hp: int = int(enemy.hp)
 	if hp > 1:
 		enemy.take_damage(mini(amount, hp - 1), origin, flash)
+	return true
+
+
+## b7h 淮：魂浴 miss → 琉璃盏耐久（仅出招露出）→ 45% 减伤/破灯 +25% → 前两阶段血量停在 33% 门口 / 阶段三封坛。
+## attack_kind: "normal" / "active" / "skill" / "ult" / "ultimate" / "dot"；dot 不扣琉璃盏耐久。
+func _deal_b7h_player_damage(enemy, amount: int, origin: Vector2, flash: bool, attack_kind: String) -> bool:
+	if _b7h.roll_player_miss(_rng.randf()):
+		_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "MISS", Color("#9FB8C8"), 13, 0.7, false)
+		return false
+	var lantern_event: Dictionary = {"hit": false, "broken": false, "hp": _b7h.lantern_hp}
+	if attack_kind in ["normal", "skill", "active", "ult", "ultimate"]:
+		lantern_event = _b7h.player_hit_lantern(attack_kind, _b7h.lantern_exposed)
+	var scaled: int = maxi(1, int(round(float(maxi(1, amount)) * _b7h.boss_damage_taken_mult())))
+	var policy: Dictionary = _b7h.policy_damage(int(enemy.hp), int(enemy.max_hp), scaled)
+	var dmg: int = int(policy.get("damage", 0))
+	if bool(lantern_event.get("broken", false)):
+		_spawn_float_text(_float_spawn_pos(enemy), "琉璃盏破碎", Color("#F2C14E"), 16, 1.1, true)
+	elif bool(lantern_event.get("hit", false)):
+		_spawn_float_text(_float_spawn_pos(enemy), "琉璃盏 %d/%d" % [int(lantern_event.get("hp", 0)), _b7h.lantern_max], Color("#D8C58A"), 12, 0.7, false)
+	if dmg <= 0:
+		return false
+	if bool(policy.get("sealed", false)):
+		# 先置封坛标记再结算击杀，避免 _on_enemy_died → _finish 抢先清掉控制器引用
+		_b7h.sealed = true
+	var sealed_now: bool = bool(policy.get("sealed", false))
+	enemy.take_damage(dmg, origin, flash)
+	if sealed_now:
+		_spawn_float_text(_float_spawn_pos(enemy), "封坛", Color("#F2C14E"), 18, 1.2, true)
+	return true
 
 
 # ————————————————————————————— b7 梦外大将专属机制钩子 —————————————————————————————
@@ -1166,6 +1205,71 @@ func _tick_b8(delta: float) -> void:
 		_b8.answer_wake(false)
 	for sid in _b8.drain_summons():
 		_spawn_b8_summon(str(sid))
+
+
+# ————————————————————————————— b7h 淮专属机制钩子 —————————————————————————————
+
+func _setup_b7h() -> void:
+	_b7h = null
+	if _boss_id != "b7h":
+		return
+	var ctl: BossB7hMechanics = BossB7hMechanics.new()
+	ctl.configure(_boss_id, DataTables)
+	# 压祟句本场已用：进战即施加 5 秒「不能虚化/不能召分身」锁（G7 压祟句对淮）
+	var gm := _ghost_manager()
+	if gm != null and bool(gm.call("is_press_line_used", ctl.chapter)):
+		ctl.apply_press_lock()
+	_b7h = ctl
+
+
+## 测试/外部读取 b7h 控制器状态。
+func b7h_controller() -> RefCounted:
+	return _b7h
+
+
+func _is_b7h_boss(enemy) -> bool:
+	if _b7h == null or enemy == null or not is_instance_valid(enemy) or not bool(enemy.is_boss):
+		return false
+	return _boss_id == "b7h" or str(enemy.enemy_id) == "b7h"
+
+
+func _b7h_boss_enemy():
+	for e in _enemies:
+		if e != null and is_instance_valid(e) and bool(e.is_boss):
+			return e
+	return null
+
+
+## 每帧：阶段（66% / 600 秒先到先算）→ 琉璃盏露出 → 魂火 0.5%/秒独立 DoT → 阶段同步。
+func _tick_b7h(delta: float) -> void:
+	if _b7h == null:
+		return
+	var boss = _b7h_boss_enemy()
+	var hp_pct := 100.0
+	if boss != null and float(boss.max_hp) > 0.0:
+		hp_pct = float(boss.hp) / float(boss.max_hp) * 100.0
+	var pmax: float = 0.0
+	if _player != null and is_instance_valid(_player):
+		pmax = float(_node_get(_player, "max_hp", GameState.max_hp))
+	if pmax <= 0.0:
+		pmax = float(GameState.max_hp)
+	# 琉璃盏平时藏腰间，只在出招（前摇/出手动作）露出时可被命中
+	if boss != null:
+		var windup: float = float(_node_get(boss, "_windup_timer", -1.0))
+		var attack_anim: float = float(_node_get(boss, "_attack_anim", 0.0))
+		_b7h.set_lantern_exposed(windup >= 0.0 or attack_anim > 0.0)
+	var events: Dictionary = _b7h.tick(delta, hp_pct, pmax)
+	if boss != null and int(boss.phase) != int(_b7h.phase):
+		boss.set("phase", _b7h.phase)
+		_on_enemy_phase_changed(boss, _b7h.phase)
+	var dot: int = int(events.get("soul_fire_damage", 0))
+	if dot > 0 and _player != null and is_instance_valid(_player):
+		var dead: bool = bool(_player.call("is_dead")) if _player.has_method("is_dead") else false
+		if not dead:
+			var ppos: Vector2 = (_player as Node2D).global_position if _player is Node2D else Vector2.ZERO
+			# 魂火：独立 DoT，无视无敌帧/格挡/硬直，持续到战斗结束
+			_player.take_damage(dot, ppos, {"kind": "dot", "move_id": "b7h_soul_fire", "bypass_iframe": true, "no_hit_stun": true, "height_ok": true})
+			_spawn_float_text(ppos + Vector2(0.0, -32.0 - _player_height()), "魂火 -%d" % dot, Color("#C86A6A"), 12, 0.6, false)
 
 
 ## 客座职业（第二大招）名单；其余为本派流派大招四。
@@ -1390,7 +1494,9 @@ func _cast_skill(skill_id: String) -> Dictionary:
 				continue
 		var value: int = _skill_damage(enemy, mult)
 		var was_alive: bool = not enemy.dead
-		_deal_player_damage(enemy, value, origin)
+		var applied: bool = _deal_player_damage(enemy, value, origin, true, "ult" if is_ult else "active")
+		if not applied:
+			continue
 		if _b8 != null and bool(enemy.is_boss):
 			var ult_kind := "guest_ult_2" if _B8_GUEST_CLASSES.has(str(row.get("class", ""))) else "sect_ult_4"
 			_b8_on_boss_hit(enemy, "ult" if is_ult else "active", ult_kind)
@@ -1511,8 +1617,25 @@ func apply_enemy_hit_to_player(enemy, move_id: String, source: Dictionary = {}) 
 	src["move_id"] = resolved_move
 	src["height_tag"] = tag
 	src["height_ok"] = true
+	var b7h_context: bool = _is_b7h_boss(enemy)
+	var b7h_iframed: bool = false
+	if b7h_context:
+		# 魂火期间受伤 +25%；被淮命中进入/刷新癫狂 300 秒（阶段二起同时挂魂火）；受击硬直 0.45→0.6 秒
+		b7h_iframed = _player.has_method("is_iframe_active") and bool(_player.call("is_iframe_active"))
+		if not b7h_iframed:
+			_b7h.on_boss_hit_lands()
+			dmg = maxi(1, int(round(float(dmg) * _b7h.player_damage_taken_mult())))
+		src["hit_stun_time"] = _b7h.player_hit_stun_time()
 	if _player.has_method("take_damage"):
 		_player.take_damage(dmg, enemy.global_position, src)
+	if b7h_context:
+		var was_iframed: bool = b7h_iframed or bool(_node_get(_player, "last_hit_iframed", false))
+		if was_iframed:
+			# 防反：无敌帧吃下伤害计 1 次（“躲过”只认无敌帧）
+			_b7h.notify_player_iframe()
+		elif bool(_node_get(_player, "last_hit_blocked", false)):
+			# 防反：成功格挡计 1 次（触发后细节待补，只做计数与触发回执）
+			_b7h.notify_player_block()
 	return {"ok": true, "damage": dmg, "move_id": resolved_move, "height_tag": tag}
 
 
@@ -1586,12 +1709,17 @@ func _finish(victory: bool) -> void:
 	# b7 封坛闭环：核心未破（未封坛）不判胜利，走失败重来路径；血条钳制在结算层已拦截提前归零
 	if victory and _special != null and not bool(_special.sealed):
 		victory = false
+	# b7h 淮：阶段三封禁条归零才封坛成功；未封坛不判胜利
+	if victory and _b7h != null and not bool(_b7h.sealed):
+		victory = false
 	_finishing = true
 	if _special != null:
 		_special.notify_boss_defeated()
 	# 仅胜利才走 Boss 击败回执；失败不挂天门问答钩子、不落 Boss 掉落
 	if _b8 != null and victory:
 		_b8.notify_boss_defeated()
+	if _b7h != null:
+		_b7h.notify_boss_defeated()
 	var result: Dictionary = {
 		"victory": victory,
 		"exp": _total_exp if victory else 0,
@@ -1603,6 +1731,10 @@ func _finish(victory: bool) -> void:
 	}
 	if _special != null and bool(_special.sealed):
 		result["sealed"] = true
+	if _b7h != null and victory and bool(_b7h.sealed):
+		result["sealed"] = true
+		# 第七章双 Boss 顺序：淮封坛后写档标记（战后去向待定，不在此推进剧情）
+		GameState.flags["b7h_sealed"] = true
 	if _b8 != null and victory and bool(_b8.gate_question_pending):
 		result["gate_question_pending"] = true
 	if _b8 != null and victory and not (_b8.pending_drops as Array).is_empty():
@@ -1658,6 +1790,7 @@ func _clear_battle() -> void:
 	_trial = null
 	_special_blades.clear()
 	_special = null
+	_b7h = null
 	_platforms.clear()
 	if _player != null and is_instance_valid(_player):
 		if _player.has_method("set_input_enabled"):

@@ -970,15 +970,29 @@ func get_dodge_combo_window() -> float:
 	return _dodge_combo_window
 
 
+## 无敌帧/翻滚帧是否生效（b7h 淮防反计数用：躲过只认无敌帧）。
+func is_iframe_active() -> bool:
+	return _dodge_timer > 0.0 or _air_dodge_timer > 0.0 or _invincible_timer > 0.0
+
+
+## 最近一次 take_damage 的结果回执（b7h 淮防反计数用：格挡 / 无敌帧吃伤害）。
+var last_hit_blocked: bool = false
+var last_hit_iframed: bool = false
+
+
 ## 受击：翻滚/受击保护中免疫；扣血、写回 GameState.hp、击退、闪白；死亡发 died。
 ## 受伤倍率由 RuleManager 提供；v1.3 基线恒为 1.0（失魂受伤倍率归后续 GhostManager 模块），世界与战斗两条路径都经此结算，只乘一次。
 func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dictionary = {}) -> void:
+	last_hit_blocked = false
+	last_hit_iframed = false
 	if _dead or amount <= 0:
 		return
 	# B 方案：高度带不通过直接放行，不扣血、不触发格挡 / 格挡值 / 受击硬直
 	if not bool(source.get("height_ok", true)):
 		return
-	if _dodge_timer > 0.0 or _air_dodge_timer > 0.0 or _invincible_timer > 0.0:
+	# b7h 魂火独立 DoT 等不可规避伤害可带 bypass_iframe，无视无敌帧照常结算
+	if not bool(source.get("bypass_iframe", false)) and (_dodge_timer > 0.0 or _air_dodge_timer > 0.0 or _invincible_timer > 0.0):
+		last_hit_iframed = true
 		if _dodge_timer > 0.0 or _air_dodge_timer > 0.0:
 			_play_dodge_chime()
 		return
@@ -994,6 +1008,7 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dic
 	if is_blocking and _is_blockable_source(source) and _is_frontal(from_position):
 		applied = int(round(float(applied) * BLOCK_DAMAGE_TAKEN))
 		blocked = true
+		last_hit_blocked = true
 		_register_block_stack(str(source.get("move_id", "")))
 		_block_ring_timer = BLOCK_HITSTOP
 		_block_hitstop_timer = BLOCK_HITSTOP
@@ -1020,12 +1035,12 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dic
 		return
 	# 格挡成功：不触发受击硬直，只扣伤害与顿帧（7.3）
 	# 破防喘气期间受击不刷新硬直（7.6 破防喘气）
-	if not blocked and guard_break_timer <= 0.0:
+	if not blocked and guard_break_timer <= 0.0 and not bool(source.get("no_hit_stun", false)):
 		# 受击保护（受击后无敌帧）只在简单难度出现（7.7）；其他难度不给无敌帧
 		if difficulty == "easy":
 			_invincible_timer = HIT_INVINCIBLE_TIME
 		_hit_flash = HIT_FLASH_TIME
-		_hit_stun = HIT_STUN_TIME
+		_hit_stun = maxf(0.0, float(source.get("hit_stun_time", HIT_STUN_TIME)))
 		_attack_swing = 0.0
 		self_modulate = Color(1.85, 1.7, 1.6)
 		var push: Vector2 = global_position - from_position

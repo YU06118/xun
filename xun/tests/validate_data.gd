@@ -378,8 +378,8 @@ func _init() -> void:
 		idx_fa.close()
 		if idx_parsed is Dictionary:
 			var tabs: Dictionary = (idx_parsed as Dictionary).get("tables", {})
-			idx_ok = tabs.has("platforms") and tabs.has("height_moves")
-	_check(idx_ok, "index.json 注册 platforms / height_moves")
+			idx_ok = tabs.has("platforms") and tabs.has("height_moves") and tabs.has("boss_b7h_mech")
+	_check(idx_ok, "index.json 注册 platforms / height_moves / boss_b7h_mech")
 
 	var plat_header := _read_header(DATA + "world/platforms.csv")
 	_check(plat_header == "area_id,platform_id,scene,x,y,w,h,layer,kind,one_way,visual,note", "platforms 表头 12 列顺序正确")
@@ -430,6 +430,32 @@ func _init() -> void:
 				hm_ok = false
 	_check(hm_ok, "height_moves 7 列且 b7h 占位行不填标签")
 	_check(has_b7h, "height_moves 含 owner_id=b7h 占位行")
+
+	# ---- Boss 淮（b7h）定稿数据 ----
+	var b7h_rows := bosses.filter(func(r): return r.size() >= 2 and String(r[0]).strip_edges() == "b7h")
+	_check(b7h_rows.size() == 1 and String(b7h_rows[0][1]).strip_edges() == "淮", "b7h Boss 名为淮")
+	_check(b7h_rows.size() == 1 and String(b7h_rows[0][2]).strip_edges() == "7" and String(b7h_rows[0][3]).strip_edges() == "7" and String(b7h_rows[0][4]).strip_edges() == "sub", "b7h chapter=7/region=7/seat=sub")
+	_check(b7h_rows.size() == 1 and String(b7h_rows[0][5]).strip_edges() == "100" and String(b7h_rows[0][6]).strip_edges() == "66" and String(b7h_rows[0][7]).strip_edges() == "33", "b7h 三阶段阈值 100/66/33")
+	_check(b7h_rows.size() == 1 and String(b7h_rows[0][12]).strip_edges() == "zuixianniang" and String(b7h_rows[0][13]).strip_edges() == "R7-04", "b7h 酒类特攻醉仙酿/规则锁 R7-04")
+	_check(b7h_rows.size() == 1 and String(b7h_rows[0][11]).strip_edges() == "", "b7h loot_id 按定稿待填留空")
+	var b7h_mech_header := _read_header(DATA + "numbers/boss_b7h_mech.csv")
+	_check(b7h_mech_header == "boss_id,phase,mechanic,value,unit,desc", "boss_b7h_mech 表头 6 列顺序正确")
+	var b7h_mech_rows := _min_count(DATA + "numbers/boss_b7h_mech.csv", 30, "boss_b7h_mech")
+	var b7h_mech_ok := true
+	var b7h_move_rows := 0
+	for r in b7h_mech_rows:
+		if r.size() != 6 or String(r[0]).strip_edges() != "b7h" or String(r[2]).strip_edges() == "":
+			b7h_mech_ok = false
+			break
+		if String(r[2]).strip_edges().begins_with("move."):
+			b7h_move_rows += 1
+			if String(r[4]).strip_edges() != "招式" or not String(r[5]).contains("待补"):
+				b7h_mech_ok = false
+				break
+	_check(b7h_mech_ok, "boss_b7h_mech 6 列/boss_id=b7h/招式行数值待补占位")
+	_check(b7h_move_rows == 12, "boss_b7h_mech 招式行 12 条（阶段一 6 + 阶段二三/封坛 6）")
+	var g7_rows := ghosts.filter(func(r): return r.size() >= 12 and String(r[0]).strip_edges() == "G7")
+	_check(g7_rows.size() == 1 and String(g7_rows[0][12]).contains("boss7_no_vanish_summon_5s"), "G7 压祟句效果含 b7h 5 秒锁定")
 
 	var sk_header := _read_header(DATA + "numbers/skills.csv")
 	_check(sk_header.ends_with(",height_tag,air_cast"), "skills.csv 末尾追加 height_tag, air_cast")

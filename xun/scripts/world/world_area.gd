@@ -367,6 +367,8 @@ func seal_current_boss() -> void:
 	var gid := str(row.get("ghost_id", ""))
 	if gid != "":
 		GameState.set_sealed(gid)
+		# 第七章双 Boss 顺序：主祟封坛后重建交互点，望月台裂隙才出现淮的入口
+		_rebuild_interactables()
 
 
 ## 当前区域章节（读 areas.csv，缺行回落 1）。
@@ -1606,6 +1608,20 @@ func _build_boss_seal() -> void:
 	else:
 		_interactables.append({"kind": "boss_seal", "pos": pos, "boss_id": boss_id,
 			"boss_name": boss_name, "ghost_id": ghost_id, "key": "boss_seal:" + boss_id})
+	# 第七章双 Boss 顺序：梦外大将封坛后，望月台裂隙才出现终章 Boss 淮的入口；战后去向待定。
+	if boss_id == "b7" and sealed:
+		var b7h_sealed: bool = bool(GameState.flags.get("b7h_sealed", false))
+		var b7h_row: Dictionary = {}
+		if DataTables.has_table("bosses"):
+			b7h_row = DataTables.get_row("bosses", "b7h", "id")
+		var b7h_name: String = str(b7h_row.get("name", "淮"))
+		var b7h_pos := Vector2(world_width - 320.0, 560.0)
+		if b7h_sealed:
+			_interactables.append({"kind": "boss_seal_sealed", "pos": b7h_pos, "boss_id": "b7h",
+				"ghost_id": ghost_id, "key": "boss_seal_sealed:b7h"})
+		else:
+			_interactables.append({"kind": "boss_seal", "pos": b7h_pos, "boss_id": "b7h",
+				"boss_name": b7h_name, "ghost_id": ghost_id, "key": "boss_seal:b7h"})
 
 
 ## F 触发本区主祟 Boss 战（普通遭遇点之外的封印入口）。

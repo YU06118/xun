@@ -889,9 +889,9 @@ def make_tree_huai():
     cx, foot = 176, 304
     import random
     rng = random.Random(3030)
-    # 树下投影
-    p.ell(cx + 8, foot + 6, 120, 30, (0, 0, 0), 130)
-    p.ell(cx + 4, foot + 4, 96, 22, (0, 0, 0), 90)
+    # 树下接触影（只压树根附近，不再铺到路面的大投影椭圆）
+    p.ell(cx, foot + 5, 54, 12, (0, 0, 0), 90)
+    p.ell(cx, foot + 4, 38, 9, (0, 0, 0), 60)
     # 树根（虬结外扩）
     for s, ln in ((-1, 86), (1, 90)):
         for k in range(3):

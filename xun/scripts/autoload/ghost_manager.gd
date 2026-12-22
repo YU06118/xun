@@ -374,11 +374,13 @@ func _say_retort() -> void:
 		hud.call("show_system_line", DataTables.t("ghost.retort_l1", "瞧你这样，稳得很，什么事都不会出。"), 3.0)
 
 
-## 祟醒触发台词（文案走 zh_CN.csv）
+## 祟醒触发台词（文案走 zh_CN.csv）；失控提示另走 toast，避免与菸劇台词挤在同一行
 func _say_frenzy_line() -> void:
 	var hud := _hud()
-	if hud != null:
-		hud.call("show_system_line", DataTables.t("ghost.frenzy_line", "灯灭了，可别顺着声回头。"), 3.0)
+	if hud == null:
+		return
+	hud.call("show_system_line", DataTables.t("ghost.frenzy_line", "灯灭了，可别顺着声回头。"), 3.0)
+	hud.call("show_toast", DataTables.t("ghost.frenzy_warning", "祟醒失控：意识被牵着手往忌讳处去，撑住。"), 3.0)
 
 
 ## 供酒消耗库存第一瓶；无库存不扣（白盒占位口径）

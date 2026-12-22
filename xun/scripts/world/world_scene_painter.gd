@@ -438,6 +438,8 @@ static func _well_static(ci: CanvasItem, w) -> void:
 
 static func _tree_static(ci: CanvasItem, w) -> void:
 	var foot: Vector2 = w._tree_pos
+	# 贴地柔接触影（只压树根附近，不再是铺到路上的大投影椭圆；FB-006）
+	U.shadow_ellipse(ci, foot + Vector2(6.0, 6.0), 56.0, 15.0, 0.30)
 	if not _draw_sprite(ci, w, "tree_huai", foot, ANCH_TREE):
 		P.tree_huai(ci, foot)
 
@@ -771,21 +773,14 @@ static func _fence(ci: CanvasItem, pos: Vector2, s: float) -> void:
 static func _static_border(ci: CanvasItem, w) -> void:
 	var W: float = w.world_width
 	var H: float = w.world_height
-	# 地图边墙：暗色石带 + 一条压边细线
-	ci.draw_rect(Rect2(0.0, 0.0, W, 26.0), Color(0.035, 0.045, 0.05, 1.0))
-	ci.draw_rect(Rect2(0.0, H - 26.0, W, 26.0), Color(0.035, 0.045, 0.05, 1.0))
-	ci.draw_rect(Rect2(0.0, 0.0, 26.0, H), Color(0.035, 0.045, 0.05, 1.0))
-	ci.draw_rect(Rect2(W - 26.0, 0.0, 26.0, H), Color(0.035, 0.045, 0.05, 1.0))
-	ci.draw_rect(Rect2(26.0, 26.0, W - 52.0, H - 52.0), Color(0.25, 0.3, 0.3, 0.32), false, 1.6)
-	# 边墙上的砖缝与苔
-	for i in range(60):
-		var t: float = U.h01(i, 901)
-		var p: Vector2
-		if i % 2 == 0:
-			p = Vector2(8.0 + t * (W - 16.0), 8.0 if i % 4 == 0 else H - 8.0)
-		else:
-			p = Vector2(8.0 if i % 4 == 1 else W - 8.0, 8.0 + t * (H - 16.0))
-		ci.draw_line(p + Vector2(-5.0, 0.0) if i % 2 == 0 else p + Vector2(0.0, -5.0), p + Vector2(5.0, 0.0) if i % 2 == 0 else p + Vector2(0.0, 5.0), Color(0.14, 0.18, 0.18, 0.9), 1.4, true)
+	# 地图边界：向内渐变的柔边暗带，去掉纯色硬边、亮压边线与砖缝线条（FB-005）
+	var band: float = 70.0
+	var edge := Color(0.035, 0.045, 0.05, 0.62)
+	var clear := Color(0.035, 0.045, 0.05, 0.0)
+	U.vgrad_rect4(ci, Rect2(0.0, 0.0, W, band), edge, clear)
+	U.vgrad_rect4(ci, Rect2(0.0, H - band, W, band), clear, edge)
+	U.hgrad_rect(ci, Rect2(0.0, 0.0, band, H), edge, clear)
+	U.hgrad_rect(ci, Rect2(W - band, 0.0, band, H), clear, edge)
 
 
 # ——————————————————————————————— 动态层（环境）———————————————————————————————
@@ -822,6 +817,15 @@ static func _pool_dynamic(ci: CanvasItem, w, t: float) -> void:
 		ci.draw_polyline(U.arc_pts(rp + Vector2(0.0, 2.0), rr * 0.72, rr * 0.33, 0.3, 2.4, 10), Color(1.0, 0.9, 0.68, alpha * 0.75), 1.4, true)
 		if phase < 0.35:
 			ci.draw_circle(rp + Vector2(rr * 0.5, 2.0 - rr * 0.16), 1.6, Color(1.0, 0.92, 0.7, (0.35 - phase) * 1.6))
+	# 踩踏涟漪（玩家在池内走动时由 world_area 生成，FB-015）
+	for i in range(w._foot_ripples.size()):
+		var rip: Dictionary = w._foot_ripples[i]
+		var rip_phase: float = clampf(float(rip["age"]) / float(rip["life"]), 0.0, 1.0)
+		var rip_rr: float = 8.0 + rip_phase * 40.0
+		var rip_alpha: float = (1.0 - rip_phase) * 0.45
+		var rip_pos: Vector2 = rip["pos"]
+		ci.draw_polyline(U.arc_pts(rip_pos + Vector2(0.0, 2.0), rip_rr, rip_rr * 0.46, 0.0, TAU, 22), Color(0.82, 0.66, 0.36, rip_alpha), 2.0, true)
+		ci.draw_polyline(U.arc_pts(rip_pos + Vector2(0.0, 2.0), rip_rr * 0.72, rip_rr * 0.33, 0.3, 2.4, 10), Color(1.0, 0.9, 0.68, rip_alpha * 0.75), 1.4, true)
 	# 气泡（酒气咕嘟）
 	for i in range(w._bubbles.size()):
 		var bub: Dictionary = w._bubbles[i]
@@ -1145,14 +1149,14 @@ static func _draw_key_badge(ci: CanvasItem, w, c: Vector2, text: String, accent:
 
 
 static func _world_ambient(ci: CanvasItem, w, t: float) -> void:
-	var pp: Vector2 = w._player.global_position if w._player != null else w._spawn_point
-	# 相机附近浮尘（视口世界尺寸约 640×360）
-	for i in range(16):
+	var W: float = w.world_width
+	var H: float = w.world_height
+	# 世界范围内固定锚点的浮尘：只做局部小幅摆动，不随玩家平移（FB-012）
+	for i in range(24):
 		var ph: float = U.h01(i, 501) * TAU
-		var sp: float = 4.0 + 9.0 * U.h01(i, 502)
-		var bx: float = fposmod(U.h01(i, 503) * 700.0 + t * sp + sin(t * 0.4 + ph) * 14.0 + pp.x - 350.0, 700.0) - 350.0
-		var by: float = fposmod(U.h01(i, 504) * 380.0 - t * sp * 0.45 + cos(t * 0.3 + ph) * 8.0 + pp.y - 170.0, 380.0) - 170.0
-		var p: Vector2 = pp + Vector2(bx, by)
+		var bx: float = U.h01(i, 503) * W
+		var by: float = U.h01(i, 504) * H
+		var p: Vector2 = Vector2(bx, by) + Vector2(sin(t * 0.4 + ph) * 14.0, cos(t * 0.3 + ph) * 8.0)
 		var tw: float = 0.35 + 0.65 * (0.5 + 0.5 * sin(t * (0.8 + 1.2 * U.h01(i, 505)) + ph))
 		var col: Color = Color(0.95, 0.88, 0.68, 0.22 * tw) if i % 3 != 0 else Color(0.82, 0.9, 0.88, 0.18 * tw)
 		U.fill_ellipse(ci, p, 1.6 + 1.4 * U.h01(i, 506), 1.6 + 1.4 * U.h01(i, 507), col, 6)
@@ -1177,7 +1181,6 @@ static func _world_ambient(ci: CanvasItem, w, t: float) -> void:
 
 static func paint_front(ci: CanvasItem, w) -> void:
 	var t: float = w._anim_time
-	var pp: Vector2 = w._player.global_position if w._player != null else w._spawn_point
 	_world_ambient(ci, w, t)
 	# 1) 斜射光柱（世界固定位置，沿左上→右下斜落；径向柔边贴图，无硬边）
 	var beam_dir := Vector2(0.55, 0.83).normalized()
@@ -1187,13 +1190,14 @@ static func paint_front(ci: CanvasItem, w) -> void:
 		var w0: float = float(sh["w"])
 		var a: float = float(sh["alpha"]) * (0.7 + 0.3 * sin(t * 0.22 + float(sh["phase"])))
 		U.draw_beam(ci, base, beam_dir, length, w0 * 4.2, Color(1.0, 0.93, 0.74, a * 1.5))
-	# 2) 飘动的薄雾带（跟随玩家视口：三条横向淡雾，径向柔边椭圆）
-	for i in range(3):
-		var fy: float = pp.y - 150.0 + float(i) * 118.0 + sin(t * 0.18 + float(i) * 1.4) * 16.0
-		var fx: float = pp.x + sin(t * 0.11 + float(i) * 2.1) * 34.0
-		var mist_a: float = 0.05 + 0.02 * sin(t * 0.27 + float(i) * 1.9)
-		U.soft_ellipse(ci, Vector2(fx, fy), 420.0, 40.0 + float(i % 2) * 14.0, Color(0.7, 0.79, 0.78, mist_a * 1.8), 1)
-		U.soft_ellipse(ci, Vector2(fx - 130.0, fy + 14.0), 240.0, 26.0, Color(0.66, 0.76, 0.76, mist_a * 1.2), 1)
+	# 2) 薄雾带（世界固定锚点，只缓慢漂移，不跟随玩家；FB-003）
+	for mb in w._mist_bands:
+		var phase: float = float(mb["phase"])
+		var drift: float = float(mb["drift"])
+		var center: Vector2 = mb["pos"] + Vector2(sin(t * 0.11 + phase) * drift, cos(t * 0.09 + phase) * drift * 0.5)
+		var mist_a: float = float(mb["alpha"]) * (0.75 + 0.25 * sin(t * 0.27 + phase))
+		U.soft_ellipse(ci, center, float(mb["rx"]), float(mb["ry"]), Color(0.7, 0.79, 0.78, mist_a * 1.8), 1)
+		U.soft_ellipse(ci, center - Vector2(130.0, -14.0), float(mb["rx"]) * 0.58, float(mb["ry"]) * 0.66, Color(0.66, 0.76, 0.76, mist_a * 1.2), 1)
 	# 3) 前景树影（老槐树下缘的深色叶簇，玩家走到树后会部分被遮）
 	_foreground_tree(ci, w, t)
 	# 4) 世界边缘暗角
@@ -1216,33 +1220,50 @@ static func paint_front(ci: CanvasItem, w) -> void:
 	ci.draw_polygon(PackedVector2Array([Vector2(W, H), Vector2(W - cb, H), Vector2(W, H - cb)]), PackedColorArray([c_edge, c_clear, c_clear]))
 
 
+## 树冠遮挡系数：玩家落在树根附近的纵向带内才被树冠遮挡，带外为 0（FB-007）。
+static func _tree_canopy_occlusion(foot: Vector2, p: Vector2) -> float:
+	var band_top: float = foot.y - 150.0
+	var band_bot: float = foot.y + 16.0
+	if p.y < band_top or p.y > band_bot:
+		return 0.0
+	var dx: float = absf(p.x - foot.x) / 150.0
+	var vert: float = 1.0 - absf(p.y - foot.y) / 166.0
+	return clampf((1.0 - dx) * vert, 0.0, 1.0)
+
+
 static func _foreground_tree(ci: CanvasItem, w, t: float) -> void:
 	var foot: Vector2 = w._tree_pos
+	var pp: Vector2 = w._player.global_position if w._player != null else w._spawn_point
+	var occ: float = _tree_canopy_occlusion(foot, pp)
+	var alpha_k: float = 0.30 + 0.70 * occ
 	var sway: float = sin(t * 0.6) * 4.0
-	# 树冠下层前景叶簇（深色剪影 + 少量受光叶缘），覆盖在玩家之上形成"树后"遮挡
+	# 树冠下层前景叶簇（深色剪影 + 少量受光叶缘）；靠近树根的低位叶簇遮挡站在树下的玩家
 	var clusters: Array = [
 		[-112.0, -92.0, 46.0, 24.0], [-58.0, -74.0, 40.0, 20.0], [4.0, -70.0, 34.0, 18.0],
 		[62.0, -80.0, 42.0, 20.0], [114.0, -100.0, 40.0, 22.0], [150.0, -128.0, 30.0, 18.0],
 		[-148.0, -124.0, 32.0, 18.0],
+		# 低位近根叶簇：贴在树干根部，玩家站到树下时压住上半身
+		[-34.0, -16.0, 30.0, 14.0], [26.0, -12.0, 26.0, 13.0], [0.0, -8.0, 24.0, 12.0],
 	]
 	for i in range(clusters.size()):
 		var cl: Array = clusters[i]
 		var c: Vector2 = foot + Vector2(float(cl[0]) + sway * (0.3 + 0.06 * float(i)), float(cl[1]))
 		var rx: float = float(cl[2])
 		var ry: float = float(cl[3])
-		var dark := Color(0.055, 0.095, 0.09, 0.93)
-		U.fill_ellipse(ci, c + Vector2(0.0, 2.0), rx + 4.0, ry + 3.0, Color(0.02, 0.035, 0.035, 0.55), 18)
+		var dark := Color(0.055, 0.095, 0.09, 0.93 * alpha_k)
+		U.fill_ellipse(ci, c + Vector2(0.0, 2.0), rx + 4.0, ry + 3.0, Color(0.02, 0.035, 0.035, 0.55 * alpha_k), 18)
 		U.fill_ellipse(ci, c, rx, ry, dark, 18)
 		# 叶簇边缘的锯齿叶
 		for k in range(9):
 			var a: float = TAU * float(k) / 9.0 + float(i) * 0.7
 			var lp: Vector2 = c + Vector2(cos(a) * rx * 0.86, sin(a) * ry * 0.82)
-			U.draw_leaf(ci, lp, 8.0 + 3.0 * U.h01(i * 9 + k, 1), a + 0.5, Color(0.065, 0.115, 0.105, 0.94))
+			U.draw_leaf(ci, lp, 8.0 + 3.0 * U.h01(i * 9 + k, 1), a + 0.5, Color(0.065, 0.115, 0.105, 0.94 * alpha_k))
 		# 上缘受光叶（青绿/受月光）
 		for k in range(6):
 			var lx: float = -rx * 0.7 + rx * 1.4 * U.h01(i * 7 + k, 2)
 			var ly: float = -ry * 0.72 + 3.0 * U.h01(i * 7 + k, 3)
-			var lcol: Color = Color(0.2, 0.31, 0.26, 0.85) if k % 2 == 0 else Color(0.3, 0.43, 0.34, 0.8)
+			var lit: float = 0.85 if k % 2 == 0 else 0.8
+			var lcol: Color = Color(0.2, 0.31, 0.26, lit * alpha_k) if k % 2 == 0 else Color(0.3, 0.43, 0.34, lit * alpha_k)
 			U.draw_leaf(ci, c + Vector2(lx, ly), 6.0 + 3.0 * U.h01(i * 11 + k, 4), -0.5 + 1.0 * U.h01(i * 11 + k, 5), lcol)
 	# 垂下的两缕细枝（带红布条）
 	for k in range(2):
@@ -1251,6 +1272,6 @@ static func _foreground_tree(ci: CanvasItem, w, t: float) -> void:
 		for j in range(1, 6):
 			var u: float = float(j) / 5.0
 			pts.append(top + Vector2(sin(t * 1.1 + float(k) * 1.9 + u * 2.6) * (3.0 + 4.0 * u), 30.0 * u))
-		ci.draw_polyline(pts, Color(0.035, 0.05, 0.045, 0.95), 3.0, true)
-		ci.draw_polyline(pts, Color(0.2, 0.28, 0.22, 0.8), 1.4, true)
-		ci.draw_line(pts[5], pts[5] + Vector2(1.5, 8.0), Color(0.6, 0.18, 0.16, 0.9), 2.4, true)
+		ci.draw_polyline(pts, Color(0.035, 0.05, 0.045, 0.95 * alpha_k), 3.0, true)
+		ci.draw_polyline(pts, Color(0.2, 0.28, 0.22, 0.8 * alpha_k), 1.4, true)
+		ci.draw_line(pts[5], pts[5] + Vector2(1.5, 8.0), Color(0.6, 0.18, 0.16, 0.9 * alpha_k), 2.4, true)

@@ -590,8 +590,6 @@ static func well(ci: CanvasItem, pos: Vector2) -> void:
 static func tree_huai(ci: CanvasItem, foot: Vector2) -> void:
 	# foot 为脚点；对齐贴图 352×352（脚点 (176,304)）
 	var seed_id: int = 97
-	# 地面大投影
-	U.shadow_ellipse(ci, foot + Vector2(10.0, 6.0), 150.0, 46.0, 0.46)
 	# 树根与土台
 	U.fill_ellipse(ci, foot + Vector2(0.0, 4.0), 86.0, 22.0, Color(0.15, 0.15, 0.12, 0.85), 20)
 	for i in range(7):

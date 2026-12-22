@@ -28,7 +28,14 @@ func _run() -> void:
 	await create_timer(0.6).timeout
 	_main.call("_on_start_requested")
 	await create_timer(0.6).timeout
+	# 开局后再收雅咪猫并恢复 world_active，避免新档必遇猫追人弹层造成偶发干扰
+	if root.has_node("YamiSystem"):
+		var ys: Node = root.get_node("YamiSystem")
+		ys.set("forced_roll", 0.99)
+		ys.call("_despawn_cat")
 	_world = _main.get_node_or_null("World")
+	if _world != null:
+		_world.call("set_world_active", true)
 	_check("World 节点已构建", _world != null)
 	if _world == null:
 		_finish()

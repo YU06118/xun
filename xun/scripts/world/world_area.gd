@@ -31,6 +31,7 @@ signal minigame_requested(kind: String)
 const U := preload("res://scripts/world/world_paint_util.gd")
 const HdPixel := preload("res://scripts/systems/hd_pixel.gd")
 const S := preload("res://scripts/world/world_scene_painter.gd")
+const HDW := preload("res://scripts/world/hd_pixel_world.gd")
 const WORLD_LABEL_OVERLAY := preload("res://scripts/ui/world_label_overlay.gd")
 const POOL_WATER_SHADER := preload("res://assets/shaders/pool_water.gdshader")
 const PLATFORM_CANVAS := preload("res://scripts/world/platform_canvas.gd")
@@ -1564,7 +1565,11 @@ func _update_foot_ripples(delta: float) -> void:
 func _paint_static_layer(ci: CanvasItem) -> void:
 	if _font == null:
 		_font = _load_font()
-	S.paint_static(ci, self)
+	# HD 像素开启且第一章：静态层走像素图集；其余区域 / 开关关闭回退旧绘制。
+	if HDW.handles(area_id):
+		HDW.paint_static(ci, self)
+	else:
+		S.paint_static(ci, self)
 
 
 func _paint_dynamic_layer(ci: CanvasItem) -> void:

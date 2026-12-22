@@ -215,7 +215,7 @@ func _init() -> void:
 
 	# ---- v1.11 雅咪彩蛋：成就 / 道具 / 三语 / 配置 ----
 	var achievements := _read_csv(DATA + "legacy/achievements.csv")
-	_check(achievements.size() == 45, "achievements 行数=%d（期望 45）" % achievements.size())
+	_check(achievements.size() == 46, "achievements 行数=%d（期望 46）" % achievements.size())
 	var ach_ids: Array = []
 	for r in achievements:
 		if r.size() >= 1:

@@ -51,7 +51,7 @@
 - **SBnewdream-03**（ending_newdream · 第3格）：CP 告别格：忘了自己的名字。标记：CP 告别格。素材：assets/art/storyboards/SBnewdream-03.png（待补）。
 - **SBtrue-01**（ending_true · 第1格）：穿过天门到更高维现实。标记：—。素材：assets/art/storyboards/SBtrue-01.png（待补）。
 - **SBtrue-02**（ending_true · 第2格）：系统与主角分开。标记：—。素材：assets/art/storyboards/SBtrue-02.png（待补）。
-- **SBtrue-03**（ending_true · 第3格）：CP 告别格：道侣第一次说出真名。标记：CP 告别格。素材：assets/art/storyboards/SBtrue-03.png（待补）。
+- **SBtrue-03**（ending_true · 第3格）：CP 告别格：道侣亲自现身。标记：CP 告别格。素材：assets/art/storyboards/SBtrue-03.png（待补）。
 
 ## 三、分布核对
 

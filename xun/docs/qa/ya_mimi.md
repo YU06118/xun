@@ -88,7 +88,7 @@
 | 文件 | 内容 | 核对结论 |
 | --- | --- | --- |
 | `01_menu_version_credit.png` | 主菜单：版本标签 v1.11 雅咪彩蛋版、署名「彩蛋 NPC 原案：雅」 | 两项标签可见 |
-| `02_world_cat_idle.png` | 开场大世界（出生点） | 猫实体由 headless 断言确认存在；本帧猫在区域另一安全点，未入镜 |
+| `02_world_cat_chase.png` | v1.15 追拍：雅咪在主角斜后方约 200 px 主动跑近（24 px 四足宠，2 帧跑动） | 实机渲染主体高 71.8–73.8 px（66–78 内）；猫与主角比例正常 |
 | `03_dialogue_open.png` | 靠近触发对话：黑金底部面板、猫头像、显示名、两项按钮 | 「哈喽」「无视它」两项，不可关闭 |
 | `04_after_hello_happy.png` | 选哈喽后：猫开心表情、成就解锁提示 | 表情与 toast 正常 |
 | `05_hud_shield.png` | HUD 护盾指示「雅咪的护盾 1」 | 护盾 0–2 指示正常 |
@@ -114,3 +114,44 @@
    - 现有 107 条中文键本轮未翻译，运行时 `t()` 回落 zh_CN。
    - 主线 `tools/check_localization.py` 与 `docs/localization/*` 属 EXT-02，本 worktree 未复制；其期望三语全量键对齐与本 worktree 实际表不符。本 worktree 校验口径：只校验 10 个雅咪键在简中/繁中/英文三表齐全，不要求全量键对齐。
 7. **探针存档清理**：跑完已清 `auto` 与槽 3；未写其他槽位、未动全局旧存档。
+
+## 7. v1.15 雅咪彩蛋猫体型与主动跟随调整（方案 A）
+
+- 分支 / 基线：`feat/ya-mimi-pet` @ `34bd0b3`（`feat/v115-integration`）
+- 依据：`《醺·雅咪彩蛋猫体型与主动跟随调整方案》`（v0.1，采用推荐方案 A）
+
+### 7.1 改动
+
+| 文件 | 改动 |
+| --- | --- |
+| `scripts/systems/ya_mimi_cat.gd` | 新增 `portrait_mode`；世界模式重画约 24 px 高四足宠（含尾 32 px 宽、14×4 贴地阴影、2 帧 9 fps 跑动、按 `velocity.x` 翻转 `scale.x`、顶撞 1.08→0.94→1.0、瞬移墨雾）；`portrait_mode=true` 保留原坐姿大头三表情 |
+| `scripts/systems/ya_mimi_system.gd` | 撤掉 `TRIGGER_RADIUS=110` / `update_proximity()`，改 `update_chase(player, delta)` 状态机 SPAWN(0.35s)→CHASE→BUMP(0.15s)→DIALOGUE→LINGER/DESPAWN；`CONTACT_RADIUS=24`、远/中/近 260/180/90 px/s、超 420 px 或卡住 1.2s（位移 <8 px）瞬移主角身后 36 px、冷却 3s；`_spawn_cat` 重置朝向与计时；对话/世界非激活/无视流程停止移动 |
+| `scripts/main.gd` | 只把 `YamiSystem.update_proximity(_current_player())` 改为 `YamiSystem.update_chase(_current_player(), delta)` |
+| `scripts/systems/ya_mimi_dialogue.gd` | 创建 `_portrait` 时设 `portrait_mode=true`，`scale` 保持 1.5，120×120 头像区不变 |
+| `tests/test_ya_mimi.gd` | 原 56 条全部保留；新增追逐/体型/头像/100 px 不触发/24 px 顶撞 0.15s 开对话/停步/三段速度/瞬移/冷却/卡住/非激活停止/切区收起/无碰撞层断言，共 84 条 |
+| `tests/capture_ya_mimi.gd` | 版本号核对接 v1.14；探针改为 100 px 不触发 → 200 px 放猫等其跑来拍 `02_world_cat_chase` → 60 px 等猫撞上开对话拍 `03_dialogue_open`；新增双帧差异像素主体高度实测；沿用 `docs/qa/screenshots_ya_mimi/` |
+| `docs/qa/screenshots_ya_mimi/` | 删除旧 `02_world_cat_idle.png`；新增 `02_world_cat_chase.png`；其余 9 张按 1920×1080 重拍 |
+| `tools/validate_data.py` | 同步集成基线：`monsters.csv` 末尾 `height_mode/body_height`、`skills.csv` 末尾 `height_tag/air_cast`、`boss_b7h_mech.csv` 契约、b7h 定稿口径（淮/第 7 章 sub/100-66-33/zuixianniang/R7-04/loot 与三围待填） |
+
+未改：`data/events/ya_mimi_config.json`、刷新概率 3% / 90s 检查 / 60s 冷却 / 无保底、护盾 26/51、无视奖励与黑屏演出、记仇一击、成就、对话两项及头像美术与 1.5 倍缩放。
+
+### 7.2 验证结果
+
+| 项目 | 结果 |
+| --- | --- |
+| `tests/test_ya_mimi.gd`（headless） | `RESULT pass=84 fail=0` |
+| `tests/capture_ya_mimi.gd`（opengl3，1920×1080 实机） | `PROBE RESULT pass=16 fail=0`；10 张截图；空闲 1.5s 采样 92 帧，平均 61.3 FPS |
+| 实机体型实测 | 双帧差异像素法：脚底基线到耳尖 **71.8–73.8 px**（相机 zoom=3.00；含跑动 1 px 起伏相位），在 66–78 px 验收范围内；截图核对猫明显低于主角（约主角高度 38%） |
+| 100 px 不触发 | 探针与 headless 均断言：相距 100 px 调用 `update_chase` 保持 CHASE、不开对话 |
+| 24 px 顶撞开对话 | 探针：猫从 60 px 外追近至 24 px 接触圈，0.15 秒 BUMP 后自动 `open_dialogue()`；headless 断言 BUMP 期间停步且对话未开，前摇跑完才打开 |
+| 全量回归 | `pwsh -File tests/run_regression.ps1`：`RESULT pass=3362 fail=0 script_error=0`（40 个脚本全绿，含 `test_b7/test_b8` 连续 4 次复跑稳定） |
+| Python 数据校验 | `python tools/validate_data.py`：`RESULT pass=177 fail=0` |
+
+### 7.3 说明与待确认
+
+- 方案 A 按「远 >160 / 中 48–160 / 近 <48」分段速度；边界处 48 归中速、160 归中速。
+- 猫不加入物理碰撞层、无子碰撞节点，不推人/不挡路/不造成伤害；卡住判定保留 1.2s 兜底（当前无物理阻挡，正常追逐不会触发，靠超 420 px 瞬移兜底）。
+- 切区兜底：`main.gd` 按方案只改 `update_chase` 调用点，未新增其他 YamiSystem 钩子；`update_chase` 内部对比刷新区域 `_spawn_area_id` 与当前 `world.get_area_id()`，切区后按原口径自动收起猫并关闭对话，避免在 `switch_area` 后跨区追逐/误弹对话（修复了测试里 `test_b7`/`test_b8` 偶发被猫抢打断的问题）。
+- `tools/validate_data.py` 原基线未同步高度分层列与 b7h 定稿口径（3 条失败），本次一并同步；`boss_b7h_mech.csv` 加入契约与重复首列豁免。
+- 刷新点逻辑完全沿用 `get_ya_mimi_safe_points()` 与原 3% 抽点，未改配置与概率；如果安全点恰好抽到玩家出生点，猫会经过 0.35s 显形缓冲后走近顶撞开对话（属主动跟随预期）。
+- 战后/对话后流程保持原口径：哈喽后开心停留 2 秒再消失；无视后翻脸并交回原黑屏流程；头像仍为原大头坐姿三表情。

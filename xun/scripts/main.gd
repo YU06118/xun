@@ -436,7 +436,7 @@ func try_drink_slot(slot: int) -> void:
 func _process(delta: float) -> void:
 	if _state == State.WORLD:
 		YamiSystem.tick(delta)
-		YamiSystem.update_proximity(_current_player())
+		YamiSystem.update_chase(_current_player(), delta)
 	if not _drink_active:
 		return
 	# 暂停态兜底：进程树暂停时动作计时不走（进入暂停已在 _open_pause 取消动作）

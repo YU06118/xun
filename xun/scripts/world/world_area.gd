@@ -265,6 +265,18 @@ var _night: bool = false
 var _moon_at: float = -1.0
 var _moon_announced: bool = false
 
+# CH1-07/11：阿寿捉迷藏支线（q2_side）躲藏点；第三点「枯井边」复用老井交互点。
+const ASHOU_QUEST_ID := "q2_side"
+const ASHOU_HIDE_SPOTS: Array = [
+	{"key": "ashou_hide_1", "label": "晒谷场", "pos": Vector2(2140.0, 1400.0), "event": "ashou_hide_1"},
+	{"key": "ashou_hide_2", "label": "祠堂后", "pos": Vector2(1350.0, 250.0), "event": "ashou_hide_2"},
+]
+## 两次找到阿寿时的台词（下标与 ASHOU_HIDE_SPOTS 对齐）
+const ASHOU_FOUND_LINES: Array = [
+	["（阿寿从晒谷的草垛后探出脑袋）找到我啦！下一次可没这么容易被你逮着。"],
+	["咦，你怎么又找来了……走吧，我带你去枯井那边。"],
+]
+
 
 func _ready() -> void:
 	HdPixel.apply_nearest_filter(self)
@@ -846,6 +858,8 @@ func interact() -> bool:
 			_interact_note(target)
 		"npc":
 			_interact_npc(target)
+		"ashou_hide":
+			_interact_ashou_hide(target)
 		"shrine":
 			_interact_shrine()
 		"wine":
@@ -1978,6 +1992,15 @@ func get_screen_labels() -> Array:
 			"size": 24,
 			"color": Color(0.60, 0.63, 0.63, 0.90) if read else Color(0.93, 0.90, 0.82, 1.0),
 		})
+	# CH1-07：阿寿当前躲藏点名牌（仅任务进行中、轮到该点时显示）
+	var ashou_spot: Dictionary = _ashou_current_spot()
+	if not ashou_spot.is_empty():
+		out.append({
+			"text": "阿寿",
+			"world_pos": ashou_spot["pos"] + Vector2(0.0, -94.0),
+			"size": 28,
+			"color": Color(0.93, 0.90, 0.82, 1.0),
+		})
 	for k in range(_encounters.size()):
 		var enc: Dictionary = _encounters[k]
 		var epos: Vector2 = enc["pos"]
@@ -2026,6 +2049,10 @@ func _rebuild_interactables() -> void:
 	for i in range(_npcs.size()):
 		var npc: Dictionary = _npcs[i]
 		_interactables.append({"kind": "npc", "pos": npc["pos"], "npc": npc, "key": "npc:" + str(npc["npc_id"])})
+	# CH1-07：阿寿捉迷藏当前躲藏点（仅任务进行中、轮到该点时注册，其余时候不出现、不可交互）
+	var ashou_spot: Dictionary = _ashou_current_spot()
+	if not ashou_spot.is_empty():
+		_interactables.append({"kind": "ashou_hide", "pos": ashou_spot["pos"], "spot": ashou_spot, "key": str(ashou_spot["key"])})
 	_interactables.append({"kind": "shrine", "pos": _shrine_pos, "key": "shrine"})
 	_interactables.append({"kind": "wine", "pos": _wine_pos, "key": "wine"})
 	# FB-008 老槐树旁树桩 / FB-013 老井 / FB-016 荒村石碑（纯查看类交互）
@@ -2205,6 +2232,9 @@ func _find_nearest() -> Dictionary:
 		"npc":
 			var npc: Dictionary = best["npc"]
 			hint = "F 与 %s 交谈" % str(npc["name"])
+		"ashou_hide":
+			var spot: Dictionary = best["spot"]
+			hint = "F 找阿寿（%s）" % str(spot.get("label", ""))
 		"shrine":
 			hint = "F 土地庙·上香（回满/消账/供酒 −1 复苏）"
 		"wine":
@@ -2212,7 +2242,12 @@ func _find_nearest() -> Dictionary:
 		"stump":
 			hint = "F 查看树桩"
 		"well":
-			hint = "F 查看老井"
+			if has_node("/root/QuestManager") and QuestManager.is_active(ASHOU_QUEST_ID) and int(QuestManager.get_step(ASHOU_QUEST_ID)) == 3:
+				hint = "F 枯井边·跟随阿寿"
+			elif has_node("/root/QuestManager") and QuestManager.is_completed(ASHOU_QUEST_ID):
+				hint = "F 查看枯井（隐藏洞府入口）"
+			else:
+				hint = "F 查看老井"
 		"stele":
 			hint = "F 查看石碑"
 		"brew":
@@ -2316,6 +2351,70 @@ func _interact_npc(target: Dictionary) -> void:
 	var npc_id: String = str(npc.get("npc_id", ""))
 	_register_npc_visit(npc_id)
 	_mark_explore_once("npc:" + npc_id)
+	# CH1-07：阿寿捉迷藏支线钩子（新逻辑全部在 _ashou_handle_talk 内）
+	_ashou_handle_talk(npc_id)
+
+
+func _ashou_find_npc(npc_id: String) -> Dictionary:
+	for n in _npcs:
+		if str(n.get("npc_id", "")) == npc_id:
+			return n
+	return {}
+
+
+## CH1-07：阿寿对话钩子。仅认领 quest_id=q2_side 的 NPC；接取后推进第 0 步并提示第一个躲藏点。
+func _ashou_handle_talk(npc_id: String) -> void:
+	if npc_id == "" or not has_node("/root/QuestManager"):
+		return
+	var npc: Dictionary = _ashou_find_npc(npc_id)
+	if str(npc.get("quest_id", "")) != ASHOU_QUEST_ID:
+		return
+	if has_node("/root/GameState") and not GameState.flags.has("ashou_hide_count"):
+		GameState.set_flag("ashou_hide_count", 0)
+	# 兜底：最终契约为 accept 后再 report_event("talk_npc")；若此时仍停在第 0 步，补发一次完成「答应捉迷藏」
+	if QuestManager.is_active(ASHOU_QUEST_ID) and int(QuestManager.get_step(ASHOU_QUEST_ID)) == 0:
+		QuestManager.report_event("talk_npc")
+	if QuestManager.is_active(ASHOU_QUEST_ID) and int(QuestManager.get_step(ASHOU_QUEST_ID)) == 1:
+		_toast("阿寿躲起来了，先去晒谷场找找他", 2.6)
+	_rebuild_interactables()
+	_update_hint()
+
+
+## CH1-07：q2_side 当前应出现的躲藏点；任务未接 / 已到第三步（井边）/ 已完成时返回空。
+func _ashou_current_spot() -> Dictionary:
+	if not has_node("/root/QuestManager"):
+		return {}
+	if not QuestManager.is_active(ASHOU_QUEST_ID):
+		return {}
+	var step: int = int(QuestManager.get_step(ASHOU_QUEST_ID))
+	if step < 1 or step > ASHOU_HIDE_SPOTS.size():
+		return {}
+	return ASHOU_HIDE_SPOTS[step - 1]
+
+
+## CH1-07：找到阿寿（前两次躲藏点）。校验任务步与点位一致后上报专用事件；错误步 / 重复交互不推进。
+func _interact_ashou_hide(target: Dictionary) -> void:
+	var spot: Dictionary = target.get("spot", {})
+	if spot.is_empty() or not has_node("/root/QuestManager"):
+		return
+	if not QuestManager.is_active(ASHOU_QUEST_ID):
+		return
+	var step: int = int(QuestManager.get_step(ASHOU_QUEST_ID))
+	var spot_idx: int = ASHOU_HIDE_SPOTS.find(spot)
+	if spot_idx < 0 or step != spot_idx + 1:
+		return
+	dialogue_requested.emit("阿寿", ASHOU_FOUND_LINES[spot_idx].duplicate())
+	QuestManager.report_event(str(spot["event"]))
+	# 进度计数持久化进 GameState.flags（读档后可继续）
+	if has_node("/root/GameState"):
+		var count: int = int(GameState.flags.get("ashou_hide_count", 0))
+		GameState.set_flag("ashou_hide_count", count + 1)
+	if step == 1:
+		_toast("去祠堂后面找找阿寿", 2.6)
+	else:
+		_toast("阿寿往枯井边去了，到井边找他", 2.6)
+	_rebuild_interactables()
+	_update_hint()
 
 
 func _interact_shrine() -> void:
@@ -2381,13 +2480,38 @@ func _interact_stump() -> void:
 	dialogue_requested.emit("老槐树", ["只是个快糟朽的树桩。木纹一捏就掉渣，底下还长了几片潮蘑。"])
 
 
-## FB-013：老井（查看类：井绳 / 井水 / 井底回声氛围描述）。
+## FB-013 / CH1-11：老井即枯井，作为 q2_side 第三步触发点；台词随任务前 / 进行中 / 第三次 / 完成后变化。
 func _interact_well() -> void:
-	dialogue_requested.emit("老井", [
-		"井绳磨得发亮，垂到黑沉沉的水里。",
-		"俯身听了听，井底像有人隔着土壁应了一声，又什么都没有。",
-	])
+	var qm := QuestManager if has_node("/root/QuestManager") else null
+	var active: bool = qm != null and qm.is_active(ASHOU_QUEST_ID)
+	var step: int = int(qm.get_step(ASHOU_QUEST_ID)) if active else -1
+	var lines: Array
+	var entrance_shown: bool = false
+	if active and step == 3:
+		# 第三次：阿寿带路到枯井边，提示隐藏洞府入口
+		lines = [
+			"阿寿把你领到枯井边，踮脚指着井壁。",
+			"井壁上有道暗缝，拨开枯藤就是一处洞府入口——村里人都不知道。",
+		]
+		qm.report_event("ashou_well")
+		entrance_shown = true
+	elif active:
+		lines = ["井绳垂在黑沉沉的水里。阿寿说过，第三回在枯井边等你。"]
+	elif qm != null and qm.is_completed(ASHOU_QUEST_ID):
+		lines = ["井壁暗缝还开着，里头是一处藏了多年的洞府。"]
+	else:
+		lines = [
+			"井绳磨得发亮，垂到黑沉沉的水里。",
+			"俯身听了听，井底像有人隔着土壁应了一声，又什么都没有。",
+		]
+	dialogue_requested.emit("老井", lines)
+	if entrance_shown:
+		if has_node("/root/GameState"):
+			GameState.set_flag("ashou_well_entrance_shown", true)
+		_system_line("隐藏洞府入口：村东枯井边，井壁上的暗缝。", 3.5)
 	_mark_explore_once("well")
+	_rebuild_interactables()
+	_update_hint()
 
 
 ## FB-008：老槐树旁树桩坐标。

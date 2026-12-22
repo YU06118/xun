@@ -1,4 +1,4 @@
 id,chapter,title,giver,objective,steps,step_events,reward,next_id,desc
 q1_main,1,初入荒村,陈老栓,找到走丢的孙子，查清村里人失忆的缘由,与陈老栓对话;走访三户人家;天黑后躲入屋内等待响铃;第二个月亮升起时前往高处,talk_npc;q1_visit_three;;q1_high_point,浮生钱×50;糟魂酿线索,,第 1 章主线样例：村口醒来→走访三户→天黑响铃→上高点躲第二个月亮。
-q2_side,1,阿寿捉迷藏,阿寿,陪诡异小孩阿寿玩捉迷藏,答应陪阿寿捉迷藏;完成第一次躲藏;完成第二次躲藏;第三次跟随阿寿走到枯井边,talk_npc;explore_mark;explore_mark;explore_mark,探索线索;隐藏洞府提示,,阿寿第三次把玩家引到村东枯井边，提示隐藏洞府入口。
+q2_side,1,阿寿捉迷藏,阿寿,陪诡异小孩阿寿玩捉迷藏,答应陪阿寿捉迷藏;完成第一次躲藏;完成第二次躲藏;第三次跟随阿寿走到枯井边,talk_npc;ashou_hide_1;ashou_hide_2;ashou_well,探索线索;隐藏洞府提示,,阿寿第三次把玩家引到村东枯井边，提示隐藏洞府入口。
 q3_side,1,白五找酒,白五,帮外来人白五找一坛没被糟过的酒,与白五对话;在荒村寻找未被酒糟泡过的酒;回报白五,talk_npc;explore_mark;talk_npc,一条规则线索,,白五是外来人，给一条规则旁证线索。

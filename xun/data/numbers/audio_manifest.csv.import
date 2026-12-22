@@ -1,19 +1,11 @@
 [remap]
 
-importer="csv_translation"
-type="Translation"
-uid="uid://d303f8nxbrn0a"
+importer="keep"
+
+source_file="res://data/numbers/audio_manifest.csv"
 
 [deps]
 
-files=["res://data/numbers/audio_manifest.kind.translation", "res://data/numbers/audio_manifest.file.translation", "res://data/numbers/audio_manifest.title.translation", "res://data/numbers/audio_manifest.loop.translation", "res://data/numbers/audio_manifest.duration.translation", "res://data/numbers/audio_manifest.source.translation", "res://data/numbers/audio_manifest.license.translation", "res://data/numbers/audio_manifest.attribution.translation", "res://data/numbers/audio_manifest.used.translation", "res://data/numbers/audio_manifest.notes.translation"]
-
-source_file="res://data/numbers/audio_manifest.csv"
-dest_files=["res://data/numbers/audio_manifest.kind.translation", "res://data/numbers/audio_manifest.file.translation", "res://data/numbers/audio_manifest.title.translation", "res://data/numbers/audio_manifest.loop.translation", "res://data/numbers/audio_manifest.duration.translation", "res://data/numbers/audio_manifest.source.translation", "res://data/numbers/audio_manifest.license.translation", "res://data/numbers/audio_manifest.attribution.translation", "res://data/numbers/audio_manifest.used.translation", "res://data/numbers/audio_manifest.notes.translation"]
 
 [params]
 
-compress=1
-delimiter=0
-unescape_keys=false
-unescape_translations=true

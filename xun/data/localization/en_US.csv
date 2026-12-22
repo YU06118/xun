@@ -172,3 +172,11 @@ ui.explore.tier.2,Explored deeply
 ui.explore.tier.3,Fully explored
 ui.region_panel.locked,Locked
 ui.tavern.conflict_hint,Tavern tale contradicts the rulebook
+boss.special.b8.name,Tianwen · Gate-Eye
+boss.special.b8.ball,answer orb
+boss.special.b8.pillar,question pillar
+boss.special.b8.eyelayer,eyelid
+boss.special.b8.eye_core,eye core
+boss.special.b8.gate_question,Gate inquiry
+world.boss_seal.hint,F challenge the main fiend
+world.boss_seal.sealed,main fiend sealed

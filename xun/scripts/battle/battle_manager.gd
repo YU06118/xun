@@ -13,6 +13,7 @@ const ScenePainter = preload("res://scripts/battle/battle_scene_painter.gd")
 const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
 const BATTLE_LABEL_OVERLAY := preload("res://scripts/ui/battle_label_overlay.gd")
+const B8Mechanics = preload("res://scripts/systems/boss_b8_mechanics.gd")
 
 signal battle_finished(result: Dictionary)
 
@@ -38,6 +39,8 @@ var _total_money: int = 0
 var _drop_items: Array = []
 var _boss_id: String = ""
 var _area_id: String = "area_01"
+## b8 问天·天门一目专属机制控制器；其余 Boss 保持原战斗流程
+var _b8: BossB8Mechanics = null
 var _battle_time: float = 0.0
 var _burn_tick_timer: float = 0.0   # 灼烧 DoT 结算累计计时（0.5s 一拍）
 var _bg_color: Color = Color("#141414")
@@ -236,6 +239,7 @@ func start_battle(config: Dictionary) -> void:
 	_refresh_backdrop()
 	_spawn_player()
 	_spawn_enemies(enemies_cfg, _boss_id)
+	_setup_b8()
 	if _player == null or _enemies.is_empty():
 		push_warning("[BattleManager] 战斗初始化失败：玩家或敌人缺失（boss=%s, enemies=%s）" % [_boss_id, str(enemies_cfg)])
 		_active = false
@@ -560,6 +564,7 @@ func _process(delta: float) -> void:
 	if _ss != null:
 		_ss.call("tick", delta)
 	_handle_skill_inputs()
+	_tick_b8(delta)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -739,6 +744,82 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 
 func _skill_system() -> Variant:
 	return GameState.get("skill_system")
+
+
+# ————————————————————————————— b8 问天·天门一目专属机制钩子 —————————————————————————————
+
+func _ghost_manager() -> Node:
+	return get_tree().root.get_node_or_null("GhostManager") if is_inside_tree() else null
+
+
+## 第八章关底 b8 挂专属机制控制器；其余 Boss 保持原战斗流程。
+func _setup_b8() -> void:
+	_b8 = null
+	if _boss_id != "b8":
+		return
+	var ctl: BossB8Mechanics = B8Mechanics.new()
+	ctl.configure(_boss_id, DataTables)
+	# 压祟句本场已用：进战即施加 5 秒「不能涂改规则簿与改写答案」锁（R8-01 守瞳人压祟句）
+	var gm := _ghost_manager()
+	if gm != null and bool(gm.call("is_press_line_used", ctl.chapter)):
+		ctl.apply_press_lock()
+	_b8 = ctl
+
+
+func _tick_b8(delta: float) -> void:
+	if _b8 == null:
+		return
+	var hp_pct := 100.0
+	if not _enemies.is_empty() and is_instance_valid(_enemies[0]):
+		hp_pct = float(_enemies[0].hp) / float(_enemies[0].max_hp) * 100.0
+	# 酒气感知/阴阳眼能力位待 M6 接入，现占位 false
+	_b8.tick(delta, hp_pct, {"perception": false})
+	for sid in _b8.drain_summons():
+		_spawn_b8_summon(str(sid))
+
+
+## 召唤物落地；缺怪物表行时走占位模板（不占八区配额）。
+func _spawn_b8_summon(enemy_id: String) -> void:
+	if enemy_id == "":
+		return
+	var row: Dictionary = {}
+	if DataTables.has_table("monsters"):
+		row = DataTables.get_row("monsters", enemy_id, "id")
+	if row.is_empty():
+		push_warning("[BattleManager] b8 召唤物缺表，走占位模板：%s" % enemy_id)
+		row = {"id": enemy_id, "name": enemy_id, "region": 8, "hp": 2000, "atk": 30000, "def": 1000, "exp": 4000}
+	var data := {
+		"id": str(row.get("id", enemy_id)),
+		"name": str(row.get("name", enemy_id)),
+		"kind": "elite",
+		"level": DataTables.to_int(row.get("region", 8), 8),
+		"max_hp": DataTables.to_int(row.get("hp", 2000), 2000),
+		"attack": DataTables.to_int(row.get("atk", 30000), 30000),
+		"defense": DataTables.to_int(row.get("def", 1000), 1000),
+		"speed": 90.0,
+		"attack_range": 62.0,
+		"attack_cooldown": 1.8,
+		"exp": DataTables.to_int(row.get("exp", 4000), 4000),
+		"money": 0,
+		"weak_wine": str(row.get("wine_tag", "")),
+		"description": str(row.get("desc", "")),
+		"faction": "none",
+		"tags": [],
+	}
+	var enemy = EnemyScript.new()
+	enemy.name = "Enemy_summon"
+	enemy.configure(data)
+	var bounds := _enemy_bounds()
+	var pos := Vector2(700.0, 450.0)
+	pos.x = clampf(pos.x, bounds.position.x + 60.0, bounds.end.x - 60.0)
+	enemy.position = pos
+	enemy.target = _player
+	enemy.bounds = bounds
+	_enemy_layer.add_child(enemy)
+	enemy.attack_landed.connect(_on_enemy_attack_landed)
+	enemy.died.connect(_on_enemy_died)
+	enemy.phase_changed.connect(_on_enemy_phase_changed)
+	_enemies.append(enemy)
 
 
 ## 轮询 Q/E/R 主动位与 X 大招；输入动作在 InputSetup 已注册（§7.1）
@@ -938,6 +1019,8 @@ func _finish(victory: bool) -> void:
 	if _finishing:
 		return
 	_finishing = true
+	if _b8 != null:
+		_b8.notify_boss_defeated()
 	var result: Dictionary = {
 		"victory": victory,
 		"exp": _total_exp if victory else 0,
@@ -947,6 +1030,10 @@ func _finish(victory: bool) -> void:
 		"area_id": _area_id,
 		"duration": snappedf(_battle_time, 0.01),
 	}
+	if _b8 != null and bool(_b8.gate_question_pending):
+		result["gate_question_pending"] = true
+	if _b8 != null and not (_b8.pending_drops as Array).is_empty():
+		result["boss_drops"] = (_b8.pending_drops as Array).duplicate()
 	if victory:
 		if int(result["exp"]) > 0:
 			GameState.add_exp(int(result["exp"]))
@@ -1004,6 +1091,7 @@ func _clear_battle() -> void:
 	_fx.clear()
 	_sparks.clear()
 	_player_slash.clear()
+	_b8 = null
 	_kills = 0
 	_total_exp = 0
 	_total_money = 0

@@ -1,0 +1,17 @@
+boss_id,phase,mechanic,value,unit,desc
+b8,1,ball_count,3,枚,阶段一「问名」场地浮出答案球数量（一真两假）。
+b8,1,true_ball_count,1,枚,真球数量；打中与已解锁真相一致的真球剥落一层眼睑。
+b8,1,scout_per_false,2,只,打中假球叠收名并召出的问心傀儡数量。
+b8,1,gaze_cycle,20.0,秒,「凝视」周期；被凝视时停步面向天门，不能绕背偷袭。
+b8,1,gaze_hold,1.5,秒,被凝视停步面向天门的持续时长。
+b8,2,pillar_count,4,根,阶段二「涂字」场地问柱数量；只有未被改写的原句可打。
+b8,2,erase_duration,60.0,秒,规则被涂掉持续秒数（R8-02 口径）。
+b8,2,shrink_per_wrong,1,档,打错问柱触发的场地缩圈档数。
+b8,3,eyelayer_count,4,层,阶段三「开眼」包裹眼核的眼睑层数。
+b8,3,valid_break_kinds,sect_ult_4;guest_ult_2,枚举,破眼睑认可的攻击方式：本派大招四 / 客座职业第二个大招；其它方式无效。
+b8,3,wake_question_window,5.0,秒,R8-03 听到「醒了吗」后的回答窗口；窗口内作答即判假醒。
+b8,press,press_lock_sec,5.0,秒,压祟句「只答所问，不答所求」：5 秒不能涂改规则簿与改写答案。
+b8,end,gate_question,1,标记,封坛后天门问答过场占位钩子（R8-04 如实答）。
+b8,drop,drop_tianyan_core,1,个,掉落问天眼核（具体掉落表行由内容代理补）。
+b8,drop,drop_fusheng_qian,1,笔,掉落浮生钱（数量由内容表定）。
+b8,drop,drop_tianmen_tong_prob,0.25,概率,概率法宝「天门瞳」掉率占位。

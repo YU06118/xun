@@ -538,6 +538,19 @@ func _world_order_test() -> void:
 	_check("梦外大将封坛后望月台裂隙出现淮入口", not entry.is_empty() and str(entry.get("kind", "")) == "boss_seal" and str(entry.get("boss_name", "")) == "淮")
 	if not entry.is_empty() and player != null:
 		player.global_position = entry["pos"] + Vector2(10.0, 10.0)
+		# FB-019：封印开放门槛——主线已接取 / 规则收录 ≥2 / 探索点 ≥3；未达标前 interact 只给锁定提示
+		var qm := root.get_node_or_null("QuestManager")
+		if qm != null:
+			qm.accept("q1_main")
+		var rm := root.get_node_or_null("RuleManager")
+		if rm != null:
+			rm.collect_rule("R1-01")
+			rm.collect_rule("R1-02")
+		var gs2 := root.get_node_or_null("GameState")
+		if gs2 != null:
+			gs2.mark_explore("area_07", "fb19_n1")
+			gs2.mark_explore("area_07", "fb19_n2")
+			gs2.mark_explore("area_07", "fb19_n3")
 		_world.call("interact")
 		await create_timer(0.2).timeout
 		var last: Dictionary = _battle_configs[-1] if not _battle_configs.is_empty() else {}

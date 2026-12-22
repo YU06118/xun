@@ -144,6 +144,21 @@ const DICE_SPOT_DEFAULT := Vector2(1180.0, 760.0)
 const ENCOUNTER_SPOTS: Array = [Vector2(420.0, 1460.0), Vector2(2260.0, 1330.0), Vector2(330.0, 720.0)]
 ## M4-1：历练木桩位置（出生点南侧，靠近土地庙；白盒训练交互点，F 发放本级经验）
 const DUMMY_POS: Vector2 = Vector2(860.0, 1180.0)
+## FB-008：老槐树旁树桩（相对树干偏移）
+const TREE_STUMP_OFFSET := Vector2(92.0, 12.0)
+## FB-016：荒村石碑位置（与 _props_static 中 stele 占位一致）
+const VILLAGE_STELE_POS := Vector2(896.0, 1524.0)
+## FB-030：土地庙上香过场遮罩时长（秒）
+const SHRINE_ANIM_DURATION := 0.8
+## FB-019：主祟封印开放门槛：本章规则收录数 / 探索点位数下限；主线任务须已接取
+const SEAL_MIN_RULES := 2
+const SEAL_MIN_EXPLORE := 3
+## FB-030：土地庙递进台词（第 1 / 2 / 3 次；第 4 次起沉默）
+const SHRINE_LINES: Array = [
+	"香火钱老子替你欠着。身上那点晦气，消了。",
+	"又来了？拜一拜就走吧，别在庙里磨蹭。",
+	"你到底要拜几回？香都快被你烧完了。",
+]
 const BOUNDARY_THICKNESS := 60.0
 const EDGE_MARGIN := 32.0
 ## M3b：本区主祟/行当对应章节（第一区对应 ghosts.csv chapter 1）
@@ -225,6 +240,14 @@ var _pending_encounter_id: String = ""
 var _font: Font = null
 var _redraw_accum: float = 0.0
 var _warned_missing_player: bool = false
+# FB-030：土地庙递进台词计数（持久化进 GameState.flags）与过场遮罩状态
+var _shrine_anim_t: float = -1.0
+var _shrine_layer: CanvasLayer = null
+var _shrine_veil: ColorRect = null
+# FB-016：石碑放大查看遮罩开合状态
+var _stele_open: bool = false
+var _stele_layer: CanvasLayer = null
+var _stele_backdrop: ColorRect = null
 
 
 func _ready() -> void:
@@ -252,6 +275,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _world_active:
 		return
+	_update_shrine_anim(delta)
 	_clock += delta
 	_anim_time += delta
 	_keep_player_in_bounds()
@@ -286,6 +310,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not key_event.pressed or key_event.echo:
 		return
 	var pressed := false
+	if _stele_open and (key_event.physical_keycode == KEY_ESCAPE or key_event.keycode == KEY_ESCAPE):
+		_close_stele()
+		get_viewport().set_input_as_handled()
+		return
 	if InputMap.has_action("interact") and key_event.is_action_pressed("interact"):
 		pressed = true
 	elif key_event.physical_keycode == KEY_F or key_event.keycode == KEY_F:
@@ -520,6 +548,10 @@ func interact() -> bool:
 		return false
 	if _player.has_method("is_dead") and bool(_player.call("is_dead")):
 		return false
+	# FB-016：石碑放大视图开合期间，F 优先关闭视图
+	if _stele_open:
+		_close_stele()
+		return true
 	var target: Dictionary = _find_nearest()
 	if target.is_empty():
 		return false
@@ -533,6 +565,12 @@ func interact() -> bool:
 			_interact_shrine()
 		"wine":
 			_interact_wine()
+		"stump":
+			_interact_stump()
+		"well":
+			_interact_well()
+		"stele":
+			_interact_stele()
 		"brew":
 			_interact_brew()
 		"minigame":
@@ -1133,6 +1171,31 @@ func _build_props() -> void:
 	_props_static.append({"kind": "stone", "pos": Vector2(600.0, 1024.0), "s": 0.9, "seed": 26})
 	# M3c 酿酒台：灶釜 + 酒坛 + 晾架（程序化绘制见 world_scene_painter）
 	_props_static.append({"kind": "brew_station", "pos": _brew_pos, "s": 1.0, "seed": 27})
+	# FB-008：老槐树旁树桩（与 stump 交互物同位）
+	_props_static.append({"kind": "stump", "pos": _tree_stump_pos(), "s": 0.95, "seed": 28})
+	# FB-011：空旷田边补装饰（酒坛 / 竹篮 / 水缸 / 柴垛 / 石头 / 草垛），避让道路与已有交互点
+	# 西南田
+	_props_static.append({"kind": "jar", "pos": Vector2(250.0, 1440.0), "s": 0.86, "seed": 29})
+	_props_static.append({"kind": "firewood", "pos": Vector2(620.0, 1410.0), "s": 0.92, "seed": 30})
+	_props_static.append({"kind": "stone", "pos": Vector2(250.0, 1520.0), "s": 0.9, "seed": 31})
+	_props_static.append({"kind": "basket", "pos": Vector2(300.0, 1560.0), "s": 0.82, "seed": 32})
+	# 东南田
+	_props_static.append({"kind": "vat", "pos": Vector2(2030.0, 1270.0), "s": 0.86, "seed": 33})
+	_props_static.append({"kind": "jar", "pos": Vector2(2210.0, 1210.0), "s": 0.84, "seed": 34})
+	_props_static.append({"kind": "basket", "pos": Vector2(2120.0, 1380.0), "s": 0.82, "seed": 35})
+	_props_static.append({"kind": "firewood", "pos": Vector2(2400.0, 1400.0), "s": 0.9, "seed": 36})
+	# 东北田
+	_props_static.append({"kind": "stone", "pos": Vector2(2170.0, 170.0), "s": 0.95, "seed": 37})
+	_props_static.append({"kind": "haystack", "pos": Vector2(2360.0, 200.0), "s": 0.86, "seed": 38})
+	_props_static.append({"kind": "jar", "pos": Vector2(2250.0, 130.0), "s": 0.8, "seed": 39})
+	# 西北田
+	_props_static.append({"kind": "jar", "pos": Vector2(240.0, 430.0), "s": 0.84, "seed": 40})
+	_props_static.append({"kind": "basket", "pos": Vector2(310.0, 500.0), "s": 0.8, "seed": 41})
+	_props_static.append({"kind": "vat", "pos": Vector2(160.0, 500.0), "s": 0.82, "seed": 42})
+	# 村中空地
+	_props_static.append({"kind": "stone", "pos": Vector2(1000.0, 760.0), "s": 0.88, "seed": 43})
+	_props_static.append({"kind": "basket", "pos": Vector2(960.0, 820.0), "s": 0.8, "seed": 44})
+	_props_static.append({"kind": "firewood", "pos": Vector2(1160.0, 680.0), "s": 0.9, "seed": 45})
 
 
 ## 动态光源/氛围数据：灯柱、祈愿红布条、萤光点、斜射光柱。
@@ -1261,6 +1324,37 @@ func _build_layers() -> void:
 	front_layer.z_index = 3
 	add_child(front_layer)
 	_layer_front = front_layer
+
+	# FB-030：土地庙上香过场遮罩（半透明底 + 居中香案字样），默认隐藏，交互时淡入淡出。
+	_shrine_layer = CanvasLayer.new()
+	_shrine_layer.name = "ShrineVeil"
+	_shrine_layer.layer = 11
+	_shrine_layer.visible = false
+	add_child(_shrine_layer)
+	_shrine_veil = ColorRect.new()
+	_shrine_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shrine_veil.color = Color(0.05, 0.06, 0.07, 0.0)
+	_shrine_layer.add_child(_shrine_veil)
+	var veil_label := Label.new()
+	veil_label.text = "香 火 上 供"
+	veil_label.add_theme_font_size_override("font_size", 20)
+	veil_label.set_anchors_preset(Control.PRESET_CENTER)
+	veil_label.position = Vector2(-60.0, -12.0)
+	_shrine_layer.add_child(veil_label)
+
+	# FB-016：石碑放大查看遮罩（暗色底 + 居中碑文面板），默认隐藏。
+	_stele_layer = CanvasLayer.new()
+	_stele_layer.name = "SteleZoom"
+	_stele_layer.layer = 12
+	_stele_layer.visible = false
+	add_child(_stele_layer)
+	_stele_backdrop = ColorRect.new()
+	_stele_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stele_backdrop.color = Color(0.04, 0.05, 0.06, 0.82)
+	_stele_layer.add_child(_stele_backdrop)
+	_stele_backdrop.gui_input.connect(_on_stele_backdrop_input)
+	_build_stele_panel()
+
 	rebake_static.call_deferred()
 	static_layer.queue_redraw()
 	env_layer.queue_redraw()
@@ -1400,6 +1494,39 @@ func _build_boundary() -> void:
 		col.shape = shape
 		col.position = info["pos"]
 		_boundary.add_child(col)
+	_build_house_collisions()
+
+
+## FB-010：旧屋与祠堂按脚点加矩形碰撞（StaticBody2D，layer 1 / mask 0，与边界墙一致）。
+## 矩形略小于墙体，留出门前绕行空间；不压出生点与必经道路。
+func _build_house_collisions() -> void:
+	var body := StaticBody2D.new()
+	body.name = "HouseCollisions"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	add_child(body)
+	for i in range(_houses.size()):
+		var h: Dictionary = _houses[i]
+		var pos: Vector2 = h["pos"]
+		var hw: float = float(h["w"]) * 0.92
+		var hh: float = float(h["h"]) * 0.88
+		var shape := RectangleShape2D.new()
+		shape.size = Vector2(hw, hh)
+		var col := CollisionShape2D.new()
+		col.name = "House%d" % i
+		col.shape = shape
+		col.position = Vector2(pos.x, pos.y - hh * 0.5)
+		body.add_child(col)
+	# 祠堂（大屋）：宽扁矩形覆盖墙体主体
+	var hall_w := 380.0
+	var hall_h := 200.0
+	var hall_shape := RectangleShape2D.new()
+	hall_shape.size = Vector2(hall_w, hall_h)
+	var hall_col := CollisionShape2D.new()
+	hall_col.name = "Hall"
+	hall_col.shape = hall_shape
+	hall_col.position = Vector2(_hall_pos.x, _hall_pos.y - hall_h * 0.5)
+	body.add_child(hall_col)
 
 
 func _spawn_player() -> void:
@@ -1548,6 +1675,10 @@ func _rebuild_interactables() -> void:
 		_interactables.append({"kind": "npc", "pos": npc["pos"], "npc": npc, "key": "npc:" + str(npc["npc_id"])})
 	_interactables.append({"kind": "shrine", "pos": _shrine_pos, "key": "shrine"})
 	_interactables.append({"kind": "wine", "pos": _wine_pos, "key": "wine"})
+	# FB-008 老槐树旁树桩 / FB-013 老井 / FB-016 荒村石碑（纯查看类交互）
+	_interactables.append({"kind": "stump", "pos": _tree_stump_pos(), "key": "stump:tree"})
+	_interactables.append({"kind": "well", "pos": _well_pos, "key": "well"})
+	_interactables.append({"kind": "stele", "pos": VILLAGE_STELE_POS, "key": "stele:village"})
 	# M3c 酿酒台
 	_interactables.append({"kind": "brew", "pos": _brew_pos, "key": "brew"})
 	# M5-S5 副玩法占位点（钓鱼 / 种田 / 酒令骰）
@@ -1629,7 +1760,32 @@ func _interact_boss_seal(target: Dictionary) -> void:
 	var boss_id := str(target.get("boss_id", ""))
 	if boss_id == "" or _pending_encounter_id != "":
 		return
+	# FB-019：章节流程门槛——主线已接取、本章规则收录达标、探索点达到下限后才开放入口
+	var gate := _boss_seal_gate()
+	if not bool(gate.get("ok", false)):
+		_toast("主祟封印未开放：%s" % "、".join(gate.get("missing", [])), 3.0)
+		return
 	battle_requested.emit({"enemies": [], "boss": boss_id, "area_id": area_id})
+
+
+## FB-019：主祟封印开放门槛检查。返回 {ok, missing:[未达标项]}；任一未达标即不开放。
+func _boss_seal_gate() -> Dictionary:
+	var missing: Array = []
+	var quest_ok := false
+	if has_node("/root/QuestManager"):
+		# 主线进度：第一章主任务接取或完成即视为主线已推进（后续章节任务尚未配置）
+		quest_ok = QuestManager.is_active("q1_main") or QuestManager.is_completed("q1_main")
+	if not quest_ok:
+		missing.append("主线任务尚未接取")
+	var rules_ok := false
+	if has_node("/root/RuleManager"):
+		rules_ok = RuleManager.collected_rules(-1).size() >= SEAL_MIN_RULES
+	if not rules_ok:
+		missing.append("规则收录不足（至少读懂两张纸条）")
+	var explore_ok: bool = int(explore_progress().get("visited", 0)) >= SEAL_MIN_EXPLORE
+	if not explore_ok:
+		missing.append("探索度不足（先在村里走走看看）")
+	return {"ok": quest_ok and rules_ok and explore_ok, "missing": missing}
 
 
 ## 祟醒走位目标（本区忌讳物占位点）；无忌讳点时回退祠堂前广场。
@@ -1675,6 +1831,12 @@ func _find_nearest() -> Dictionary:
 			hint = "F 土地庙·上香（回满/消账/供酒 −1 复苏）"
 		"wine":
 			hint = "F 酒糟池·饮一瓢浊酒"
+		"stump":
+			hint = "F 查看树桩"
+		"well":
+			hint = "F 查看老井"
+		"stele":
+			hint = "F 查看石碑"
 		"brew":
 			hint = "F 酿酒台·开坛酿酒"
 		"minigame":
@@ -1697,7 +1859,11 @@ func _find_nearest() -> Dictionary:
 		"press_line":
 			hint = "F 压祟句（+1 复苏）"
 		"boss_seal":
-			hint = "%s「%s」" % [DataTables.t("world.boss_seal.hint", "F 挑战主祟"), str(best.get("boss_name", ""))]
+			var gate := _boss_seal_gate()
+			if gate["ok"]:
+				hint = "%s「%s」" % [DataTables.t("world.boss_seal.hint", "F 挑战主祟"), str(best.get("boss_name", ""))]
+			else:
+				hint = "主祟封印未开放（%s）" % "、".join(gate["missing"])
 		"boss_seal_sealed":
 			hint = DataTables.t("world.boss_seal.sealed", "主祟已封坛")
 	best["hint"] = hint
@@ -1767,8 +1933,13 @@ func _interact_npc(target: Dictionary) -> void:
 
 
 func _interact_shrine() -> void:
-	if has_node("/root/GameState"):
-		GameState.set_flag("shrine_pos", _shrine_pos)
+	var gs := GameState if has_node("/root/GameState") else null
+	# FB-030：上香次数持久化（跨存档），台词按次数递进
+	var count := 0
+	if gs != null:
+		count = int(gs.flags.get("shrine_used_count", 0))
+		gs.set_flag("shrine_used_count", count + 1)
+		gs.set_flag("shrine_pos", _shrine_pos)
 	if has_node("/root/RuleManager"):
 		RuleManager.clear_marks_at_shrine()
 	# M3b：土地庙供一碗酒，复苏度 −1（§3.5.9 行 282 / §8.3.3 行 1000）
@@ -1777,13 +1948,118 @@ func _interact_shrine() -> void:
 		gm.shrine_offering()
 	if _player != null and _player.has_method("refill"):
 		_player.call("refill")
-	if has_node("/root/GameState"):
+	if gs != null:
 		GameState.heal(GameState.max_hp)
 		GameState.restore_mp(GameState.max_mp)
 		GameState.state_changed.emit()
+	# FB-030：第 4 次起沉默不语；过场遮罩只做视觉过渡，不冻结输入
+	if count < SHRINE_LINES.size():
+		_system_line(SHRINE_LINES[count], 3.0)
+	_start_shrine_anim()
 	shrine_used.emit()
 	_queue_all_redraw()
 	queue_redraw()
+
+
+## FB-030：土地庙过场遮罩淡入淡出（定时器驱动，无 await 链，不会卡死）。
+func _start_shrine_anim() -> void:
+	if _shrine_layer == null:
+		return
+	_shrine_anim_t = SHRINE_ANIM_DURATION
+	_shrine_layer.visible = true
+
+
+func _update_shrine_anim(delta: float) -> void:
+	if _shrine_anim_t < 0.0:
+		return
+	_shrine_anim_t -= delta
+	var progress := clampf(1.0 - maxf(0.0, _shrine_anim_t) / SHRINE_ANIM_DURATION, 0.0, 1.0)
+	var alpha: float
+	if progress < 0.3:
+		alpha = progress / 0.3
+	elif progress > 0.7:
+		alpha = (1.0 - progress) / 0.3
+	else:
+		alpha = 1.0
+	if _shrine_veil != null:
+		_shrine_veil.color.a = alpha * 0.55
+	if _shrine_anim_t <= 0.0:
+		_shrine_anim_t = -1.0
+		if _shrine_layer != null:
+			_shrine_layer.visible = false
+
+
+## FB-008：老槐树旁树桩（查看类）。
+func _interact_stump() -> void:
+	dialogue_requested.emit("老槐树", ["只是个快糟朽的树桩。木纹一捏就掉渣，底下还长了几片潮蘑。"])
+
+
+## FB-013：老井（查看类：井绳 / 井水 / 井底回声氛围描述）。
+func _interact_well() -> void:
+	dialogue_requested.emit("老井", [
+		"井绳磨得发亮，垂到黑沉沉的水里。",
+		"俯身听了听，井底像有人隔着土壁应了一声，又什么都没有。",
+	])
+
+
+## FB-008：老槐树旁树桩坐标。
+func _tree_stump_pos() -> Vector2:
+	return _tree_pos + TREE_STUMP_OFFSET
+
+
+## FB-016：荒村石碑放大查看；开合由 interact() 分流，关闭后恢复 HUD / 输入。
+func _interact_stele() -> void:
+	_open_stele()
+
+
+func _open_stele() -> void:
+	_stele_open = true
+	if _stele_layer != null:
+		_stele_layer.visible = true
+	if _player != null and _player.has_method("set_input_enabled"):
+		_player.call("set_input_enabled", false)
+
+
+func _close_stele() -> void:
+	_stele_open = false
+	if _stele_layer != null:
+		_stele_layer.visible = false
+	if _player != null and _player.has_method("set_input_enabled"):
+		_player.call("set_input_enabled", _world_active)
+
+
+func _on_stele_backdrop_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		_close_stele()
+
+
+## FB-016：石碑放大面板（标题 / 放大碑面 / 碑文细节 / 关闭提示）。
+func _build_stele_panel() -> void:
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.custom_minimum_size = Vector2(520.0, 340.0)
+	panel.position = Vector2(-260.0, -170.0)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	panel.add_child(vbox)
+	var title := Label.new()
+	title.text = "荒村石碑"
+	title.add_theme_font_size_override("font_size", 22)
+	vbox.add_child(title)
+	var visual := Label.new()
+	visual.text = "荒　村"
+	visual.add_theme_font_size_override("font_size", 30)
+	visual.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(visual)
+	var body := Label.new()
+	body.text = "碑上刻着两行字：入夜莫应声，见月便上山。\n碑角新磕了一道裂纹，苔痕压住下半截字。"
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(body)
+	var hint := Label.new()
+	hint.text = "按 F 或点击遮罩关闭"
+	hint.add_theme_font_size_override("font_size", 14)
+	vbox.add_child(hint)
+	_stele_layer.add_child(panel)
 
 
 # ---- M3b 行当 / 忌讳 / 残酿技 / 压祟句 ----
@@ -1898,6 +2174,13 @@ func _toast(text: String, duration: float = 2.5) -> void:
 		hud.call("show_toast", text, duration)
 
 
+## FB-030：菸劇字幕条（底部居中，定时自动消失）。
+func _system_line(text: String, duration: float = 3.0) -> void:
+	var hud := _hud()
+	if hud != null:
+		hud.call("show_system_line", text, duration)
+
+
 func _interact_wine() -> void:
 	if _wine_id == "":
 		return
@@ -1971,10 +2254,15 @@ func _interact_dummy() -> void:
 	if not has_node("/root/GameState"):
 		return
 	var gs := GameState
+	# FB-021：木桩经验一次性发放（跨存档持久化）；重复交互只给提示，不再给经验
+	if bool(gs.flags.get("dummy_exp_claimed", false)):
+		_toast("已经领过了，木桩不会再长出经验", 2.0)
+		return
 	var row: Dictionary = gs.realm_system.realm_row(str(gs.realm))
 	var per_level: float = gs.realm_system.exp_per_level(row)
 	var amount: int = maxi(0, int(round(per_level)))
 	var result: Dictionary = gs.add_exp(amount)
+	gs.set_flag("dummy_exp_claimed", true)
 	dummy_exp_granted.emit(amount, result)
 	_update_hint()
 

@@ -23,10 +23,20 @@ const _SIDE_COLORS: Dictionary = {
 
 var _platforms: Array = []
 
+## FB-014：白盒调试绘制开关。正式美术未接入前默认关（不画色块）；
+## 平台高度数据 / 碰撞 / 2.5D 分层逻辑不受影响。排查高度与手感时由 world_area 置 true。
+@export var debug_draw_boxes: bool = false
+
 
 ## 注入当前区域平台表（标准化字典数组）；切换区域时调用并触发重绘。
 func set_platforms(platforms: Array) -> void:
 	_platforms = platforms.duplicate(true)
+	queue_redraw()
+
+
+## FB-014：调试开关入口（headless / 现场排查时开启白盒绘制）。
+func set_debug_draw(enabled: bool) -> void:
+	debug_draw_boxes = enabled
 	queue_redraw()
 
 
@@ -35,6 +45,9 @@ func get_platforms() -> Array:
 
 
 func _draw() -> void:
+	# FB-014：默认隐藏白盒；调试开关打开后才绘制色块。
+	if not debug_draw_boxes:
+		return
 	if _platforms.is_empty():
 		return
 	# 按地面 y（rect.end.y）升序绘制，与实体层“先按地面 y 排序”的规则保持一致。

@@ -1722,6 +1722,30 @@ func _build_skill_tab() -> void:
 		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_content.add_child(st)
 
+	# 司烬客侧重选择（暖烬 / 烬域 / 噬火）；火粮上限随侧重变（噬火 7，其余 5）。
+	if sect_id == "sijinke":
+		var fr: Variant = gs.get("fire_system") if gs != null else null
+		if fr != null:
+			_section_title(DataTables.t("focus.select", "司烬客侧重"), UiTheme.TEAL)
+			var focus_row := HBoxContainer.new()
+			focus_row.add_theme_constant_override("separation", 10)
+			_content.add_child(focus_row)
+			var focus_ids: Array = ["nuanjin", "jinyu", "shihuo"]
+			for fid in focus_ids:
+				var active: bool = str(fr.focus) == fid
+				var btn := UiTheme.make_button(DataTables.t("focus." + fid, fid), 18)
+				btn.custom_minimum_size = Vector2(130, 38)
+				btn.name = "Focus_%s" % fid
+				if active:
+					btn.add_theme_color_override("font_color", UiTheme.GOLD_BRIGHT)
+				btn.pressed.connect(_on_focus_pressed.bind(fid))
+				focus_row.add_child(btn)
+			var cap: int = int(fr.grain_cap())
+			var cur_focus: String = str(fr.focus)
+			var focus_name := DataTables.t("focus." + cur_focus, cur_focus) if cur_focus != "" else DataTables.t("focus.none", "未选择")
+			var cap_l := UiTheme.make_label(DataTables.t("focus.grain_cap", "当前侧重 {focus} · 火粮上限 {cap} 层").replace("{focus}", focus_name).replace("{cap}", str(cap)), 17, Color("#D9C48A"))
+			_content.add_child(cap_l)
+
 	# 主动技能池
 	_section_title(DataTables.t("skill.actives", "主动技能"), UiTheme.TEAL)
 	var actives: Array = ss.call("active_rows") if ss != null else []
@@ -1867,6 +1891,16 @@ func _on_skill_pressed(action: String, id: String) -> void:
 		_set_skill_status("%s「%s」" % [str(action_text.get(action, "操作")), _skill_name(id)], true)
 	else:
 		_set_skill_status(str(res.get("reason", "")), false)
+	_rebuild(true)
+
+
+func _on_focus_pressed(fid: String) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null or gs.get("fire_system") == null:
+		return
+	gs.fire_system.call("set_focus", fid)
+	var focus_name := DataTables.t("focus." + fid, fid)
+	_set_skill_status(DataTables.t("focus.changed", "已切换侧重：{focus}").replace("{focus}", focus_name), true)
 	_rebuild(true)
 
 

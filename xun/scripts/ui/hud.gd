@@ -21,6 +21,7 @@ var _hp_bar: StatBar
 var _hp_text: Label
 var _mp_bar: StatBar
 var _mp_text: Label
+var _sanity_text: Label
 var _intox_bar: IntoxBar
 var _intox_tier_label: Label
 var _intox_value_label: Label
@@ -847,6 +848,21 @@ func _build_status_panel() -> void:
 	UiTheme.add_outline(_mp_text, 4)
 	mp_row.add_child(_mp_text)
 
+	var sanity_row := HBoxContainer.new()
+	sanity_row.add_theme_constant_override("separation", 8)
+	v.add_child(sanity_row)
+	var sanity_tag := UiTheme.make_label(DataTables.t("hud.sanity", "清明"), 17, Color("#C9B8D8"))
+	sanity_tag.custom_minimum_size = Vector2(40, 0)
+	sanity_tag.add_theme_font_override("font", UiTheme.font_bold())
+	UiTheme.add_outline(sanity_tag, 4)
+	sanity_row.add_child(sanity_tag)
+	_sanity_text = UiTheme.make_label("0 / 0", 17, UiTheme.MOON)
+	_sanity_text.add_theme_font_override("font", UiTheme.font_bold())
+	_sanity_text.custom_minimum_size = Vector2(112, 0)
+	_sanity_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UiTheme.add_outline(_sanity_text, 4)
+	sanity_row.add_child(_sanity_text)
+
 
 ## 状态面板右上角的小回纹徽记。
 class CrestMark extends Control:
@@ -1371,6 +1387,11 @@ func refresh() -> void:
 	_hp_text.text = "%d / %d" % [int(round(hp)), int(round(max_hp))]
 	_mp_bar.set_values(mp, max_mp)
 	_mp_text.text = "%d / %d" % [int(round(mp)), int(round(max_mp))]
+	if _sanity_text != null:
+		var sanity: float = float(gs.sanity) if gs != null else 100.0
+		var sanity_max_v: float = float(gs.sanity_max()) if gs != null else 100.0
+		_sanity_text.text = "%d / %d" % [int(round(sanity)), int(round(sanity_max_v))]
+		_sanity_text.add_theme_color_override("font_color", Color("#F07060") if sanity < 20.0 else UiTheme.MOON)
 	# 左下：醉意
 	_intox_bar.value = intox
 	_intox_bar.queue_redraw()

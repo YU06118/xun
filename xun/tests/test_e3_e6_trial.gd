@@ -54,6 +54,7 @@ func _run() -> void:
 	_test_shihuo_furnace_burst()
 	_test_shihuo_attack_speed()
 	_test_shihuo_hungry_fire()
+	_test_shihuo_hungry_reset()
 	_test_chai_passives()
 	_test_chai_resource_skill()
 	_test_xi_passives()
@@ -159,6 +160,24 @@ func _test_shihuo_hungry_fire() -> void:
 	_check("30 秒无吞触发饿火回执", summons.has("__hungry_fire__"))
 
 
+func _test_shihuo_hungry_reset() -> void:
+	var t := _trial("shi_huo_zhe")
+	t.call("add_furnace", 1)
+	# 吞到火后 29 秒内不触发饿火
+	t.call("tick", 29.0, 80.0)
+	var s1: Array = t.call("drain_summons")
+	_check("吞火后 29 秒内不触发饿火", not s1.has("__hungry_fire__"))
+	# 再次抱薪吞火即复位饿火计时
+	t.call("notify_firewood_hit")
+	t.call("tick", 29.0, 80.0)
+	var s2: Array = t.call("drain_summons")
+	_check("再次吞火后 29 秒内不触发饿火", not s2.has("__hungry_fire__"))
+	# 距上次吞火满 30 秒才触发
+	t.call("tick", 1.1, 80.0)
+	var s3: Array = t.call("drain_summons")
+	_check("满 30 秒未吞触发饿火", s3.has("__hungry_fire__"))
+
+
 # ---- E5 拆戏人 ----
 
 func _test_chai_passives() -> void:
@@ -178,6 +197,9 @@ func _test_chai_resource_skill() -> void:
 	f.call("add_resource", 4, "paper")
 	_check("饱胀封顶 5", int(f.bloated) == 5)
 	_check("满层噎住 3 秒", str(f.status) == "choke")
+	_check("噎住受伤 ×1.30", absf(float(f.call("damage_taken_mult")) - 1.30) < 0.001)
+	f.call("tick", 3.1)
+	_check("噎住过期回落 ×1.0", absf(float(f.call("damage_taken_mult")) - 1.0) < 0.001)
 	var sup: Dictionary = f.call("suppress")
 	_check("撑嗝泄压成功", bool(sup.get("ok", false)) and int(f.bloated) == 3)
 	# 技能冷却读 CSV
@@ -217,6 +239,9 @@ func _test_xi_resource_skill() -> void:
 	f.call("add_resource", 6, "fire")
 	_check("炉垢封顶 7", int(f.grime) == 7)
 	_check("满层闷炉", str(f.status) == "smother")
+	_check("闷炉受伤 ×1.30", absf(float(f.call("damage_taken_mult")) - 1.30) < 0.001)
+	f.call("tick", 3.1)
+	_check("闷炉过期回落 ×1.0", absf(float(f.call("damage_taken_mult")) - 1.0) < 0.001)
 	_check("xl_a1 冷却 6 秒读表", absf(float(f.call("cooldown_base", "xl_a1")) - 6.0) < 0.01)
 	var cast: Dictionary = f.call("cast", "xl_a1", {"target_kind": "fire"})
 	_check("抱薪施放成功", bool(cast.get("ok", false)) and str(cast.get("effect", "")) == "grab_fire")
@@ -278,5 +303,13 @@ func _test_data_integrity() -> void:
 	var strikes: Array = _dt.get_table("fire_strikes")
 	_check("火相表 4 行", phases.size() == 4)
 	_check("杀式表 4 行", strikes.size() == 4)
+	var monsters: Array = _dt.get_table("monsters")
+	var paper: Dictionary = {}
+	for m in monsters:
+		if str(m.get("id", "")) == "zhi_za_xizi":
+			paper = m
+	_check("纸扎戏子正式行进 monsters 表", not paper.is_empty())
+	_check("纸扎戏子 performable=1", int(paper.get("performable", 0)) == 1)
+	_check("纸扎戏子 burnable=0", int(paper.get("burnable", 1)) == 0)
 	_check("试炼本地化键 食面者", _dt.call("t", "trial.face", "") != "")
 	_check("试炼本地化键 食火者", _dt.call("t", "trial.fire", "") != "")

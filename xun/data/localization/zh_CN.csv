@@ -200,3 +200,12 @@ equip.nourish_cost,蕴养消耗：浮生钱 {money} + 灵材 {mat}×{n}
 equip.hint,普通装备只分品阶与词条，不强化；只有法宝可强化，失败掉 1 级不碎
 hud.guest.face,无面戏
 hud.guest.fire,吞火戏
+hud.sanity,清明
+hud.sanity.low,清明不足，无法换脸
+focus.select,司烬客侧重
+focus.nuanjin,暖烬
+focus.jinyu,烬域
+focus.shihuo,噬火
+focus.none,未选择
+focus.grain_cap,当前侧重 {focus} · 火粮上限 {cap} 层
+focus.changed,已切换侧重：{focus}

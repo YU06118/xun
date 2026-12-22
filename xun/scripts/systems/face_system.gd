@@ -151,6 +151,12 @@ func begin_face_change(enemy_id: String) -> Dictionary:
 	var row := face_row_for(enemy_id)
 	if not has_config(row):
 		return {"ok": false, "reason": "目标无可演招式配置", "code": "no_config"}
+	# v1.11 §6.4.3：清明低于 20 不可换脸；每次换脸消耗 10 清明。
+	if _gs != null:
+		if float(_gs.sanity) < float(_gs.sanity_face_min()):
+			return {"ok": false, "reason": "清明不足，无法换脸", "code": "low_sanity"}
+		if not bool(_gs.spend_sanity(_gs.sanity_face_cost())):
+			return {"ok": false, "reason": "清明不足，无法换脸", "code": "low_sanity"}
 	changes_left -= 1
 	_windup = {"active": true, "remaining": WINDUP_SEC, "enemy_id": enemy_id}
 	return {"ok": true, "reason": "", "code": "ok", "windup": WINDUP_SEC}
@@ -165,11 +171,13 @@ func tick(delta: float) -> void:
 		_resolve_face_change()
 
 
-## 打断前摇：返还扣除的次数；返回是否打断了进行中的前摇。
+## 打断前摇：返还扣除的次数与清明；返回是否打断了进行中的前摇。
 func interrupt_windup(_reason: String = "") -> bool:
 	if not _windup.get("active", false):
 		return false
 	changes_left += 1
+	if _gs != null:
+		_gs.add_sanity(_gs.sanity_face_cost())
 	_windup = {}
 	return true
 

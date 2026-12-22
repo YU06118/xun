@@ -22,6 +22,10 @@ const HUILU_SLOTS: int = 8
 const MAX_OLD_PHASE: int = 4
 ## 火粮基础上限【待定：噬火侧重 7 层】
 const GRAIN_CAP: int = 5
+## 噬火侧重火粮上限（v1.11 §6.4.2：火粮上限 5→7）
+const GRAIN_CAP_SHIHUO: int = 7
+## 合法侧重：暖烬（治疗）/ 烬域（控制）/ 噬火（杀伐）
+const VALID_FOCUS: Array = ["nuanjin", "jinyu", "shihuo"]
 ## 回炉每场返还次数上限（设定稿 106）
 const HUILU_REFUND_CAP: int = 2
 ## 等级次数档：[等级下限, 次数]（设定稿 94）
@@ -66,7 +70,9 @@ func is_unlocked() -> bool:
 
 
 func set_focus(f: String) -> void:
-	focus = f
+	focus = f if VALID_FOCUS.has(f) else ""
+	# 切换侧重后超出新上限的火粮立即夹到新上限（不返还、不保留超额）。
+	grains = clampi(grains, 0, grain_cap())
 
 
 func is_huilu() -> bool:
@@ -82,7 +88,7 @@ func temp_slot_count() -> int:
 
 
 func grain_cap() -> int:
-	return GRAIN_CAP
+	return GRAIN_CAP_SHIHUO if focus == "shihuo" else GRAIN_CAP
 
 
 func times_for_level(level: int) -> int:
@@ -292,7 +298,8 @@ func from_dict(d: Dictionary) -> void:
 	stage = str(d.get("stage", "basic"))
 	if stage not in ["basic", "huilu"]:
 		stage = "basic"
-	focus = str(d.get("focus", ""))
+	var focus_raw := str(d.get("focus", ""))
+	focus = focus_raw if VALID_FOCUS.has(focus_raw) else ""
 	grains = clampi(int(_num(d.get("grains", 0))), 0, grain_cap())
 	changes_left = clampi(int(_num(d.get("changes_left", 0))), 0, 999)
 	current = _coerce_entry(d.get("current", {}))
@@ -304,6 +311,8 @@ func from_dict(d: Dictionary) -> void:
 
 
 func sanitize() -> void:
+	if not VALID_FOCUS.has(focus):
+		focus = ""
 	grains = clampi(grains, 0, grain_cap())
 	changes_left = clampi(changes_left, 0, times_for_level(int(_gs_get("level", 1))) + 2)
 	if not current.is_empty() and str(current.get("phase_id", "")) == "":

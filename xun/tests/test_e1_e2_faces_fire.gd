@@ -68,6 +68,11 @@ func _run() -> void:
 	_test_fire_huilu_refund()
 	_test_fire_persistence()
 	_test_battle_hooks()
+	_test_sanity_resource()
+	_test_sanity_gate_and_refund()
+	_test_sanity_persistence()
+	_test_fire_focus_cap()
+	_test_fire_focus_persistence()
 
 
 # ---- E1 无面戏 ----
@@ -283,12 +288,13 @@ func _test_fire_grain() -> void:
 	var fr: Variant = gs.fire_system
 	fr.call("set_focus", "shihuo")
 	_check("火粮默认 0", int(fr.grains) == 0)
+	_check("噬火火粮上限 7", int(fr.grain_cap()) == 7)
 	fr.call("add_grain", 3)
 	_check("火粮累加到 3", int(fr.grains) == 3)
 	fr.call("add_grain", 5)
-	_check("火粮封顶 5", int(fr.grains) == 5)
+	_check("火粮封顶 7", int(fr.grains) == 7)
 	_check("扣火粮成功", bool(fr.call("spend_grain", 2)))
-	_check("扣后火粮 3", int(fr.grains) == 3)
+	_check("扣后火粮 5", int(fr.grains) == 5)
 	_check("超扣失败", not bool(fr.call("spend_grain", 9)))
 
 
@@ -396,3 +402,100 @@ func _test_battle_hooks() -> void:
 	var face_name: String = _dt.call("t", "hud.guest.face", "")
 	var fire_name: String = _dt.call("t", "hud.guest.fire", "")
 	_check("客座状态本地化键存在", face_name != "" and fire_name != "")
+
+
+# ---- 清明资源（v1.11 §6.4）----
+
+func _test_sanity_resource() -> void:
+	var gs := _fresh_gs("jianxiu", 1)
+	_check("清明初始 100", int(round(gs.sanity)) == 100)
+	_check("基础职业清明上限 100", int(gs.sanity_max()) == 100)
+	gs.add_sanity(30)
+	_check("清明加成后 100 封顶", int(round(gs.sanity)) == 100)
+	_check("扣清明成功", bool(gs.spend_sanity(20)))
+	_check("扣后清明 80", int(round(gs.sanity)) == 80)
+	_check("超扣清明失败", not bool(gs.spend_sanity(999)))
+	var gsb := _fresh_gs("baixike", 30)
+	_check("百戏客清明上限 125", int(gsb.sanity_max()) == 125)
+
+
+func _test_sanity_gate_and_refund() -> void:
+	var gs := _fresh_gs("baixike", 30)
+	var fs: Variant = gs.face_system
+	fs.call("reset_battle")
+	# 清明 19：低于 20 拒绝换脸
+	gs.sanity = 19.0
+	var r_low: Dictionary = fs.call("begin_face_change", "shi_mian_zhe")
+	_check("清明 <20 拒绝换脸", not bool(r_low.get("ok", false)) and str(r_low.get("code", "")) == "low_sanity")
+	_check("拒绝未扣清明", int(round(gs.sanity)) == 19)
+	# 边界 20：允许换脸，扣 10 清明
+	gs.sanity = 20.0
+	var r_ok: Dictionary = fs.call("begin_face_change", "shi_mian_zhe")
+	_check("清明恰好 20 允许换脸", bool(r_ok.get("ok", false)))
+	_check("换脸扣 10 清明", int(round(gs.sanity)) == 10)
+	# 打断前摇：返还次数与清明
+	var ok: bool = bool(fs.call("interrupt_windup", "受击"))
+	_check("打断前摇成功", ok)
+	_check("打断返还清明 10", int(round(gs.sanity)) == 20)
+	_check("打断返还次数", int(fs.changes_left) == 3)
+
+
+func _test_sanity_persistence() -> void:
+	var gs := _fresh_gs("baixike", 30)
+	gs.spend_sanity(27)
+	_check("扣后清明 73", int(round(gs.sanity)) == 73)
+	var wrap: Dictionary = gs.to_dict()
+	_check("存档含清明字段", wrap.has("sanity"))
+	var gs2 := _fresh_gs("baixike", 30)
+	gs2.from_dict(wrap)
+	_check("往返清明一致", int(round(gs2.sanity)) == 73)
+	# 旧档缺 sanity 键：回落默认 100
+	var gs4 := _fresh_gs("baixike", 30)
+	gs4.from_dict({"sect": "baixike"})
+	_check("缺 sanity 键清明回落 100", int(round(gs4.sanity)) == 100)
+	# 坏值清洗
+	var gs3 := _fresh_gs("baixike", 30)
+	gs3.sanity = 999.0
+	gs3.sanitize()
+	_check("坏值清明夹取在 0..上限", int(round(gs3.sanity)) >= 0 and gs3.sanity <= gs3.sanity_max())
+
+
+# ---- 司烬客侧重与火粮上限 ----
+
+func _test_fire_focus_cap() -> void:
+	var gs := _fresh_gs("sijinke", 30)
+	var fr: Variant = gs.fire_system
+	_check("未选侧重火粮上限 5", int(fr.grain_cap()) == 5)
+	fr.call("set_focus", "shihuo")
+	_check("噬火侧重火粮上限 7", int(fr.grain_cap()) == 7)
+	fr.call("add_grain", 7)
+	_check("噬火火粮攒满 7", int(fr.grains) == 7)
+	# 切回非噬火：超出新上限立即夹到 5（不返还、不保留超额）
+	fr.call("set_focus", "nuanjin")
+	_check("切换侧重后超限收敛到 5", int(fr.grains) == 5)
+	_check("暖烬侧重火粮上限 5", int(fr.grain_cap()) == 5)
+	fr.call("set_focus", "jinyu")
+	_check("烬域侧重火粮上限 5", int(fr.grain_cap()) == 5)
+
+
+func _test_fire_focus_persistence() -> void:
+	var gs := _fresh_gs("sijinke", 30)
+	var fr: Variant = gs.fire_system
+	fr.call("set_focus", "shihuo")
+	fr.call("add_grain", 6)
+	var dict: Dictionary = fr.call("to_dict")
+	_check("存档含侧重字段", dict.has("focus"))
+	var gs2 := _fresh_gs("sijinke", 30)
+	var fr2: Variant = gs2.fire_system
+	fr2.call("from_dict", dict)
+	_check("往返侧重保留为噬火", str(fr2.focus) == "shihuo")
+	_check("往返火粮一致", int(fr2.grains) == 6)
+	# 非法侧重容错
+	fr2.focus = "xyz"
+	fr2.call("sanitize")
+	_check("非法侧重清洗为空", str(fr2.focus) == "")
+	var gs3 := _fresh_gs("sijinke", 30)
+	var fr3: Variant = gs3.fire_system
+	fr3.call("from_dict", {"focus": "xyz", "grains": 8})
+	_check("旧档非法侧重回落空", str(fr3.focus) == "")
+	_check("旧档火粮按新上限夹取", int(fr3.grains) == 5)

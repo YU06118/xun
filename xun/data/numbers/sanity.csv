@@ -1,0 +1,12 @@
+key,value,desc
+initial,100,清明初始值（v1.11 §6.4.1）
+cap_base,100,基础职业清明上限
+cap_baixike,125,百戏客清明上限（v1.11 §6.4.3）
+threshold_low,50,清明低于该值出现轻幻觉，受伤 +10%
+threshold_critical,20,清明低于该值治疗 -30% 且不可换脸
+face_cost,10,每次换脸消耗清明（v1.11 §6.4.3 表）
+face_min,20,换脸所需清明下限，低于不可换（v1.11 §6.4.3 表）
+soul_loss_reset,30,失魂结束后清明回到的值（v1.11 §6.4.1）
+soul_loss_sec,8,失魂持续秒数（v1.11 §6.4.1）
+restore_temple,20,土地庙供酒恢复清明（v1.11 §6.4.1）
+restore_tavern,10,酒肆夜话/行当奖励恢复清明（v1.11 §6.4.1）

@@ -100,6 +100,13 @@ func fire_taken_mult() -> float:
 	return XI_FIRE_TAKEN_MULT if is_xi() else 1.0
 
 
+## 满层破绽期间受伤倍率：噎住/闷炉 1.30，其余 1.0（设定稿 152/191；任务书 E5/E6 验收）。
+func damage_taken_mult() -> float:
+	if status in ["choke", "smother"]:
+		return 1.30
+	return 1.0
+
+
 # ————————————————————————————— 资源增减 —————————————————————————————
 
 ## 叠资源。target_kind：paper（纸人/纸兵/纸偶/脸谱）/ fire（火印/烬域/火粮/火相）/ none。

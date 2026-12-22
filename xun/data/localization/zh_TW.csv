@@ -74,3 +74,12 @@ equip.nourish_cost,蘊養消耗：浮生錢 {money} + 靈材 {mat}×{n}
 equip.hint,普通裝備只分品階與詞條，不強化；只有法寶可強化，失敗掉 1 級不碎
 hud.guest.face,無面戲
 hud.guest.fire,吞火戲
+hud.sanity,清明
+hud.sanity.low,清明不足，無法換臉
+focus.select,司燼客側重
+focus.nuanjin,暖燼
+focus.jinyu,燼域
+focus.shihuo,噬火
+focus.none,未選擇
+focus.grain_cap,當前側重 {focus} · 火糧上限 {cap} 層
+focus.changed,已切換側重：{focus}

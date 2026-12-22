@@ -202,6 +202,8 @@ func add_furnace(n: int = 1) -> void:
 	if not is_shihuo():
 		return
 	furnace = clampi(furnace + n, 0, FURNACE_MAX)
+	# 吞到火（抱薪叠炉火/吞火回执）即把饿火计时复位为 30 秒，连续未吞到火才触发饿火。
+	_hungry_timer = mech_param("hungry_fire", "cycle", 30.0)
 	if furnace >= FURNACE_MAX and status != "burst":
 		_trigger_burst()
 

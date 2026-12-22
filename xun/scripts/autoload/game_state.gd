@@ -7,6 +7,7 @@ extends Node
 
 signal hp_changed(hp: float, max_hp: float)
 signal mp_changed(mp: float, max_mp: float)
+signal sanity_changed(sanity: float)
 signal intox_changed(intox: float)
 signal revive_changed(revive: int)
 signal wine_slots_changed()
@@ -27,6 +28,8 @@ var max_hp: float = 3000.0
 var hp: float = 3000.0
 var max_mp: float = 100.0
 var mp: float = 100.0
+## 清明（v1.11 §6.4.1）：0–上限，初始 100，百戏客上限 125；随存档往返。
+var sanity: float = 100.0
 var attack: float = 120.0
 var defense: float = 40.0
 var speed: float = 220.0
@@ -231,6 +234,53 @@ func spend_mp(amount: float) -> bool:
 		return false
 	mp = max(0.0, mp - amount)
 	mp_changed.emit(mp, max_mp)
+	state_changed.emit()
+	return true
+
+
+# ---- 清明（v1.11 §6.4.1）----
+
+## 清明参数读 sanity.csv；表缺失/键缺失回落脚本默认值。
+func sanity_param(key: String, fallback: float) -> float:
+	var dt := get_tree().root.get_node_or_null("DataTables")
+	if dt != null:
+		var row: Dictionary = dt.find_row("sanity", "key", key)
+		if not row.is_empty():
+			return _num(row.get("value", fallback), fallback)
+	return fallback
+
+
+## 清明上限：百戏客 125，其余 100（v1.11 §6.4.1 / §6.4.3）。
+func sanity_max() -> float:
+	var key := "cap_baixike" if sect == "baixike" else "cap_base"
+	return sanity_param(key, 125.0 if sect == "baixike" else 100.0)
+
+
+## 换脸消耗清明（v1.11 §6.4.3 表：10 清明/次）。
+func sanity_face_cost() -> int:
+	return int(sanity_param("face_cost", 10.0))
+
+
+## 换脸清明下限（v1.11 §6.4.3 表：低于 20 不可换）。
+func sanity_face_min() -> int:
+	return int(sanity_param("face_min", 20.0))
+
+
+## 增减清明；夹到 0..上限。
+func add_sanity(v: float) -> void:
+	sanity = clampf(sanity + v, 0.0, sanity_max())
+	sanity_changed.emit(sanity)
+	state_changed.emit()
+
+
+## 扣清明；不足返回 false 且不扣。
+func spend_sanity(n: float) -> bool:
+	if n < 0.0:
+		return false
+	if sanity < n:
+		return false
+	sanity = max(0.0, sanity - n)
+	sanity_changed.emit(sanity)
 	state_changed.emit()
 	return true
 
@@ -531,6 +581,7 @@ func to_dict() -> Dictionary:
 		"hp": hp,
 		"max_mp": max_mp,
 		"mp": mp,
+		"sanity": sanity,
 		"attack": attack,
 		"defense": defense,
 		"speed": speed,
@@ -655,6 +706,7 @@ func from_dict(d: Dictionary) -> void:
 	talent_confirmed = bool(_cf) if _cf is bool else (int(_num(_cf, 0.0)) != 0)
 	# M4-5：流派 / 已学技能 / 上阵位容错——缺字段回落默认，坏类型丢弃；表外 id 末尾由 sanitize 清掉
 	sect = str(d.get("sect", sect))
+	sanity = clampf(_num(d.get("sanity", sanity), sanity), 0.0, sanity_max())
 	if d.has("skill_learned") and d["skill_learned"] is Dictionary:
 		skill_learned = _coerce_skill_learned(d["skill_learned"] as Dictionary)
 	else:
@@ -893,11 +945,17 @@ const WINE_SLOT_COUNT: int = 4
 var _slot_cooldowns: Dictionary = {}
 
 
+## 坏值清洗：清明夹到 0..上限（存档往返容错）。
+func sanitize() -> void:
+	sanity = clampf(sanity, 0.0, sanity_max())
+
+
 func reset() -> void:
 	max_hp = 3000.0
 	hp = 3000.0
 	max_mp = 100.0
 	mp = 100.0
+	sanity = sanity_param("initial", 100.0)
 	attack = 120.0
 	defense = 40.0
 	speed = 220.0

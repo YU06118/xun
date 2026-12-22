@@ -39,6 +39,7 @@ var burnable: int = 0          # E2：可否收烬（monsters.csv burnable）
 var performable: int = 1       # E1：可否演（faces.csv/monsters.csv performable）
 var trial_id: String = ""     # E3/E4：试炼 Boss id（空=普通怪/主线 Boss）
 var trial: Variant = null      # TrialBoss 机制控制器（仅试炼关底挂接）
+var foe: Variant = null         # E5/E6：GuestFoe 克制职业模板（首版模板挂接）
 var burn_stacks: int = 0       # 灼烧层数（烧刀子 DoT）
 var burn_time: float = 0.0     # 灼烧剩余秒数，再次命中刷新
 
@@ -294,7 +295,12 @@ func _clamp_to_bounds() -> void:
 func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, flash: bool = true) -> int:
 	if dead or not active:
 		return 0
-	var dmg: int = maxi(1, amount)
+	var taken_mult := 1.0
+	if trial != null and trial.has_method("damage_taken_mult"):
+		taken_mult *= float(trial.call("damage_taken_mult"))
+	if foe != null and foe.has_method("damage_taken_mult"):
+		taken_mult *= float(foe.call("damage_taken_mult"))
+	var dmg: int = maxi(1, int(round(float(maxi(1, amount)) * taken_mult)))
 	hp = maxi(0, hp - dmg)
 	_hp_bar_timer = 3.0
 	if flash:

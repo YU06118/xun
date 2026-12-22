@@ -1,19 +1,11 @@
 [remap]
 
-importer="csv_translation"
-type="Translation"
-uid="uid://cwsycmxl0cxbp"
+importer="keep"
+
+source_file="res://data/story/endings.csv"
 
 [deps]
 
-files=["res://data/story/endings.name.translation", "res://data/story/endings.choice.translation", "res://data/story/endings.priority.translation", "res://data/story/endings.requires.translation", "res://data/story/endings.origin.translation", "res://data/story/endings.need.translation", "res://data/story/endings.need.translation", "res://data/story/endings.affinity.translation", "res://data/story/endings.truthful.translation", "res://data/story/endings.achievement.translation", "res://data/story/endings.text.translation", "res://data/story/endings.summary.translation"]
-
-source_file="res://data/story/endings.csv"
-dest_files=["res://data/story/endings.name.translation", "res://data/story/endings.choice.translation", "res://data/story/endings.priority.translation", "res://data/story/endings.requires.translation", "res://data/story/endings.origin.translation", "res://data/story/endings.need.translation", "res://data/story/endings.need.translation", "res://data/story/endings.affinity.translation", "res://data/story/endings.truthful.translation", "res://data/story/endings.achievement.translation", "res://data/story/endings.text.translation", "res://data/story/endings.summary.translation"]
 
 [params]
 
-compress=1
-delimiter=0
-unescape_keys=false
-unescape_translations=true

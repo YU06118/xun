@@ -1,19 +1,11 @@
 [remap]
 
-importer="csv_translation"
-type="Translation"
-uid="uid://t64aoyyeu7ok"
+importer="keep"
+
+source_file="res://data/legacy/dialogues_v1.csv"
 
 [deps]
 
-files=["res://data/legacy/dialogues_v1.speaker.translation", "res://data/legacy/dialogues_v1.lines.translation"]
-
-source_file="res://data/legacy/dialogues_v1.csv"
-dest_files=["res://data/legacy/dialogues_v1.speaker.translation", "res://data/legacy/dialogues_v1.lines.translation"]
 
 [params]
 
-compress=1
-delimiter=0
-unescape_keys=false
-unescape_translations=true

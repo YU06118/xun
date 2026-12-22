@@ -1,19 +1,11 @@
 [remap]
 
-importer="csv_translation"
-type="Translation"
-uid="uid://d0qx2am32e2o"
+importer="keep"
+
+source_file="res://data/numbers/combat_rules.csv"
 
 [deps]
 
-files=["res://data/numbers/combat_rules.value.translation", "res://data/numbers/combat_rules.desc.translation"]
-
-source_file="res://data/numbers/combat_rules.csv"
-dest_files=["res://data/numbers/combat_rules.value.translation", "res://data/numbers/combat_rules.desc.translation"]
 
 [params]
 
-compress=1
-delimiter=0
-unescape_keys=false
-unescape_translations=true

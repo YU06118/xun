@@ -1,19 +1,11 @@
 [remap]
 
-importer="csv_translation"
-type="Translation"
-uid="uid://kprlu3dn88s4"
+importer="keep"
+
+source_file="res://data/story/dialogues.csv"
 
 [deps]
 
-files=["res://data/story/dialogues.speaker.translation", "res://data/story/dialogues.lines.translation"]
-
-source_file="res://data/story/dialogues.csv"
-dest_files=["res://data/story/dialogues.speaker.translation", "res://data/story/dialogues.lines.translation"]
 
 [params]
 
-compress=1
-delimiter=0
-unescape_keys=false
-unescape_translations=true

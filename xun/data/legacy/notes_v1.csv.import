@@ -1,19 +1,11 @@
 [remap]
 
-importer="csv_translation"
-type="Translation"
-uid="uid://dn3ioudr8amkc"
+importer="keep"
+
+source_file="res://data/legacy/notes_v1.csv"
 
 [deps]
 
-files=["res://data/legacy/notes_v1.area.translation", "res://data/legacy/notes_v1.x.translation", "res://data/legacy/notes_v1.y.translation", "res://data/legacy/notes_v1.rule.translation", "res://data/legacy/notes_v1.title.translation", "res://data/legacy/notes_v1.text.translation", "res://data/legacy/notes_v1.description.translation"]
-
-source_file="res://data/legacy/notes_v1.csv"
-dest_files=["res://data/legacy/notes_v1.area.translation", "res://data/legacy/notes_v1.x.translation", "res://data/legacy/notes_v1.y.translation", "res://data/legacy/notes_v1.rule.translation", "res://data/legacy/notes_v1.title.translation", "res://data/legacy/notes_v1.text.translation", "res://data/legacy/notes_v1.description.translation"]
 
 [params]
 
-compress=1
-delimiter=0
-unescape_keys=false
-unescape_translations=true

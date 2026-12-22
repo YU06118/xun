@@ -632,7 +632,7 @@ func _ensure_built() -> void:
 	credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_root.add_child(credits)
 
-	var version := UiTheme.make_label("v1.11 雅咪彩蛋版", 15, Color(UiTheme.MIST, 0.62))
+	var version := UiTheme.make_label("v1.14 霸体 / 格挡破防 / 受击硬直版", 15, Color(UiTheme.MIST, 0.62))
 	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	version.offset_left = -260.0
 	version.offset_top = -52.0

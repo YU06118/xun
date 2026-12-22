@@ -15,6 +15,7 @@ const HeroPainter = preload("res://scripts/player/hero_painter.gd")
 const BATTLE_LABEL_OVERLAY := preload("res://scripts/ui/battle_label_overlay.gd")
 const B8Mechanics = preload("res://scripts/systems/boss_b8_mechanics.gd")
 const B7hMechanics = preload("res://scripts/systems/boss_b7h_mechanics.gd")
+const B1Mechanics = preload("res://scripts/systems/boss_b1_mechanics.gd")
 
 signal battle_finished(result: Dictionary)
 
@@ -56,6 +57,10 @@ var _special_blades: Array = []
 var _b8: BossB8Mechanics = null
 ## b7h 第七章章末终章 Boss「淮」专属机制控制器；其余战斗为 null
 var _b7h: BossB7hMechanics = null
+## b1 千面假人专属三阶段机制控制器；其余 Boss 为 null
+var _b1: RefCounted = null
+var _b1_base_attack: int = 0
+var _b1_base_cooldown: float = 0.0
 var _battle_time: float = 0.0
 var _burn_tick_timer: float = 0.0   # 灼烧 DoT 结算累计计时（0.5s 一拍）
 var _bg_color: Color = Color("#141414")
@@ -279,6 +284,7 @@ func start_battle(config: Dictionary) -> void:
 	_setup_special()
 	_setup_b8()
 	_setup_b7h()
+	_setup_b1()
 	if _player == null or _enemies.is_empty():
 		push_warning("[BattleManager] 战斗初始化失败：玩家或敌人缺失（boss=%s, enemies=%s）" % [_boss_id, str(enemies_cfg)])
 		_active = false
@@ -625,6 +631,7 @@ func _process(delta: float) -> void:
 	_tick_special(delta)
 	_tick_b8(delta)
 	_tick_b7h(delta)
+	_tick_b1(delta)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -1222,6 +1229,73 @@ func _setup_b7h() -> void:
 	_b7h = ctl
 
 
+# ————————————————————————————— b1 千面假人专属机制钩子 —————————————————————————————
+
+func _setup_b1() -> void:
+	_b1 = null
+	_b1_base_attack = 0
+	_b1_base_cooldown = 0.0
+	if _boss_id != "b1":
+		return
+	var ctl: RefCounted = B1Mechanics.new()
+	ctl.configure(_boss_id, DataTables)
+	_b1 = ctl
+	var boss = _b7h_boss_enemy()
+	if boss != null:
+		_b1_base_attack = int(boss.attack)
+		_b1_base_cooldown = float(boss.attack_cooldown)
+
+
+## 测试/外部读取 b1 控制器状态。
+func b1_controller() -> RefCounted:
+	return _b1
+
+
+func _tick_b1(delta: float) -> void:
+	if _b1 == null:
+		return
+	var boss = _b7h_boss_enemy()
+	var hp_pct := 100.0
+	if boss != null and is_instance_valid(boss):
+		hp_pct = float(boss.hp) / float(boss.max_hp) * 100.0
+	_b1.call("tick", delta, hp_pct)
+	for sid in _b1.call("drain_summons"):
+		_spawn_enemy_summon(str(sid))
+	for slam in _b1.call("drain_slams"):
+		_on_b1_slam(slam)
+	var heal: int = int(_b1.call("drain_heal"))
+	if heal > 0 and boss != null and is_instance_valid(boss) and not bool(boss.dead):
+		boss.heal(heal)
+		_spawn_float_text(_float_spawn_pos(boss), "献脸回血 %d" % heal, Color("#E8C36A"), 14, 0.9, true)
+	_apply_b1_enrage(boss)
+
+
+## 三阶段狂暴：以进场时的本体攻击/冷却为基准按倍率重算；落回低阶段自动复位，避免重复叠乘。
+func _apply_b1_enrage(boss) -> void:
+	if _b1 == null or boss == null or _b1_base_attack <= 0:
+		return
+	var mult: float = float(_b1.attack_mult())
+	boss.attack = int(round(float(_b1_base_attack) * mult))
+	boss.attack_cooldown = _b1_base_cooldown * float(_b1.attack_cooldown_mult())
+
+
+## 三阶段砸地（第二个月亮）：场地 AoE，玩家在判定半径内吃到伤害。
+func _on_b1_slam(slam: Dictionary) -> void:
+	var boss = _b7h_boss_enemy()
+	if boss == null or _player == null or not is_instance_valid(_player):
+		return
+	var radius: float = float(slam.get("radius", 320.0))
+	var dmg: int = int(slam.get("damage", 180))
+	var pos: Vector2 = boss.global_position
+	_shake(0.22, 5.0)
+	_spawn_impact_fx(pos, radius, true)
+	if bool(_player.has_method("is_dead")) and bool(_player.is_dead()):
+		return
+	if pos.distance_to(_player.global_position) <= radius:
+		var src: Dictionary = {"kind": "slam", "move_id": "b1_slam", "height_tag": HeightRules.TAG_LEGACY_ALL}
+		_player.take_damage(dmg, pos, src)
+
+
 ## 测试/外部读取 b7h 控制器状态。
 func b7h_controller() -> RefCounted:
 	return _b7h
@@ -1653,6 +1727,8 @@ func _on_enemy_died(enemy) -> void:
 	_kills += 1
 	if _special != null and enemy != null and not bool(enemy.is_boss):
 		_special.notify_scout_killed()
+	if _b1 != null and enemy != null and not bool(enemy.is_boss):
+		_b1.call("notify_summon_killed")
 	_total_exp += int(enemy.exp_reward)
 	_total_money += int(enemy.drop_money)
 	# E2：击杀可燃敌人收烬（火相固定 + 杀式随机）；回炉回执：击杀目标返还 1 层火粮
@@ -1791,6 +1867,9 @@ func _clear_battle() -> void:
 	_special_blades.clear()
 	_special = null
 	_b7h = null
+	_b1 = null
+	_b1_base_attack = 0
+	_b1_base_cooldown = 0.0
 	_platforms.clear()
 	if _player != null and is_instance_valid(_player):
 		if _player.has_method("set_input_enabled"):

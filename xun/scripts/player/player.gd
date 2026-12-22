@@ -5,6 +5,8 @@ extends CharacterBody2D
 ## 鼠标左键普攻（0.35s 冷却，朝鼠标方向发 attack_requested）。
 ## v1.13：最小可行跳跃 + 离地高度/空中状态；空中翻滚（复用 dodge 键）；
 ## 通用格挡（block 键，按住正面减伤 70%）。
+## v1.14：格挡值 5 格与破防喘气 2.5 秒；霸体免控减伤 30%（更高减伤取最高不叠加）；
+## 普通受击硬直 0.45 秒，受击保护仅简单难度。
 ## 带 Camera 子节点；美术：优先加载 assets/art/chars/hero_{down,up,left,right}.png
 ## 四向精灵表（4 帧行走），缺失时回退到 hero_painter.gd 的精细程序化像素绘制
 ## （正常比例旧袍人物：发丝、衣褶、腰带、剑鞘、酒葫芦、四向五官）。
@@ -26,7 +28,7 @@ const ATTACK_REACH := 90.0
 const ATTACK_SWING_TIME := 0.18
 const HIT_INVINCIBLE_TIME := 0.35
 const HIT_FLASH_TIME := 0.16
-const HIT_STUN_TIME := 0.20  # 受击硬直约 0.2 秒（计划书 7.3）
+const HIT_STUN_TIME := 0.45  # 普通受击硬直 0.45 秒（v1.14 计划书 7.3 / 附录 E）
 const KNOCKBACK_SPEED := 300.0
 const DEFAULT_SPEED := 220.0
 # —— v1.13 跳跃 / 离地高度（7.3 跳跃可躲地面技能、跨矮沟）——
@@ -43,6 +45,14 @@ const BLOCK_DAMAGE_TAKEN := 0.30   # 正面普通伤害 −70%（承受 30%）
 const BLOCK_SPEED_MULT := 0.55     # 格挡移速 −45%
 const BLOCK_HITSTOP := 0.05        # 挡下伤害顿帧（秒）；顿帧钩子，暂无全局 hitstop 管线
 const BLOCK_FRONT_DOT := 0.17      # 正面弧 ≈ 80°：点积 ≥ 此值算正面
+# —— v1.14 格挡值 / 破防喘气 / 霸体（7.3 / 7.6 / 附录 E）——
+const BLOCK_MAX_STACKS := 5        # 格挡值上限 5 格
+const BLOCK_MULTI_WINDOW := 0.5    # 同招多段去重窗口（秒）
+const GUARD_BREAK_DURATION := 2.5   # 破防喘气持续秒数
+const BLOCK_DECAY_DELAY := 4.0      # 停止格挡后开始衰减的延迟（秒）
+const BLOCK_DECAY_INTERVAL := 1.0   # 格挡值衰减间隔（秒）
+const BLOCK_DECAY_AMOUNT := 1       # 每个间隔扣除的格数
+const SUPER_ARMOR_DAMAGE_TAKEN := 0.70  # 霸体默认受伤系数：减伤 30%（受伤 70%）
 # 难度无敌帧（7.7 表）：简单 0.40 / 普通 0.30 / 困难 0.22 / 地狱 0.16
 const DIFFICULTY_IFRAMES := {"easy": 0.40, "normal": 0.30, "hard": 0.22, "hell": 0.16}
 # —— 醉意派生 / 霸体（M3-3，计划书 §8.4）——
@@ -99,6 +109,13 @@ var is_blocking: bool = false
 var _block_hitstop_timer: float = 0.0
 var _block_ring_timer: float = 0.0
 var _air_afterimage_timer: float = 0.0
+# —— v1.14 格挡值 / 破防喘气 ——
+var block_stacks: int = 0               # 当前格挡值（0..5）
+var guard_break_timer: float = 0.0      # >0 即破防喘气中
+var _block_gain_window: float = 0.0     # 同招多段去重窗口倒计时
+var _block_stop_timer: float = 0.0       # 停止格挡累计时长
+var _block_decay_accum: float = 0.0      # 衰减间隔累计
+var _guard_break_fx_timer: float = 0.0   # 喘气碎裂表现时长
 # —— 祟醒失控（M3b）——
 var _frenzy: bool = false
 var _frenzy_origin: Vector2 = Vector2.ZERO
@@ -107,6 +124,7 @@ var _frenzy_action_done: bool = false
 var _frenzy_behavior: String = ""
 # —— 霸体 / 醉步派生（M3-3）——
 var super_armor_timer: float = 0.0        # >0 即处于霸体（3 秒）
+var _armor_dr_taken: float = 1.0         # 当前霸体来源受伤系数（多来源取最小值）
 var last_attack_variant: String = ""      # 最近一次普攻的招式派生标识（""=普攻）
 var _dodge_combo_window: float = 0.0      # 翻滚结束后的派生可用窗口
 var _prev_tier_id: String = ""            # 上一醉意档（跨档触发霸体用）
@@ -207,8 +225,11 @@ func _physics_process(delta: float) -> void:
 	# —— 垂直高度积分：上升 / 下落 / 落地 ——
 	_integrate_vertical(delta)
 
-	# —— 位移：受击硬直 > 空中翻滚 > 地面翻滚 > 格挡走步 > 常规移动 ——
-	if _hit_stun > 0.0:
+	# —— 位移：破防喘气 > 受击硬直 > 空中翻滚 > 地面翻滚 > 格挡走步 > 常规移动 ——
+	if guard_break_timer > 0.0:
+		velocity = Vector2.ZERO
+		_moving = false
+	elif _hit_stun > 0.0:
 		velocity = _knockback_velocity
 		_moving = false
 	elif _air_dodge_timer > 0.0:
@@ -272,6 +293,20 @@ func _tick_timers(delta: float) -> void:
 		_block_ring_timer = maxf(0.0, _block_ring_timer - delta)
 	if _air_afterimage_timer > 0.0:
 		_air_afterimage_timer = maxf(0.0, _air_afterimage_timer - delta)
+	# —— v1.14 格挡值 / 破防喘气倒计时与衰减 ——
+	if _block_gain_window > 0.0:
+		_block_gain_window = maxf(0.0, _block_gain_window - delta)
+	if _guard_break_fx_timer > 0.0:
+		_guard_break_fx_timer = maxf(0.0, _guard_break_fx_timer - delta)
+	if guard_break_timer > 0.0:
+		guard_break_timer = maxf(0.0, guard_break_timer - delta)
+		if guard_break_timer <= 0.0:
+			# 喘气结束：清空格挡值与衰减累计，回到可操作状态
+			block_stacks = 0
+			_block_stop_timer = 0.0
+			_block_decay_accum = 0.0
+	else:
+		_tick_block_decay(delta)
 	if _invincible_timer > 0.0:
 		_invincible_timer = maxf(0.0, _invincible_timer - delta)
 	if _attack_cooldown > 0.0:
@@ -285,6 +320,8 @@ func _tick_timers(delta: float) -> void:
 	# —— 霸体倒计时（M3-3）——
 	if super_armor_timer > 0.0:
 		super_armor_timer = maxf(0.0, super_armor_timer - delta)
+		if super_armor_timer <= 0.0:
+			_armor_dr_taken = 1.0
 	# —— 醉步派生窗口（翻滚结束后开启，半醉及以上可用）——
 	if _dodge_combo_window > 0.0:
 		_dodge_combo_window = maxf(0.0, _dodge_combo_window - delta)
@@ -297,10 +334,10 @@ func _tick_timers(delta: float) -> void:
 			combo_add = ts.combo_window_add()
 		_dodge_combo_window = DODGE_COMBO_WINDOW + combo_add
 	_was_dodging = is_dodging()
-	# 跨档进入大醉 → 触发一次 3 秒霸体；离开后再进可再次触发
+	# 跨档进入大醉 → 触发一次 3 秒霸体（默认减伤 30%）；离开后再进可再次触发
 	var cur_tier: int = GameState.intox_tier()
 	if cur_tier == 3 and _prev_tier_id != "drunk":
-		super_armor_timer = SUPER_ARMOR_DURATION
+		apply_super_armor(SUPER_ARMOR_DURATION, SUPER_ARMOR_DAMAGE_TAKEN)
 	_prev_tier_id = "drunk" if cur_tier == 3 else ""
 	# 受击闪白（程序化绘制用 _hit_flash 做白化；贴图模式额外用亮度提升近似闪白）
 	if _hit_flash > 0.0:
@@ -426,7 +463,15 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	_block_hitstop_timer = 0.0
 	_block_ring_timer = 0.0
 	_air_afterimage_timer = 0.0
+	# v1.14 格挡值 / 破防喘气 / 霸体复位（复活 / 切场景 / 读档不跨战斗残留）
+	block_stacks = 0
+	guard_break_timer = 0.0
+	_block_gain_window = 0.0
+	_block_stop_timer = 0.0
+	_block_decay_accum = 0.0
+	_guard_break_fx_timer = 0.0
 	super_armor_timer = 0.0
+	_armor_dr_taken = 1.0
 	last_attack_variant = ""
 	_dodge_combo_window = 0.0
 	_prev_tier_id = ""
@@ -471,7 +516,7 @@ func get_crit_chance() -> float:
 ## 返回是否成功出手（冷却中 / 死亡返回 false）。
 ## 半醉及以上、翻滚结束窗口内出手走「醉步追斩」派生：倍率/范围更高，其余结算流程一致。
 func try_attack() -> bool:
-	if _dead or _attack_cooldown > 0.0 or _frenzy or is_blocking:
+	if _dead or _attack_cooldown > 0.0 or _frenzy or is_blocking or is_control_locked():
 		return false
 	var combo: bool = _dodge_combo_window > 0.0 and GameState.intox_tier() >= 2
 	var damage: int = get_attack_damage()
@@ -503,7 +548,7 @@ func try_attack() -> bool:
 
 ## 翻滚：0.22s 位移 + 无敌帧，冷却 0.7s（从触发时计）。返回是否成功。
 func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
-	if _dead or _dodge_cooldown > 0.0 or _dodge_timer > 0.0 or _frenzy or is_blocking:
+	if _dead or _dodge_cooldown > 0.0 or _dodge_timer > 0.0 or _frenzy or is_blocking or is_control_locked():
 		return false
 	var dir: Vector2 = direction
 	if dir.length() < 0.01:
@@ -547,7 +592,7 @@ func set_double_jump_unlocked(unlocked: bool) -> void:
 
 ## 跳跃：地面起跳；二段跳解锁后空中可再跳一次。返回是否成功起跳。
 func try_jump() -> bool:
-	if _dead or _frenzy or not input_enabled or is_blocking:
+	if _dead or _frenzy or not input_enabled or is_blocking or is_control_locked():
 		return false
 	var max_jumps: int = MAX_JUMPS_DOUBLE if double_jump_unlocked else MAX_JUMPS_BASE
 	if _jumps_used >= max_jumps:
@@ -596,17 +641,9 @@ func air_dodge_used() -> bool:
 	return _air_dodge_used
 
 
-## 控制锁：受击硬直 / 眩晕 / 失魂期间不可触发空中翻滚。
-## 眩晕、失魂状态机尚未接入工程；读 GameState.flags 预留钩子，后续模块置位即生效。
+## 控制锁别名（v1.14 起统一走 is_control_locked；保留旧名兼容既有调用）。
 func _is_control_locked() -> bool:
-	if _hit_stun > 0.0:
-		return true
-	var gs: Node = get_node_or_null("/root/GameState")
-	if gs != null:
-		var flags: Dictionary = gs.get("flags")
-		if bool(flags.get("stunned", false)) or bool(flags.get("soul_loss", false)):
-			return true
-	return false
+	return is_control_locked()
 
 
 ## 空中翻滚：仅离地状态可触发；沿移动输入方向（无输入沿面朝方向）翻滚约一个身位，
@@ -643,10 +680,94 @@ func try_air_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 
 # ——————————————————————————————— v1.13 通用格挡 ———————————————————————————————
 
-## 是否满足格挡姿态条件：存活、非失控、输入可用、贴地、非空中翻滚、无硬直。
+## 停止格挡后格挡值衰减：4 秒宽限后每 1 秒 −1 格（7.3）。
+func _tick_block_decay(delta: float) -> void:
+	if is_blocking:
+		_block_stop_timer = 0.0
+		_block_decay_accum = 0.0
+		return
+	if block_stacks <= 0:
+		_block_stop_timer = 0.0
+		_block_decay_accum = 0.0
+		return
+	_block_stop_timer += delta
+	if _block_stop_timer < BLOCK_DECAY_DELAY:
+		return
+	_block_decay_accum += delta
+	while _block_decay_accum >= BLOCK_DECAY_INTERVAL and block_stacks > 0:
+		_block_decay_accum -= BLOCK_DECAY_INTERVAL
+		block_stacks = maxi(0, block_stacks - BLOCK_DECAY_AMOUNT)
+	if block_stacks <= 0:
+		_block_decay_accum = 0.0
+
+
+## 一次成功格挡登记 1 格格挡值；同招多段在 0.5 秒窗口内只计 1 次。
+func _register_block_stack() -> void:
+	if guard_break_timer > 0.0 or _block_gain_window > 0.0:
+		return
+	block_stacks = mini(BLOCK_MAX_STACKS, block_stacks + 1)
+	_block_gain_window = BLOCK_MULTI_WINDOW
+	if block_stacks >= BLOCK_MAX_STACKS:
+		_enter_guard_break()
+
+
+## 满 5 格破防：进入 2.5 秒半跪喘气，禁止一切动作；结束清空格挡值（在计时回调里清）。
+func _enter_guard_break() -> void:
+	guard_break_timer = GUARD_BREAK_DURATION
+	_guard_break_fx_timer = GUARD_BREAK_DURATION
+	is_blocking = false
+	_block_stop_timer = 0.0
+	_block_decay_accum = 0.0
+	_play_guard_break_fx()
+
+
+## 破防喘气是否进行中。
+func is_guard_break() -> bool:
+	return guard_break_timer > 0.0
+
+
+## 控制锁：受击硬直 / 破防喘气 / 眩晕 / 失魂期间禁止主动动作（7.3 / 7.6）。
+func is_control_locked() -> bool:
+	if _hit_stun > 0.0 or guard_break_timer > 0.0:
+		return true
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs != null:
+		var flags: Dictionary = gs.get("flags")
+		if bool(flags.get("stunned", false)) or bool(flags.get("soul_loss", false)):
+			return true
+	return false
+
+
+## 技能施放闸门：死亡 / 失控 / 格挡姿态 / 控制锁期间不可放技能。
+func can_use_skill() -> bool:
+	return not _dead and not _frenzy and not is_blocking and not is_control_locked()
+
+
+## 快捷栏（饮酒道具）闸门：死亡 / 失控 / 控制锁期间不可使用。
+func can_use_quick_slot() -> bool:
+	return not _dead and not _frenzy and not is_control_locked()
+
+
+## 下发霸体：duration 秒；damage_taken 为受伤系数（减伤 30% → 0.70，减伤 80% → 0.20）。
+## 多来源叠加时取受伤系数最小值（即减伤最高者），不叠乘。
+func apply_super_armor(duration: float, damage_taken: float) -> void:
+	if duration <= 0.0:
+		return
+	super_armor_timer = maxf(super_armor_timer, duration)
+	_armor_dr_taken = minf(_armor_dr_taken, clampf(damage_taken, 0.0, 1.0))
+
+
+## 当前受伤倍率（霸体减伤后）；非霸体态返回 1.0。
+func get_incoming_damage_multiplier() -> float:
+	if super_armor_timer > 0.0:
+		return _armor_dr_taken
+	return 1.0
+
+
+## 是否满足格挡姿态条件：存活、非失控、输入可用、贴地、非空中翻滚、无硬直/喘气。
 func can_block() -> bool:
 	return not _dead and not _frenzy and input_enabled and not is_in_air() \
-		and _air_dodge_timer <= 0.0 and _hit_stun <= 0.0
+		and _air_dodge_timer <= 0.0 and not is_control_locked()
 
 
 ## 轮询格挡键：按下且可格挡 → 进入姿态；松开 / 条件丢失 → 收招。
@@ -792,11 +913,13 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dic
 	if _rm != null and _rm.has_method("get_damage_taken_multiplier"):
 		multiplier = float(_rm.call("get_damage_taken_multiplier"))
 	var applied: int = int(round(float(amount) * multiplier))
+	var kind: String = str(source.get("kind", "normal"))
 	# —— v1.13 格挡：正面普通攻击 −70%；背击 / 报应 / DoT / 红光不可格挡 ——
 	var blocked: bool = false
 	if is_blocking and _is_blockable_source(source) and _is_frontal(from_position):
 		applied = int(round(float(applied) * BLOCK_DAMAGE_TAKEN))
 		blocked = true
+		_register_block_stack()
 		_block_ring_timer = BLOCK_HITSTOP
 		_block_hitstop_timer = BLOCK_HITSTOP
 		_play_block_fx()
@@ -807,8 +930,12 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dic
 		GameState.hp_changed.emit(GameState.hp, GameState.max_hp)
 		health_changed.emit(hp, max_hp)
 		return
+	# 霸体减伤：免控 + 受伤 ×霸体系数；规则报应不被霸体减免（7.3 / 7.6）
+	var armored: bool = super_armor_timer > 0.0 and kind != "rule_punish"
+	if armored:
+		applied = int(round(float(applied) * get_incoming_damage_multiplier()))
 	hp = clampi(hp - applied, 0, max_hp)
-	if super_armor_timer > 0.0:
+	if armored:
 		# 霸体：伤害照常结算，不产生硬直/击退/受击闪白，也不打断饮酒动作（M3-3）
 		GameState.hp = hp
 		GameState.hp_changed.emit(GameState.hp, GameState.max_hp)
@@ -816,8 +943,12 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dic
 		if hp <= 0:
 			_die()
 		return
-	if not blocked:
-		_invincible_timer = HIT_INVINCIBLE_TIME
+	# 格挡成功：不触发受击硬直，只扣伤害与顿帧（7.3）
+	# 破防喘气期间受击不刷新硬直（7.6 破防喘气）
+	if not blocked and guard_break_timer <= 0.0:
+		# 受击保护（受击后无敌帧）只在简单难度出现（7.7）；其他难度不给无敌帧
+		if difficulty == "easy":
+			_invincible_timer = HIT_INVINCIBLE_TIME
 		_hit_flash = HIT_FLASH_TIME
 		_hit_stun = HIT_STUN_TIME
 		_attack_swing = 0.0
@@ -882,6 +1013,14 @@ func _die() -> void:
 	_knockback_velocity = Vector2.ZERO
 	_hit_stun = 0.0
 	_dodge_timer = 0.0
+	# 死亡清格挡值 / 破防喘气 / 霸体，不残留到下一场战斗
+	block_stacks = 0
+	guard_break_timer = 0.0
+	_block_gain_window = 0.0
+	_block_stop_timer = 0.0
+	_block_decay_accum = 0.0
+	super_armor_timer = 0.0
+	_armor_dr_taken = 1.0
 	GameState.hp = 0
 	GameState.hp_changed.emit(0, GameState.max_hp)
 	var deaths: int = int(GameState.flags.get("deaths", 0))
@@ -938,6 +1077,15 @@ func _play_dodge_chime() -> void:
 	var am := get_node_or_null("/root/AudioManager")
 	if am != null:
 		am.play_sfx("res://assets/audio/sfx/battle/dodge_chime.wav", -4.0)
+
+
+## v1.14 破防喘气：酒气环碎裂音（guard_break）+ 喘息音（gasp）；素材缺失静默。
+func _play_guard_break_fx() -> void:
+	var am := get_node_or_null("/root/AudioManager")
+	if am == null:
+		return
+	am.play_sfx("res://assets/audio/sfx/battle/guard_break.wav", -3.0)
+	am.play_sfx("res://assets/audio/sfx/battle/gasp.wav", -5.0)
 
 
 # ——————————————————————————————— 粒子 ———————————————————————————————
@@ -1054,6 +1202,9 @@ func _draw() -> void:
 	elif not _dead:
 		bob = (0.5 + 0.5 * sin(_anim_time * 2.2)) * 0.5
 	var foot := Vector2(0.0, -bob)
+	# v1.14 破防喘气：半跪姿态，身体下沉、膝盖压低
+	if guard_break_timer > 0.0:
+		foot.y += 14.0
 	if _sprite_loaded and _hero_tex[facing4] != null:
 		var tex: Texture2D = _hero_tex[facing4]
 		var cells: Dictionary = _hero_cells[facing4]
@@ -1118,6 +1269,31 @@ func _draw() -> void:
 			var p0: Vector2 = arc_center + dir_arc * 20.0
 			draw_line(p0, p0 + dir_arc * 6.0, Color(0.16, 0.18, 0.22, ring_a), 2.0, true)
 		HeroPainter.ellipse_line(self, Vector2(0.0, -30.0), 22.0, 34.0, Color(0.30, 0.34, 0.40, ring_a * 0.7), 1.4, 24)
+
+	# 5.6) v1.14 破防喘气：酒气环碎裂表现（断环弧段 + 裂纹），随喘气时长淡出
+	if guard_break_timer > 0.0 and not _dead:
+		var brk_k: float = clampf(_guard_break_fx_timer / GUARD_BREAK_DURATION, 0.0, 1.0)
+		var brk_a: float = 0.55 * brk_k
+		var brk_center := Vector2(0.0, -28.0)
+		# 四段断环（留出缺口表现碎裂）
+		for seg in 4:
+			var a0: float = deg_to_rad(seg * 90.0 + 12.0)
+			var a1: float = deg_to_rad(seg * 90.0 + 72.0)
+			var pts: PackedVector2Array = PackedVector2Array()
+			for k in 7:
+				var ang: float = lerpf(a0, a1, float(k) / 6.0)
+				pts.append(brk_center + Vector2(cos(ang), sin(ang)) * 24.0)
+			draw_polyline(pts, Color(0.36, 0.30, 0.34, brk_a), 1.8, true)
+		# 裂纹放射线
+		for c in 5:
+			var cang: float = deg_to_rad(c * 72.0 + _anim_time * 20.0)
+			var c0: Vector2 = brk_center + Vector2(cos(cang), sin(cang)) * 16.0
+			var c1: Vector2 = brk_center + Vector2(cos(cang), sin(cang)) * (26.0 + 6.0 * brk_k)
+			draw_line(c0, c1, Color(0.30, 0.26, 0.30, brk_a * 0.8), 1.2, true)
+		# 喘气胸口起伏标记
+		var breath: float = 0.5 + 0.5 * sin(_anim_time * 10.0)
+		HeroPainter.ellipse(self, brk_center + Vector2(0.0, -6.0), 7.0 + breath * 1.5, 9.0,
+			Color(0.72, 0.66, 0.62, 0.10 * brk_k), 16)
 
 	# 6) 翻滚时脚下小尘圈 + 速度线
 	if _dodge_timer > 0.0:

@@ -89,7 +89,7 @@ CONTRACT = {
     "attrs.csv": (NUM_DIR, ["attr_id", "cn_name", "category", "allocatable", "per_point",
         "cap", "unit", "base", "desc"], 15),
     "stats_rules.csv": (NUM_DIR, ["key", "value", "desc"], 12),
-    "combat_rules.csv": (NUM_DIR, ["key", "value", "desc"], 16),
+    "combat_rules.csv": (NUM_DIR, ["key", "value", "desc"], 24),
     "sanity.csv": (NUM_DIR, ["key", "value", "desc"], 11),
     "ranks.csv": (NUM_DIR, ["rank", "label", "color", "affix_min", "affix_max", "base_mult", "desc"], 5),
     "affixes.csv": (NUM_DIR, ["id", "attr", "value", "rank_min", "rank_max", "name", "desc"], 10),
@@ -138,7 +138,7 @@ CONTRACT = {
         "description"], 32),
     "sidequests.csv": (STORY_DIR, ["id", "chapter", "area_id", "giver_npc", "title", "objective",
         "steps", "step_events", "reward", "next_id", "cp_flag", "desc"], 24),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 343),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 346),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 45),
 }
@@ -388,6 +388,9 @@ def main():
         "crit_base_mult", "crit_dmg_cap", "weak_wine_bonus", "variance_pct",
         "burn_max_stacks", "burn_duration", "burn_dps_per_stack",
         "poison_max_stacks", "poison_duration", "poison_dps_per_stack",
+        "block_max_stacks", "block_multi_window", "guard_break_duration",
+        "block_decay_delay", "block_decay_interval", "block_decay_amount",
+        "super_armor_damage_taken", "hit_stun_time",
     }
     cr_keys = {r[0] for r in cr_b}
     if cr_keys != required_combat:

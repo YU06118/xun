@@ -15,3 +15,11 @@ burn_dps_per_stack,0.015,灼烧每层每秒攻击力比例 1.5%（§7.6 行921�
 poison_max_stacks,10,中毒叠层上限（§7.6 行922）
 poison_duration,8.0,中毒持续秒数（§7.6 行922）
 poison_dps_per_stack,0.008,中毒每层每秒攻击力比例 0.8%（§7.6 行922）
+block_max_stacks,5,格挡值上限 5 格（§7.3 通用格挡 / 附录 E）
+block_multi_window,0.5,同一招式多段攻击计格挡值的去重窗口（秒，§7.3）
+guard_break_duration,2.5,破防喘气持续秒数（§7.6 破防喘气 / 附录 E）
+block_decay_delay,4.0,停止格挡后格挡值开始衰减的延迟秒数（§7.3）
+block_decay_interval,1.0,格挡值衰减间隔秒数（§7.3）
+block_decay_amount,1,每个衰减间隔扣除的格挡格数（§7.3）
+super_armor_damage_taken,0.70,霸体受伤系数：减伤 30%（§7.3 霸体 / §7.6；技能更高减伤取最高不叠加）
+hit_stun_time,0.45,普通受击硬直秒数（§7.3 / 附录 E）

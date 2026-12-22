@@ -22,6 +22,13 @@ const FIELD_SIZE := Vector2(1600.0, 900.0)
 const PLAYER_SPAWN := Vector2(260.0, 450.0)
 const ATTACK_ARC_DEG := 62.0     # 普攻扇形半角（度）
 const BURN_TICK: float = 0.5     # 灼烧 DoT 结算拍长（秒）
+# v1.14 技能自带霸体/减伤（skills.csv effect 文案落地；更高减伤与霸体 30% 取最高不叠加）
+# tx_u1 金刚不坏：5 秒减伤 80%（受伤 ×0.20）；tixiu_a9 金钟：短时间霸体，表未给更高减伤，
+# 按霸体默认 30% 减伤（受伤 ×0.70），时长 3 秒为可调参默认值，QA 已注明来源。
+const SKILL_ARMOR_BUFFS := {
+	"tx_u1": {"duration": 5.0, "dr_taken": 0.20},
+	"tixiu_a9": {"duration": 3.0, "dr_taken": 0.70},
+}
 
 var _active: bool = false
 var _finishing: bool = false
@@ -1198,8 +1205,8 @@ func _handle_skill_inputs() -> void:
 		return
 	if _player.has_method("is_dead") and bool(_player.is_dead()):
 		return
-	# v1.13 格挡姿态期间不能放技能
-	if _player.has_method("is_block_active") and bool(_player.is_block_active()):
+	# v1.13/v1.14 格挡姿态 / 控制锁（受击硬直 / 破防喘气 / 眩晕 / 失魂）期间不能放技能
+	if _player.has_method("can_use_skill") and not bool(_player.call("can_use_skill")):
 		return
 	if Input.is_action_just_pressed("skill_1"):
 		cast_active_slot(0)
@@ -1244,6 +1251,7 @@ func _cast_skill(skill_id: String) -> Dictionary:
 		_show_skill_reason(str(res.get("reason", "")))
 		return res
 	var row: Dictionary = ss.call("row", skill_id)
+	_apply_skill_armor(skill_id, row)
 	var is_ult := str(row.get("kind", "")) == "ultimate"
 	# b7 三阶段：合格大招（基础四派大招三 / 客座第 5 章大招）抢回落脚点
 	if _special != null and int(_special.phase) == 3:
@@ -1290,6 +1298,17 @@ func _cast_skill(skill_id: String) -> Dictionary:
 		if was_alive and enemy.dead:
 			pass
 	return res
+
+
+## v1.14：技能自带霸体/减伤下发到玩家（金刚不坏 / 金钟）。多来源减伤由玩家取最高值。
+func _apply_skill_armor(skill_id: String, _row: Dictionary) -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	if not SKILL_ARMOR_BUFFS.has(skill_id):
+		return
+	var buff: Dictionary = SKILL_ARMOR_BUFFS[skill_id]
+	if _player.has_method("apply_super_armor"):
+		_player.call("apply_super_armor", float(buff.get("duration", 3.0)), float(buff.get("dr_taken", 0.70)))
 
 
 ## 技能伤害结算：走 M4-7 统一公式 CombatFormula（攻击 × 技能倍率 × 减伤 × 等级压制 × 暴击 × 克制 × extra）。

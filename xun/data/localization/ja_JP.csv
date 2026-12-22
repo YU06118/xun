@@ -342,3 +342,6 @@ boss.special.b8.eye_core,眼核
 boss.special.b8.gate_question,天門問答
 action.block,ガード
 action.jump,ジャンプ
+hud.super_armor,鉄壁
+hud.guard_break,崩壞喘ぎ
+hud.block_gauge,ガード

@@ -399,6 +399,11 @@ func try_drink_slot(slot: int) -> void:
 	if _gm_in_frenzy():
 		_hud.call("show_toast", "祟醒中，喝不了酒", 1.6)
 		return
+	var gate_player: Node = _current_player()
+	if gate_player != null and gate_player.has_method("can_use_quick_slot") \
+			and not bool(gate_player.call("can_use_quick_slot")):
+		_hud.call("show_toast", "受击或破防喘气中，喝不了酒", 1.6)
+		return
 	if slot < 0 or slot >= GameState.WINE_SLOT_COUNT:
 		return
 	var wine_id: String = GameState.slot_wine_id(slot)

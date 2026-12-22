@@ -342,3 +342,6 @@ boss.special.b8.eye_core,eye core
 boss.special.b8.gate_question,Gate inquiry
 action.block,Block
 action.jump,Jump
+hud.super_armor,Super Armor
+hud.guard_break,Guard Break
+hud.block_gauge,Block

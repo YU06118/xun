@@ -63,7 +63,7 @@ func _run() -> void:
 			all_files_exist = false
 	_check("BGM 32 条", bgm_cnt == 32)
 	_check("环境音 8 条", amb_cnt == 8)
-	_check("战斗音效 61 条", sfx_b_cnt == 61)
+	_check("战斗音效 62 条", sfx_b_cnt == 62)
 	_check("界面音效 28 条", sfx_u_cnt == 28)
 	_check("manifest 全部文件在磁盘存在", all_files_exist)
 	var menu_row: Dictionary = _am.manifest_row("bgm_menu_theme")

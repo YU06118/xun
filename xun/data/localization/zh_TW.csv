@@ -342,3 +342,6 @@ boss.special.b8.eye_core,眼核
 boss.special.b8.gate_question,天門問答
 action.block,格擋
 action.jump,跳躍
+hud.super_armor,霸體
+hud.guard_break,破防喘氣
+hud.block_gauge,格擋

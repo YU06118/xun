@@ -27,6 +27,10 @@ var _intox_bar: IntoxBar
 var _intox_tier_label: Label
 var _intox_value_label: Label
 var _armor_label: Label
+## v1.14 格挡值条（5 格）与破防喘气提示
+var _guard_label: Label
+var _block_box: HBoxContainer
+var _block_segments: Array = []
 ## v1.11 雅咪护盾计数（0–2，不占背包）
 var _shield_label: Label
 var _gourd: GourdIcon
@@ -874,6 +878,29 @@ func _build_status_panel() -> void:
 	UiTheme.add_outline(_sanity_text, 4)
 	sanity_row.add_child(_sanity_text)
 
+	# v1.14 格挡值条（5 格）+ 破防喘气状态提示
+	var block_row := HBoxContainer.new()
+	block_row.add_theme_constant_override("separation", 8)
+	v.add_child(block_row)
+	var block_tag := UiTheme.make_label(DataTables.t("hud.block_gauge", "格挡"), 17, Color("#B9C6B8"))
+	block_tag.custom_minimum_size = Vector2(40, 0)
+	block_tag.add_theme_font_override("font", UiTheme.font_bold())
+	UiTheme.add_outline(block_tag, 4)
+	block_row.add_child(block_tag)
+	_block_box = HBoxContainer.new()
+	_block_box.add_theme_constant_override("separation", 3)
+	block_row.add_child(_block_box)
+	_block_segments.clear()
+	for i in 5:
+		var seg := ColorRect.new()
+		seg.custom_minimum_size = Vector2(14.0, 16.0)
+		_block_box.add_child(seg)
+		_block_segments.append(seg)
+	_guard_label = UiTheme.make_label("", 16, Color("#E8834A"))
+	_guard_label.add_theme_font_override("font", UiTheme.font_bold())
+	UiTheme.add_outline(_guard_label, 4)
+	block_row.add_child(_guard_label)
+
 
 ## 状态面板右上角的小回纹徽记。
 class CrestMark extends Control:
@@ -1698,6 +1725,23 @@ func _process(delta: float) -> void:
 		armor = bool(pl.call("is_super_armor"))
 	if _armor_label != null:
 		_armor_label.visible = armor
+		_armor_label.text = DataTables.t("hud.super_armor", "霸体")
+	# v1.14 破防喘气提示 + 格挡值 5 格
+	var guard: bool = false
+	var stacks: int = 0
+	if pl != null:
+		if pl.has_method("is_guard_break"):
+			guard = bool(pl.call("is_guard_break"))
+		if "block_stacks" in pl:
+			stacks = int(pl.get("block_stacks"))
+	if _guard_label != null:
+		_guard_label.visible = guard
+		if guard:
+			_guard_label.text = DataTables.t("hud.guard_break", "破防喘气")
+	for i in _block_segments.size():
+		var seg: ColorRect = _block_segments[i]
+		var filled: bool = i < stacks
+		seg.color = Color(0.62, 0.68, 0.78, 0.95) if filled else Color(0.16, 0.17, 0.20, 0.30)
 	if _shield_label != null:
 		var ys := get_node_or_null("/root/YamiSystem")
 		var shields: int = int(ys.call("shields")) if ys != null else 0
@@ -1721,12 +1765,26 @@ func _process(delta: float) -> void:
 
 ## 当前玩家（战斗 / 世界）；找不到返回 null。
 func _current_player() -> Node:
-	var battle := get_node_or_null("/root/Battle")
+	var battle := _find_named("Battle")
 	if battle != null and battle.has_method("get_player"):
-		return battle.call("get_player")
-	var world := get_node_or_null("/root/World")
+		var bp: Node = battle.call("get_player")
+		if bp != null:
+			return bp
+	var world := _find_named("World")
 	if world != null and world.has_method("get_player"):
-		return world.call("get_player")
+		var wp: Node = world.call("get_player")
+		if wp != null:
+			return wp
+	return null
+
+
+## Battle / World 挂在 Main 节点下（非 root 直挂），先查 root 再查父节点同级。
+func _find_named(n: String) -> Node:
+	var node := get_node_or_null("/root/" + n)
+	if node != null:
+		return node
+	if get_parent() != null:
+		return get_parent().get_node_or_null(n)
 	return null
 
 

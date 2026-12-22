@@ -33,6 +33,7 @@ const S := preload("res://scripts/world/world_scene_painter.gd")
 const WORLD_LABEL_OVERLAY := preload("res://scripts/ui/world_label_overlay.gd")
 const POOL_WATER_SHADER := preload("res://assets/shaders/pool_water.gdshader")
 const PLATFORM_CANVAS := preload("res://scripts/world/platform_canvas.gd")
+const XIN_COURTYARD := preload("res://scripts/world/world_xin_courtyard.gd")
 const FONT_CANDIDATES: Array = [
 	"C:/Windows/Fonts/STKAITI.TTF",
 	"C:/Windows/Fonts/simkai.ttf",
@@ -205,6 +206,8 @@ var _layer_front: Node2D = null    # 前景氛围层（浮尘/光柱/薄雾/树�
 var _pool_water: Node2D = null     # 酒糟池水面（ShaderMaterial 节点，静态层之上、动态层之下）
 var _platforms: Array = []          # 当前区域 world 场景平台表（HeightRules 标准化字典）
 var _platform_canvas: Node2D = null # 平台白盒画布（静态层之上、实体层之下）
+## 无月天井专属院子画布（仅 area_05_xin 可见）；普通区域为隐藏空节点。
+var _xin_courtyard: Node2D = null
 var height_system_enabled: bool = true  # B 方案高度系统开关；关闭时不加载平台、支撑高度恒为 0
 var _pool_water_radii_cache: Vector2 = Vector2.ZERO  # 上次同步给池面矩形的半径，变化时补 queue_redraw
 var _screen_label_layer: CanvasLayer = null  # 屏幕空间高清文字层（CanvasLayer 3）
@@ -423,10 +426,57 @@ func switch_area(target: String) -> bool:
 		_player.call("reset_state", _spawn_point, false)
 	_inject_platforms_to_player()
 	_rebuild_interactables()
+	_refresh_xin_courtyard()
 	_update_hint()
 	_queue_all_redraw()
 	queue_redraw()
 	return true
+
+
+## 隐藏子区（无月天井）入口：不走章节封坛闸门，由旧门钥匙校验后进入。
+func enter_hidden_area(target: String) -> bool:
+	if target == "" or target == area_id:
+		return false
+	var row: Dictionary = {}
+	if has_node("/root/DataTables"):
+		row = DataTables.get_row("areas", target, "area_id")
+	if row.is_empty():
+		return false
+	area_id = target
+	if has_node("/root/GameState"):
+		GameState.set_current_area(target)
+	_load_area_config()
+	_load_platforms()
+	_load_npcs()
+	_load_notes()
+	if _player != null and _player.has_method("reset_state"):
+		_player.call("reset_state", _spawn_point, false)
+	_inject_platforms_to_player()
+	_rebuild_interactables()
+	_refresh_xin_courtyard()
+	_update_hint()
+	_queue_all_redraw()
+	queue_redraw()
+	return true
+
+
+## 「窖主钥匙」持有标记（第九窖奖励流程实装前以等价 flags 标记兜底）。
+func has_jiaozhu_key() -> bool:
+	if not has_node("/root/GameState"):
+		return false
+	return bool(GameState.flags.get("jiaozhu_key", false))
+
+
+## 仅在无月天井区域显示院子画布；其余区域隐藏。
+func _refresh_xin_courtyard() -> void:
+	if _xin_courtyard == null:
+		return
+	var visible: bool = area_id == "area_05_xin"
+	_xin_courtyard.visible = visible
+	if visible:
+		_xin_courtyard.call("setup", self)
+	else:
+		_xin_courtyard.queue_redraw()
 
 
 ## Main 切换状态时调用：禁用/恢复玩家输入并暂停/恢复世界逻辑（动画、遭遇检测、提示刷新）。
@@ -505,6 +555,7 @@ func reset_world(preserve_vitals: bool = true) -> void:
 	if has_node("/root/GameState"):
 		GameState.state_changed.emit()
 	_rebuild_interactables()
+	_refresh_xin_courtyard()
 	_update_hint()
 	_queue_all_redraw()
 	queue_redraw()
@@ -557,6 +608,8 @@ func interact() -> bool:
 			_interact_boss_seal(target)
 		"boss_seal_sealed":
 			pass
+		"xin_door":
+			_interact_xin_door()
 		_:
 			return false
 	return true
@@ -1238,6 +1291,14 @@ func _build_layers() -> void:
 	_platform_canvas = platform_canvas
 	platform_canvas.call("set_platforms", _platforms)
 
+	# 无月天井院子（天坑 / 竹林 / 枯坟坑棺 / 地底庙 / 四角符位）；非该区域隐藏。
+	var xin_courtyard := XIN_COURTYARD.new()
+	xin_courtyard.name = "XinCourtyard"
+	xin_courtyard.z_index = -1
+	add_child(xin_courtyard)
+	_xin_courtyard = xin_courtyard
+	_refresh_xin_courtyard()
+
 	var env_layer := WorldCanvas.new()
 	env_layer.name = "LayerDynamic"
 	env_layer.world = self
@@ -1562,6 +1623,9 @@ func _rebuild_interactables() -> void:
 	_build_m3b_interactables()
 	# M5：本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）
 	_build_boss_seal()
+	# 第五章隐藏支线入口：第九窖最深处被酒坛封死的旧门（仅 area_05 出现）
+	if area_id == "area_05":
+		_interactables.append({"kind": "xin_door", "pos": Vector2(2340.0, 300.0), "key": "xin_door"})
 
 
 ## M3b 白盒占位点：领行当、三件事、忌讳物、残酿技调试、压祟句调试；文案/动作 ID 读 ghosts.csv。
@@ -1595,7 +1659,8 @@ func _build_boss_seal() -> void:
 		return
 	var ghost_id := str(row.get("ghost_id", "")).strip_edges()
 	var sealed := false
-	if has_node("/root/GameState") and ghost_id != "":
+	# 鑫为隐藏可选 Boss，封印节点不挂章节主祟封坛状态（复用 G5 仅作区域归属）。
+	if has_node("/root/GameState") and ghost_id != "" and boss_id != "xin":
 		sealed = bool(GameState.is_sealed(ghost_id))
 	var pos := Vector2(world_width - 320.0, 460.0)
 	var boss_row: Dictionary = {}
@@ -1630,6 +1695,14 @@ func _interact_boss_seal(target: Dictionary) -> void:
 	if boss_id == "" or _pending_encounter_id != "":
 		return
 	battle_requested.emit({"enemies": [], "boss": boss_id, "area_id": area_id})
+
+
+## 旧门交互：无钥匙给明确提示且不能进入；有钥匙进入无月天井。
+func _interact_xin_door() -> void:
+	if not has_jiaozhu_key():
+		_set_hint("旧门被酒坛封死，门上刻着窖主的记号——需要窖主钥匙")
+		return
+	enter_hidden_area("area_05_xin")
 
 
 ## 祟醒走位目标（本区忌讳物占位点）；无忌讳点时回退祠堂前广场。
@@ -1700,6 +1773,8 @@ func _find_nearest() -> Dictionary:
 			hint = "%s「%s」" % [DataTables.t("world.boss_seal.hint", "F 挑战主祟"), str(best.get("boss_name", ""))]
 		"boss_seal_sealed":
 			hint = DataTables.t("world.boss_seal.sealed", "主祟已封坛")
+		"xin_door":
+			hint = "F 推开旧门（无月天井）" if has_jiaozhu_key() else "旧门被酒坛封死，门上刻着窖主的记号——需要窖主钥匙"
 	best["hint"] = hint
 	return best
 

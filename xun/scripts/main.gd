@@ -1084,6 +1084,8 @@ func _spawn_position() -> Vector2:
 
 func _on_quest_completed(quest_id: String) -> void:
 	var row: Dictionary = DataTables.get_row("quests", quest_id, "id")
+	if row.is_empty():
+		row = DataTables.get_row("sidequests", quest_id, "id")
 	var title: String = str(row.get("title", quest_id))
 	var reward: Dictionary = QuestManager.claim_reward(quest_id)
 	var reward_text: String = ""

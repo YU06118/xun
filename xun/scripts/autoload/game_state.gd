@@ -1257,5 +1257,8 @@ func bump_wasted_drink() -> void:
 	flags["wasted_drinks"] = int(flags.get("wasted_drinks", 0)) + 1
 
 
-func is_hidden_visible(_obj: Variant, _tier_id: String = "") -> bool:
-	return can_see_hidden(intox_tier())
+func is_hidden_visible(obj: Variant, _tier_id: String = "") -> bool:
+	var level := 1
+	if obj is Dictionary:
+		level = int(obj.get("reveal_level", 1))
+	return can_see_hidden(level)

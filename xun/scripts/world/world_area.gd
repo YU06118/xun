@@ -153,6 +153,8 @@ const DICE_SPOT_DEFAULT := Vector2(1560.0, 600.0)
 const ENCOUNTER_SPOTS: Array = [Vector2(420.0, 1460.0), Vector2(2260.0, 1330.0), Vector2(330.0, 720.0)]
 ## M4-1：历练木桩位置（出生点南侧，靠近土地庙；白盒训练交互点，F 发放本级经验）
 const DUMMY_POS: Vector2 = Vector2(860.0, 1180.0)
+## CH1-09：老周酒篓拾取点（晒谷场东南缘，避开既有交互点与静态道具）
+const LAOZHOU_BASKET_POS: Vector2 = Vector2(1230.0, 1190.0)
 ## FB-008：老槐树旁树桩（相对树干偏移）
 const TREE_STUMP_OFFSET := Vector2(92.0, 12.0)
 ## FB-016：荒村石碑位置（与 _props_static 中 stele 占位一致）
@@ -849,6 +851,10 @@ func interact() -> bool:
 			_interact_note(target)
 		"npc":
 			_interact_npc(target)
+		"hidden":
+			_interact_hidden(target)
+		"pickup":
+			_interact_pickup(target)
 		"shrine":
 			_interact_shrine()
 		"wine":
@@ -1811,6 +1817,32 @@ func _paint_entities_layer(ci: CanvasItem) -> void:
 	if _font == null:
 		_font = _load_font()
 	S.paint_entities(ci, self)
+	_paint_pickup_hidden(ci)
+
+
+## CH1-08/09：已注册的隐藏物 / 酒篓拾取点在实体层补可见表现（复用现有贴图；缺失走程序化剪影）。
+func _paint_pickup_hidden(ci: CanvasItem) -> void:
+	for item in _interactables:
+		var kind: String = str(item.get("kind", ""))
+		var pos: Vector2 = item["pos"]
+		if kind == "pickup":
+			var tex: Texture2D = _textures.get("basket", null)
+			if tex != null:
+				var size := tex.get_size() * 0.9
+				ci.draw_texture_rect(tex, Rect2(pos - size * Vector2(0.5, 58.0 / 64.0), size), false)
+			else:
+				U.shadow_ellipse(ci, pos + Vector2(1.0, 3.0), 26.0, 9.0, 0.42)
+		elif kind == "hidden":
+			var h: Dictionary = item.get("hidden", {})
+			var hkind: String = str(h.get("kind", "offering"))
+			var key: String = "jar_wine" if hkind == "wine_point" else "basket"
+			var tex: Texture2D = _textures.get(key, null)
+			if tex != null:
+				var size := tex.get_size() * 0.8
+				var anchor: Vector2 = Vector2(0.5, 88.0 / 96.0) if hkind == "wine_point" else Vector2(0.5, 58.0 / 64.0)
+				ci.draw_texture_rect(tex, Rect2(pos - size * anchor, size), false)
+			else:
+				U.shadow_ellipse(ci, pos + Vector2(1.0, 3.0), 22.0, 8.0, 0.4)
 
 
 func _paint_front_layer(ci: CanvasItem) -> void:
@@ -1999,8 +2031,10 @@ func get_screen_labels() -> Array:
 			"size": 26,
 			"color": Color(0.60, 0.63, 0.61, 0.90) if cooling else Color(0.94, 0.64, 0.52, 1.0),
 		})
-	# 隐藏物：按醉意档可见（大醉部分、醉生全部），名称提示用暗金小字
+	# 隐藏物：按醉意档可见（大醉部分、醉生全部），名称提示用暗金小字；已领取不再名牌
 	for m in _hidden:
+		if _hidden_is_claimed(str(m.get("hidden_id", ""))):
+			continue
 		if not GameState.is_hidden_visible(m):
 			continue
 		out.append({
@@ -2045,6 +2079,20 @@ func _rebuild_interactables() -> void:
 		var enc: Dictionary = _encounters[i]
 		_interactables.append({"kind": "encounter", "pos": enc["pos"], "enc": enc, "key": "enc:" + str(enc["id"])})
 	_interactables.append({"kind": "dummy", "pos": DUMMY_POS, "key": "dummy"})
+	# CH1-08：醉意档可见且未领取的隐藏物注册为可交互点；未达标不可交互
+	for h in _hidden:
+		if _hidden_is_claimed(str(h.get("hidden_id", ""))):
+			continue
+		if not GameState.is_hidden_visible(h):
+			continue
+		_interactables.append({"kind": "hidden", "pos": h["pos"], "hidden": h, "key": "hidden:" + str(h["hidden_id"])})
+	# CH1-09：老周酒篓仅在 sq1_01 进行中且未拾取时出现
+	if has_node("/root/QuestManager") and QuestManager.is_active("sq1_01") and not _pickup_is_claimed("laozhou_basket"):
+		_interactables.append({
+			"kind": "pickup", "pos": LAOZHOU_BASKET_POS,
+			"pickup": {"pickup_id": "laozhou_basket", "name": "老周的酒篓"},
+			"key": "pickup:laozhou_basket",
+		})
 	# M3b：行当 / 忌讳 / 残酿技 / 压祟句白盒调试占位点（仅 debug_interactables=true 时注册）
 	_build_m3b_interactables()
 	# M5：本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）
@@ -2208,6 +2256,12 @@ func _find_nearest() -> Dictionary:
 		"npc":
 			var npc: Dictionary = best["npc"]
 			hint = "F 与 %s 交谈" % str(npc["name"])
+		"hidden":
+			var h: Dictionary = best["hidden"]
+			hint = "F 查看「%s」" % str(h.get("name", "隐藏之物"))
+		"pickup":
+			var pk: Dictionary = best["pickup"]
+			hint = "F 拾取「%s」" % str(pk.get("name", "遗失之物"))
 		"shrine":
 			hint = "F 土地庙·上香（回满/消账/供酒 −1 复苏）"
 		"wine":
@@ -2303,6 +2357,98 @@ func _interact_note(target: Dictionary) -> void:
 	queue_redraw()
 
 
+# ————————————————————————————— CH1-08 隐藏物领取 —————————————————————————————
+
+func _hidden_claimed_dict() -> Dictionary:
+	if not has_node("/root/GameState"):
+		return {}
+	var raw: Variant = GameState.flags.get("hidden_claimed", {})
+	return raw if raw is Dictionary else {}
+
+
+func _hidden_is_claimed(hid: String) -> bool:
+	if hid == "":
+		return false
+	return bool(_hidden_claimed_dict().get(hid, false))
+
+
+func _mark_hidden_claimed(hid: String) -> void:
+	if hid == "" or not has_node("/root/GameState"):
+		return
+	var dict: Dictionary = _hidden_claimed_dict()
+	dict[hid] = true
+	GameState.flags["hidden_claimed"] = dict
+
+
+## CH1-08：领取隐藏物。醉意档未达标或已领取不可重复拿；hidden_wine_01 发专用事件推进 q3_side 第 2 步。
+func _interact_hidden(target: Dictionary) -> void:
+	var h: Dictionary = target.get("hidden", {})
+	var hid: String = str(h.get("hidden_id", ""))
+	if hid == "" or _hidden_is_claimed(hid):
+		return
+	if not GameState.is_hidden_visible(h):
+		return
+	_mark_hidden_claimed(hid)
+	var kind: String = str(h.get("kind", "offering"))
+	var name: String = str(h.get("name", "隐藏之物"))
+	if kind == "wine_point" and hid == "hidden_wine_01":
+		if has_node("/root/QuestManager"):
+			QuestManager.report_event("baiwu_find_wine")
+		dialogue_requested.emit(name, [
+			"井边乱石后头压着一坛酒，泥封还完好，没被酒糟泡过。",
+			"就是这坛——白五要找的酒。",
+		])
+		_toast("找到未被糟过的酒", 2.6)
+	else:
+		var line: String = "供果早干瘪了，表面一层灰白的霉，捡不到什么能用的。" if kind == "offering" else "墙根一圈暗褐色酒渍，渗进土里，闻着发酸。"
+		dialogue_requested.emit(name, [line])
+	_rebuild_interactables()
+	_queue_all_redraw()
+	queue_redraw()
+
+
+# ————————————————————————————— CH1-09 支线拾取物（酒篓）—————————————————————————————
+
+func _pickup_claimed_dict() -> Dictionary:
+	if not has_node("/root/GameState"):
+		return {}
+	var raw: Variant = GameState.flags.get("pickup_claimed", {})
+	return raw if raw is Dictionary else {}
+
+
+func _pickup_is_claimed(pid: String) -> bool:
+	if pid == "":
+		return false
+	return bool(_pickup_claimed_dict().get(pid, false))
+
+
+func _mark_pickup_claimed(pid: String) -> void:
+	if pid == "" or not has_node("/root/GameState"):
+		return
+	var dict: Dictionary = _pickup_claimed_dict()
+	dict[pid] = true
+	GameState.flags["pickup_claimed"] = dict
+
+
+## CH1-09：拾取老周酒篓。仅 sq1_01 进行中且未拾取；领取发专用事件 laozhou_basket 推进第 2 步。
+func _interact_pickup(target: Dictionary) -> void:
+	var p: Dictionary = target.get("pickup", {})
+	var pid: String = str(p.get("pickup_id", ""))
+	if pid == "" or _pickup_is_claimed(pid):
+		return
+	if has_node("/root/QuestManager") and not QuestManager.is_active("sq1_01"):
+		return
+	_mark_pickup_claimed(pid)
+	if has_node("/root/QuestManager"):
+		QuestManager.report_event("laozhou_basket")
+	dialogue_requested.emit(str(p.get("name", "遗失之物")), [
+		"晒谷场的草窠里翻出老周那只酒篓，篓底还剩半坛自酿浊酒。",
+	])
+	_rebuild_interactables()
+	_queue_all_redraw()
+	queue_redraw()
+
+
 func _interact_npc(target: Dictionary) -> void:
 	var npc: Dictionary = target["npc"]
 	var speaker: String = str(npc.get("speaker", npc.get("name", "村民")))
@@ -2311,14 +2457,18 @@ func _interact_npc(target: Dictionary) -> void:
 	var lines: Array = (npc.get("lines", []) as Array).duplicate()
 	dialogue_requested.emit(speaker, lines)
 	if has_node("/root/QuestManager"):
-		QuestManager.report_event("talk_npc")
 		var quest_id: String = str(npc.get("quest_id", ""))
-		if quest_id != "":
+		# 未接取且未完成才接取；进行中/已完成不再重复 accept
+		if quest_id != "" and not QuestManager.is_active(quest_id) and not QuestManager.is_completed(quest_id):
 			QuestManager.accept(quest_id)
+		# 接取后再上报 talk_npc：本次对话即完成「对话」第一步
+		QuestManager.report_event("talk_npc")
 	# CH1-01/02：NPC 对话记探索点；「走访三户」按 npc_id 去重计数
 	var npc_id: String = str(npc.get("npc_id", ""))
 	_register_npc_visit(npc_id)
 	_mark_explore_once("npc:" + npc_id)
+	# CH1-08/09：接取/推进后刷新条件性交互点（酒篓等）
+	_rebuild_interactables()
 
 
 func _interact_shrine() -> void:

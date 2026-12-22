@@ -1,7 +1,7 @@
 id,chapter,area_id,giver_npc,title,objective,steps,step_events,reward,next_id,cp_flag,desc
-sq1_01,1,area_01,npc_01_laozhou,老周的酒篓,帮货郎老周找回遗落在村里的酒篓,与老周对话;找回遗失的酒篓;回报老周,talk_npc;explore_mark;talk_npc,浮生钱×20;经验×10,,,老周的酒篓落在晒谷场一带，篓里还剩半坛自酿浊酒。
+sq1_01,1,area_01,npc_01_laozhou,老周的酒篓,帮货郎老周找回遗落在村里的酒篓,与老周对话;找回遗失的酒篓;回报老周,talk_npc;laozhou_basket;talk_npc,浮生钱×20;经验×10,,,老周的酒篓落在晒谷场一带，篓里还剩半坛自酿浊酒。
 sq1_02,1,area_01,npc_01_qingyang,青阳子辨纸条,随道人辨认墙上纸条的真伪,与青阳子对话;读两张告示纸条;回报道人,talk_npc;read_note;talk_npc,浮生钱×20;经验×10,,,青阳子教你分辨字条：字比嘴可靠，但也未必全对。
-sq1_03,1,area_01,npc_01_baiwu,白五找未糟酒,替外来人白五找一坛没被酒糟泡过的酒,与白五对话;在荒村寻找线索;回报白五,talk_npc;explore_mark;talk_npc,浮生钱×20;经验×10,,,白五是外来人，给一条规则旁证线索，不问村里闲事。
+sq1_03,1,area_01,npc_01_baiwu,白五找未糟酒,替外来人白五找一坛没被酒糟泡过的酒,与白五对话;在荒村寻找线索;回报白五,talk_npc;explore_mark;talk_npc,浮生钱×20;经验×10,,,与 q3_side 重复，运行时重定向到 q3_side，不再单独接取。
 sq2_01,2,area_02,npc_02_linpo,竹婆的布条,帮竹婆修好三处引路布条,与竹婆对话;修好三处引路布条;回报竹婆,talk_npc;wine_drunk;talk_npc,浮生钱×20;经验×10,,,竹婆教“不回头”的规矩，布条系在竹上，顺着才不会走岔。
 sq2_02,2,area_02,npc_02_kanchai,老吴清竹妖,帮瘸腿老吴清掉三处竹妖,与瘸腿老吴对话;清掉三处竹妖;回报老吴,talk_npc;read_note;talk_npc,浮生钱×20;经验×10,,,瘸腿老吴认得林里竹妖，清完给一张酒方残页。
 sq2_03,2,area_02,npc_02_caoyao,阿萝的药篮,替阿萝寻回落在林里的药篮,与阿萝对话;找回药篮;驱散守篮的雾祟;回报阿萝,talk_npc;explore_mark;enemy_killed;talk_npc,浮生钱×20;经验×10,,,药篮里藏着旧地图碎片，雾祟围着药篮打转。

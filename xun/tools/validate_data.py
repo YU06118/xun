@@ -514,13 +514,17 @@ def main():
     dlg_ids = {r[dh.index("dialogue_id")] for r in db}
     qh, qb = tables["quests.csv"]
     quest_ids = {r[qh.index("id")] for r in qb}
+    sh0, sb0 = tables["sidequests.csv"]
+    sidequest_ids = {r[sh0.index("id")] for r in sb0}
+    # CH1-09：NPC 可接取 quests 主任务或 sidequests 支线，quest_id 取两表并集
+    quest_ref_ids = quest_ids | sidequest_ids
     for r in nb:
         did = r[nh.index("dialogue_id")]
         if did and did not in dlg_ids:
             fail(f"npcs {r[0]} dialogue_id 未命中 dialogues.csv: {did}")
         qid = r[nh.index("quest_id")]
-        if qid and qid not in quest_ids:
-            fail(f"npcs {r[0]} quest_id 未命中 quests.csv: {qid}")
+        if qid and qid not in quest_ref_ids:
+            fail(f"npcs {r[0]} quest_id 未命中 quests/sidequests.csv: {qid}")
     ok("npcs 对话/任务引用齐全")
 
     notes_h, notes_b = tables["notes.csv"]
@@ -530,7 +534,17 @@ def main():
     ok("notes 规则引用齐全（32 条基础规则）")
 
     sh, sb = tables["sidequests.csv"]
-    VALID_EVENTS = {"talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark"}
+    VALID_EVENTS = {
+        "talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark",
+        "laozhou_basket", "baiwu_find_wine",
+        "q1_visit_three", "q1_high_point",
+    }
+    # quests.csv 步骤事件同样走白名单校验（CH1-08 起不再用通用 explore_mark 推找酒步）
+    for r in qb:
+        events = [e for e in r[qh.index("step_events")].split(";") if e]
+        bad = [e for e in events if e not in VALID_EVENTS]
+        if bad:
+            fail(f"quests {r[0]} 事件非法: {bad}")
     for r in sb:
         if r[sh.index("giver_npc")] not in npc_ids:
             fail(f"sidequests {r[0]} giver_npc 未命中 npcs.csv: {r[sh.index('giver_npc')]}")

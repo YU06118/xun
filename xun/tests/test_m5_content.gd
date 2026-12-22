@@ -22,7 +22,7 @@ const RESIDUAL_WINES: Array = [
 
 const LOCKED_RULES: Array = ["R1-04", "R2-01", "R3-01", "R4-01", "R5-01", "R6-02", "R7-03", "R8-01"]
 
-const VALID_EVENTS: Array = ["talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark"]
+const VALID_EVENTS: Array = ["talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark", "laozhou_basket", "baiwu_find_wine"]
 
 ## 计划书 §4.1–4.8 NPC 姓名归属（npc_id → plan 姓名）。
 const PLAN_NPC_NAMES := {
@@ -314,8 +314,8 @@ func _check_sidequest_flow() -> void:
 
 	_qm.report_event("talk_npc")
 	_check("talk_npc 推到第 2 步", _qm.get_step(qid) == 1)
-	_qm.report_event("explore_mark")
-	_check("explore_mark 推到第 3 步", _qm.get_step(qid) == 2)
+	_qm.report_event("laozhou_basket")
+	_check("laozhou_basket 推到第 3 步", _qm.get_step(qid) == 2)
 	_qm.report_event("talk_npc")
 	_check("talk_npc 完成支线", _qm.is_completed(qid))
 

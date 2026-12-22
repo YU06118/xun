@@ -18,6 +18,7 @@ const B7hMechanics = preload("res://scripts/systems/boss_b7h_mechanics.gd")
 const B1Mechanics = preload("res://scripts/systems/boss_b1_mechanics.gd")
 const XinMechanics = preload("res://scripts/systems/boss_xin_mechanics.gd")
 const HdPixel = preload("res://scripts/systems/hd_pixel.gd")
+const HdBattleScene = preload("res://scripts/battle/hd_pixel_battle_scene.gd")
 
 signal battle_finished(result: Dictionary)
 
@@ -2304,12 +2305,16 @@ func _draw_fx(ci: Node2D) -> void:
 			# 飘落枯叶
 			var fall: float = fmod(t * speed * 46.0 + ph * 30.0, 900.0)
 			var p3 := Vector2(base.x + sin(t * speed * 2.0 + ph) * amp + fall * 0.25, base.y + fall)
-			var c3: Color = Color(0.60, 0.46, 0.24) if is_warm else Color(0.50, 0.24, 0.22)
 			var rot: float = t * speed * 2.2 + ph
-			ci.draw_set_transform(p3, rot, Vector2(1.0, 0.5))
-			HeroPainter.ellipse(ci, Vector2.ZERO, sz * 1.6, sz * 0.8, Color(c3.r, c3.g, c3.b, 0.82), 8)
-			ci.draw_line(Vector2(-sz, 0.0), Vector2(sz, 0.0), Color(0.1, 0.07, 0.04, 0.4), 0.9, true)
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if HdPixel.is_enabled():
+				var lf: int = int(fmod(t * speed * 6.0 + ph * 4.0, 4.0))
+				HdBattleScene.draw_leaf(ci, p3, lf, rot, 0.82)
+			else:
+				var c3: Color = Color(0.60, 0.46, 0.24) if is_warm else Color(0.50, 0.24, 0.22)
+				ci.draw_set_transform(p3, rot, Vector2(1.0, 0.5))
+				HeroPainter.ellipse(ci, Vector2.ZERO, sz * 1.6, sz * 0.8, Color(c3.r, c3.g, c3.b, 0.82), 8)
+				ci.draw_line(Vector2(-sz, 0.0), Vector2(sz, 0.0), Color(0.1, 0.07, 0.04, 0.4), 0.9, true)
+				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# 3) 敌人攻击预警高亮（地面扇形/圆形范围 + 收缩落点圈）
 	for e in _enemies:
 		if e == null or not is_instance_valid(e) or e.dead or not e.active:
@@ -2343,6 +2348,9 @@ func _draw_fx(ci: Node2D) -> void:
 		var origin: Vector2 = sl["pos"]
 		var sdir: Vector2 = sl["dir"]
 		var reach: float = float(sl["reach"])
+		if HdPixel.is_enabled():
+			HdBattleScene.draw_slash_fx(ci, origin, sdir, pr, reach)
+			continue
 		var fade: float = pow(1.0 - pr, 1.5)
 		var base_ang: float = sdir.angle()
 		var half: float = deg_to_rad(58.0)
@@ -2361,6 +2369,9 @@ func _draw_fx(ci: Node2D) -> void:
 		var spos: Vector2 = sp["pos"]
 		var col: Color = sp.get("color", Color(1.0, 0.97, 0.9, 0.9))
 		var sz2: float = float(sp.get("size", 2.0))
+		if HdPixel.is_enabled() and str(sp["kind"]) in ["crescent", "spark"]:
+			HdBattleScene.draw_hit_spark(ci, spos, k2, 1.0 - k2)
+			continue
 		match str(sp["kind"]):
 			"crescent":
 				# 命中白色月牙（切向弧光，快速显出后淡去）

@@ -4,6 +4,9 @@ extends RefCounted
 ## 四向（0 下 / 1 左 / 2 右 / 3 上）、行走摆动、攻击出剑、受击闪白与残影剪影。
 ## 颜色取自计划书 10.1 六色板并叠加同色系明暗阶。所有绘制均为纯代码，无外部素材依赖。
 
+const HdPixel = preload("res://scripts/systems/hd_pixel.gd")
+const HdBattleScene = preload("res://scripts/battle/hd_pixel_battle_scene.gd")
+
 const MOON := Color("#E8E4D8")
 const WINE := Color("#8C2F32")
 const WINE_DARK := Color("#5E1E22")
@@ -569,6 +572,9 @@ static func _draw_back(ci: CanvasItem, step_l: float, step_r: float, sleeve_sw: 
 ## 攻击弧光：progress 0→1；dir 为攻击方向（局部坐标）；reach 为半径。
 ## 多层笔触扇面（酒红半透 + 月白亮面 + 流光细线）+ 弧形剑光。
 static func draw_slash(ci: CanvasItem, progress: float, dir: Vector2, reach: float, strength: float = 1.0) -> void:
+	if HdPixel.is_enabled():
+		HdBattleScene.draw_slash_fx(ci, Vector2.ZERO, dir, clampf(progress, 0.0, 1.0), reach)
+		return
 	var p: float = clampf(progress, 0.0, 1.0)
 	if dir.length() < 0.001:
 		dir = Vector2.DOWN

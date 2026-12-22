@@ -1,0 +1,21 @@
+# HD 像素美术资产登记（P1）
+
+来源：本工程程序化像素生成（`tools/art/gen_hd_battlefx.py`，Python stdlib zlib/struct 写 PNG，固定种子可重复生成）。
+作者：本项目。协议：项目自有。是否改动：否（新增）。使用章节：第一章 area_01。
+备注：P1 占位，均为真正落在像素网格上的像素画，非旧图滤镜/马赛克/抗锯齿。
+
+| 文件 | 来源 | 作者 | 协议 | 是否改动 | 使用章节 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| assets/art/hd_pixel/tiles/battle/ground.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 32×32 石板地块 ×4（石面/青苔/湿板/裂纹），P1 占位 |
+| assets/art/hd_pixel/props/battle/shrine.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 陈氏宗祠立面 128×64，P1 占位 |
+| assets/art/hd_pixel/props/battle/props.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 32×32 小道具 ×16（灯笼/酒坛/水洼/石碑/枯树/篮筐/碎坛/踏石/落叶/草簇/井沿/木箱/绳圈/布幡/石面/灯碗），P1 占位 |
+| assets/art/hd_pixel/vfx/slash.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 普攻挥砍 96×96 ×4 帧，三档方向共用、按朝向翻转，P1 占位 |
+| assets/art/hd_pixel/vfx/hit_spark.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 命中火星 48×48 ×4 帧（月白 + 酒红），P1 占位 |
+| assets/art/hd_pixel/vfx/perfect_block.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 完美格挡 64×64 ×3 帧（鎏金 + 月白），已出图集未接入，P1 占位 |
+| assets/art/hd_pixel/vfx/guard_break.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 格挡破防 64×96 ×5 帧（盾片碎裂下落），已出图集未接入，P1 占位 |
+| assets/art/hd_pixel/vfx/dodge_afterimage.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 翻滚残影 64×96 ×3 帧（逐级降透明、不模糊），已出图集未接入，P1 占位 |
+| assets/art/hd_pixel/vfx/skill_windup.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 技能起手 96×96 ×4 帧，已出图集未接入，P1 占位 |
+| assets/art/hd_pixel/vfx/wine_jar_break.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 酒坛碎裂 64×64 ×6 帧，已出图集未接入，P1 占位 |
+| assets/art/hd_pixel/vfx/rain.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 雨 16×16 ×2 帧（32×32 衬底），已出图集未接入，P1 占位 |
+| assets/art/hd_pixel/vfx/fog.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 雾 32×32 ×3 帧，已出图集未接入，P1 占位 |
+| assets/art/hd_pixel/vfx/leaf.png | 本工程程序化像素生成 | 本项目 | 项目自有 | 否 | 第一章 | 落叶 16×16 ×4 帧（32×32 衬底），已接入战斗场落叶动态层，P1 占位 |

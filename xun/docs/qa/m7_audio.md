@@ -219,3 +219,31 @@ PYTHONPATH=/tmp/piper-venv/lib/python3.10/site-packages /usr/bin/python3.10 \
 | check_audio_manifest.py | pass=129 fail=0 |
 | test_m7_audio.gd / test_m7_l10n.gd | 90/0、33/0 |
 | 全量回归 run_reg.sh | total_pass=1577 total_fail=0 script_error=0 |
+
+### 11.6 v1.13 增补同步（弹反清零 · 格挡口径 · 空中翻滚）
+
+- 权威依据：计划书 v1.13 §4.10、§6.2（R6-02 破法）、§4.11 动作系统、§9.8；《醺·v1.13 第七章与第八章改版交接说明》。第七/八章与雅咪口径与 v1.12 相同，本轮不变；v1.13 取代 v1.12 为唯一权威。
+
+| 项目 | v1.12/旧口径 | v1.13 口径 | 落地文件 |
+| --- | --- | --- | --- |
+| 防御动作术语 | 弹反（独立派生反馈） | 格挡：防御类动作统一为格挡一种，不另做派生 | `data/numbers/monsters.csv`、`data/numbers/enemy_tags.csv`、`data/numbers/audio_manifest.csv`、`docs/credits.csv`、`tools/audio/generate_audio.py`、`docs/audio/README.md` |
+| 无名剑客弱点 | 容易被弹反 | 容易被格挡 | `monsters.csv` m6_4、`enemy_tags.csv` m6_4 |
+| R6-02 破法 | 格挡可硬吃一次 | 鼓响时继续向前、停步面朝前或侧闪，或按住格挡键正面挡下这一次冲锋 | `data/rules/rules.csv` R6-02 break_hint |
+| parry 素材台账 | 标题「弹反」、used_in「弹反」 | 标题「格挡·锐响」、used_in「格挡」；id `sfx_battle_parry` 与 `parry.wav` 文件名保留，未删素材、未新增曲目 | `audio_manifest.csv`、`docs/credits.csv`、`generate_audio.py` |
+| 既有格挡素材 | `sfx_battle_block` / `block.wav` | 不动，保留为格挡正面反馈 | `audio_manifest.csv`、`docs/credits.csv` |
+| 音频 README 覆盖场景 | 格挡/弹反/破防 | 格挡/破防；战斗反馈补「空中翻滚」 | `docs/audio/README.md` |
+| 版本号表述 | README v1.11、CREDITS.txt v1.12 | v1.13 空中翻滚与通用格挡版 | `README.md`、`docs/release/CREDITS.txt` |
+
+- 旧词残留：活动代码 / 数据表 / 台账 / README / 释放文案中「弹反」**0 命中**；「格挡可硬吃一次」**0 命中**。历史 `docs/handoff/specs/` 与旧 QA 记录按纪律不回写；`release_checklist.txt`、`achievements_copy.md`、`credits_and_notices.md` 内 v1.11 字样为 E7 历史署名/出处引用，保留。
+- 未纳入本 commit：`block` 输入动作注册（键鼠左 Shift / 手柄 LB）、手柄大招改 R3（按下右摇杆）、空中翻滚逻辑实现，属动作模块范围；本 commit 只同步文本、台账与 README 描述，不新增曲目。
+- 本轮校验数字（v1.13 同步后）：
+
+| 校验 | 结果 |
+| --- | --- |
+| validate_data.py | pass=126 fail=0 |
+| validate_data.gd | pass=66 fail=0 |
+| check_localization.py | pass=1084 fail=0 |
+| validate_credits.py | pass=192 fail=0 warn=0 |
+| check_audio_manifest.py | pass=129 fail=0 |
+| test_m7_audio.gd / test_m7_l10n.gd | 90/0、33/0 |
+| 全量回归 run_reg.sh | total_pass=1577 total_fail=0 script_error=0 |

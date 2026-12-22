@@ -1,4 +1,4 @@
-# 《醺》游戏骨架 · v1.11 雅咪彩蛋版
+# 《醺》游戏骨架 · v1.13 空中翻滚与通用格挡版
 
 > 引擎：Godot 4.8 标准版（GDScript，GL Compatibility）｜日期：2026-12-20｜基线：`v0.2.0-visual`（前一版 `v0.1.0-skeleton`）
 > 依据：《醺·游戏计划书》v1.1 第 12.6 节 M1「能走能打」+ `docs/architecture/contracts.md` + 画质升级 `docs/architecture/contracts_visual.md`。

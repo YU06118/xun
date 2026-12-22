@@ -54,7 +54,7 @@ sfx_battle_boss_down,音效·战斗,自制（tools/audio/generate_audio.py 程�
 sfx_battle_pickup_item,音效·战斗,自制（tools/audio/generate_audio.py 程序生成，无外部 URL）,ext01-audio 生成脚本,自制免限制,否,否,拾取,标题：拾取·物；备注：程序化短音效·试听版
 sfx_battle_pickup_gold,音效·战斗,自制（tools/audio/generate_audio.py 程序生成，无外部 URL）,ext01-audio 生成脚本,自制免限制,否,否,拾取,标题：拾取·钱；备注：程序化短音效·试听版
 sfx_battle_block,音效·战斗,自制（tools/audio/generate_audio.py 程序生成，无外部 URL）,ext01-audio 生成脚本,自制免限制,否,否,格挡,标题：格挡；备注：程序化短音效·试听版
-sfx_battle_parry,音效·战斗,自制（tools/audio/generate_audio.py 程序生成，无外部 URL）,ext01-audio 生成脚本,自制免限制,否,否,弹反,标题：弹反；备注：程序化短音效·试听版
+sfx_battle_parry,音效·战斗,自制（tools/audio/generate_audio.py 程序生成，无外部 URL）,ext01-audio 生成脚本,自制免限制,否,否,格挡,标题：格挡·锐响；备注：程序化短音效·试听版
 sfx_battle_guard_break,音效·战斗,自制（tools/audio/generate_audio.py 程序生成，无外部 URL）,ext01-audio 生成脚本,自制免限制,否,否,破防,标题：破防；备注：程序化短音效·试听版
 sfx_battle_stun,音效·战斗,自制（tools/audio/generate_audio.py 程序生成，无外部 URL）,ext01-audio 生成脚本,自制免限制,否,否,眩晕,标题：眩晕；备注：程序化短音效·试听版
 sfx_battle_poison,音效·战斗,自制（tools/audio/generate_audio.py 程序生成，无外部 URL）,ext01-audio 生成脚本,自制免限制,否,否,中毒,标题：中毒；备注：程序化短音效·试听版

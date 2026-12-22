@@ -26,3 +26,16 @@
 | `assets/art/hd_pixel/enemies/m1_2_lotus.png` | 本工程程序化像素生成（`tools/art/gen_hd_enemies.py`） | 本项目 | 项目自有 | 否 | 第一章 | P1 占位：程序化像素画；糟池藕鬼（藕节臂/莲蓬头/泥浆裙），动作帧为简化实现，待美术复核 |
 | `assets/art/hd_pixel/enemies/m1_3_skinchanger.png` | 本工程程序化像素生成（`tools/art/gen_hd_enemies.py`） | 本项目 | 项目自有 | 否 | 第一章 | P1 占位：程序化像素画；借皮客（披皮/缝线/手持面具/紫黑破袍），动作帧为简化实现，待美术复核 |
 | `assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png` | 本工程程序化像素生成（`tools/art/gen_hd_enemies.py`） | 本项目 | 项目自有 | 否 | 第一章 | P1 占位：程序化像素画；b1 千面假人（大面具叠面/六臂/红袍），三阶段复用帧、阶段气场与裂纹由绘制侧叠加，待美术复核 |
+| assets/art/hd_pixel/ui/hud_panel.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，面板九宫格 |
+| assets/art/hd_pixel/ui/hud_slot.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，槽位九宫格 |
+| assets/art/hd_pixel/ui/hud_slot_selected.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，槽位选中态 |
+| assets/art/hd_pixel/ui/hud_bar_frame.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，状态条框 |
+| assets/art/hd_pixel/ui/hud_bar_fill.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，状态条填充平铺 |
+| assets/art/hd_pixel/ui/hud_icon_hp.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，气血图标 |
+| assets/art/hd_pixel/ui/hud_icon_mp.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，灵力图标 |
+| assets/art/hd_pixel/ui/hud_icon_stamina.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，体力图标 |
+| assets/art/hd_pixel/ui/hud_icon_block.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，格挡图标 |
+| assets/art/hd_pixel/ui/hud_icon_intox.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，醉意图标 |
+| assets/art/hd_pixel/ui/hud_icon_skill.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，技能图标 |
+| assets/art/hd_pixel/ui/hud_icon_slot.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，快捷槽图标 |
+| assets/art/hd_pixel/ui/hud_icon_wine.png | 本工程程序化像素生成（tools/art/gen_hud_ui.py） | 本项目 | 项目自有 | 否 | 核心 HUD | P1 占位，酒坛图标 |

@@ -1,5 +1,7 @@
 class_name UiTheme
 extends RefCounted
+
+const HdPixelHud := preload("res://scripts/ui/hd_pixel_hud.gd")
 ## 《醺》UI 公共主题（仅 scripts/ui/** 内部复用，不依赖场景与 autoload）
 ## 配色：墨黑 #141414 / 冷青灰 #5C7A80 / 月白 #E8E4D8 / 酒红 #8C2F32 / 鎏金 #B08D57 / 雾灰 #9AA3A3
 ## 美术方向：深色漆器 + 宣纸 + 细金线双描边 + 四角云纹 + 渐变内阴影；标题行楷、正文楷/宋。
@@ -320,6 +322,9 @@ class DecorPanel extends PanelContainer:
 		var w: float = size.x
 		var h: float = size.y
 		if w < 40.0 or h < 40.0:
+			return
+		# HD 像素画风：角饰由九宫格像素框承担，跳过旧版曲线回纹叠加。
+		if HdPixelHud.is_hd():
 			return
 		var bc: Color = border_color
 		var bd: Color = Color(bc, bc.a * 0.42)

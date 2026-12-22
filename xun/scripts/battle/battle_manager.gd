@@ -40,6 +40,9 @@ var _boss_id: String = ""
 var _area_id: String = "area_01"
 ## E3/E4 试炼 Boss 机制控制器（食面者 / 食火者）；非试炼关为空
 var _trial: TrialBoss = null
+## b7 专属机制控制器；非主线关底 Boss 为 null
+var _special: BossSpecialMechanics = null
+var _special_blades: Array = []
 var _battle_time: float = 0.0
 var _burn_tick_timer: float = 0.0   # 灼烧 DoT 结算累计计时（0.5s 一拍）
 var _bg_color: Color = Color("#141414")
@@ -246,6 +249,7 @@ func start_battle(config: Dictionary) -> void:
 	_spawn_player()
 	_spawn_enemies(enemies_cfg, _boss_id)
 	_setup_trial_controller()
+	_setup_special()
 	if _player == null or _enemies.is_empty():
 		push_warning("[BattleManager] 战斗初始化失败：玩家或敌人缺失（boss=%s, enemies=%s）" % [_boss_id, str(enemies_cfg)])
 		_active = false
@@ -578,6 +582,7 @@ func _process(delta: float) -> void:
 	# E1/E2：客座前摇推进 + 临时位/C/V 路由；E3/E4：试炼 Boss 机制推进
 	_tick_guest_systems(delta)
 	_handle_guest_inputs()
+	_tick_special(delta)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -666,7 +671,7 @@ func _process_burns(tick: float) -> void:
 		var burn_ratio := CombatFormula.rule("burn_dps_per_stack", WineEffects.BURN_DPS_PER_STACK)
 		var dot: int = maxi(1, int(round(float(enemy.burn_stacks) * burn_ratio * tick)))
 		# DoT 不触发受击闪白/击退，出小额灼烧伤害字（普通字号，非暴击大字）
-		enemy.take_damage(dot, enemy.global_position, false)
+		_deal_player_damage(enemy, dot, enemy.global_position, false)
 		if not enemy.dead:
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-8.0, 8.0)), "%d" % dot, Color("#E8834A"), 12, 0.6, false)
 		if not enemy.dead and enemy.burn_time <= 0.0:
@@ -733,7 +738,7 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		# M4-3：天赋动态攻击加成（t9 醉意≥60 攻击 +15%；t10 对眩晕/倒地敌人 +20%，控制状态接入前占位）
 		var hit_pos: Vector2 = enemy.global_position
 		var was_alive: bool = not enemy.dead
-		enemy.take_damage(final_damage, origin)
+		_deal_player_damage(enemy, final_damage, origin)
 		# 灼烧 DoT：命中存活敌人挂/刷新层数（层数上限由 WineEffects 常量约束）
 		if burn_stacks > 0 and not enemy.dead:
 			_apply_burn(enemy, burn_stacks)
@@ -908,6 +913,129 @@ func _setup_trial_controller() -> void:
 			return
 
 
+## b7 三阶段抢点合格判定：基础流派大招三（unlock_chapter=7）或客座职业第 5 章大招（guest unlock_chapter=5）。
+func _is_b7_grab_ultimate(row: Dictionary, is_ult: bool) -> bool:
+	if not is_ult:
+		return false
+	var cls := str(row.get("class", ""))
+	var unlock := DataTables.to_int(row.get("unlock_chapter", 1), 1)
+	var ctype := "base"
+	if DataTables.has_table("classes"):
+		var crow := DataTables.get_row("classes", cls, "id")
+		if not crow.is_empty():
+			ctype = str(crow.get("type", "base"))
+	if ctype == "guest":
+		return unlock == 5
+	return unlock == 7
+
+
+## 玩家命中敌人的伤害结算统一入口（普攻 / 技能 / 灼烧 DoT）。
+## b7 三阶段封坛闭环：核心未破前 Boss 血条（封禁条）不归零、不提前胜利；
+## 眼核暴露后命中转打眼核一层，本体不掉血；核心破碎即封坛收束。
+func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true) -> void:
+	if _special == null or not bool(enemy.is_boss):
+		enemy.take_damage(amount, origin, flash)
+		return
+	if int(_special.phase) != 3 or bool(_special.sealed):
+		enemy.take_damage(amount, origin, flash)
+		return
+	if bool(_special.core_exposed()):
+		# 眼核已暴露：本次命中打眼核一层，本体不掉血
+		if bool(_special.damage_eye_core()):
+			_finish(true)
+			return
+		return
+	# 核心未暴露：本体伤害压到血条 1 点，封禁条不归零
+	var hp: int = int(enemy.hp)
+	if hp > 1:
+		enemy.take_damage(mini(amount, hp - 1), origin, flash)
+
+
+# ————————————————————————————— b7 梦外大将专属机制钩子 —————————————————————————————
+
+func _ghost_manager() -> Node:
+	return get_tree().root.get_node_or_null("GhostManager") if is_inside_tree() else null
+
+
+## 主线关底 Boss（b7）挂专属机制控制器；其余 Boss 保持原战斗流程。
+func _setup_special() -> void:
+	_special = null
+	_special_blades.clear()
+	if _boss_id != "b7":
+		return
+	var ctl: BossSpecialMechanics = BossSpecialMechanics.new()
+	ctl.configure(_boss_id, DataTables)
+	# 压祟句本场已用：进战即施加机制锁（b7 禁撕隙拉落脚点）
+	var gm := _ghost_manager()
+	if gm != null and bool(gm.call("is_press_line_used", ctl.chapter)):
+		ctl.apply_press_lock()
+	_special = ctl
+
+
+func _tick_special(delta: float) -> void:
+	if _special == null:
+		return
+	var hp_pct := 100.0
+	if not _enemies.is_empty() and is_instance_valid(_enemies[0]):
+		hp_pct = float(_enemies[0].hp) / float(_enemies[0].max_hp) * 100.0
+	_special.tick(delta, hp_pct)
+	for blade in _special.drain_blades():
+		blade["age"] = 0.0
+		_special_blades.append(blade)
+	for sid in _special.drain_scouts():
+		_spawn_special_summon(str(sid))
+	# 刀路寿命：贯穿场地后淡出
+	for i in range(_special_blades.size() - 1, -1, -1):
+		var b: Dictionary = _special_blades[i]
+		b["age"] = float(b.get("age", 0.0)) + delta
+		if float(b["age"]) > 1.4:
+			_special_blades.remove_at(i)
+
+
+## 召唤斥候落地；缺 monsters 表行时走占位模板（不占八区配额）。
+func _spawn_special_summon(enemy_id: String) -> void:
+	if enemy_id == "":
+		return
+	var row: Dictionary = {}
+	if DataTables.has_table("monsters"):
+		row = DataTables.get_row("monsters", enemy_id, "id")
+	if row.is_empty():
+		push_warning("[BattleManager] 机制召唤物缺表，走占位模板：%s" % enemy_id)
+		row = {"id": enemy_id, "name": enemy_id, "region": 7, "hp": 2000, "atk": 30000, "def": 1000, "exp": 4000}
+	var data := {
+		"id": str(row.get("id", enemy_id)),
+		"name": str(row.get("name", enemy_id)),
+		"kind": "elite",
+		"level": DataTables.to_int(row.get("region", 7), 7),
+		"max_hp": DataTables.to_int(row.get("hp", 2000), 2000),
+		"attack": DataTables.to_int(row.get("atk", 30000), 30000),
+		"defense": DataTables.to_int(row.get("def", 1000), 1000),
+		"speed": 90.0,
+		"attack_range": 62.0,
+		"attack_cooldown": 1.8,
+		"exp": DataTables.to_int(row.get("exp", 4000), 4000),
+		"money": 0,
+		"weak_wine": str(row.get("wine_tag", "")),
+		"description": str(row.get("desc", "")),
+		"faction": "none",
+		"tags": [],
+	}
+	var enemy = EnemyScript.new()
+	enemy.name = "Enemy_summon"
+	enemy.configure(data)
+	var bounds := _enemy_bounds()
+	var pos := Vector2(700.0, 450.0)
+	pos.x = clampf(pos.x, bounds.position.x + 60.0, bounds.end.x - 60.0)
+	enemy.position = pos
+	enemy.target = _player
+	enemy.bounds = bounds
+	_enemy_layer.add_child(enemy)
+	enemy.attack_landed.connect(_on_enemy_attack_landed)
+	enemy.died.connect(_on_enemy_died)
+	enemy.phase_changed.connect(_on_enemy_phase_changed)
+	_enemies.append(enemy)
+
+
 ## 轮询 Q/E/R 主动位与 X 大招；输入动作在 InputSetup 已注册（§7.1）
 func _handle_skill_inputs() -> void:
 	if not _active or _finishing:
@@ -960,6 +1088,9 @@ func _cast_skill(skill_id: String) -> Dictionary:
 		return res
 	var row: Dictionary = ss.call("row", skill_id)
 	var is_ult := str(row.get("kind", "")) == "ultimate"
+	# b7 三阶段：合格大招（基础四派大招三 / 客座第 5 章大招）抢回落脚点
+	if _special != null and int(_special.phase) == 3:
+		_special.grab_point(_is_b7_grab_ultimate(row, is_ult))
 	var mult: float = float(res.get("mult", 1.0))
 	_sfx("sfx_battle_skill_wind" if is_ult else "sfx_battle_skill_generic", -4.0)
 	var origin := Vector2.ZERO
@@ -986,7 +1117,7 @@ func _cast_skill(skill_id: String) -> Dictionary:
 				continue
 		var value: int = _skill_damage(enemy, mult)
 		var was_alive: bool = not enemy.dead
-		enemy.take_damage(value, origin)
+		_deal_player_damage(enemy, value, origin)
 		_spawn_hit_fx(enemy.global_position, dir, enemy.body_radius, false, enemy.is_boss, float(enemy.defense))
 		if is_ult:
 			_shake(0.22, 5.0)
@@ -1069,6 +1200,8 @@ func _on_enemy_died(enemy) -> void:
 	if not _active or _finishing:
 		return
 	_kills += 1
+	if _special != null and enemy != null and not bool(enemy.is_boss):
+		_special.notify_scout_killed()
 	_total_exp += int(enemy.exp_reward)
 	_total_money += int(enemy.drop_money)
 	# E2：击杀可燃敌人收烬（火相固定 + 杀式随机）；回炉回执：击杀目标返还 1 层火粮
@@ -1122,7 +1255,12 @@ func _on_player_died() -> void:
 func _finish(victory: bool) -> void:
 	if _finishing:
 		return
+	# b7 封坛闭环：核心未破（未封坛）不判胜利，走失败重来路径；血条钳制在结算层已拦截提前归零
+	if victory and _special != null and not bool(_special.sealed):
+		victory = false
 	_finishing = true
+	if _special != null:
+		_special.notify_boss_defeated()
 	var result: Dictionary = {
 		"victory": victory,
 		"exp": _total_exp if victory else 0,
@@ -1132,6 +1270,8 @@ func _finish(victory: bool) -> void:
 		"area_id": _area_id,
 		"duration": snappedf(_battle_time, 0.01),
 	}
+	if _special != null and bool(_special.sealed):
+		result["sealed"] = true
 	_sfx("sfx_battle_victory" if victory else "sfx_battle_defeat", -2.0)
 	if victory:
 		if int(result["exp"]) > 0:
@@ -1181,6 +1321,8 @@ func _clear_battle() -> void:
 	if fr != null:
 		fr.call("reset_battle")
 	_trial = null
+	_special_blades.clear()
+	_special = null
 	if _player != null and is_instance_valid(_player):
 		if _player.has_method("set_input_enabled"):
 			_player.set_input_enabled(false)
@@ -1573,7 +1715,18 @@ func _draw_fx(ci: Node2D) -> void:
 				var vel: Vector2 = sp.get("vel", Vector2.ZERO)
 				if vel.length() > 1.0:
 					ci.draw_line(spos, spos - vel * 0.028, Color(col.r, col.g, col.b, 0.45 * fade2), 1.4, true)
-	# 6) 阶段切换闪光（酒红薄幕）
+	# 6) b7 一阶段直线刀路（空间裂缝）：冷色长条带，随年龄淡出
+	for b in _special_blades:
+		var bpos: Vector2 = b.get("pos", Vector2.ZERO)
+		var bdir: Vector2 = (b.get("dir", Vector2.RIGHT) as Vector2).normalized()
+		var bw: float = float(b.get("width", 46.0))
+		var breach: float = float(b.get("reach", 1600.0))
+		var bage: float = float(b.get("age", 0.0))
+		var bk: float = clampf(1.0 - bage / 1.4, 0.0, 1.0)
+		var bend: Vector2 = bpos + bdir * breach
+		ci.draw_line(bpos, bend, Color(0.62, 0.78, 0.95, 0.22 * bk), bw, true)
+		ci.draw_line(bpos, bend, Color(0.86, 0.94, 1.0, 0.5 * bk), 2.0, true)
+	# 7) 阶段切换闪光（酒红薄幕）
 	if _phase_flash > 0.0:
 		ci.draw_rect(Rect2(0.0, 0.0, 1600.0, 900.0), Color(0.55, 0.16, 0.16, 0.16 * _phase_flash))
 	# 7) 伤害飘字由 BattleLabelLayer 在屏幕空间 1:1 高清绘制（见 scripts/ui/battle_label_overlay.gd）

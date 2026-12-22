@@ -648,8 +648,13 @@ func _on_battle_finished(result: Dictionary) -> void:
 	_world.call("on_battle_finished", result)
 	if victory:
 		# M5：主祟战胜利后封坛写档（普通遭遇 boss 位为空，不封坛）。
+		# b7 封坛闭环：回执带 sealed 标记时，仅核心破碎封坛成功才写封档；无标记的旧 Boss 沿用胜利即封坛。
 		if str(_battle_config.get("boss", "")) != "":
-			_world.call("seal_current_boss")
+			var should_seal := true
+			if result.has("sealed"):
+				should_seal = bool(result.get("sealed", false))
+			if should_seal:
+				_world.call("seal_current_boss")
 		_hud.call("show_toast", "战斗胜利：经验 +%d，浮生钱 +%d" % [
 			DataTables.to_int(result.get("exp", 0), 0),
 			DataTables.to_int(result.get("money", 0), 0),

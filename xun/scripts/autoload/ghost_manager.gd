@@ -160,6 +160,11 @@ func mark_press_line_used(chapter: int) -> bool:
 	return true
 
 
+## 压祟句本场是否已用过（战斗层查询是否施加 5 秒机制锁）。
+func is_press_line_used(chapter: int) -> bool:
+	return bool(_press_line_used.get(chapter, false))
+
+
 ## 清本场压祟句标记（换场/重开 Boss 时调用）
 func reset_battle_marks() -> void:
 	_press_line_used.clear()

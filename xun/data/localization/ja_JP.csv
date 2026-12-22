@@ -327,3 +327,10 @@ ui.explore.tier.2,踏破
 ui.explore.tier.3,極め探
 ui.region_panel.locked,未開放
 ui.tavern.conflict_hint,夜話は規則簿と食い違う
+boss.special.b7.name,夢外大将
+boss.special.b7.scout,夢外斥候
+boss.special.b7.foothold,足場
+boss.special.b7.eye_core,眼形核
+boss.special.b7.blade_path,直線刀路
+world.boss_seal.hint,F 主祟に挑む
+world.boss_seal.sealed,主祟は封壇済み

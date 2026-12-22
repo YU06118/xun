@@ -327,3 +327,10 @@ ui.explore.tier.2,深訪
 ui.explore.tier.3,盡覽
 ui.region_panel.locked,未開放
 ui.tavern.conflict_hint,夜話與規則簿記載相左
+boss.special.b7.name,夢外大將
+boss.special.b7.scout,夢外斥候
+boss.special.b7.foothold,落腳點
+boss.special.b7.eye_core,眼形核心
+boss.special.b7.blade_path,直線刀路
+world.boss_seal.hint,F 挑戰主祟
+world.boss_seal.sealed,主祟已封壇

@@ -114,19 +114,19 @@ CONTRACT = {
     "chapters.csv": (STORY_DIR, ["id", "order", "title", "area_id", "boss_id", "ghost_id",
         "wine_id", "tagline", "tag_source", "status", "unlock", "word_count", "truth_note"], 9),
     "story_nodes.csv": (STORY_DIR, ["node_id", "chapter_id", "order", "title", "scene",
-        "next_node", "text_ref"], 44),
+        "next_node", "text_ref"], 45),
     "endings.csv": (STORY_DIR, ["id", "name", "choice", "priority", "requires_ngplus", "origin",
         "need_clue_lover", "need_clue_waker", "affinity_min", "truthful_required",
         "achievement_id", "text_file", "summary"], 4),
     "ngplus.csv": (STORY_DIR, ["section", "key", "detail"], 22),
     "storyboards.csv": (STORY_DIR, ["sb_id", "parent", "shot_no", "cross_page", "cp_farewell",
-        "boss_closeup", "half_page", "file_path", "note"], 45),
+        "boss_closeup", "half_page", "file_path", "note"], 46),
     "system_lines.csv": (STORY_DIR, ["line_id", "chapter", "scene", "affection", "condition",
         "text", "example_ref"], 30),
     "npc_lines.csv": (STORY_DIR, ["npc_id", "chapter", "kind", "speaker", "text"], 27),
 "zh_CN.csv": (LOC_DIR, ["key", "text"], 216),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
-    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 46),
+    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 45),
 }
 
 # 八坛残酿 id（ghosts.wine_id 引用，不在 wines.csv 十种战斗酒内）
@@ -651,7 +651,7 @@ def main():
             fail(f"storyboards {r[sb_h.index('sb_id')]} parent 不存在: {r[sb_h.index('parent')]}")
     from collections import Counter
     ch_dist = Counter(r[sb_h.index("parent")] for r in sb_b if r[sb_h.index("parent")] in ch_ids)
-    expect_dist = {"ch01": 4, "ch02": 3, "ch03": 4, "ch04": 4, "ch05": 4, "ch06": 5, "ch07": 4, "ch08": 5}
+    expect_dist = {"ch01": 4, "ch02": 3, "ch03": 4, "ch04": 4, "ch05": 4, "ch06": 5, "ch07": 5, "ch08": 5}
     if dict(ch_dist) != expect_dist:
         fail(f"章节分镜分布不符：{dict(ch_dist)}")
     for eid in ending_ids:
@@ -661,9 +661,9 @@ def main():
         farewell = [r for r in sb_b if r[sb_h.index("parent")] == eid and r[sb_h.index("cp_farewell")] == "1"]
         if len(farewell) != 1:
             fail(f"结局 {eid} CP 告别格应为 1 张")
-    if len(sb_b) != 45:
-        fail(f"storyboards 总数应为 45，实际 {len(sb_b)}")
-    ok("storyboards 45 张（章节 33 + 结局 12）分布与告别格正确")
+    if len(sb_b) != 46:
+        fail(f"storyboards 总数应为 46，实际 {len(sb_b)}")
+    ok("storyboards 46 张（章节 34 + 结局 12）分布与告别格正确")
 
     sl_h, sl_b = tables["system_lines.csv"]
     for r in sl_b:

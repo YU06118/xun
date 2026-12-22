@@ -20,9 +20,9 @@ npc_general,6,origin_waker,老兵残魂,你魂里那股旧气……将军认得�
 npc_shan,7,normal,山鬼,山里不收外客，你要赶路就趁天亮，夜里山脊上的东西不认人。
 npc_shan,7,gender_female,山鬼,我们妖族女子带孩子逃了三天，你一个人进山，胆子比山风还野。
 npc_shan,7,origin_normal,山鬼,你身上没有山里的气味，也没有外头的气味，闻着倒像个没落脚的魂。
-npc_kuchan,8,normal,枯禅,断桥只渡有缘人，坐下来，老衲问你三个问题。
-npc_kuchan,8,gender_male,枯禅,老僧坐了多少年自己也记不清，就记得门前那人走的时候，天还没亮。
-npc_kuchan,8,origin_waker,枯禅,你带着那只空坛上来的……后手都带到门前了，这一步你早就走过一回。
 npc_ashou2,1,origin_waker,阿寿,你葫芦里空空的，跟我一样，都是藏着东西的人。
 npc_qingyang2,4,gender_female,渡婆,妇道人家天黑就收灯，你一个外乡姑娘家，河边站久了要出事。
 npc_baiwu2,7,origin_normal,半仙,公子卦象飘忽，像从别人命里借来的一段路，走到底才见分晓。
+npc_wuming,8,normal,扫阶人无名,每一级石阶上都有人问过同一个问题，老头子我扫了一辈子灰，也没听见谁答上来。
+npc_wuming,8,gender_male,扫阶人无名,天门不是门，是一只眼；眼睁到这份上，你可别闭眼对它许愿。
+npc_wengbei,8,origin_waker,问碑翁,碑上三个字被刮掉了；遇到自己，别开口，开口就把名字留下了。

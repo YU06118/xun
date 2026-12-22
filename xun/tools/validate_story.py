@@ -7,7 +7,7 @@
   - 结局文本、分镜底稿、规则/总纲/世界观文本在位
   - 禁用口径扫描：不借用《神秘复苏》《诡秘之主》《十日终焉》的体系词与专名
   - 菸劇台词第 1–7 章不得出现「梦」字；好感档合法
-  - 分镜 45 张（章节 33 + 结局 12），分布与 CP 告别格正确
+  - 分镜 46 张（章节 34 + 结局 12），分布与 CP 告别格正确
   - 输出各章实测字数与距 21.1 万字定稿目标的缺口
 
 用法：
@@ -32,7 +32,7 @@ BANNED_TERMS = ["序列", "途径", "源质", "生肖"]
 
 # 章节分镜分布（§10.5）
 CHAPTER_DIST = {"ch01": 4, "ch02": 3, "ch03": 4, "ch04": 4, "ch05": 4,
-                "ch06": 5, "ch07": 4, "ch08": 5}
+                "ch06": 5, "ch07": 5, "ch08": 5}
 ENDING_IDS = ["ending_wake", "ending_stay", "ending_newdream", "ending_true"]
 TARGET_WORDS = 211000
 
@@ -140,8 +140,8 @@ def main():
         ok("菸劇第 1–7 章无「梦」字，好感档合法")
 
     # 5. 分镜数量与分布
-    if len(storyboards) != 45:
-        fail(f"分镜总数应为 45，实际 {len(storyboards)}")
+    if len(storyboards) != 46:
+        fail(f"分镜总数应为 46，实际 {len(storyboards)}")
     ch_count = {}
     sb_parents = set()
     for row in storyboards:
@@ -157,8 +157,8 @@ def main():
         farewell = [r for r in rows_e if r["cp_farewell"] == "1"]
         if len(farewell) != 1:
             fail(f"结局 {eid} CP 告别格应为 1 张")
-    if len(storyboards) == 45 and dict(ch_count) == CHAPTER_DIST:
-        ok("分镜 45 张（章节 33 + 结局 12），分布与告别格正确")
+    if len(storyboards) == 46 and dict(ch_count) == CHAPTER_DIST:
+        ok("分镜 46 张（章节 34 + 结局 12），分布与告别格正确")
 
     # 6. 字数台账
     print("\n== 字数实测（去空白，不含 UI/三语翻译） ==")

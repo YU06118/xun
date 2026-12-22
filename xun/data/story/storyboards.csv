@@ -27,11 +27,11 @@ SB07-01,ch07,1,0,0,0,1,assets/art/storyboards/SB07-01.png,夜入妖山，妖族�
 SB07-02,ch07,2,0,0,0,0,assets/art/storyboards/SB07-02.png,山火夜话：你在漏
 SB07-03,ch07,3,0,0,0,0,assets/art/storyboards/SB07-03.png,山脊梦外大将影子
 SB07-04,ch07,4,1,0,1,0,assets/art/storyboards/SB07-04.png,Boss 梦外大将水墨特写
-SB08-01,ch08,1,0,0,0,1,assets/art/storyboards/SB08-01.png,登天古道，石壁留言千万别醒
-SB08-02,ch08,2,0,0,0,0,assets/art/storyboards/SB08-02.png,枯禅断桥三问
-SB08-03,ch08,3,0,0,0,0,assets/art/storyboards/SB08-03.png,无脸引路人归位
-SB08-04,ch08,4,0,0,0,0,assets/art/storyboards/SB08-04.png,守门人淮三阶段
-SB08-05,ch08,5,0,0,1,0,assets/art/storyboards/SB08-05.png,天门问答：你要不要醒
+SB08-01,ch08,1,0,0,0,1,assets/art/storyboards/SB08-01.png,开场半页插画：登天天梯，云在脚下走
+SB08-02,ch08,2,0,0,0,0,assets/art/storyboards/SB08-02.png,倒悬宫殿，建筑头下脚上，三盏长明灯歪斜
+SB08-03,ch08,3,0,0,0,0,assets/art/storyboards/SB08-03.png,仙人与道侣的旧居残影
+SB08-04,ch08,4,0,0,0,0,assets/art/storyboards/SB08-04.png,前人留言残壁：千万别醒
+SB08-05,ch08,5,0,0,1,0,assets/art/storyboards/SB08-05.png,Boss 特写：天门前一目，半睁的天眼
 SBwake-01,ending_wake,1,0,0,0,0,assets/art/storyboards/SBwake-01.png,天门裂开，一人独自醒来
 SBwake-02,ending_wake,2,0,0,0,0,assets/art/storyboards/SBwake-02.png,醒后的现实仍是另一层梦
 SBwake-03,ending_wake,3,0,1,0,0,assets/art/storyboards/SBwake-03.png,CP 告别格：旧影在门缝后目送
@@ -44,3 +44,4 @@ SBnewdream-03,ending_newdream,3,0,1,0,0,assets/art/storyboards/SBnewdream-03.png
 SBtrue-01,ending_true,1,0,0,0,0,assets/art/storyboards/SBtrue-01.png,穿过天门到更高维现实
 SBtrue-02,ending_true,2,0,0,0,0,assets/art/storyboards/SBtrue-02.png,系统与主角分开
 SBtrue-03,ending_true,3,0,1,0,0,assets/art/storyboards/SBtrue-03.png,CP 告别格：道侣亲自现身
+SB07-05,ch07,5,0,0,0,0,assets/art/storyboards/SB07-05.png,望月台裂隙中的章末 Boss（占位，待设定集）

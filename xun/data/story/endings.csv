@@ -2,4 +2,4 @@ id,name,choice,priority,requires_ngplus,origin,need_clue_lover,need_clue_waker,a
 ending_wake,醒,wake,10,0,,0,0,0,1,ach_23,texts/endings.md,一周目天门问答选择醒来；打破天门一个人醒来，醒后的现实仍是另一层梦
 ending_stay,留,stay,20,0,,0,0,0,1,ach_24,texts/endings.md,一周目选择留在梦里，用自己补上梦的缺口；世界继续，没人记得你去了哪
 ending_newdream,新梦主,succeed,30,0,,0,0,0,1,ach_25,texts/endings.md,一周目选择取代仙人，成为新的眼，按自己记忆重写世界；代价是失去自己的名字
-ending_true,醒到现实之外,wake,40,1,waker,1,1,80,1,ACH_ENDING_TRUE,texts/endings.md,二周目隐藏出身醒者的后手；八章完成、天门问答如实回答后违抗千万别醒；穿过天门到更高维现实，系统与主角分开，道侣以本人身份亲自现身
+ending_true,醒到现实之外,wake,40,1,waker,1,1,80,1,ach_22,texts/endings.md,二周目隐藏出身醒者的后手；八章完成、天门问答如实回答后违抗千万别醒；穿过天门到更高维现实，系统与主角分开，道侣以本人身份亲自现身

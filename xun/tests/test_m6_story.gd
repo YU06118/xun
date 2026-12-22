@@ -152,8 +152,8 @@ func _run() -> void:
 
 	var t_true := es.trigger_ending("ending_true")
 	_check("触发真结局成功", bool(t_true.get("ok", false)))
-	_check("真结局成就 id=ACH_ENDING_TRUE", str(t_true.get("achievement_id", "")) == "ACH_ENDING_TRUE")
-	_check("ACH_ENDING_TRUE 已写入 GameState", _gs.has_achievement("ACH_ENDING_TRUE"))
+	_check("真结局成就 id=ach_22", str(t_true.get("achievement_id", "")) == "ach_22")
+	_check("ach_22 已写入 GameState", _gs.has_achievement("ach_22"))
 	var t_true_again := es.trigger_ending("ending_true")
 	_check("重复触发真结局幂等（already）", str(t_true_again.get("reason", "")) == "already")
 	var t_unknown := es.trigger_ending("ending_xxx")
@@ -222,13 +222,13 @@ func _run() -> void:
 
 	# ---------- 分镜条数与分布 ----------
 	var sbs: Array = ss.storyboard_rows()
-	_check("分镜表 45 张", sbs.size() == 45)
+	_check("分镜表 46 张", sbs.size() == 46)
 	var dist := {}
 	for r in sbs:
 		var p := str(r.get("parent", ""))
 		dist[p] = dist.get(p, 0) + 1
-	_check("章节分镜 33 张", dist.get("ch01", 0) + dist.get("ch02", 0) + dist.get("ch03", 0) +
-		dist.get("ch04", 0) + dist.get("ch05", 0) + dist.get("ch06", 0) + dist.get("ch07", 0) + dist.get("ch08", 0) == 33)
+	_check("章节分镜 34 张", dist.get("ch01", 0) + dist.get("ch02", 0) + dist.get("ch03", 0) +
+		dist.get("ch04", 0) + dist.get("ch05", 0) + dist.get("ch06", 0) + dist.get("ch07", 0) + dist.get("ch08", 0) == 34)
 	_check("结局分镜 12 张", dist.get("ending_wake", 0) + dist.get("ending_stay", 0) +
 		dist.get("ending_newdream", 0) + dist.get("ending_true", 0) == 12)
 	for eid in ["ending_wake", "ending_stay", "ending_newdream", "ending_true"]:

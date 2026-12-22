@@ -571,6 +571,7 @@ def main():
         "talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark",
         "laozhou_basket", "baiwu_find_wine",
         "q1_visit_three", "q1_high_point",
+        "ashou_hide_1", "ashou_hide_2", "ashou_well",
     }
     # quests.csv 步骤事件同样走白名单校验（CH1-08 起不再用通用 explore_mark 推找酒步）
     for r in qb:

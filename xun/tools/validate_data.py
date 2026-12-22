@@ -116,7 +116,7 @@ CONTRACT = {
         "press_effect", "domain_anomaly", "true_anchor", "rule_id", "frenzy_threshold",
         "frenzy_behavior", "seal_flag", "boss_id", "relic_text"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
-        "reward", "next_id", "desc"], 3),
+        "step_events", "reward", "next_id", "desc"], 3),
     "chapters.csv": (STORY_DIR, ["id", "order", "title", "area_id", "boss_id", "ghost_id",
         "wine_id", "tagline", "tag_source", "status", "unlock", "word_count", "truth_note"], 9),
     "story_nodes.csv": (STORY_DIR, ["node_id", "chapter_id", "order", "title", "scene",
@@ -141,7 +141,7 @@ CONTRACT = {
         "description"], 32),
     "sidequests.csv": (STORY_DIR, ["id", "chapter", "area_id", "giver_npc", "title", "objective",
         "steps", "step_events", "reward", "next_id", "cp_flag", "desc"], 24),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 346),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 348),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 46),
 }

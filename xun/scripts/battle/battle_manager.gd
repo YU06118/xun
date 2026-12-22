@@ -287,7 +287,7 @@ func start_battle(config: Dictionary) -> void:
 	_setup_special()
 	_setup_b8()
 	_setup_b7h()
-_setup_b1()
+	_setup_b1()
 	_setup_xin()
 	if _player == null or _enemies.is_empty():
 		push_warning("[BattleManager] 战斗初始化失败：玩家或敌人缺失（boss=%s, enemies=%s）" % [_boss_id, str(enemies_cfg)])
@@ -635,7 +635,7 @@ func _process(delta: float) -> void:
 	_tick_special(delta)
 	_tick_b8(delta)
 	_tick_b7h(delta)
-_tick_b1(delta)
+	_tick_b1(delta)
 	_tick_xin(delta)
 	# 飘字寿命
 	if not _fx.is_empty():
@@ -1992,7 +1992,7 @@ func _clear_battle() -> void:
 	_special_blades.clear()
 	_special = null
 	_b7h = null
-_b1 = null
+	_b1 = null
 	_b1_base_attack = 0
 	_b1_base_cooldown = 0.0
 	_xin = null

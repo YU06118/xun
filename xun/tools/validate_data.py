@@ -66,7 +66,7 @@ CONTRACT = {
         "height_mode", "body_height"], 41),
     "bosses.csv": (NUM_DIR, ["id", "name", "chapter", "region", "seat", "phase1_hp",
         "phase2_hp", "phase3_hp", "atk", "def", "exp", "loot_id", "wine_tag",
-        "rule_id", "desc"], 11),
+        "rule_id", "desc"], 12),
     "wines.csv": (NUM_DIR, ["id", "name", "category", "effect_type", "effect_value",
         "duration", "intox_gain", "price", "desc"], 10),
     "skills.csv": (NUM_DIR, ["id", "class", "name", "kind", "tier", "mult", "mp_cost",
@@ -120,7 +120,7 @@ CONTRACT = {
     "chapters.csv": (STORY_DIR, ["id", "order", "title", "area_id", "boss_id", "ghost_id",
         "wine_id", "tagline", "tag_source", "status", "unlock", "word_count", "truth_note"], 9),
     "story_nodes.csv": (STORY_DIR, ["node_id", "chapter_id", "order", "title", "scene",
-        "next_node", "text_ref"], 45),
+        "next_node", "text_ref"], 46),
     "endings.csv": (STORY_DIR, ["id", "name", "choice", "priority", "requires_ngplus", "origin",
         "need_clue_lover", "need_clue_waker", "affinity_min", "truthful_required",
         "achievement_id", "text_file", "summary"], 4),
@@ -133,7 +133,7 @@ CONTRACT = {
     "areas.csv": (NUM_DIR, ["area_id", "chapter", "name", "title", "color_bg", "color_ground",
         "color_accent", "spawn_x", "spawn_y", "map_width", "map_height", "boss_id", "ghost_id",
         "wine_id", "role_name", "role_class", "signature_wine", "tavern_line", "tavern_conflict",
-        "explore_points", "description"], 8),
+        "explore_points", "description"], 9),
     "npcs.csv": (STORY_DIR, ["npc_id", "area_id", "chapter", "name", "role", "x", "y",
         "dialogue_id", "quest_id", "description"], 33),
     "dialogues.csv": (STORY_DIR, ["dialogue_id", "speaker", "lines", "next_id"], 33),
@@ -143,7 +143,7 @@ CONTRACT = {
         "steps", "step_events", "reward", "next_id", "cp_flag", "desc"], 24),
 "zh_CN.csv": (LOC_DIR, ["key", "text"], 346),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
-    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 45),
+    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 46),
 }
 
 # 八坛残酿 id（ghosts.wine_id 引用，不在 wines.csv 十种战斗酒内）
@@ -485,10 +485,12 @@ def main():
 
     ah, ab = tables["areas.csv"]
     area_ids = [r[ah.index("area_id")] for r in ab]
-    if area_ids != ["area_%02d" % i for i in range(1, 9)]:
-        fail(f"areas 区域顺序不符：{area_ids}")
+    main_ids = [aid for aid in area_ids if aid.startswith("area_0") and len(aid) == 7]
+    expect_main = ["area_%02d" % i for i in range(1, 9)]
+    if main_ids != expect_main:
+        fail(f"areas 八区顺序不符：{main_ids}")
     else:
-        ok("areas 八区 area_01–area_08 齐全有序")
+        ok("areas 八区 area_01–area_08 齐全有序（隐藏子区 %s）" % [aid for aid in area_ids if aid not in expect_main])
     for r in ab:
         if r[ah.index("boss_id")] not in boss_ids:
             fail(f"areas {r[0]} boss_id 未命中 bosses.csv")

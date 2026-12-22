@@ -79,26 +79,34 @@ func _run() -> void:
 
 # ---------------- 八区数据 ----------------
 
+func _is_main_area(aid: String) -> bool:
+	return aid.begins_with("area_0") and aid.length() == 7
+
+
 func _check_areas() -> void:
 	var areas: Array = _dt.get_table("areas")
-	_check("areas 共 8 行", areas.size() == 8)
+	var main_rows: Array = areas.filter(func(r): return _is_main_area(str(r.get("area_id", ""))))
 	var boss_ids: Array = _col(_dt.get_table("bosses"), "id")
 	var ghost_ids: Array = _col(_dt.get_table("ghosts"), "ghost_id")
 	var expect_ids: Array = []
 	for i in range(1, 9):
 		expect_ids.append("area_%02d" % i)
-	var got_ids: Array = _col(areas, "area_id")
-	_check("areas 顺序 area_01–area_08", got_ids == expect_ids)
+	var got_ids: Array = _col(main_rows, "area_id")
+	_check("areas 主八区 area_01–area_08 齐全有序", got_ids == expect_ids)
 
 	for i in range(areas.size()):
 		var row: Dictionary = areas[i]
 		var aid := str(row.get("area_id", ""))
-		_check("%s 章节为 %d" % [aid, i + 1], int(row.get("chapter", 0)) == i + 1)
+		if _is_main_area(aid):
+			_check("%s 章节为 %d" % [aid, i + 1], int(row.get("chapter", 0)) == i + 1)
+		else:
+			_check("%s 隐藏子区归属父章 1–8" % aid, int(row.get("chapter", 0)) in range(1, 9))
 		_check("%s boss_id 命中 bosses" % aid, boss_ids.has(str(row.get("boss_id", ""))))
 		_check("%s ghost_id 命中 ghosts" % aid, ghost_ids.has(str(row.get("ghost_id", ""))))
 		_check("%s wine_id 为残酿" % aid, RESIDUAL_WINES.has(str(row.get("wine_id", ""))))
 		_check("%s 探索点数 >0" % aid, _dt.to_int(row.get("explore_points", 0), 0) > 0)
-		_check("%s 夜话文案非空" % aid, str(row.get("tavern_line", "")).strip_edges() != "")
+		if _is_main_area(aid):
+			_check("%s 夜话文案非空" % aid, str(row.get("tavern_line", "")).strip_edges() != "")
 		_check("%s 区域名非空" % aid, str(row.get("name", "")).strip_edges() != "")
 
 
@@ -211,7 +219,8 @@ func _check_rules_and_ghosts() -> void:
 	var boss_ids: Array = _col(_dt.get_table("bosses"), "id")
 	var area_boss: Dictionary = {}
 	for a in _dt.get_table("areas"):
-		area_boss[str(a.get("ghost_id", ""))] = str(a.get("boss_id", ""))
+		if _is_main_area(str(a.get("area_id", ""))):
+			area_boss[str(a.get("ghost_id", ""))] = str(a.get("boss_id", ""))
 
 	for g in ghosts:
 		var gid := str(g.get("ghost_id", ""))

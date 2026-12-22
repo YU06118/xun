@@ -16,6 +16,7 @@ const BATTLE_LABEL_OVERLAY := preload("res://scripts/ui/battle_label_overlay.gd"
 const B8Mechanics = preload("res://scripts/systems/boss_b8_mechanics.gd")
 const B7hMechanics = preload("res://scripts/systems/boss_b7h_mechanics.gd")
 const B1Mechanics = preload("res://scripts/systems/boss_b1_mechanics.gd")
+const XinMechanics = preload("res://scripts/systems/boss_xin_mechanics.gd")
 
 signal battle_finished(result: Dictionary)
 
@@ -61,6 +62,8 @@ var _b7h: BossB7hMechanics = null
 var _b1: RefCounted = null
 var _b1_base_attack: int = 0
 var _b1_base_cooldown: float = 0.0
+## 第五章隐藏支线 Boss「鑫」专属机制控制器；其余战斗为 null
+var _xin: RefCounted = null
 var _battle_time: float = 0.0
 var _burn_tick_timer: float = 0.0   # 灼烧 DoT 结算累计计时（0.5s 一拍）
 var _bg_color: Color = Color("#141414")
@@ -284,7 +287,8 @@ func start_battle(config: Dictionary) -> void:
 	_setup_special()
 	_setup_b8()
 	_setup_b7h()
-	_setup_b1()
+_setup_b1()
+	_setup_xin()
 	if _player == null or _enemies.is_empty():
 		push_warning("[BattleManager] 战斗初始化失败：玩家或敌人缺失（boss=%s, enemies=%s）" % [_boss_id, str(enemies_cfg)])
 		_active = false
@@ -631,7 +635,8 @@ func _process(delta: float) -> void:
 	_tick_special(delta)
 	_tick_b8(delta)
 	_tick_b7h(delta)
-	_tick_b1(delta)
+_tick_b1(delta)
+	_tick_xin(delta)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -1052,6 +1057,8 @@ func _is_b7_grab_ultimate(row: Dictionary, is_ult: bool) -> bool:
 ## b7 三阶段封坛闭环：核心未破前 Boss 血条（封禁条）不归零、不提前胜利；
 ## 眼核暴露后命中转打眼核一层，本体不掉血；核心破碎即封坛收束。
 func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true, attack_kind: String = "normal") -> bool:
+	if _xin != null and _is_xin_boss(enemy):
+		return _deal_xin_player_damage(enemy, amount, origin, flash, attack_kind)
 	if _b7h != null and _is_b7h_boss(enemy):
 		return _deal_b7h_player_damage(enemy, amount, origin, flash, attack_kind)
 	if _special == null or not bool(enemy.is_boss):
@@ -1069,6 +1076,33 @@ func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true
 	var hp: int = int(enemy.hp)
 	if hp > 1:
 		enemy.take_damage(mini(amount, hp - 1), origin, flash)
+	return true
+
+
+func _is_xin_boss(enemy) -> bool:
+	if _xin == null or enemy == null or not is_instance_valid(enemy) or not bool(enemy.is_boss):
+		return false
+	return _boss_id == "xin" or str(enemy.enemy_id) == "xin"
+
+
+## 鑫：格挡（认真起不查朝向）→ 击中回血（3% / 暴走 5%）→ 第四阶段锁 1 点血。
+## 完美格挡扣 1% 血与 5 秒僵直由控制器回执；完美格挡判定窗口接入前，真实格挡先记普通格挡。
+func _deal_xin_player_damage(enemy, amount: int, origin: Vector2, flash: bool, attack_kind: String) -> bool:
+	if _xin.xin_block_available():
+		_xin.notify_xin_blocked()
+		_spawn_float_text(_float_spawn_pos(enemy), "格挡", Color("#7FC8D8"), 14, 0.8, false)
+		return true
+	var scaled: int = maxi(1, int(round(float(maxi(1, amount)))))
+	var heal: int = _xin.notify_boss_hit(scaled)
+	if _xin.phase == 4:
+		var hp4: int = int(enemy.hp)
+		if hp4 > 1:
+			enemy.take_damage(mini(scaled, hp4 - 1), origin, flash)
+	else:
+		enemy.take_damage(scaled, origin, flash)
+	if heal > 0:
+		enemy.hp = mini(int(enemy.max_hp), int(enemy.hp) + heal)
+		_spawn_float_text(_float_spawn_pos(enemy), "回血 +%d" % heal, Color("#7FC8A9"), 12, 0.7, false)
 	return true
 
 
@@ -1344,6 +1378,62 @@ func _tick_b7h(delta: float) -> void:
 			# 魂火：独立 DoT，无视无敌帧/格挡/硬直，持续到战斗结束
 			_player.take_damage(dot, ppos, {"kind": "dot", "move_id": "b7h_soul_fire", "bypass_iframe": true, "no_hit_stun": true, "height_ok": true})
 			_spawn_float_text(ppos + Vector2(0.0, -32.0 - _player_height()), "魂火 -%d" % dot, Color("#C86A6A"), 12, 0.6, false)
+
+
+func _setup_xin() -> void:
+	_xin = null
+	if _boss_id != "xin":
+		return
+	var ctl: RefCounted = XinMechanics.new()
+	ctl.configure(_boss_id, DataTables)
+	_xin = ctl
+
+
+## 测试/外部读取鑫控制器状态。
+func xin_controller() -> RefCounted:
+	return _xin
+
+
+func _xin_boss_enemy():
+	for e in _enemies:
+		if e != null and is_instance_valid(e) and bool(e.is_boss):
+			return e
+	return null
+
+
+## 每帧：四阶段推进 → 黄符叠层 / 积水硬化 / 引雷避雷 → 阶段同步。
+func _tick_xin(delta: float) -> void:
+	if _xin == null:
+		return
+	var boss = _xin_boss_enemy()
+	var hp_pct := 100.0
+	if boss != null and float(boss.max_hp) > 0.0:
+		hp_pct = float(boss.hp) / float(boss.max_hp) * 100.0
+	var events: Dictionary = _xin.tick(delta, hp_pct)
+	if boss != null and int(boss.phase) != int(_xin.phase):
+		boss.set("phase", _xin.phase)
+		_on_enemy_phase_changed(boss, _xin.phase)
+	# 引雷到积水：不在硬化符台上则受雷击（即死级伤害；麻痹/避雷数值以实机调优为准）
+	if bool(events.get("lightning_strike", false)) and _player != null and is_instance_valid(_player):
+		var ppos := (_player as Node2D).global_position
+		if not _xin.is_on_platform(ppos):
+			_player.take_damage(99999, ppos, {"kind": "rule_punish", "move_id": "xin_lightning", "bypass_iframe": true, "no_hit_stun": true, "height_ok": true})
+			_spawn_float_text(ppos + Vector2(0.0, -32.0 - _player_height()), "雷殛", Color("#E8E2B8"), 14, 0.8, true)
+	# 进入第四阶段：主角自动满血
+	if bool(events.get("entering_phase4", false)):
+		_heal_player_full()
+
+
+func _heal_player_full() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var pmax: int = int(_node_get(_player, "max_hp", GameState.max_hp))
+	if _player.has_method("heal"):
+		_player.call("heal", pmax)
+	else:
+		_player.set("hp", pmax)
+	GameState.hp = pmax
+	GameState.hp_changed.emit(GameState.hp, GameState.max_hp)
 
 
 ## 客座职业（第二大招）名单；其余为本派流派大招四。
@@ -1710,6 +1800,19 @@ func apply_enemy_hit_to_player(enemy, move_id: String, source: Dictionary = {}) 
 		elif bool(_node_get(_player, "last_hit_blocked", false)):
 			# 防反：成功格挡计 1 次（触发后细节待补，只做计数与触发回执）
 			_b7h.notify_player_block()
+	if _xin != null and _is_xin_boss(enemy):
+		var xin_blocked: bool = bool(_node_get(_player, "last_hit_blocked", false))
+		var xin_iframed: bool = _player.has_method("is_iframe_active") and bool(_player.call("is_iframe_active"))
+		if xin_blocked:
+			# 普通格挡：击飞/击退由表现层落地；完美格挡窗口接入前先记普通格挡
+			_xin.notify_player_block(false)
+		elif not xin_iframed:
+			# 未格挡/未闪避：流血连击累加；一阶段格挡失败按 90% 最大生命承伤，满 5 刀处决
+			if _xin.phase == 1:
+				var pmax_x: int = int(_node_get(_player, "max_hp", GameState.max_hp))
+				dmg = maxi(1, int(round(float(pmax_x) * 0.9)))
+			if _xin.notify_boss_hit_player():
+				dmg = 99999
 	return {"ok": true, "damage": dmg, "move_id": resolved_move, "height_tag": tag}
 
 
@@ -1776,17 +1879,32 @@ func _on_player_health_changed(hp: int, _max_hp: int) -> void:
 func _on_player_died() -> void:
 	if not _active or _finishing:
 		return
+	if _xin != null:
+		var outcome: Dictionary = _xin.notify_player_died()
+		if bool(outcome.get("revive", false)):
+			# 第四阶段：满血重开，鑫当前血量与阶段状态保留
+			_heal_player_full()
+			if _player != null and is_instance_valid(_player) and _player.has_method("reset_state"):
+				_player.call("reset_state", PLAYER_SPAWN)
+			return
+		if bool(outcome.get("settled", false)):
+			_finish(true)
+			return
 	_finish(false)
 
 
 func _finish(victory: bool) -> void:
 	if _finishing:
 		return
+	# 鑫第四阶段收尾：第七次死亡后鑫停手，按收尾结算判胜，不走普通击杀封坛/掉落
+	var xin_settled: bool = _xin != null and bool(_xin.settled)
+	if xin_settled:
+		victory = true
 	# b7 封坛闭环：核心未破（未封坛）不判胜利，走失败重来路径；血条钳制在结算层已拦截提前归零
-	if victory and _special != null and not bool(_special.sealed):
+	elif victory and _special != null and not bool(_special.sealed):
 		victory = false
 	# b7h 淮：阶段三封禁条归零才封坛成功；未封坛不判胜利
-	if victory and _b7h != null and not bool(_b7h.sealed):
+	elif victory and _b7h != null and not bool(_b7h.sealed):
 		victory = false
 	_finishing = true
 	if _special != null:
@@ -1798,13 +1916,15 @@ func _finish(victory: bool) -> void:
 		_b7h.notify_boss_defeated()
 	var result: Dictionary = {
 		"victory": victory,
-		"exp": _total_exp if victory else 0,
-		"money": _total_money if victory else 0,
+		"exp": _total_exp if victory and not xin_settled else 0,
+		"money": _total_money if victory and not xin_settled else 0,
 		"enemies_killed": _kills,
 		"boss": _boss_id,
 		"area_id": _area_id,
 		"duration": snappedf(_battle_time, 0.01),
 	}
+	if xin_settled:
+		result["xin_settled"] = true
 	if _special != null and bool(_special.sealed):
 		result["sealed"] = true
 	if _b7h != null and victory and bool(_b7h.sealed):
@@ -1816,7 +1936,12 @@ func _finish(victory: bool) -> void:
 	if _b8 != null and victory and not (_b8.pending_drops as Array).is_empty():
 		result["boss_drops"] = (_b8.pending_drops as Array).duplicate()
 	_sfx("sfx_battle_victory" if victory else "sfx_battle_defeat", -2.0)
-	if victory:
+	if xin_settled:
+		# 鑫收尾结算：不按普通击杀发奖；写隐藏成就与第五章真相碎片标记
+		GameState.flags["xin_settled"] = true
+		GameState.flags["xin_truth_fragment"] = true
+		GameState.unlock_achievement("ACH_XIN_SEVEN_DEATHS")
+	elif victory:
 		if int(result["exp"]) > 0:
 			GameState.add_exp(int(result["exp"]))
 		if int(result["money"]) > 0:
@@ -1867,9 +1992,10 @@ func _clear_battle() -> void:
 	_special_blades.clear()
 	_special = null
 	_b7h = null
-	_b1 = null
+_b1 = null
 	_b1_base_attack = 0
 	_b1_base_cooldown = 0.0
+	_xin = null
 	_platforms.clear()
 	if _player != null and is_instance_valid(_player):
 		if _player.has_method("set_input_enabled"):

@@ -33,6 +33,34 @@ func _finish() -> void:
 	quit(_fail)
 
 
+## 读取 PNG 宽高（直接解析 IHDR，不依赖 .import / 渲染服务）。
+func _png_size(abs_path: String) -> Vector2i:
+	var fa := FileAccess.open(abs_path, FileAccess.READ)
+	if fa == null:
+		return Vector2i(-1, -1)
+	var b := fa.get_buffer(24)
+	if b.size() < 24 or b[0] != 0x89 or b[1] != 0x50 or b[2] != 0x4E or b[3] != 0x47:
+		return Vector2i(-1, -1)
+	var w: int = (int(b[16]) << 24) | (int(b[17]) << 16) | (int(b[18]) << 8) | int(b[19])
+	var h: int = (int(b[20]) << 24) | (int(b[21]) << 16) | (int(b[22]) << 8) | int(b[23])
+	return Vector2i(w, h)
+
+
+func _collect_png(dir_abs: String, out: Array) -> void:
+	var d := DirAccess.open(dir_abs)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var fn := d.get_next()
+	while fn != "":
+		if d.current_is_dir():
+			_collect_png(dir_abs.path_join(fn), out)
+		elif fn.to_lower().ends_with(".png"):
+			out.append(dir_abs.path_join(fn))
+		fn = d.get_next()
+	d.list_dir_end()
+
+
 func _run() -> void:
 	_gs = root.get_node_or_null("GameState")
 	_check("GameState 自动加载存在", _gs != null)
@@ -145,6 +173,135 @@ func _run() -> void:
 		_check("重新开启回到战斗 zoom=(2,2)", bcam.zoom.is_equal_approx(Vector2(2.0, 2.0)))
 		mgr.queue_free()
 		await process_frame
+
+	# —— 6. P1 资产与动画清单通用规范 ——
+	var hd_root: String = ProjectSettings.globalize_path("res://assets/art/hd_pixel")
+	var pngs: Array = []
+	_collect_png(hd_root, pngs)
+	_check("HD 像素资产目录存在且含 PNG（%d 张）" % pngs.size(), pngs.size() > 0)
+	var bad_sizes: Array = []
+	for p in pngs:
+		var sz: Vector2i = _png_size(str(p))
+		if sz.x <= 0 or sz.y <= 0 or sz.x % 32 != 0 or sz.y % 32 != 0:
+			bad_sizes.append("%s(%dx%d)" % [str(p).get_file(), sz.x, sz.y])
+	_check("全部 HD 像素 PNG 宽高为 32 的倍数", bad_sizes.is_empty())
+	if not bad_sizes.is_empty():
+		print("  非 32 倍数 PNG: ", bad_sizes)
+
+	var pa_path := "res://data/art/pixel_animations.json"
+	var pa_text := ""
+	if FileAccess.file_exists(pa_path):
+		pa_text = FileAccess.get_file_as_string(pa_path)
+	var pa_parsed: Variant = JSON.parse_string(pa_text) if pa_text != "" else null
+	_check("data/art/pixel_animations.json 存在且为合法 JSON 对象", pa_parsed is Dictionary)
+	var top: Dictionary = pa_parsed if pa_parsed is Dictionary else {}
+	_check("清单顶层含 version / grid=32 / art_base / zoom=2.0 / animations",
+		top.has("version") and int(top.get("grid", 0)) == 32 and top.has("art_base") and top.has("animations"))
+	var ab: Array = top.get("art_base", []) if top.get("art_base", []) is Array else []
+	_check("art_base == [960, 540]", ab.size() == 2 and int(ab[0]) == 960 and int(ab[1]) == 540)
+	_check("zoom == 2.0", is_equal_approx(float(top.get("zoom", 0.0)), 2.0))
+	var anims: Dictionary = top.get("animations", {}) if top.get("animations", {}) is Dictionary else {}
+	var atlas_cache: Dictionary = {}
+	var missing_atlas: Array = []
+	var bad_atlas: Array = []
+	var bad_fields: Array = []
+	var bad_frames: Array = []
+	for key in anims.keys():
+		var a: Dictionary = anims[key]
+		if not (a.has("atlas") and a.has("frame_size") and a.has("frames") and a.has("fps") and a.has("loop") and a.has("anchor") and a.has("flip") and a.has("note")):
+			bad_fields.append(str(key))
+			continue
+		var atlas_res: String = str(a.get("atlas", ""))
+		var atlas_abs: String = ProjectSettings.globalize_path(atlas_res)
+		if not FileAccess.file_exists(atlas_abs):
+			missing_atlas.append("%s -> %s" % [key, atlas_res])
+			continue
+		if not atlas_cache.has(atlas_abs):
+			atlas_cache[atlas_abs] = _png_size(atlas_abs)
+		var asz: Vector2i = atlas_cache[atlas_abs]
+		if asz.x <= 0 or asz.x % 32 != 0 or asz.y % 32 != 0:
+			bad_atlas.append("%s(%dx%d)" % [atlas_abs.get_file(), asz.x, asz.y])
+		var fs: Array = a.get("frame_size", []) if a.get("frame_size", []) is Array else []
+		var frs: Array = a.get("frames", []) if a.get("frames", []) is Array else []
+		if fs.size() != 2 or frs.is_empty() or int(fs[0]) <= 0 or int(fs[1]) <= 0:
+			bad_frames.append("%s frame_size/frames" % key)
+			continue
+		for fr in frs:
+			if not (fr is Array) or (fr as Array).size() != 4:
+				bad_frames.append("%s 帧格式" % key)
+				continue
+			var r: Array = fr
+			if int(r[2]) != int(fs[0]) or int(r[3]) != int(fs[1]) or int(r[0]) < 0 or int(r[1]) < 0 or int(r[0]) + int(r[2]) > asz.x or int(r[1]) + int(r[3]) > asz.y:
+				bad_frames.append("%s %s" % [key, str(r)])
+	_check("全部动画字段齐全（atlas/frame_size/frames/fps/loop/anchor/flip/note）", bad_fields.is_empty() and anims.size() > 0)
+	if not bad_fields.is_empty():
+		print("  缺字段: ", bad_fields)
+	_check("全部动画引用的 atlas 均存在", missing_atlas.is_empty())
+	if not missing_atlas.is_empty():
+		print("  缺图集: ", missing_atlas)
+	_check("全部动画 atlas 宽高为 32 的倍数", bad_atlas.is_empty())
+	if not bad_atlas.is_empty():
+		print("  非 32 倍数图集: ", bad_atlas)
+	_check("全部帧尺寸为 32 的倍数、与 frame_size 一致且落在图集界内", bad_frames.is_empty())
+	if not bad_frames.is_empty():
+		print("  非法帧: ", bad_frames.slice(0, 20))
+
+	# 必需动画 id 覆盖
+	var missing_ids: Array = []
+	for action in ["idle", "walk", "run", "jump", "dodge", "block", "hit", "attack"]:
+		for dir_name in ["down", "up", "left", "right"]:
+			var hid := "hero.%s.%s" % [action, dir_name]
+			if not anims.has(hid):
+				missing_ids.append(hid)
+	for eid in ["m1_1", "m1_2", "m1_3"]:
+		for action in ["idle", "walk", "attack", "hit"]:
+			var ekey := "enemy.%s.%s" % [eid, action]
+			if not anims.has(ekey):
+				missing_ids.append(ekey)
+	for prefix in ["boss.b1.", "boss.b1.phase2.", "boss.b1.phase3."]:
+		for action in ["idle", "walk", "windup", "attack"]:
+			if not anims.has(prefix + action):
+				missing_ids.append(prefix + action)
+	for vfx in ["slash", "hit_spark", "leaf", "perfect_block", "guard_break", "dodge_afterimage", "skill_windup", "wine_jar_break", "rain", "fog"]:
+		if not anims.has("vfx." + vfx):
+			missing_ids.append("vfx." + vfx)
+	for i in range(4):
+		if not anims.has("battlescene.ground_%d" % i):
+			missing_ids.append("battlescene.ground_%d" % i)
+	for skey in ["battlescene.shrine", "battlescene.prop_lantern", "hud.panel", "hud.slot", "hud.bar_frame", "hud.bar_fill"]:
+		if not anims.has(skey):
+			missing_ids.append(skey)
+	var world_count := 0
+	for key in anims.keys():
+		if str(key).begins_with("world."):
+			world_count += 1
+	if world_count < 20:
+		missing_ids.append("world.* 数量不足(%d/20)" % world_count)
+	_check("必需动画 id 覆盖：主角 4 向×8 动作 / 3 小怪 ×4 / Boss b1 三阶段 / 10 个 VFX / 战斗场 / HUD / world.* ≥ 20", missing_ids.is_empty())
+	if not missing_ids.is_empty():
+		print("  缺少 id: ", missing_ids)
+
+	# 角色尺寸档位
+	var tier_ok := true
+	for key in anims.keys():
+		var k := str(key)
+		var a2: Dictionary = anims[key]
+		var fs2: Array = a2.get("frame_size", [])
+		if fs2.size() != 2:
+			tier_ok = false
+			continue
+		if k.begins_with("hero.") and not (int(fs2[0]) == 64 and int(fs2[1]) == 88):
+			tier_ok = false
+		elif k.begins_with("enemy.") and not (int(fs2[0]) == 64 and int(fs2[1]) == 96):
+			tier_ok = false
+		elif k.begins_with("boss.") and not (int(fs2[0]) == 128 and int(fs2[1]) == 160):
+			tier_ok = false
+	_check("角色尺寸档位：主角 64×88 / 小怪 64×96 / Boss 128×160", tier_ok)
+
+	# 开关关闭回退：HdPixel 关闭，动画清单与 HD 分支不应启用
+	_gs.call("set_hd_pixel_enabled", false)
+	_check("关闭开关：HdPixel.is_enabled() 为假（各 HD 绘制分支统一回退）", not HdPixel.is_enabled())
+	_gs.call("set_hd_pixel_enabled", true)
 
 	# 还原设置
 	_gs.set("settings", saved_settings)

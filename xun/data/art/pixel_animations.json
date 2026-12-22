@@ -26,7 +26,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.ground_1": {
       "atlas": "res://assets/art/hd_pixel/tiles/battle/ground.png",
@@ -47,7 +49,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.ground_2": {
       "atlas": "res://assets/art/hd_pixel/tiles/battle/ground.png",
@@ -68,7 +72,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.ground_3": {
       "atlas": "res://assets/art/hd_pixel/tiles/battle/ground.png",
@@ -89,7 +95,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_banner": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -110,7 +118,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_basket": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -131,7 +141,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_bowl": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -152,7 +164,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_broken_jar": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -173,7 +187,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_crate": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -194,7 +210,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_grass": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -215,7 +233,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_jar": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -236,7 +256,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_lantern": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -257,7 +279,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_leaves": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -278,7 +302,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_puddle": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -299,7 +325,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_rope": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -320,7 +348,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_skull": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -341,7 +371,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_stone": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -362,7 +394,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_tablet": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -383,7 +417,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_tree": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -404,7 +440,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.prop_well": {
       "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
@@ -425,7 +463,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "battlescene.shrine": {
       "atlas": "res://assets/art/hd_pixel/props/battle/shrine.png",
@@ -447,7 +487,8 @@
         64,
         32
       ],
-      "note": "陈氏宗祠立面（P1 占位）"
+      "note": "陈氏宗祠立面（P1 占位）",
+      "flip": "none"
     },
     "boss.b1.attack": {
       "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren.png",
@@ -2890,7 +2931,8 @@
         32,
         48
       ],
-      "note": "翻滚残影：逐级降透明，不模糊"
+      "note": "翻滚残影：逐级降透明，不模糊",
+      "flip": "none"
     },
     "vfx.fog": {
       "atlas": "res://assets/art/hd_pixel/vfx/fog.png",
@@ -2923,7 +2965,9 @@
       "anchor": [
         16,
         16
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "vfx.guard_break": {
       "atlas": "res://assets/art/hd_pixel/vfx/guard_break.png",
@@ -2969,7 +3013,8 @@
         32,
         48
       ],
-      "note": "格挡破防：盾片碎裂下落"
+      "note": "格挡破防：盾片碎裂下落",
+      "flip": "none"
     },
     "vfx.hit_spark": {
       "atlas": "res://assets/art/hd_pixel/vfx/hit_spark.png",
@@ -3009,7 +3054,8 @@
         24,
         24
       ],
-      "note": "命中火星：月白 + 酒红"
+      "note": "命中火星：月白 + 酒红",
+      "flip": "none"
     },
     "vfx.leaf": {
       "atlas": "res://assets/art/hd_pixel/vfx/leaf.png",
@@ -3048,7 +3094,9 @@
       "anchor": [
         8,
         8
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "vfx.perfect_block": {
       "atlas": "res://assets/art/hd_pixel/vfx/perfect_block.png",
@@ -3082,7 +3130,8 @@
         32,
         32
       ],
-      "note": "完美格挡：鎏金 + 月白"
+      "note": "完美格挡：鎏金 + 月白",
+      "flip": "none"
     },
     "vfx.rain": {
       "atlas": "res://assets/art/hd_pixel/vfx/rain.png",
@@ -3109,7 +3158,9 @@
       "anchor": [
         8,
         8
-      ]
+      ],
+      "flip": "none",
+      "note": ""
     },
     "vfx.skill_windup": {
       "atlas": "res://assets/art/hd_pixel/vfx/skill_windup.png",
@@ -3149,7 +3200,8 @@
         48,
         48
       ],
-      "note": "技能起手：气血向上汇聚"
+      "note": "技能起手：气血向上汇聚",
+      "flip": "none"
     },
     "vfx.slash": {
       "atlas": "res://assets/art/hd_pixel/vfx/slash.png",
@@ -3189,7 +3241,8 @@
         48,
         48
       ],
-      "note": "普攻挥砍；三档方向共用，按朝向水平翻转"
+      "note": "普攻挥砍；三档方向共用，按朝向水平翻转",
+      "flip": "none"
     },
     "vfx.wine_jar_break": {
       "atlas": "res://assets/art/hd_pixel/vfx/wine_jar_break.png",
@@ -3241,7 +3294,8 @@
         32,
         32
       ],
-      "note": "酒坛碎裂：坛片 + 酒液溅落"
+      "note": "酒坛碎裂：坛片 + 酒液溅落",
+      "flip": "none"
     },
     "world.basket": {
       "atlas": "res://assets/art/hd_pixel/props/world_props.png",

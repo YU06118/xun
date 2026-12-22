@@ -65,6 +65,8 @@ func _run() -> void:
 	# —— 3. 图集存在 / 尺寸 32 倍数 / 帧在界内 / frame_size 一致 / 锚点 ——
 	var atlas_images: Dictionary = {}
 	for id in anims.keys():
+		if not str(id).begins_with("hero."):
+			continue
 		var e: Dictionary = anims[id]
 		var path := str(e.get("atlas", ""))
 		var abs := ProjectSettings.globalize_path(path)

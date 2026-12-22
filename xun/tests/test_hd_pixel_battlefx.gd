@@ -113,7 +113,13 @@ func _run() -> void:
 	if frag_txt.strip_edges() != "":
 		var frag: Variant = JSON.parse_string(frag_txt)
 		if frag is Dictionary:
-			frag_ok = frag.get("animations", {}) == anims
+			var fa: Dictionary = frag.get("animations", {})
+			frag_ok = fa.size() > 0
+			# 合并后主清单包含多条路线条目：只校验本片段包含的键在主清单中逐字段一致
+			for k in fa.keys():
+				if not anims.has(k) or anims[k] != fa[k]:
+					frag_ok = false
+					print("FAIL 片段键与主清单不一致: ", k)
 	_check("片段清单与主清单条目一致", frag_ok)
 
 	_finish()

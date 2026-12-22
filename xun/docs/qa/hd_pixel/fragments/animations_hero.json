@@ -1,0 +1,1292 @@
+{
+  "animations": {
+    "hero.idle.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          88
+        ],
+        [
+          64,
+          0,
+          64,
+          88
+        ],
+        [
+          128,
+          0,
+          64,
+          88
+        ],
+        [
+          192,
+          0,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.walk.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          88
+        ],
+        [
+          64,
+          96,
+          64,
+          88
+        ],
+        [
+          128,
+          96,
+          64,
+          88
+        ],
+        [
+          192,
+          96,
+          64,
+          88
+        ],
+        [
+          0,
+          192,
+          64,
+          88
+        ],
+        [
+          64,
+          192,
+          64,
+          88
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.run.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          88
+        ],
+        [
+          192,
+          192,
+          64,
+          88
+        ],
+        [
+          0,
+          288,
+          64,
+          88
+        ],
+        [
+          64,
+          288,
+          64,
+          88
+        ],
+        [
+          128,
+          288,
+          64,
+          88
+        ],
+        [
+          192,
+          288,
+          64,
+          88
+        ]
+      ],
+      "fps": 12,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.jump.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          384,
+          64,
+          88
+        ],
+        [
+          64,
+          384,
+          64,
+          88
+        ],
+        [
+          128,
+          384,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.dodge.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          384,
+          64,
+          88
+        ],
+        [
+          0,
+          480,
+          64,
+          88
+        ],
+        [
+          64,
+          480,
+          64,
+          88
+        ],
+        [
+          128,
+          480,
+          64,
+          88
+        ]
+      ],
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.block.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          480,
+          64,
+          88
+        ],
+        [
+          0,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.hit.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          64,
+          576,
+          64,
+          88
+        ],
+        [
+          128,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.attack.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          576,
+          64,
+          88
+        ],
+        [
+          0,
+          672,
+          64,
+          88
+        ],
+        [
+          64,
+          672,
+          64,
+          88
+        ],
+        [
+          128,
+          672,
+          64,
+          88
+        ]
+      ],
+      "fps": 14,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.idle.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          88
+        ],
+        [
+          64,
+          0,
+          64,
+          88
+        ],
+        [
+          128,
+          0,
+          64,
+          88
+        ],
+        [
+          192,
+          0,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.walk.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          88
+        ],
+        [
+          64,
+          96,
+          64,
+          88
+        ],
+        [
+          128,
+          96,
+          64,
+          88
+        ],
+        [
+          192,
+          96,
+          64,
+          88
+        ],
+        [
+          0,
+          192,
+          64,
+          88
+        ],
+        [
+          64,
+          192,
+          64,
+          88
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.run.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          88
+        ],
+        [
+          192,
+          192,
+          64,
+          88
+        ],
+        [
+          0,
+          288,
+          64,
+          88
+        ],
+        [
+          64,
+          288,
+          64,
+          88
+        ],
+        [
+          128,
+          288,
+          64,
+          88
+        ],
+        [
+          192,
+          288,
+          64,
+          88
+        ]
+      ],
+      "fps": 12,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.jump.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          384,
+          64,
+          88
+        ],
+        [
+          64,
+          384,
+          64,
+          88
+        ],
+        [
+          128,
+          384,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.dodge.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          384,
+          64,
+          88
+        ],
+        [
+          0,
+          480,
+          64,
+          88
+        ],
+        [
+          64,
+          480,
+          64,
+          88
+        ],
+        [
+          128,
+          480,
+          64,
+          88
+        ]
+      ],
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.block.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          480,
+          64,
+          88
+        ],
+        [
+          0,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.hit.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          64,
+          576,
+          64,
+          88
+        ],
+        [
+          128,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.attack.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          576,
+          64,
+          88
+        ],
+        [
+          0,
+          672,
+          64,
+          88
+        ],
+        [
+          64,
+          672,
+          64,
+          88
+        ],
+        [
+          128,
+          672,
+          64,
+          88
+        ]
+      ],
+      "fps": 14,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.idle.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          88
+        ],
+        [
+          64,
+          0,
+          64,
+          88
+        ],
+        [
+          128,
+          0,
+          64,
+          88
+        ],
+        [
+          192,
+          0,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.walk.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          88
+        ],
+        [
+          64,
+          96,
+          64,
+          88
+        ],
+        [
+          128,
+          96,
+          64,
+          88
+        ],
+        [
+          192,
+          96,
+          64,
+          88
+        ],
+        [
+          0,
+          192,
+          64,
+          88
+        ],
+        [
+          64,
+          192,
+          64,
+          88
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.run.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          88
+        ],
+        [
+          192,
+          192,
+          64,
+          88
+        ],
+        [
+          0,
+          288,
+          64,
+          88
+        ],
+        [
+          64,
+          288,
+          64,
+          88
+        ],
+        [
+          128,
+          288,
+          64,
+          88
+        ],
+        [
+          192,
+          288,
+          64,
+          88
+        ]
+      ],
+      "fps": 12,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.jump.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          384,
+          64,
+          88
+        ],
+        [
+          64,
+          384,
+          64,
+          88
+        ],
+        [
+          128,
+          384,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.dodge.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          384,
+          64,
+          88
+        ],
+        [
+          0,
+          480,
+          64,
+          88
+        ],
+        [
+          64,
+          480,
+          64,
+          88
+        ],
+        [
+          128,
+          480,
+          64,
+          88
+        ]
+      ],
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.block.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          480,
+          64,
+          88
+        ],
+        [
+          0,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.hit.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          64,
+          576,
+          64,
+          88
+        ],
+        [
+          128,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.attack.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          576,
+          64,
+          88
+        ],
+        [
+          0,
+          672,
+          64,
+          88
+        ],
+        [
+          64,
+          672,
+          64,
+          88
+        ],
+        [
+          128,
+          672,
+          64,
+          88
+        ]
+      ],
+      "fps": 14,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 占位：本工程程序化生成像素画；动作帧为简化实现，待美术复核"
+    },
+    "hero.idle.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          88
+        ],
+        [
+          64,
+          0,
+          64,
+          88
+        ],
+        [
+          128,
+          0,
+          64,
+          88
+        ],
+        [
+          192,
+          0,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+    },
+    "hero.walk.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          88
+        ],
+        [
+          64,
+          96,
+          64,
+          88
+        ],
+        [
+          128,
+          96,
+          64,
+          88
+        ],
+        [
+          192,
+          96,
+          64,
+          88
+        ],
+        [
+          0,
+          192,
+          64,
+          88
+        ],
+        [
+          64,
+          192,
+          64,
+          88
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+    },
+    "hero.run.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          88
+        ],
+        [
+          192,
+          192,
+          64,
+          88
+        ],
+        [
+          0,
+          288,
+          64,
+          88
+        ],
+        [
+          64,
+          288,
+          64,
+          88
+        ],
+        [
+          128,
+          288,
+          64,
+          88
+        ],
+        [
+          192,
+          288,
+          64,
+          88
+        ]
+      ],
+      "fps": 12,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+    },
+    "hero.jump.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          384,
+          64,
+          88
+        ],
+        [
+          64,
+          384,
+          64,
+          88
+        ],
+        [
+          128,
+          384,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+    },
+    "hero.dodge.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          384,
+          64,
+          88
+        ],
+        [
+          0,
+          480,
+          64,
+          88
+        ],
+        [
+          64,
+          480,
+          64,
+          88
+        ],
+        [
+          128,
+          480,
+          64,
+          88
+        ]
+      ],
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+    },
+    "hero.block.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          480,
+          64,
+          88
+        ],
+        [
+          0,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+    },
+    "hero.hit.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          64,
+          576,
+          64,
+          88
+        ],
+        [
+          128,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+    },
+    "hero.attack.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          576,
+          64,
+          88
+        ],
+        [
+          0,
+          672,
+          64,
+          88
+        ],
+        [
+          64,
+          672,
+          64,
+          88
+        ],
+        [
+          128,
+          672,
+          64,
+          88
+        ]
+      ],
+      "fps": 14,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 占位：由 hero.*.left 水平翻转；动作帧为简化实现，待美术复核"
+    }
+  }
+}

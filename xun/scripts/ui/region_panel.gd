@@ -143,7 +143,9 @@ func _add_card(dt: Node, rm: Node, gs: Node, row: Dictionary, tier_names: Array)
 
 	var prev_g := _prev_ghost(dt, chapter)
 	var prev_sealed: bool = gs.is_sealed(prev_g) if gs != null and prev_g != "" else (chapter <= 1)
-	var locked := chapter > 1 and not prev_sealed
+	# Demo 闸门：集合外区域即使章节链已解锁，区域面板也禁用前往；正式版放开 DEMO_OPEN_AREAS。
+	var demo_open: bool = gs.is_demo_area_open(aid) if gs != null else true
+	var locked := (chapter > 1 and not prev_sealed) or not demo_open
 
 	var rules_key: String = dt.t("ui.region_panel.rules", "规则收录")
 	var role_key: String = dt.t("ui.region_panel.role", "行当")

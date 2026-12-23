@@ -81,6 +81,8 @@ const LOCALES: Array = ["zh_CN", "zh_TW", "en_US", "ja_JP"]
 const QUALITY_TIERS: Array = ["low", "medium", "high"]
 ## 难度（7.7）：简单 / 普通 / 困难 / 地狱；旧档缺字段或非法值回落「普通」。「无伤」挑战档尚未接入。
 const DIFFICULTIES: Array = ["easy", "normal", "hard", "hell"]
+## Demo 阶段玩家可进入区域集合；正式版放开后移除本限制。序章 ch00 无独立区域。
+const DEMO_OPEN_AREAS: Array[String] = ["area_01"]
 
 # ---- 境界属性（M4 补全）----
 var level: int = 1
@@ -1224,6 +1226,11 @@ func set_sealed(ghost_id: String) -> void:
 	if not flags.has("sealed") or not (flags["sealed"] is Dictionary):
 		flags["sealed"] = {}
 	(flags["sealed"] as Dictionary)[ghost_id] = true
+
+
+## Demo 阶段该区域是否对玩家开放（区域面板/前往入口拦截用）。
+func is_demo_area_open(area_id: String) -> bool:
+	return DEMO_OPEN_AREAS.has(area_id)
 
 
 ## 区域开放闸门：area_01 默认开放；其余区需前一区主祟封坛后解锁。

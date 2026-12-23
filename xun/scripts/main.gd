@@ -1468,6 +1468,10 @@ func _on_region_selected(area_id: String) -> void:
 		return
 	if _world == null:
 		return
+	# Demo 闸门：集合外区域拒绝切入（区域面板已禁用，这里兜底）。
+	if not GameState.is_demo_area_open(area_id):
+		_hud.call("show_toast", "该区域尚未开放", 2.0)
+		return
 	if bool(_world.call("switch_area", area_id)):
 		GameState.set_current_area(area_id)
 		_region_panel.call("refresh")

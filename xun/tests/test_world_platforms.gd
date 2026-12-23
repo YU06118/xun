@@ -56,6 +56,20 @@ func _run() -> void:
 	_check("平台层为 1/1/2", layers == [1, 1, 2])
 	_check("平台含 rect/height 字段", all_valid)
 
+	# 0/1/2 物理高度层契约：层数必须落在 0..2，顶面高度 = 层 × 层高（56px）
+	_check("高度层上限 MAX_LAYER=2", HeightRules.MAX_LAYER == 2)
+	_check("层高 LAYER_HEIGHT=56", is_equal_approx(HeightRules.LAYER_HEIGHT, 56.0))
+	var layer_ok := true
+	var height_ok := true
+	for p in plats:
+		var ly: int = int(p["layer"])
+		if ly < 0 or ly > HeightRules.MAX_LAYER:
+			layer_ok = false
+		if not is_equal_approx(float(p["height"]), ly * HeightRules.LAYER_HEIGHT):
+			height_ok = false
+	_check("全部平台层数 ∈ 0/1/2", layer_ok)
+	_check("平台顶面高度 = 层 × 56", height_ok)
+
 	# —— 2. 玩家注入（player.gd 尚未合入 set_platforms 时跳过并备注）——
 	if _player != null and _player.has_method("set_platforms"):
 		var pp: Array = _player.get("_platforms")
@@ -63,6 +77,21 @@ func _run() -> void:
 	else:
 		_skip += 1
 		print("SKIP 玩家 _platforms 注入：player.gd 尚未合入 set_platforms（has_method 守卫），待合入后重跑")
+
+	# —— 2b. 真实世界玩家站上 1 层 / 2 层（生产路径：世界平台表 → 注入玩家 → resolve_vertical 落地）——
+	# 跳跃上分层的积分链路由 test_player_height 单测覆盖；这里在世界内确认支撑面与离地高度保持住。
+	if _player != null and _player.has_method("set_platforms"):
+		_player.reset_state(Vector2(1170.0, 830.0))
+		_player.notify_grounded(56.0)
+		await create_timer(0.2).timeout
+		_check("世界内玩家站上 1 层：支撑=56、离地=56",
+			is_equal_approx(float(_player.support_height), 56.0) and is_equal_approx(float(_player.z_height), 56.0))
+		# 2 层平台 w3（x[1200,1420] y[700,840]）上静置
+		_player.reset_state(Vector2(1310.0, 770.0))
+		_player.notify_grounded(112.0)
+		await create_timer(0.2).timeout
+		_check("世界内玩家站上 2 层：支撑=112、离地=112",
+			is_equal_approx(float(_player.support_height), 112.0) and is_equal_approx(float(_player.z_height), 112.0))
 
 	# —— 3. 支撑高度查询 ——
 	_check("(1100,800) h=0 支撑=0", is_equal_approx(_world.get_support_height(Vector2(1100, 800), 0.0), 0.0))
@@ -79,6 +108,14 @@ func _run() -> void:
 		var z: int = canvas.z_index
 		_check("PlatformCanvas 层级介于静态层(-2)与实体层(2)之间", z > -2 and z < 2)
 		_check("画布持有 3 个平台", canvas.get_platforms().size() == 3)
+	# 白盒色块与调试交互点共用 debug_interactables 开关：默认隐藏
+	_check("默认关闭平台白盒色块", bool(canvas.get("debug_draw_boxes")) == false)
+	_world.set("debug_interactables", true)
+	_world.call("_rebuild_interactables")
+	_check("调试开关开启后平台白盒色块同步打开", bool(canvas.get("debug_draw_boxes")) == true)
+	_world.set("debug_interactables", false)
+	_world.call("_rebuild_interactables")
+	_check("调试开关关闭后平台白盒色块同步隐藏", bool(canvas.get("debug_draw_boxes")) == false)
 
 	# —— 5. 切区：重载平台并重新注入，不沿用旧区表 ——
 	if root.has_node("GameState"):

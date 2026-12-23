@@ -98,6 +98,18 @@ class Canvas:
                 if d <= 1.0:
                     self.set(x, y, c)
 
+    # 常用别名：ell = 椭圆；disc = 正圆；paste = 把另一画布贴到偏移处。
+    def ell(self, cx, cy, rx, ry, c, a=255):
+        col = (c[0], c[1], c[2], int(a) if len(c) < 4 else c[3])
+        self.ellipse(cx, cy, rx, ry, col)
+
+    def disc(self, cx, cy, r, c):
+        self.ellipse(cx, cy, r, r, c)
+
+    def paste(self, other, ox=0, oy=0):
+        for (x, y), c in other.px.items():
+            self.set(x + ox, y + oy, c)
+
     def line(self, x0, y0, x1, y1, c, w=1):
         x0, y0, x1, y1 = map(float, (x0, y0, x1, y1))
         n = max(abs(x1 - x0), abs(y1 - y0), 1.0)

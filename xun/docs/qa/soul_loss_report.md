@@ -27,7 +27,7 @@
 2. 暗记倒计时归零 → 爆发进入失魂持续态：
    - 醉意一次性 +15，上限 100，发 `intoxication_changed`；**不经过** `add_intoxication` 的酒量折算。
    - 受伤倍率 1.2；世界路径 `player.take_damage` 与战斗路径 `battle_manager._on_enemy_attack_landed` → `player.take_damage`，两条路径各只乘一次，整数伤害 `round(基础 × 倍率)`。
-   - 氛围后处理去饱和 + 冷灰调，平滑过渡（`SOUL_APPROACH_SPEED = 2.8`）。
+   - 氛围后处理去饱和 + 冷灰调，平滑过渡（`APPROACH_SOUL = 2.8`）。
 3. 失魂**不自动过期**，持续到土地庙上香：`clear_retribution_at_shrine()` 同时清未爆暗记与已爆失魂；清后倍率回 1.0、灰屏恢复、HUD 角标消失。未爆发时上香仍只清暗记。
 4. 存取档：未爆暗记（含 `remaining/level`）与已爆失魂（含 `penalty_id/rule_id/name/level`）入档；旧存档缺字段可正常读，读档后 HUD、灰屏参数、受伤倍率立即一致；`reset()` 全部清干净。
 

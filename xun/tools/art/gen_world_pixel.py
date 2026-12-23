@@ -31,8 +31,8 @@ MIST = (154, 163, 163)
 
 RAMP = {
     "dirt":  [(27, 23, 18), (46, 39, 30), (69, 58, 42), (93, 78, 56)],
-    "grass": [(24, 42, 32), (40, 66, 50), (62, 96, 74), (90, 128, 100)],
-    "moss":  [(28, 44, 32), (44, 70, 48), (66, 102, 70), (94, 132, 94)],
+    "grass": [(26, 40, 36), (38, 58, 52), (56, 82, 72), (78, 106, 96)],
+    "moss":  [(30, 44, 40), (44, 62, 56), (62, 86, 78), (86, 112, 102)],
     "mud":   [(30, 26, 20), (48, 40, 30), (68, 56, 40), (88, 72, 52)],
     "stone": [(38, 46, 48), (58, 68, 70), (84, 96, 96), (116, 130, 128)],
     "field": [(36, 28, 18), (56, 44, 26), (80, 62, 36), (106, 84, 50)],
@@ -40,6 +40,14 @@ RAMP = {
     "puddle":[(20, 38, 44), (30, 56, 62), (52, 86, 92), (90, 120, 120)],
     "wood":  [(26, 19, 13), (44, 32, 21), (66, 48, 30), (92, 66, 40)],
 }
+
+# 低对比烘焙接触影（α ≤ 0.5，硬边像素，不做柔边渐变）
+SHADOW = (16, 18, 17, 92)
+
+# 地块斑驳阈值（概率区间，0~1；降低散点密度以减少纸纹噪点）
+TILE_RATIO_DARK = 0.08    # 落入暗部的像素比例上限
+TILE_RATIO_MID = 0.80     # 落入中间亮部的阈值
+TILE_RATIO_LIGHT = 0.93   # 落入高光部的阈值
 
 
 def h01(x, y, seed=0):
@@ -147,11 +155,11 @@ def draw_tile(kind, variant):
     for y in range(32):
         for x in range(32):
             r = h01(x, y, variant + len(kind) * 17)
-            if r < 0.16:
+            if r < TILE_RATIO_DARK:
                 c.setpx(x, y, ramp[0])
-            elif r > 0.86:
+            elif r > TILE_RATIO_LIGHT:
                 c.setpx(x, y, ramp[3])
-            elif r > 0.72:
+            elif r > TILE_RATIO_MID:
                 c.setpx(x, y, ramp[2])
     if kind in ("grass", "moss"):
         # 草叶/苔簇：几束竖短线
@@ -199,11 +207,13 @@ def draw_house(variant):
     wall = RAMP["wood"] if variant % 2 == 0 else RAMP["stone"]
     roof = RAMP["mud"] if variant == 0 else RAMP["stone"]
     warm = variant in (0, 2)
-    # 落地影
-    c.ell(80, 118, 66, 8, (12, 14, 13))
+    # 落地接触影（低 α 烘焙）
+    c.ell(80, 118, 66, 8, SHADOW)
     # 墙体
     c.rect(18, 52, 142, 112, wall[1])
     c.rect(18, 52, 142, 56, wall[2])
+    # 右侧面体积（2.5D 侧墙暗面）
+    c.rect(128, 52, 142, 112, wall[0])
     # 墙脚暗边
     c.rect(18, 106, 142, 112, wall[0])
     # 木梁/石缝
@@ -237,13 +247,15 @@ def draw_hall():
     c = Canvas(224, 160)
     wall = RAMP["stone"]
     roof = RAMP["mud"]
-    c.ell(112, 150, 96, 9, (12, 14, 13))
+    c.ell(112, 150, 96, 9, SHADOW)
     # 台基
     c.rect(24, 120, 200, 150, wall[0])
     c.rect(30, 126, 194, 150, wall[1])
     # 主体墙
     c.rect(30, 56, 194, 126, wall[1])
     c.rect(30, 56, 194, 66, wall[2])
+    # 右侧面体积（2.5D 侧墙暗面）
+    c.rect(180, 56, 194, 126, wall[0])
     for bx in (58, 96, 136, 176):
         c.line(bx, 58, bx, 124, wall[0])
     # 大屋顶
@@ -275,7 +287,7 @@ def draw_shrine():
     """土地庙 96×96。"""
     c = Canvas(96, 96)
     stone = RAMP["stone"]
-    c.ell(48, 88, 36, 6, (12, 14, 13))
+    c.ell(48, 88, 36, 6, SHADOW)
     # 基座
     c.rect(22, 66, 74, 88, stone[1])
     c.rect(22, 66, 74, 72, stone[0])
@@ -304,7 +316,7 @@ def draw_well():
     c = Canvas(96, 128)
     stone = RAMP["stone"]
     wood = RAMP["wood"]
-    c.ell(48, 118, 34, 6, (12, 14, 13))
+    c.ell(48, 118, 34, 6, SHADOW)
     # 井圈石身
     c.rect(24, 78, 72, 116, stone[1])
     c.rect(24, 78, 72, 86, stone[0])
@@ -334,7 +346,7 @@ def draw_tree():
     c = Canvas(128, 192)
     wood = RAMP["wood"]
     leaf_d = RAMP["grass"]
-    c.ell(64, 182, 44, 8, (12, 14, 13))
+    c.ell(64, 182, 44, 8, SHADOW)
     # 树干（微弯、上分枝）
     c.poly([(56, 184), (60, 120), (54, 90), (62, 60), (72, 90), (70, 124), (74, 184)], wood[1])
     c.line(62, 120, 44, 96, wood[1])
@@ -375,7 +387,7 @@ def math_sin(a):
 def draw_jar():
     c = Canvas(64, 64)
     body = WINE
-    c.ell(32, 56, 22, 5, (12, 14, 13))
+    c.ell(32, 56, 22, 5, SHADOW)
     c.ell(32, 36, 18, 20, body)
     c.ell(32, 30, 10, 8, body)
     c.rect(27, 14, 37, 20, body)
@@ -393,7 +405,7 @@ def draw_jar():
 def draw_basket():
     c = Canvas(64, 64)
     weave = GOLD
-    c.ell(32, 52, 20, 5, (12, 14, 13))
+    c.ell(32, 52, 20, 5, SHADOW)
     c.poly([(16, 30), (48, 30), (44, 52), (20, 52)], weave)
     c.rect(16, 28, 48, 32, RAMP["wood"][2])
     # 编织纹
@@ -411,7 +423,7 @@ def draw_basket():
 def draw_vat():
     c = Canvas(64, 64)
     wood = RAMP["wood"]
-    c.ell(32, 56, 20, 5, (12, 14, 13))
+    c.ell(32, 56, 20, 5, SHADOW)
     c.rect(16, 26, 48, 54, wood[1])
     c.ell(32, 26, 16, 7, wood[0])
     c.ell(32, 25, 13, 5, (20, 26, 26))
@@ -426,7 +438,7 @@ def draw_vat():
 def draw_grindstone():
     c = Canvas(64, 64)
     stone = RAMP["stone"]
-    c.ell(32, 54, 18, 5, (12, 14, 13))
+    c.ell(32, 54, 18, 5, SHADOW)
     c.ell(32, 34, 20, 16, stone[1])
     c.ell(32, 32, 15, 11, stone[2])
     c.ell(32, 32, 4, 4, stone[0])
@@ -440,7 +452,7 @@ def draw_grindstone():
 def draw_firewood():
     c = Canvas(64, 64)
     wood = RAMP["wood"]
-    c.ell(32, 56, 22, 5, (12, 14, 13))
+    c.ell(32, 56, 22, 5, SHADOW)
     # 三叠木柴
     logs = [(18, 44, 28, 12), (30, 36, 26, 12), (20, 28, 24, 12)]
     for lx, ly, lw, lh in logs:
@@ -454,7 +466,7 @@ def draw_firewood():
 def draw_stump():
     c = Canvas(64, 64)
     wood = RAMP["wood"]
-    c.ell(32, 56, 20, 5, (12, 14, 13))
+    c.ell(32, 56, 20, 5, SHADOW)
     c.poly([(20, 54), (22, 26), (42, 26), (44, 54)], wood[1])
     c.ell(32, 26, 12, 6, wood[2])
     c.ell(32, 26, 8, 4, wood[1])
@@ -471,7 +483,7 @@ def draw_stump():
 def draw_stone():
     c = Canvas(64, 64)
     stone = RAMP["stone"]
-    c.ell(32, 54, 18, 5, (12, 14, 13))
+    c.ell(32, 54, 18, 5, SHADOW)
     c.poly([(18, 46), (22, 28), (38, 22), (48, 32), (46, 46), (34, 52)], stone[1])
     c.poly([(22, 30), (38, 24), (44, 32), (30, 36)], stone[2])
     c.line(24, 40, 40, 40, stone[0])
@@ -482,7 +494,7 @@ def draw_stone():
 def draw_stele():
     c = Canvas(64, 96)
     stone = RAMP["stone"]
-    c.ell(32, 90, 22, 5, (12, 14, 13))
+    c.ell(32, 90, 22, 5, SHADOW)
     # 底座
     c.rect(16, 80, 48, 90, stone[1])
     c.rect(12, 86, 52, 92, stone[0])
@@ -519,7 +531,7 @@ def draw_fence():
 def draw_haystack():
     c = Canvas(64, 64)
     hay = RAMP["ridge"]
-    c.ell(32, 54, 22, 5, (12, 14, 13))
+    c.ell(32, 54, 22, 5, SHADOW)
     c.poly([(14, 52), (20, 28), (32, 16), (44, 28), (50, 52)], hay[1])
     c.poly([(22, 30), (32, 20), (42, 30), (38, 48), (26, 48)], hay[2])
     # 草茎纹
@@ -555,7 +567,7 @@ def draw_brew_station():
     c = Canvas(128, 96)
     wood = RAMP["wood"]
     stone = RAMP["stone"]
-    c.ell(64, 90, 46, 5, (12, 14, 13))
+    c.ell(64, 90, 46, 5, SHADOW)
     # 灶台
     c.rect(20, 60, 76, 88, stone[1])
     c.rect(20, 60, 76, 66, stone[0])

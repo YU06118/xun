@@ -585,6 +585,83 @@ static func well(ci: CanvasItem, pos: Vector2) -> void:
 		U.draw_grass_tuft(ci, Vector2(gx2, gy2), 8.0 + 7.0 * U.h01(seed_id, 160 + i), U.h01(seed_id, 180 + i) > 0.4, seed_id + 40 + i, 0.0)
 
 
+## 枯井：裂口干涸、无水面、辘轳断桩（与有水的 well 区分）。pos 为井心。
+static func well_dry(ci: CanvasItem, pos: Vector2) -> void:
+	U.shadow_ellipse(ci, pos + Vector2(2.0, 20.0), 56.0, 20.0, 0.42)
+	U.fill_ellipse(ci, pos + Vector2(0.0, 14.0), 52.0, 22.0, Color(0.16, 0.15, 0.11, 0.8), 20)
+	for i in range(14):
+		var a: float = TAU * float(i) / 14.0 + 0.12
+		var p: Vector2 = pos + Vector2(cos(a) * 42.0, sin(a) * 23.0 + 8.0)
+		var tone: float = U.h01(72, i * 3 + 1)
+		var stone_col: Color = U.mix(U.STONE_DARK, U.STONE_LIGHT, 0.18 + tone * 0.3)
+		U.fill_ellipse(ci, p + Vector2(1.0, 2.5), 9.0, 7.4, U.with_a(U.INK, 0.5), 10)
+		U.fill_ellipse(ci, p, 8.5, 7.0, stone_col, 10)
+	# 干裂深色空口，无水光
+	U.fill_ellipse(ci, pos + Vector2(0.0, 8.0), 30.0, 16.0, Color(0.05, 0.05, 0.05, 1.0), 20)
+	ci.draw_polyline(PackedVector2Array([pos + Vector2(-18.0, 6.0), pos + Vector2(-6.0, 10.0), pos + Vector2(4.0, 8.0), pos + Vector2(16.0, 12.0)]), Color(0.2, 0.19, 0.16, 0.7), 1.2, true)
+	ci.draw_polyline(PackedVector2Array([pos + Vector2(-4.0, 14.0), pos + Vector2(6.0, 10.0), pos + Vector2(14.0, 6.0)]), Color(0.18, 0.17, 0.14, 0.7), 1.0, true)
+	# 断桩（辘轳架只剩半截立柱）
+	ci.draw_line(pos + Vector2(36.0, -40.0), pos + Vector2(36.0, -18.0), U.INK, 8.0, true)
+	ci.draw_line(pos + Vector2(36.0, -40.0), pos + Vector2(36.0, -18.0), U.WOOD_DARK, 5.0, true)
+	U.draw_grass_tuft(ci, pos + Vector2(-34.0, 14.0), 9.0, true, 731, 0.0)
+	U.draw_grass_tuft(ci, pos + Vector2(32.0, 16.0), 8.0, true, 732, 0.0)
+
+
+## 供桌（祠堂前木桌，摆供果）。pos 为桌心。
+static func altar_table(ci: CanvasItem, pos: Vector2, s: float = 1.0) -> void:
+	U.shadow_ellipse(ci, pos + Vector2(2.0, 10.0), 34.0 * s, 10.0 * s, 0.4)
+	# 桌腿
+	ci.draw_rect(Rect2(pos.x - 22.0 * s, pos.y - 4.0 * s, 7.0 * s, 14.0 * s), U.WOOD_DARK)
+	ci.draw_rect(Rect2(pos.x + 15.0 * s, pos.y - 4.0 * s, 7.0 * s, 14.0 * s), U.WOOD_DARK)
+	# 桌面
+	ci.draw_rect(Rect2(pos.x - 26.0 * s, pos.y - 14.0 * s, 52.0 * s, 12.0 * s), U.WOOD)
+	ci.draw_rect(Rect2(pos.x - 26.0 * s, pos.y - 14.0 * s, 52.0 * s, 3.0 * s), U.WOOD_LIGHT)
+	# 供果碗
+	U.fill_ellipse(ci, pos + Vector2(-10.0, -16.0) * s, 7.0 * s, 3.6 * s, U.STONE_DARK, 10)
+	U.fill_ellipse(ci, pos + Vector2(10.0, -16.0) * s, 7.0 * s, 3.6 * s, U.STONE_DARK, 10)
+	U.fill_ellipse(ci, pos + Vector2(-10.0, -17.0) * s, 4.0 * s, 3.0 * s, U.MOSS, 8)
+	U.fill_ellipse(ci, pos + Vector2(10.0, -17.0) * s, 4.0 * s, 3.0 * s, U.RED_CLOTH, 8)
+
+
+## 长明灯（立式灯架 + 常明火光）。pos 为灯座。
+static func oil_lamp(ci: CanvasItem, pos: Vector2, s: float = 1.0) -> void:
+	U.shadow_ellipse(ci, pos + Vector2(2.0, 8.0), 12.0 * s, 5.0 * s, 0.4)
+	# 立柱与横托
+	ci.draw_line(pos + Vector2(0.0, -6.0) * s, pos + Vector2(0.0, -44.0) * s, U.INK, 7.0 * s, true)
+	ci.draw_line(pos + Vector2(0.0, -6.0) * s, pos + Vector2(0.0, -44.0) * s, U.WOOD, 4.6 * s, true)
+	# 灯盏与火苗
+	ci.draw_rect(Rect2(pos.x - 8.0 * s, pos.y - 52.0 * s, 16.0 * s, 10.0 * s), U.STONE_DARK)
+	U.fill_ellipse(ci, pos + Vector2(0.0, -55.0) * s, 4.0 * s, 5.0 * s, U.GOLD, 8)
+	U.fill_ellipse(ci, pos + Vector2(0.0, -56.0) * s, 2.0 * s, 3.0 * s, U.MOON, 8)
+
+
+## 红纸人（祠堂前扎纸人，红纸衣衫）。pos 为脚点。
+static func paper_figure(ci: CanvasItem, pos: Vector2, s: float = 1.0) -> void:
+	U.shadow_ellipse(ci, pos + Vector2(2.0, 4.0), 12.0 * s, 4.0 * s, 0.35)
+	# 纸身
+	ci.draw_rect(Rect2(pos.x - 8.0 * s, pos.y - 34.0 * s, 16.0 * s, 30.0 * s), U.RED_CLOTH)
+	ci.draw_rect(Rect2(pos.x - 8.0 * s, pos.y - 34.0 * s, 16.0 * s, 5.0 * s), U.RED_BRIGHT)
+	# 纸头
+	U.fill_ellipse(ci, pos + Vector2(0.0, -40.0) * s, 7.0 * s, 8.0 * s, U.MOON, 10)
+	ci.draw_circle(pos + Vector2(-2.5 * s, -41.0 * s), 1.0 * s, U.INK)
+	ci.draw_circle(pos + Vector2(2.5 * s, -41.0 * s), 1.0 * s, U.INK)
+
+
+## 封坛台（酒糟池岸石坛，环摆酒坛与泥封圈）。pos 为坛心。
+static func seal_altar(ci: CanvasItem, pos: Vector2, s: float = 1.0) -> void:
+	U.shadow_ellipse(ci, pos + Vector2(3.0, 12.0), 40.0 * s, 13.0 * s, 0.42)
+	# 石坛台
+	U.fill_ellipse(ci, pos, 38.0 * s, 15.0 * s, Color(0.2, 0.23, 0.23, 1.0), 18)
+	U.fill_ellipse(ci, pos + Vector2(0.0, -3.0) * s, 32.0 * s, 11.0 * s, Color(0.28, 0.31, 0.3, 1.0), 18)
+	# 泥封圈（金灰环）
+	for i in range(6):
+		var a: float = TAU * float(i) / 6.0
+		var p: Vector2 = pos + Vector2(cos(a) * 24.0 * s, sin(a) * 8.0 * s)
+		U.fill_ellipse(ci, p, 5.0 * s, 4.0 * s, U.GOLD, 8)
+	# 中央封坛泥印
+	U.fill_ellipse(ci, pos, 8.0 * s, 5.0 * s, U.RED_CLOTH, 10)
+
+
 # ——————————————————————————————— 老槐树 ———————————————————————————————
 
 static func tree_huai(ci: CanvasItem, foot: Vector2) -> void:

@@ -6,6 +6,7 @@ extends RefCounted
 ## 本脚本不使用 class_name，外部以 preload 引用。
 
 const HdPixel := preload("res://scripts/systems/hd_pixel.gd")
+const P := preload("res://scripts/world/world_props_painter.gd")
 
 const TILES_PATH := "res://assets/art/hd_pixel/tiles/world_tiles.png"
 const PROPS_PATH := "res://assets/art/hd_pixel/props/world_props.png"
@@ -301,21 +302,28 @@ static func _paint_buildings(ci: CanvasItem, w) -> void:
 		var h: Dictionary = w._houses[i]
 		var key: String = str(house_keys[i % 4])
 		_draw_sprite_at(ci, _tex_buildings, BUILDING_RECT[key], h["pos"])
-	# 土地庙 / 老井 / 老槐树
+	# 土地庙 / 枯井（干裂无水）/ 老井（有水辘轳）/ 老槐树
 	_draw_sprite_at(ci, _tex_buildings, BUILDING_RECT["shrine"], w._shrine_pos)
-	_draw_sprite_at(ci, _tex_buildings, BUILDING_RECT["well"], w._well_pos)
+	P.well_dry(ci, w._well_pos)
+	_draw_sprite_at(ci, _tex_buildings, BUILDING_RECT["well"], w._old_well_pos)
 	_draw_sprite_at(ci, _tex_buildings, BUILDING_RECT["tree"], w._tree_pos)
 
 
 static func _paint_props(ci: CanvasItem, w) -> void:
-	if _tex_props == null:
-		return
+	# 图集内的道具走贴图；祠堂三件事 / 封坛台等新造型走程序化 P 绘制。
+	var programmatic: Dictionary = {
+		"altar_table": P.altar_table,
+		"oil_lamp": P.oil_lamp,
+		"paper_figure": P.paper_figure,
+		"seal_altar": P.seal_altar,
+	}
 	for i in range(w._props_static.size()):
 		var prop: Dictionary = w._props_static[i]
 		var kind: String = str(prop.get("kind", ""))
-		if not PROP_RECT.has(kind):
-			continue
-		_draw_sprite_at(ci, _tex_props, PROP_RECT[kind], prop["pos"])
+		if PROP_RECT.has(kind) and _tex_props != null:
+			_draw_sprite_at(ci, _tex_props, PROP_RECT[kind], prop["pos"])
+		elif programmatic.has(kind):
+			programmatic[kind].call(ci, prop["pos"], float(prop.get("s", 1.0)))
 
 
 static func _paint_details(ci: CanvasItem, w) -> void:

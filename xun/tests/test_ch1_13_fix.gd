@@ -80,9 +80,15 @@ func _find_minigame(kind: String) -> Dictionary:
 
 func _test_default_hidden() -> void:
 	_check("CH1-13 debug_interactables 默认关闭", bool(_world.get("debug_interactables")) == false)
-	var debug_kinds := ["role_claim", "action", "taboo", "mechanic", "press_line"]
+	# 祠堂三件事 action 已是默认可视交互点；剩余调试点（行当/忌讳/残酿技/压祟句）仍默认隐藏
+	var debug_kinds := ["role_claim", "taboo", "mechanic", "press_line"]
 	for k in debug_kinds:
 		_check("CH1-13 默认不注册白盒调试点 %s" % k, _find(k).is_empty())
+	var action_count := 0
+	for item in _items():
+		if str(item.get("kind", "")) == "action":
+			action_count += 1
+	_check("CH1-13 祠堂三件事 action 默认注册（3 个）", action_count == 3)
 	var seal := _find_boss_seal()
 	_check("CH1-13 默认 boss_seal 封印入口仍注册", not seal.is_empty())
 	_check("CH1-13 未误注册旧 kind==\"seal\" 点", _find("seal").is_empty())
@@ -154,8 +160,13 @@ func _test_seal_bound_to_hall() -> void:
 func _test_toggle_back() -> void:
 	_world.set("debug_interactables", false)
 	_world.call("_rebuild_interactables")
-	for k in ["role_claim", "action", "taboo", "mechanic", "press_line"]:
+	for k in ["role_claim", "taboo", "mechanic", "press_line"]:
 		_check("CH1-13 关闭后白盒调试点 %s 重新隐藏" % k, _find(k).is_empty())
+	var action_count2 := 0
+	for item in _items():
+		if str(item.get("kind", "")) == "action":
+			action_count2 += 1
+	_check("CH1-13 关闭后祠堂三件事 action 仍保留（3 个）", action_count2 == 3)
 	var seal := _find_boss_seal()
 	_check("CH1-13 关闭后封印入口仍保留", not seal.is_empty())
 	_check("CH1-13 关闭后仍无旧 seal 点", _find("seal").is_empty())

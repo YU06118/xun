@@ -147,14 +147,36 @@ func _run() -> void:
 	# 关键地标坐标与基线常量一致
 	_check("祠堂坐标不变", (_world.get("_hall_pos") as Vector2).is_equal_approx(Vector2(1350.0, 400.0)))
 	_check("土地庙坐标不变", (_world.get("_shrine_pos") as Vector2).is_equal_approx(Vector2(880.0, 880.0)))
-	_check("老井坐标不变", (_world.get("_well_pos") as Vector2).is_equal_approx(Vector2(1080.0, 620.0)))
+	_check("枯井坐标不变（q2_side 第三步触发点）", (_world.get("_well_pos") as Vector2).is_equal_approx(Vector2(1080.0, 620.0)))
 	_check("老槐树坐标不变", (_world.get("_tree_pos") as Vector2).is_equal_approx(Vector2(260.0, 1220.0)))
+	# 老井 / 枯井是两个不同地标：老井为纯氛围查看点，枯井挂既有支线与隐藏洞府
+	var old_well_pos: Variant = _world.get("_old_well_pos")
+	_check("老井地标坐标已接入", old_well_pos != null and not (old_well_pos as Vector2).is_equal_approx(_world.get("_well_pos")))
+	var kinds: Array = interactables.map(func(it): return str(it.get("kind", "")))
+	_check("存在枯井交互点（既有 well 分支）", kinds.has("well"))
+	_check("存在老井交互点（old_well 纯氛围）", kinds.has("old_well"))
+	# 祠堂三件事默认可视交互点；行当/忌讳/残酿技/压祟句仍属调试占位
+	var action_items: Array = interactables.filter(func(it): return str(it.get("kind", "")) == "action")
+	_check("默认注册祠堂三件事 action 交互点（3 个）", action_items.size() == 3)
+	_check("默认隐藏行当/忌讳/残酿技/压祟句调试点",
+		not kinds.has("role_claim") and not kinds.has("taboo") and not kinds.has("mechanic") and not kinds.has("press_line"))
+	var prop_kinds: Array = (_world.get("_props_static") as Array).map(func(p): return str(p.get("kind", "")))
+	for pk in ["altar_table", "oil_lamp", "paper_figure", "seal_altar"]:
+		_check("可视地标已接入：" + pk, prop_kinds.has(pk))
 
 	# —— 2.5 HD 地形几何：田地边缘必须严格裁切，道路需覆盖连续宽度 ——
 	var clipped: Rect2 = HDW._clip_tile_rect(Rect2(96.0, 1344.0, 32.0, 32.0), Rect2(110.0, 1370.0, 640.0, 360.0))
 	_check("田地图块裁切到矩形边界", clipped.position.is_equal_approx(Vector2(110.0, 1370.0)) and clipped.size.is_equal_approx(Vector2(18.0, 6.0)))
 	_check("道路中心线外 35px 仍覆盖", HDW._road_cell_covered(Vector2(64.0, 35.0), Vector2(0.0, 0.0), Vector2(128.0, 0.0)))
 	_check("道路 37px 外不覆盖", not HDW._road_cell_covered(Vector2(64.0, 37.0), Vector2(0.0, 0.0), Vector2(128.0, 0.0)))
+
+	# —— 2.51 实体排序：地面 y + z_height；高台上的实体排在台下实体之后 ——
+	var s_probe := S.new()
+	_check("实体排序比较器存在", s_probe.has_method("_entity_less"))
+	_check("同 y 低 z 排在前", S._entity_less({"y": 100.0, "z": 0.0}, {"y": 100.0, "z": 10.0}))
+	_check("同 y 高 z 不排在前", not S._entity_less({"y": 100.0, "z": 10.0}, {"y": 100.0, "z": 0.0}))
+	_check("低地面实体排在前", S._entity_less({"y": 90.0, "z": 0.0}, {"y": 100.0, "z": 0.0}))
+	_check("训练木桩独立绘制入口存在", s_probe.has_method("_draw_dummy_entity"))
 
 	# —— 2.6 区域切换必须立即废弃旧静态缓存，并重新烘焙 ——
 	var static_layer: Node = _world.get_node_or_null("LayerStatic")

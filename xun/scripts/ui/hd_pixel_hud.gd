@@ -15,6 +15,24 @@ const TEX_BAR_FILL := ATLAS_UI + "hud_bar_fill.png"
 ## P1 成图 2.2：主角平静头像（64×64）
 const PORTRAIT_IDLE := ATLAS_UI + "hero_portrait_calm.png"
 
+## 情绪选择阈值（纯规则，不读写 GameState/战斗状态）。
+## 醉意 ≥ 此值 → drunk；气血比 < 此值 → sad（受伤）；其余战斗中 → resolute。
+const INTOX_DRUNK := 60.0
+const HP_WOUNDED := 0.34
+
+## 主角情绪头像映射（情绪名 → 文件名）；未登记情绪按 calm 回退。
+## 情绪状态字段由后续剧情/战斗分支接入；本轮只固化资源映射与默认 calm。
+const PORTRAIT_EMOTIONS: Dictionary = {
+	"calm": "hero_portrait_calm.png",
+	"smile": "hero_portrait_smile.png",
+	"surprised": "hero_portrait_surprised.png",
+	"angry": "hero_portrait_angry.png",
+	"drunk": "hero_portrait_drunk.png",
+	"confused": "hero_portrait_confused.png",
+	"sad": "hero_portrait_sad.png",
+	"resolute": "hero_portrait_resolute.png",
+}
+
 static var _tex_cache: Dictionary = {}
 
 
@@ -39,6 +57,26 @@ static func texture(path: String) -> Texture2D:
 ## 取 HUD 像素图标（hp / mp / stamina / block / intox / skill / slot / wine）。
 static func icon_texture(icon_id: String) -> Texture2D:
 	return texture(ATLAS_UI + "hud_icon_" + icon_id + ".png")
+
+
+## 按情绪取主角头像；未登记情绪回退平静头像；贴图缺失返回 null。
+static func portrait_texture(emotion: String) -> Texture2D:
+	var key := emotion.strip_edges().to_lower()
+	if not PORTRAIT_EMOTIONS.has(key):
+		key = "calm"
+	return texture(ATLAS_UI + str(PORTRAIT_EMOTIONS[key]))
+
+## 依据现有血量/醉意/战斗状态选情绪（纯函数；不新增 GameState 字段，不读战斗内部态）。
+## 优先级：醉酒 > 受伤低血 > 战斗姿态 > 平静；无可用情绪时回退 calm。
+static func portrait_emotion(hp: float, max_hp: float, intox: float, in_battle: bool) -> String:
+	if intox >= INTOX_DRUNK:
+		return "drunk"
+	var ratio: float = hp / maxf(max_hp, 1.0)
+	if ratio < HP_WOUNDED:
+		return "sad"
+	if in_battle:
+		return "resolute"
+	return "calm"
 
 
 static func _nine_patch(path: String, margin: int, margin_h: int, margin_v: int) -> StyleBoxTexture:

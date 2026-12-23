@@ -167,7 +167,7 @@ func _test_well_pre_quest() -> void:
 	var text := _lines_text()
 	_check("CH1-11 任务前老井保留井绳 / 回声氛围文案", text.contains("井绳") and text.contains("井底"))
 	_check("CH1-11 任务前 q2_side 未接取", not qm.is_active("q2_side"))
-	_check("CH1-11 任务前 hint 为查看老井", _well_hint() == "F 查看老井")
+	_check("CH1-11 任务前 hint 为查看枯井", _well_hint() == "F 查看枯井")
 
 
 # ————————————————————————————— ② 未接取 / explore_mark 不误推进 —————————————————————————————

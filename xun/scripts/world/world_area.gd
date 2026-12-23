@@ -143,8 +143,8 @@ const POOL_CENTER_DEFAULT := Vector2(1980.0, 760.0)
 const POOL_RADIUS := Vector2(180.0, 130.0)
 const WINE_POINT_DEFAULT := Vector2(1800.0, 760.0)
 const WELL_DEFAULT := Vector2(1080.0, 620.0)
-## G-2：枯井洞府入口相对老井的偏移（老井 well 为氛围点，枯井 dry_well 为独立点位）
-const DRY_WELL_OFFSET := Vector2(72.0, 16.0)
+## 老井（纯氛围/规则旁证，探索保底点 well；出生点西侧空地，不压祠堂/土地庙碰撞体）
+const OLD_WELL_DEFAULT := Vector2(560.0, 860.0)
 const TREE_DEFAULT := Vector2(260.0, 1220.0)
 const HALL_DEFAULT := Vector2(1350.0, 400.0)
 ## M3c 酿酒台默认位置（出生点西侧空地）
@@ -200,7 +200,8 @@ var _pool_radii: Vector2 = POOL_RADIUS
 var _wine_pos: Vector2 = WINE_POINT_DEFAULT
 var _wine_id: String = ""
 var _well_pos: Vector2 = WELL_DEFAULT
-var _dry_well_pos: Vector2 = WELL_DEFAULT + DRY_WELL_OFFSET
+var _well_pos: Vector2 = WELL_DEFAULT
+var _old_well_pos: Vector2 = OLD_WELL_DEFAULT
 var _tree_pos: Vector2 = TREE_DEFAULT
 var _hall_pos: Vector2 = HALL_DEFAULT
 ## M3c 酿酒台位置
@@ -927,7 +928,7 @@ func interact() -> bool:
 		"stump":
 			_interact_stump()
 		"well":
-			_interact_well()
+			_interact_old_well()
 		"dry_well":
 			_interact_dry_well()
 		"stele":
@@ -995,7 +996,7 @@ func _load_area_config() -> void:
 	_pool_center = _clamp_point(POOL_CENTER_DEFAULT, 230.0)
 	_wine_pos = _clamp_point(WINE_POINT_DEFAULT, 70.0)
 	_well_pos = _clamp_point(WELL_DEFAULT, 70.0)
-	_dry_well_pos = _clamp_point(WELL_DEFAULT + DRY_WELL_OFFSET, 70.0)
+	_old_well_pos = _clamp_point(OLD_WELL_DEFAULT, 70.0)
 	_tree_pos = _clamp_point(TREE_DEFAULT, 90.0)
 	_hall_pos = _clamp_point(HALL_DEFAULT, 220.0)
 	_brew_pos = _clamp_point(BREW_STATION_DEFAULT, 70.0)
@@ -1015,6 +1016,13 @@ func _load_platforms() -> void:
 	_platforms = HeightRules.load_area_platforms(area_id, "world") if height_system_enabled else []
 	if _platform_canvas != null and is_instance_valid(_platform_canvas):
 		_platform_canvas.call("set_platforms", _platforms)
+	_sync_platform_debug()
+
+
+## 平台白盒色块与调试交互点共用同一开关：debug_interactables 关闭时一律不画、不注册。
+func _sync_platform_debug() -> void:
+	if _platform_canvas != null and is_instance_valid(_platform_canvas):
+		_platform_canvas.call("set_debug_draw", debug_interactables)
 
 
 func _resolve_wine_id(signature_wine: String) -> void:
@@ -1597,6 +1605,12 @@ func _build_props() -> void:
 	_props_static.append({"kind": "brew_station", "pos": _brew_pos, "s": 1.0, "seed": 27})
 	# FB-008：老槐树旁树桩（与 stump 交互物同位）
 	_props_static.append({"kind": "stump", "pos": _tree_stump_pos(), "s": 0.95, "seed": 28})
+	# 祠堂三件事可视物：供桌 / 长明灯 / 红纸人（与 action 交互点同位）
+	_props_static.append({"kind": "altar_table", "pos": SHRINE_ACTION_POS[0], "s": 1.0, "seed": 37})
+	_props_static.append({"kind": "oil_lamp", "pos": SHRINE_ACTION_POS[1], "s": 1.0, "seed": 38})
+	_props_static.append({"kind": "paper_figure", "pos": SHRINE_ACTION_POS[2], "s": 1.0, "seed": 39})
+	# 酒糟池封坛台可视地标（独立于主祟 Boss 封印节点）
+	_props_static.append({"kind": "seal_altar", "pos": Vector2(1820.0, 870.0), "s": 1.0, "seed": 40})
 	# FB-011：空旷田边补装饰（酒坛 / 竹篮 / 水缸 / 柴垛 / 石头 / 草垛），避让道路与已有交互点
 	# 西南田
 	_props_static.append({"kind": "jar", "pos": Vector2(250.0, 1440.0), "s": 0.86, "seed": 29})
@@ -1738,6 +1752,7 @@ func _build_layers() -> void:
 	add_child(platform_canvas)
 	_platform_canvas = platform_canvas
 	platform_canvas.call("set_platforms", _platforms)
+	_sync_platform_debug()
 
 	# 无月天井院子（天坑 / 竹林 / 枯坟坑棺 / 地底庙 / 四角符位）；非该区域隐藏。
 	var xin_courtyard := XIN_COURTYARD.new()
@@ -2234,6 +2249,7 @@ func get_screen_labels() -> Array:
 
 func _rebuild_interactables() -> void:
 	_interactables.clear()
+	_sync_platform_debug()
 	for i in range(_notes.size()):
 		var note: Dictionary = _notes[i]
 		_interactables.append({"kind": "note", "pos": note["pos"], "note": note, "key": "note:" + str(note["note_id"])})
@@ -2251,9 +2267,9 @@ func _rebuild_interactables() -> void:
 		_interactables.append({"kind": "name_register", "pos": _wine_pos + Vector2(-120.0, -30.0), "key": "name_register"})
 	# FB-008 老槐树旁树桩 / FB-013 老井 / FB-016 荒村石碑（纯查看类交互）
 	_interactables.append({"kind": "stump", "pos": _tree_stump_pos(), "key": "stump:tree"})
-	_interactables.append({"kind": "well", "pos": _well_pos, "key": "well"})
-	# G-2：枯井洞府入口（75% 奖励结算后开放；未开放时交互提示入口封着）
-	_interactables.append({"kind": "dry_well", "pos": _dry_well_pos, "key": "dry_well"})
+	# 两口井拆分：well 为老井（纯氛围/规则旁证，探索保底点）；dry_well 为枯井（q2_side 第三躲藏点 + 75% 洞府入口）
+	_interactables.append({"kind": "well", "pos": _old_well_pos, "key": "well"})
+	_interactables.append({"kind": "dry_well", "pos": _well_pos, "key": "dry_well"})
 	_interactables.append({"kind": "stele", "pos": VILLAGE_STELE_POS, "key": "stele:village"})
 	# M3c 酿酒台
 	_interactables.append({"kind": "brew", "pos": _brew_pos, "key": "brew"})
@@ -2279,8 +2295,9 @@ func _rebuild_interactables() -> void:
 			"pickup": {"pickup_id": "laozhou_basket", "name": "老周的酒篓"},
 			"key": "pickup:laozhou_basket",
 		})
-	# M3b：行当 / 忌讳 / 残酿技 / 压祟句白盒调试占位点（仅 debug_interactables=true 时注册）
-	_build_m3b_interactables()
+	# 祠堂三件事可视交互点（默认注册）；行当/忌讳/残酿技/压祟句仅调试开关开启时注册
+	_build_shrine_actions()
+	_build_m3b_debug_interactables()
 	# M5：本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）
 	_build_boss_seal()
 	# 第五章隐藏支线入口：第九窖最深处被酒坛封死的旧门（仅 area_05 出现）
@@ -2291,11 +2308,11 @@ func _rebuild_interactables() -> void:
 	_queue_all_redraw()
 
 
-## M3b 白盒调试占位点：领行当、三件事、忌讳物、残酿技调试、压祟句调试；文案/动作 ID 读 ghosts.csv。
-## CH1-13：仅 debug_interactables=true 时注册；坐标对齐祠堂前广场 / 酒糟池沿可视地标。
-func _build_m3b_interactables() -> void:
-	if not debug_interactables:
-		return
+## 祠堂三件事可视交互点：供桌 / 长明灯 / 红纸人，默认注册；复用 action 分发，
+## 动作 ID 读 ghosts.csv（默认 sweep_altar / add_oil / fix_paper），不改任务规则原文。
+const SHRINE_ACTION_POS: Array = [Vector2(1230.0, 455.0), Vector2(1470.0, 455.0), Vector2(1290.0, 520.0)]
+
+func _build_shrine_actions() -> void:
 	var ghost: Dictionary = {}
 	var gm := _gm()
 	if gm != null:
@@ -2305,15 +2322,19 @@ func _build_m3b_interactables() -> void:
 		str(ghost.get("action_2", "add_oil")),
 		str(ghost.get("action_3", "fix_paper")),
 	]
-	var action_pos := [Vector2(1230.0, 455.0), Vector2(1470.0, 455.0), Vector2(1290.0, 520.0)]
-	_interactables.append({"kind": "role_claim", "pos": Vector2(1350.0, 470.0), "key": "role_claim"})
 	for i in range(3):
 		if actions[i] != "":
-			_interactables.append({"kind": "action", "pos": action_pos[i], "action_id": actions[i], "key": "action:" + actions[i]})
+			_interactables.append({"kind": "action", "pos": SHRINE_ACTION_POS[i], "action_id": actions[i], "key": "action:" + actions[i]})
+
+
+## M3b 白盒调试占位点：领行当、忌讳物、残酿技调试、压祟句调试；仅 debug_interactables=true 时注册。
+func _build_m3b_debug_interactables() -> void:
+	if not debug_interactables:
+		return
+	_interactables.append({"kind": "role_claim", "pos": Vector2(1350.0, 470.0), "key": "role_claim"})
 	_interactables.append({"kind": "taboo", "pos": Vector2(1170.0, 490.0), "key": "taboo"})
 	_interactables.append({"kind": "mechanic", "pos": Vector2(1790.0, 690.0), "key": "mechanic"})
 	_interactables.append({"kind": "press_line", "pos": Vector2(2060.0, 905.0), "key": "press_line"})
-	# CH1-03：旧封坛点已停用（任何遭遇点胜利都能提前完成章节）；章节完成统一走主祟 Boss 胜利 → seal_current_boss()
 
 
 ## 本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）；未封坛可 F 开战，已封坛显示占位。
@@ -2461,12 +2482,14 @@ func _find_nearest() -> Dictionary:
 		"stump":
 			hint = "F 查看树桩"
 		"well":
+			hint = "F 查看老井"
+		"dry_well":
 			if has_node("/root/QuestManager") and QuestManager.is_active(ASHOU_QUEST_ID) and int(QuestManager.get_step(ASHOU_QUEST_ID)) == 3:
 				hint = "F 枯井边·跟随阿寿"
 			elif has_node("/root/QuestManager") and QuestManager.is_completed(ASHOU_QUEST_ID):
 				hint = "F 查看枯井（隐藏洞府入口）"
 			else:
-				hint = "F 查看老井"
+				hint = "F 查看枯井"
 		"stele":
 			hint = "F 查看石碑"
 		"brew":
@@ -2797,36 +2820,13 @@ func _interact_stump() -> void:
 	dialogue_requested.emit("老槐树", ["只是个快糟朽的树桩。木纹一捏就掉渣，底下还长了几片潮蘑。"])
 
 
-## G-2：枯井洞府入口。75% 探索奖励（dry_well_cavern_75）结算后开放；未开放时交互只提示入口封着。
+## 枯井（重点地标）：q2_side 第三躲藏点触发点，同时是 75% 探索奖励（dry_well_cavern_75）打开的隐藏洞府入口。
+## 台词随任务前 / 进行中 / 第三次 / 完成后变化；75% 未达时只提示井壁让枯藤封死，不记 dry_well 探索点。
 func _interact_dry_well() -> void:
-	var open := is_dry_well_open()
-	if not open:
-		dialogue_requested.emit("枯井", [
-			"井壁让枯藤封死了，暗缝看不真切。",
-			"先把村里该看的都看过，再来。",
-		])
-		return
-	if _mark_explore_once("dry_well"):
-		_system_line("井壁暗缝拨开枯藤，洞府入口就在脚下。", 3.2)
-	_rebuild_interactables()
-	_update_hint()
-
-
-## G-2：75% 枯井洞府是否开放（转发 GameState 探索奖励状态）。
-func is_dry_well_open() -> bool:
-	return has_node("/root/GameState") and GameState.is_dry_well_open(area_id)
-
-
-## G-2：100% 残酿已捞后池底才可下；之前池面外围可逛，池底不可进入（转发 GameState 闸门）。
-func can_enter_pool_bottom() -> bool:
-	return has_node("/root/GameState") and GameState.can_enter_pool_bottom(area_id)
-
-
-## FB-013 / CH1-11：老井即枯井，作为 q2_side 第三步触发点；台词随任务前 / 进行中 / 第三次 / 完成后变化。
-func _interact_well() -> void:
 	var qm := QuestManager if has_node("/root/QuestManager") else null
 	var active: bool = qm != null and qm.is_active(ASHOU_QUEST_ID)
 	var step: int = int(qm.get_step(ASHOU_QUEST_ID)) if active else -1
+	var open := is_dry_well_open()
 	var lines: Array
 	var entrance_shown: bool = false
 	if active and step == 3:
@@ -2846,11 +2846,37 @@ func _interact_well() -> void:
 			"井绳磨得发亮，垂到黑沉沉的水里。",
 			"俯身听了听，井底像有人隔着土壁应了一声，又什么都没有。",
 		]
-	dialogue_requested.emit("老井", lines)
+		if not open:
+			lines.append("井壁让枯藤封死了，暗缝看不真切。")
+	dialogue_requested.emit("枯井", lines)
 	if entrance_shown:
 		if has_node("/root/GameState"):
 			GameState.set_flag("ashou_well_entrance_shown", true)
 		_system_line("隐藏洞府入口：村东枯井边，井壁上的暗缝。", 3.5)
+	if open:
+		if _mark_explore_once("dry_well"):
+			_system_line("井壁暗缝拨开枯藤，洞府入口就在脚下。", 3.2)
+	_rebuild_interactables()
+	_update_hint()
+
+
+## G-2：75% 枯井洞府是否开放（转发 GameState 探索奖励状态）。
+func is_dry_well_open() -> bool:
+	return has_node("/root/GameState") and GameState.is_dry_well_open(area_id)
+
+
+## G-2：100% 残酿已捞后池底才可下；之前池面外围可逛，池底不可进入（转发 GameState 闸门）。
+func can_enter_pool_bottom() -> bool:
+	return has_node("/root/GameState") and GameState.can_enter_pool_bottom(area_id)
+
+
+## FB-013：老井（纯氛围/规则旁证，探索保底点 well）：不挂支线步骤、不报支线事件，台词只描村落余景。
+func _interact_old_well() -> void:
+	var lines: Array = [
+		"井绳还系在辘轳上，木桶扣着，水色清亮。",
+		"村里人往日就靠这口井洗菜淘米，如今井边只剩几丛荒草。",
+	]
+	dialogue_requested.emit("老井", lines)
 	_mark_explore_once("well")
 	_rebuild_interactables()
 	_update_hint()

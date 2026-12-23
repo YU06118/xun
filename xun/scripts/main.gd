@@ -52,9 +52,8 @@ var _fx: CanvasLayer = null
 var _story: CanvasLayer = null
 ## 新档开场加载页 / 序章播片（FB-009）
 var _loading_page: CanvasLayer = null
-## 开局建角页（Demo）；确认后才进入世界
+## 开局建角页（Demo）；世界内酒糟池记名时打开，写档后绑定并接主线
 var _character_create: CanvasLayer = null
-var _pending_start_after_create: bool = false
 var _intro_active: bool = false
 ## 开场流程开关；headless 下自动跳过（测试直调内部方法可置 true）
 var intro_enabled: bool = true
@@ -191,6 +190,8 @@ func _connect_signals() -> void:
 	_world.connect("minigame_requested", Callable(self, "_on_minigame_requested"))
 	# CH1-12：翻夜铃响 → 播 ch01-n3 正文
 	_world.connect("chapter_night_bell", Callable(self, "_on_chapter_night_bell"))
+	# 方案 A：酒糟池记名选角 → 打开立名入村界面
+	_world.connect("register_name_requested", Callable(self, "_on_register_name_requested"))
 
 	# 战斗
 	_battle.connect("battle_finished", Callable(self, "_on_battle_finished"))
@@ -267,7 +268,8 @@ func _enter_world(fresh_game: bool) -> void:
 	_world.call("reset_world")
 	YamiSystem.bind_world(_world)
 	YamiSystem.on_world_entered(fresh_game)
-	if fresh_game:
+	# 方案 A：新档未记名不接主线；记名写档后（或已记名存档进入）才接 q1_main。
+	if fresh_game and bool(GameState.flags.get("hero_registered", false)):
 		QuestManager.accept(FIRST_QUEST_ID)
 	_state = State.WORLD
 	_world.call("set_world_active", true)
@@ -304,16 +306,12 @@ func _on_start_requested() -> void:
 	_first_panel_shown = false
 	_first_wine_shown = false
 	story_playback_enabled = not _is_headless()
-	if _is_headless():
-		_begin_fresh_game()
-	else:
-		_pending_start_after_create = true
-		_character_create.call("open")
+	# 方案 A：选角在世界内酒糟池记名交互；开场不弹建角页，记名写档后才绑定并接主线。
+	_begin_fresh_game()
 
 
-## 新档建角确认后（headless 下直接）进入世界并接序章 / 开场提示。
+## 新档进入世界并接序章 / 开场提示。
 func _begin_fresh_game() -> void:
-	_pending_start_after_create = false
 	_enter_world(true)
 	if intro_enabled and not _is_headless():
 		_begin_intro()
@@ -321,7 +319,19 @@ func _begin_fresh_game() -> void:
 		_show_start_hints()
 
 
-## 建角选择写入 GameState；随存档往返。
+## 酒糟池记名交互：打开立名入村界面（纯叙事选角，不显示系统面板）。
+func _on_register_name_requested() -> void:
+	if _state != State.WORLD:
+		return
+	_cancel_drink()
+	_world.call("set_world_active", false)
+	_fx.call("set_mode", "panel")
+	_hud.call("set_dimmed", true)
+	_hud.call("set_interact_hint", "")
+	_character_create.call("open")
+
+
+## 记名选择写入 GameState；写档后才绑定菸劇、开一次面板、接主线。随存档往返。
 func _on_character_confirmed(dict: Dictionary) -> void:
 	GameState.hero_name = str(dict.get("name", ""))
 	GameState.hero_gender = str(dict.get("gender", ""))
@@ -329,14 +339,28 @@ func _on_character_confirmed(dict: Dictionary) -> void:
 	var picked_sect := str(dict.get("sect", ""))
 	if picked_sect != "":
 		GameState.sect = picked_sect
-	if _pending_start_after_create:
-		_begin_fresh_game()
+	GameState.flags["hero_registered"] = true
+	# 绑定后菸劇第一次开口：直接叫所选名字或小子/丫头，不再用未命名称呼。
+	_bind_yanyu_first_line()
+	# 恢复世界后自动开一次系统面板（Tab 可关），再接主线。
+	_world.call("set_world_active", true)
+	_world.call("_rebuild_interactables")
+	_open_panel()
+	QuestManager.accept(FIRST_QUEST_ID)
 
 
-## 开场提示（操作键位 + 葫芦开场台词）；序章播片结束后才弹出。
+## 绑定首次称呼：有名字叫名字；性别缺省按丫头/小子回落。
+func _bind_yanyu_first_line() -> void:
+	var nm := GameState.hero_name.strip_edges()
+	var addr := nm if nm != "" else ("丫头" if GameState.hero_gender == "female" else "小子")
+	_hud.call("show_system_line", "……醒了？%s。老子在你这葫芦里，甩不脱的那种。先别问我是谁。" % addr, 5.0)
+
+
+## 开场提示（操作键位）；序章播片结束后才弹出。未记名不播菸劇开场台词。
 func _show_start_hints() -> void:
 	_hud.call("show_toast", "WASD 移动 · 左键 普攻 · 空格 翻滚 · F 交互 · Tab 系统面板 · Esc 暂停", 5.0)
-	_hud.call("show_system_line", SYSTEM_LINE_START, 5.0)
+	if bool(GameState.flags.get("hero_registered", false)):
+		_hud.call("show_system_line", SYSTEM_LINE_START, 5.0)
 
 
 ## —— 新档开场：加载页 → 序章翻页播片（FB-009）——

@@ -26,6 +26,8 @@ signal brew_requested()
 signal minigame_requested(kind: String)
 ## CH1-12：第一章到点翻夜（夜幕铃响）；Main 收到后播 ch01-n3 正文
 signal chapter_night_bell
+## 方案 A：酒糟池记名选角请求（由 Main 打开立名入村界面）。
+signal register_name_requested
 
 @export var area_id: String = "area_01"
 ## CH1-13：白盒调试交互点开关。默认 false：正式游玩隐藏行当/三件事/忌讳/残酿技/压祟句等调试占位点；
@@ -928,6 +930,8 @@ func interact() -> bool:
 			_interact_press_line()
 		"seal":
 			_interact_seal()
+		"name_register":
+			_interact_name_register()
 		"boss_seal":
 			_interact_boss_seal(target)
 		"boss_seal_sealed":
@@ -2219,6 +2223,9 @@ func _rebuild_interactables() -> void:
 		_interactables.append({"kind": "ashou_hide", "pos": ashou_spot["pos"], "spot": ashou_spot, "key": str(ashou_spot["key"])})
 	_interactables.append({"kind": "shrine", "pos": _shrine_pos, "key": "shrine"})
 	_interactables.append({"kind": "wine", "pos": _wine_pos, "key": "wine"})
+	# 方案 A：未记名时酒糟池边出「醒魄定形·记名」交互；写档后不再出现。
+	if not _is_hero_registered():
+		_interactables.append({"kind": "name_register", "pos": _wine_pos + Vector2(-120.0, -30.0), "key": "name_register"})
 	# FB-008 老槐树旁树桩 / FB-013 老井 / FB-016 荒村石碑（纯查看类交互）
 	_interactables.append({"kind": "stump", "pos": _tree_stump_pos(), "key": "stump:tree"})
 	_interactables.append({"kind": "well", "pos": _well_pos, "key": "well"})
@@ -2919,6 +2926,18 @@ func _interact_press_line() -> void:
 		_toast("压祟句用过，复苏度 +1（本场战斗一次）", 2.2)
 	else:
 		_toast("压祟句本场已经用过", 1.6)
+
+
+## 是否已记名写档（方案 A：记名前不接主线、菸劇不开口）。
+func _is_hero_registered() -> bool:
+	return has_node("/root/GameState") and bool(GameState.flags.get("hero_registered", false))
+
+
+## 方案 A：酒糟池「醒魄定形·记名」交互 → 上报 Main 打开立名入村界面。
+func _interact_name_register() -> void:
+	if _is_hero_registered():
+		return
+	register_name_requested.emit()
 
 
 ## CH1-03：旧封坛点已停用——章节完成统一由主祟 Boss 战胜后 seal_current_boss() 触发。

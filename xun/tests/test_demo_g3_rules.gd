@@ -120,6 +120,36 @@ func _run() -> void:
 	if _rm.has_method("is_soul_loss_active"):
 		_check("读档还原失魂态", bool(_rm.call("is_soul_loss_active")))
 
+	# ---- rules.md 文本稿与 CSV 口径一致（H1） ----
+	var md_text := _read_text_file("res://data/story/texts/rules.md")
+	_check("rules.md 可读", md_text != "")
+	if md_text != "":
+		_check("rules.md 不含旧 H1「别下池底」", not md_text.contains("别下池底"))
+		var lines := md_text.split("\n")
+		var h1_idx := -1
+		for i in lines.size():
+			if str(lines[i]).begins_with("- **G.1-H**"):
+				h1_idx = i
+				break
+		_check("rules.md 含 G.1-H 条目", h1_idx >= 0)
+		if h1_idx >= 0:
+			var block := lines.slice(h1_idx, mini(h1_idx + 3, lines.size()))
+			var block_text := "\n".join(block)
+			_check("rules.md H1 原文为「别应池底的声音」", block_text.contains("别应池底的声音。"))
+			_check("rules.md H1 破法写明下池不违规", block_text.contains("下池") and block_text.contains("不违规"))
+			_check("rules.md H1 破法写明 180 秒内土地庙消账", block_text.contains("180") and block_text.contains("土地庙消账"))
+			_check("rules.md H1 试探写明不回应不判罚", block_text.contains("不回应不判罚"))
+			_check("rules.md H1 试探写明明确回应才触发", block_text.contains("明确回应") or block_text.contains("确认交互应答"))
+
+
+func _read_text_file(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	var txt := f.get_as_text()
+	f.close()
+	return txt
+
 
 func _finish() -> void:
 	_print_result()

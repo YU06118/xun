@@ -141,6 +141,8 @@ const POOL_CENTER_DEFAULT := Vector2(1980.0, 760.0)
 const POOL_RADIUS := Vector2(180.0, 130.0)
 const WINE_POINT_DEFAULT := Vector2(1800.0, 760.0)
 const WELL_DEFAULT := Vector2(1080.0, 620.0)
+## 老井（纯氛围查看点，与枯井分开；出生点西侧空地，不压祠堂/土地庙碰撞体）
+const OLD_WELL_DEFAULT := Vector2(560.0, 860.0)
 const TREE_DEFAULT := Vector2(260.0, 1220.0)
 const HALL_DEFAULT := Vector2(1350.0, 400.0)
 ## M3c 酿酒台默认位置（出生点西侧空地）
@@ -196,6 +198,7 @@ var _pool_radii: Vector2 = POOL_RADIUS
 var _wine_pos: Vector2 = WINE_POINT_DEFAULT
 var _wine_id: String = ""
 var _well_pos: Vector2 = WELL_DEFAULT
+var _old_well_pos: Vector2 = OLD_WELL_DEFAULT
 var _tree_pos: Vector2 = TREE_DEFAULT
 var _hall_pos: Vector2 = HALL_DEFAULT
 ## M3c 酿酒台位置
@@ -906,6 +909,8 @@ func interact() -> bool:
 			_interact_stump()
 		"well":
 			_interact_well()
+		"old_well":
+			_interact_old_well()
 		"stele":
 			_interact_stele()
 		"brew":
@@ -2222,6 +2227,7 @@ func _rebuild_interactables() -> void:
 	# FB-008 老槐树旁树桩 / FB-013 老井 / FB-016 荒村石碑（纯查看类交互）
 	_interactables.append({"kind": "stump", "pos": _tree_stump_pos(), "key": "stump:tree"})
 	_interactables.append({"kind": "well", "pos": _well_pos, "key": "well"})
+	_interactables.append({"kind": "old_well", "pos": _old_well_pos, "key": "old_well"})
 	_interactables.append({"kind": "stele", "pos": VILLAGE_STELE_POS, "key": "stele:village"})
 	# M3c 酿酒台
 	_interactables.append({"kind": "brew", "pos": _brew_pos, "key": "brew"})
@@ -2434,7 +2440,9 @@ func _find_nearest() -> Dictionary:
 			elif has_node("/root/QuestManager") and QuestManager.is_completed(ASHOU_QUEST_ID):
 				hint = "F 查看枯井（隐藏洞府入口）"
 			else:
-				hint = "F 查看老井"
+				hint = "F 查看枯井"
+		"old_well":
+			hint = "F 查看老井"
 		"stele":
 			hint = "F 查看石碑"
 		"brew":
@@ -2794,6 +2802,17 @@ func _interact_well() -> void:
 			GameState.set_flag("ashou_well_entrance_shown", true)
 		_system_line("隐藏洞府入口：村东枯井边，井壁上的暗缝。", 3.5)
 	_mark_explore_once("well")
+	_rebuild_interactables()
+	_update_hint()
+
+
+## 老井（纯氛围查看点）：不挂支线步骤、不记探索点、不报事件，台词只描村落余景。
+func _interact_old_well() -> void:
+	var lines: Array = [
+		"井绳还系在辘轳上，木桶扣着，水色清亮。",
+		"村里人往日就靠这口井洗菜淘米，如今井边只剩几丛荒草。",
+	]
+	dialogue_requested.emit("老井", lines)
 	_rebuild_interactables()
 	_update_hint()
 

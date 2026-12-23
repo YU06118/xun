@@ -585,6 +585,28 @@ static func well(ci: CanvasItem, pos: Vector2) -> void:
 		U.draw_grass_tuft(ci, Vector2(gx2, gy2), 8.0 + 7.0 * U.h01(seed_id, 160 + i), U.h01(seed_id, 180 + i) > 0.4, seed_id + 40 + i, 0.0)
 
 
+## 枯井：裂口干涸、无水面、辘轳断桩（与有水的 well 区分）。pos 为井心。
+static func well_dry(ci: CanvasItem, pos: Vector2) -> void:
+	U.shadow_ellipse(ci, pos + Vector2(2.0, 20.0), 56.0, 20.0, 0.42)
+	U.fill_ellipse(ci, pos + Vector2(0.0, 14.0), 52.0, 22.0, Color(0.16, 0.15, 0.11, 0.8), 20)
+	for i in range(14):
+		var a: float = TAU * float(i) / 14.0 + 0.12
+		var p: Vector2 = pos + Vector2(cos(a) * 42.0, sin(a) * 23.0 + 8.0)
+		var tone: float = U.h01(72, i * 3 + 1)
+		var stone_col: Color = U.mix(U.STONE_DARK, U.STONE_LIGHT, 0.18 + tone * 0.3)
+		U.fill_ellipse(ci, p + Vector2(1.0, 2.5), 9.0, 7.4, U.with_a(U.INK, 0.5), 10)
+		U.fill_ellipse(ci, p, 8.5, 7.0, stone_col, 10)
+	# 干裂深色空口，无水光
+	U.fill_ellipse(ci, pos + Vector2(0.0, 8.0), 30.0, 16.0, Color(0.05, 0.05, 0.05, 1.0), 20)
+	ci.draw_polyline(PackedVector2Array([pos + Vector2(-18.0, 6.0), pos + Vector2(-6.0, 10.0), pos + Vector2(4.0, 8.0), pos + Vector2(16.0, 12.0)]), Color(0.2, 0.19, 0.16, 0.7), 1.2, true)
+	ci.draw_polyline(PackedVector2Array([pos + Vector2(-4.0, 14.0), pos + Vector2(6.0, 10.0), pos + Vector2(14.0, 6.0)]), Color(0.18, 0.17, 0.14, 0.7), 1.0, true)
+	# 断桩（辘轳架只剩半截立柱）
+	ci.draw_line(pos + Vector2(36.0, -40.0), pos + Vector2(36.0, -18.0), U.INK, 8.0, true)
+	ci.draw_line(pos + Vector2(36.0, -40.0), pos + Vector2(36.0, -18.0), U.WOOD_DARK, 5.0, true)
+	U.draw_grass_tuft(ci, pos + Vector2(-34.0, 14.0), 9.0, true, 731, 0.0)
+	U.draw_grass_tuft(ci, pos + Vector2(32.0, 16.0), 8.0, true, 732, 0.0)
+
+
 # ——————————————————————————————— 老槐树 ———————————————————————————————
 
 static func tree_huai(ci: CanvasItem, foot: Vector2) -> void:

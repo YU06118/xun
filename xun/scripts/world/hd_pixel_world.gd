@@ -6,6 +6,7 @@ extends RefCounted
 ## 本脚本不使用 class_name，外部以 preload 引用。
 
 const HdPixel := preload("res://scripts/systems/hd_pixel.gd")
+const P := preload("res://scripts/world/world_props_painter.gd")
 
 const TILES_PATH := "res://assets/art/hd_pixel/tiles/world_tiles.png"
 const PROPS_PATH := "res://assets/art/hd_pixel/props/world_props.png"
@@ -301,9 +302,10 @@ static func _paint_buildings(ci: CanvasItem, w) -> void:
 		var h: Dictionary = w._houses[i]
 		var key: String = str(house_keys[i % 4])
 		_draw_sprite_at(ci, _tex_buildings, BUILDING_RECT[key], h["pos"])
-	# 土地庙 / 老井 / 老槐树
+	# 土地庙 / 枯井（干裂无水）/ 老井（有水辘轳）/ 老槐树
 	_draw_sprite_at(ci, _tex_buildings, BUILDING_RECT["shrine"], w._shrine_pos)
-	_draw_sprite_at(ci, _tex_buildings, BUILDING_RECT["well"], w._well_pos)
+	P.well_dry(ci, w._well_pos)
+	_draw_sprite_at(ci, _tex_buildings, BUILDING_RECT["well"], w._old_well_pos)
 	_draw_sprite_at(ci, _tex_buildings, BUILDING_RECT["tree"], w._tree_pos)
 
 

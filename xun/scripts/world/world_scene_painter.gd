@@ -79,6 +79,7 @@ static func paint_static(ci: CanvasItem, w) -> void:
 	_buildings(ci, w)
 	_shrine_static(ci, w)
 	_well_static(ci, w)
+	_old_well_static(ci, w)
 	_tree_static(ci, w)
 	_scatter_static(ci, w)
 	_static_border(ci, w)
@@ -525,8 +526,14 @@ static func _shrine_static(ci: CanvasItem, w) -> void:
 		ci.draw_line(Vector2(sx - 5.0, sy - 24.0), Vector2(sx - 5.0, sy - 6.0), Color(0.5, 0.56, 0.54, 0.4), 1.0)
 
 
+## 枯井（既有支线 / 隐藏洞府触发点）：裂口干涸、无水面、辘轳断桩。
 static func _well_static(ci: CanvasItem, w) -> void:
-	var pos: Vector2 = w._well_pos
+	P.well_dry(ci, w._well_pos)
+
+
+## 老井（纯氛围查看点）：有水、完整辘轳；贴图优先，缺失回退程序化 P.well。
+static func _old_well_static(ci: CanvasItem, w) -> void:
+	var pos: Vector2 = w._old_well_pos
 	if not _draw_sprite(ci, w, "well", pos, ANCH_WELL):
 		P.well(ci, pos)
 

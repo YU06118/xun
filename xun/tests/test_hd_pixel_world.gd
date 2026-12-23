@@ -147,8 +147,14 @@ func _run() -> void:
 	# 关键地标坐标与基线常量一致
 	_check("祠堂坐标不变", (_world.get("_hall_pos") as Vector2).is_equal_approx(Vector2(1350.0, 400.0)))
 	_check("土地庙坐标不变", (_world.get("_shrine_pos") as Vector2).is_equal_approx(Vector2(880.0, 880.0)))
-	_check("老井坐标不变", (_world.get("_well_pos") as Vector2).is_equal_approx(Vector2(1080.0, 620.0)))
+	_check("枯井坐标不变（q2_side 第三步触发点）", (_world.get("_well_pos") as Vector2).is_equal_approx(Vector2(1080.0, 620.0)))
 	_check("老槐树坐标不变", (_world.get("_tree_pos") as Vector2).is_equal_approx(Vector2(260.0, 1220.0)))
+	# 老井 / 枯井是两个不同地标：老井为纯氛围查看点，枯井挂既有支线与隐藏洞府
+	var old_well_pos: Variant = _world.get("_old_well_pos")
+	_check("老井地标坐标已接入", old_well_pos != null and not (old_well_pos as Vector2).is_equal_approx(_world.get("_well_pos")))
+	var kinds: Array = interactables.map(func(it): return str(it.get("kind", "")))
+	_check("存在枯井交互点（既有 well 分支）", kinds.has("well"))
+	_check("存在老井交互点（old_well 纯氛围）", kinds.has("old_well"))
 
 	# —— 2.5 HD 地形几何：田地边缘必须严格裁切，道路需覆盖连续宽度 ——
 	var clipped: Rect2 = HDW._clip_tile_rect(Rect2(96.0, 1344.0, 32.0, 32.0), Rect2(110.0, 1370.0, 640.0, 360.0))

@@ -27,6 +27,10 @@ const FIELD_SIZE := Vector2(1600.0, 900.0)
 const PLAYER_SPAWN := Vector2(260.0, 450.0)
 const ATTACK_ARC_DEG := 62.0     # 普攻扇形半角（度）
 const BURN_TICK: float = 0.5     # 灼烧 DoT 结算拍长（秒）
+# —— 真实短时 hitstop（冻结战斗模拟，结束/中止清理）——
+const HITSTOP_HIT := 0.06        # 普通命中
+const HITSTOP_CRIT := 0.09       # 暴击
+# 普通格挡 0.05 / 精准格挡 0.09 的顿帧常量在 player.gd（BLOCK_HITSTOP / PERFECT_BLOCK_HITSTOP）。
 # v1.14 技能自带霸体/减伤（skills.csv effect 文案落地；更高减伤与霸体 30% 取最高不叠加）
 # tx_u1 金刚不坏：5 秒减伤 80%（受伤 ×0.20）；tixiu_a9 金钟：短时间霸体，表未给更高减伤，
 # 按霸体默认 30% 减伤（受伤 ×0.70），时长 3 秒为可调参默认值，QA 已注明来源。
@@ -101,6 +105,7 @@ var _ambient: Array = []         # 萤火/尘埃
 var _cam: Camera2D = null
 var _shake_time: float = 0.0
 var _shake_strength: float = 0.0
+var _hitstop_timer: float = 0.0   # >0 即战斗模拟冻结中（hitstop），倒计时结束自动恢复
 var _phase_flash: float = 0.0
 var _player_slash: Array = []    # 剑气记录 {pos, dir, age, duration, reach, crit}
 var _banner_age: float = 0.0
@@ -236,6 +241,20 @@ func get_enemies() -> Array:
 	return out
 
 
+## 敌人侧信号守卫：已连接则跳过，避免重复接线产生多份回调。
+func _ensure_enemy_signals(enemy) -> void:
+	if enemy == null or not is_instance_valid(enemy):
+		return
+	if enemy.has_signal("attack_landed") and not enemy.attack_landed.is_connected(_on_enemy_attack_landed):
+		enemy.attack_landed.connect(_on_enemy_attack_landed)
+	if enemy.has_signal("died") and not enemy.died.is_connected(_on_enemy_died):
+		enemy.died.connect(_on_enemy_died)
+	if enemy.has_signal("phase_changed") and not enemy.phase_changed.is_connected(_on_enemy_phase_changed):
+		enemy.phase_changed.connect(_on_enemy_phase_changed)
+	if enemy.has_signal("special_move_requested") and not enemy.special_move_requested.is_connected(_on_enemy_special_move):
+		enemy.special_move_requested.connect(_on_enemy_special_move)
+
+
 ## v1.11 记仇一击中止战斗：清场、不计奖励/次数/门票；不发 battle_finished（由 Main 走黑屏传送流程）。
 func abort_battle() -> void:
 	_finishing = false
@@ -361,11 +380,16 @@ func _refresh_backdrop() -> void:
 		_bake_backdrop.call_deferred(bd)
 
 
+## 关键 await 后复检：节点非空且仍在场景树/未释放。
+func _backdrop_valid(bd) -> bool:
+	return bd != null and is_instance_valid(bd)
+
+
 ## 将战斗静态背景离屏烘焙为 1600×900 贴图（只做一次）；headless/失败时回退直接绘制。
 func _bake_backdrop(bd: BackdropLayer) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	if bd == null or not is_instance_valid(bd):
+	if not _backdrop_valid(bd):
 		return
 	var vp := SubViewport.new()
 	vp.size = Vector2i(int(FIELD_SIZE.x), int(FIELD_SIZE.y))
@@ -390,7 +414,7 @@ func _bake_backdrop(bd: BackdropLayer) -> void:
 	vp.queue_free()
 	if img == null or img.is_empty():
 		return
-	if bd == null or not is_instance_valid(bd):
+	if not _backdrop_valid(bd):
 		return
 	bd.baked = ImageTexture.create_from_image(img)
 	bd.queue_redraw()
@@ -457,11 +481,11 @@ func _spawn_player() -> void:
 	if p is Node2D:
 		(p as Node2D).position = PLAYER_SPAWN
 		(p as Node2D).visible = true
-	if p.has_signal("attack_requested"):
+	if p.has_signal("attack_requested") and not p.is_connected("attack_requested", _on_player_attack_requested):
 		p.connect("attack_requested", _on_player_attack_requested)
-	if p.has_signal("died"):
+	if p.has_signal("died") and not p.is_connected("died", _on_player_died):
 		p.connect("died", _on_player_died)
-	if p.has_signal("health_changed"):
+	if p.has_signal("health_changed") and not p.is_connected("health_changed", _on_player_health_changed):
 		p.connect("health_changed", _on_player_health_changed)
 	_setup_camera(p)
 
@@ -615,37 +639,38 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 		enemy.target = _player
 		enemy.bounds = spawn_bounds
 		_enemy_layer.add_child(enemy)
-		enemy.attack_landed.connect(_on_enemy_attack_landed)
-		enemy.died.connect(_on_enemy_died)
-		enemy.phase_changed.connect(_on_enemy_phase_changed)
-		enemy.special_move_requested.connect(_on_enemy_special_move)
+		_ensure_enemy_signals(enemy)
 		_enemies.append(enemy)
 
 
 func _process(delta: float) -> void:
 	if not _active:
 		return
+	# hitstop：冻结战斗模拟（敌人/技能/客座/Boss 控制器/灼烧），FX 与镜头仍按真实 delta 推进
+	var sim_delta := delta
+	if _hitstop_timer > 0.0:
+		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
+		sim_delta = 0.0
 	_battle_time += delta
 	_time += delta
-	# 醉意自然消退由 WineEffects.tick 按脱战/战斗档位推进，本处不再手动衰减。
-	# 灼烧 DoT：每 0.5s 结算一次，敌人死亡即取消灼烧
-	_burn_tick_timer += delta
+	# 灼烧 DoT：每 0.5s 结算一次，敌人死亡即取消灼烧；hitstop 期间不累计拍长
+	_burn_tick_timer += sim_delta
 	while _burn_tick_timer >= BURN_TICK:
 		_burn_tick_timer -= BURN_TICK
 		_process_burns(BURN_TICK)
 	# M4-5：技能冷却倒计时 + Q/E/R/X 施放
 	var _ss: Variant = _skill_system()
 	if _ss != null:
-		_ss.call("tick", delta)
+		_ss.call("tick", sim_delta)
 	_handle_skill_inputs()
 	# E1/E2：客座前摇推进 + 临时位/C/V 路由；E3/E4：试炼 Boss 机制推进
-	_tick_guest_systems(delta)
+	_tick_guest_systems(sim_delta)
 	_handle_guest_inputs()
-	_tick_special(delta)
-	_tick_b8(delta)
-	_tick_b7h(delta)
-	_tick_b1(delta)
-	_tick_xin(delta)
+	_tick_special(sim_delta)
+	_tick_b8(sim_delta)
+	_tick_b7h(sim_delta)
+	_tick_b1(sim_delta)
+	_tick_xin(sim_delta)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -760,6 +785,13 @@ static func _node_get(n: Node, key: String, fallback: Variant) -> Variant:
 	return v
 
 
+static func _node_float(n: Node, key: String, fallback: float) -> float:
+	var v: Variant = _node_get(n, key, fallback)
+	if v is int or v is float:
+		return float(v)
+	return fallback
+
+
 func _player_height() -> float:
 	if _player == null:
 		return 0.0
@@ -806,6 +838,11 @@ func _resolve_enemy_profile(enemy) -> Dictionary:
 func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float) -> void:
 	if not _active or _finishing:
 		return
+	# CH1-05：贴假脸期间连按攻击即撕掉假脸（撕满计数复位后清方向反转）。
+	if _boss_id == "b1" and _b1 != null and _player != null \
+			and _player.has_method("is_face_swapped") and bool(_player.is_face_swapped()):
+		if bool(_b1.call("tear_off_press")) and _player.has_method("clear_face_swap"):
+			_player.call("clear_face_swap")
 	var dir: Vector2 = direction.normalized() if direction.length() > 0.001 else Vector2.RIGHT
 	var arc_cos: float = cos(deg_to_rad(ATTACK_ARC_DEG))
 	var base_damage: int = damage
@@ -827,8 +864,12 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 	var active_wine: String = WineEffects.active_wine_id()
 	var attacker_tags: Array = WineEffects.active_tags()
 	var hit_any: bool = false
+	var swing_hit: Dictionary = {}  # 本次挥砍已命中的敌人实例：同一挥砍同目标只命中一次
 	for enemy in _enemies.duplicate():
 		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
+			continue
+		var eid: int = enemy.get_instance_id()
+		if swing_hit.has(eid):
 			continue
 		var to_e: Vector2 = enemy.global_position - origin
 		var dist: float = to_e.length()
@@ -875,6 +916,7 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			# b7h 魂浴 miss：已由结算层出 MISS 飘字，不挂灼烧/背击/命中特效
 			hit_any = true
 			continue
+		swing_hit[eid] = true
 		# 灼烧 DoT：命中存活敌人挂/刷新层数（层数上限由 WineEffects 常量约束）
 		if burn_stacks > 0 and not enemy.dead:
 			_apply_burn(enemy, burn_stacks)
@@ -883,6 +925,8 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		hit_any = true
 		_spawn_hit_fx(hit_pos, dir, enemy.body_radius, crit, enemy.is_boss, float(enemy.defense))
 		_shake(0.16 if crit else 0.10, 4.2 if crit else 2.4)
+		# 真实短时 hitstop：普通命中 0.06 / 暴击 0.09（冻结战斗模拟，结束自动恢复）
+		set_hitstop(HITSTOP_CRIT if crit else HITSTOP_HIT)
 		if crit:
 			_sfx("sfx_battle_crit_hit_01", -3.0)
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "暴击 %d" % final_damage, Color("#F2C14E"), 18, 0.92, true)
@@ -1009,10 +1053,7 @@ func _spawn_enemy_summon(enemy_id: String) -> void:
 	enemy.plate_row = _enemies.size() % 3
 	_enemy_layer.add_child(enemy)
 	# CH1-04：补齐信号连接与目标/边界，召唤物阵亡才能入账并从 _enemies 移除
-	enemy.attack_landed.connect(_on_enemy_attack_landed)
-	enemy.died.connect(_on_enemy_died)
-	enemy.phase_changed.connect(_on_enemy_phase_changed)
-	enemy.special_move_requested.connect(_on_enemy_special_move)
+	_ensure_enemy_signals(enemy)
 	_enemies.append(enemy)
 
 
@@ -1107,6 +1148,8 @@ func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true
 		return _deal_xin_player_damage(enemy, amount, origin, flash, attack_kind)
 	if _b7h != null and _is_b7h_boss(enemy):
 		return _deal_b7h_player_damage(enemy, amount, origin, flash, attack_kind)
+	if _b1 != null and enemy != null and is_instance_valid(enemy) and bool(enemy.is_boss) and str(enemy.enemy_id) == "b1":
+		return _deal_b1_player_damage(enemy, amount, origin, flash)
 	if _special == null or not bool(enemy.is_boss):
 		enemy.take_damage(amount, origin, flash)
 		_b1_face_feedback(enemy)
@@ -1177,6 +1220,20 @@ func _deal_b7h_player_damage(enemy, amount: int, origin: Vector2, flash: bool, a
 	var sealed_now: bool = bool(policy.get("sealed", false))
 	enemy.take_damage(dmg, origin, flash)
 	if sealed_now:
+		_spawn_float_text(_float_spawn_pos(enemy), "封坛", Color("#F2C14E"), 18, 1.2, true)
+	return true
+
+
+## b1 千面假人：封禁条归零=封坛成功（非普通击杀）。前两阶段血条钳在阶段三门口；三阶段打空即 sealed。
+func _deal_b1_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true) -> bool:
+	var policy: Dictionary = _b1.policy_damage(int(enemy.hp), int(enemy.max_hp), amount)
+	var dmg: int = int(policy.get("damage", 0))
+	if dmg <= 0:
+		return false
+	var sealed_now: bool = bool(policy.get("sealed", false))
+	enemy.take_damage(dmg, origin, flash)
+	if sealed_now:
+		_b1.sealed = true
 		_spawn_float_text(_float_spawn_pos(enemy), "封坛", Color("#F2C14E"), 18, 1.2, true)
 	return true
 
@@ -1259,9 +1316,7 @@ func _spawn_special_summon(enemy_id: String) -> void:
 	enemy.target = _player
 	enemy.bounds = bounds
 	_enemy_layer.add_child(enemy)
-	enemy.attack_landed.connect(_on_enemy_attack_landed)
-	enemy.died.connect(_on_enemy_died)
-	enemy.phase_changed.connect(_on_enemy_phase_changed)
+	_ensure_enemy_signals(enemy)
 	_enemies.append(enemy)
 
 
@@ -1329,6 +1384,10 @@ func _setup_b1() -> void:
 		_apply_b1_moves(boss)
 		if not boss.special_move_requested.is_connected(_on_enemy_special_move):
 			boss.special_move_requested.connect(_on_enemy_special_move)
+		# 压祟句本场已用：进战即施加禁换脸锁（b1 五脸轮换被锁 5 秒）
+		var gm := _ghost_manager()
+		if gm != null and bool(gm.call("is_press_line_used", 1)):
+			_b1.apply_press_lock()
 
 
 ## 测试/外部读取 b1 控制器状态。
@@ -1344,6 +1403,9 @@ func _tick_b1(delta: float) -> void:
 	if boss != null and is_instance_valid(boss):
 		hp_pct = float(boss.hp) / float(boss.max_hp) * 100.0
 	_b1.call("tick", delta, hp_pct)
+	# 五脸既有 AI 原语接线：把当前脸动作同步到 Boss 行为/招式池
+	if boss != null and is_instance_valid(boss) and boss.has_method("apply_face_action"):
+		boss.call("apply_face_action", str(_b1.call("current_ai_action")))
 	# CH1-05：扫臂二段延迟命中
 	for i in range(_b1_spin_followups.size() - 1, -1, -1):
 		var f: Dictionary = _b1_spin_followups[i]
@@ -1405,7 +1467,7 @@ func _on_b1_slam(slam: Dictionary) -> void:
 	var radius: float = float(slam.get("radius", 320.0))
 	var dmg: int = int(slam.get("damage", 180))
 	var pos: Vector2 = boss.global_position
-	var warn: float = maxf(0.1, float(slam.get("warn", 0.6)))
+	var warn: float = maxf(0.1, float(slam.get("warn", 2.0)))
 	_b1_slam_telegraphs.append({"pos": pos, "radius": radius, "damage": dmg, "t": warn, "total": warn})
 	if is_instance_valid(boss):
 		boss.set("cast_lock", maxf(float(boss.get("cast_lock")), warn))
@@ -1423,9 +1485,16 @@ func _resolve_b1_slam(tg: Dictionary) -> void:
 		return
 	if bool(_player.has_method("is_dead")) and bool(_player.is_dead()):
 		return
-	if pos.distance_to(_player.global_position) <= radius:
-		var src: Dictionary = {"kind": "slam", "move_id": "b1_slam", "height_tag": HeightRules.TAG_LEGACY_ALL}
-		_player.take_damage(dmg, pos, src)
+	if pos.distance_to(_player.global_position) > radius:
+		return
+	# 高度规则：slam 相对支撑面的贴地带（默认 0..36px）；玩家在安全高度（平台/二段跳高处）规避
+	var pz: float = _node_float(_player, "z_height", 0.0)
+	var psup: float = _node_float(_player, "support_height", 0.0)
+	var pbody: float = _node_float(_player, "body_height", HeightRules.PLAYER_BODY_HEIGHT)
+	if not HeightRules.height_band_ok(psup, HeightRules.TAG_SLAM, pz, pbody):
+		return
+	var src: Dictionary = {"kind": "slam", "move_id": "b1_slam", "height_tag": HeightRules.TAG_SLAM}
+	_player.take_damage(dmg, pos, src)
 
 
 ## CH1-05：扫臂二段延迟命中（同一 move_id 0.5 秒内只计 1 格格挡）。
@@ -1451,7 +1520,7 @@ func _on_enemy_special_move(enemy, move_id: String) -> void:
 		return
 	if move_id != "slam" or _b1 == null or enemy == null or not is_instance_valid(enemy):
 		return
-	_on_b1_slam({"radius": float(_b1.get("slam_radius")), "damage": int(_b1.get("slam_damage")), "warn": 0.6})
+	_on_b1_slam({"radius": float(_b1.get("slam_radius")), "damage": int(_b1.get("slam_damage")), "warn": float(_b1.slam_warn)})
 
 
 ## 砸地预警的听觉/文字提示（时间差留给 _resolve_b1_slam 结算）。
@@ -1671,9 +1740,7 @@ func _spawn_b8_summon(enemy_id: String) -> void:
 	enemy.target = _player
 	enemy.bounds = bounds
 	_enemy_layer.add_child(enemy)
-	enemy.attack_landed.connect(_on_enemy_attack_landed)
-	enemy.died.connect(_on_enemy_died)
-	enemy.phase_changed.connect(_on_enemy_phase_changed)
+	_ensure_enemy_signals(enemy)
 	_enemies.append(enemy)
 
 
@@ -1892,9 +1959,14 @@ func _on_enemy_attack_landed(enemy) -> void:
 	# CH1-05：扫臂二段——0.32 秒后同半径再判定一次，复用同一 move_id
 	if move_now == "spin_swipe":
 		_b1_spin_followups.append({"enemy": enemy, "time": 0.32, "radius": 200.0, "center": enemy.global_position, "move_id": first_move_id})
-	# CH1-05：千面假人「贴假脸」——命中后玩家左右方向反转 1.5 秒
+	# CH1-05：千面假人「贴假脸」——命中后玩家左右方向反转约 5 秒（时长读控制器常量/CSV）
 	if _boss_id == "b1" and move_now != "slam" and _player != null and _player.has_method("apply_face_swap"):
-		_player.call("apply_face_swap", 1.5)
+		var swap_dur: float = 5.0
+		if _b1 != null:
+			swap_dur = float(_b1.face_swap_duration)
+		_player.call("apply_face_swap", swap_dur)
+		if _b1 != null and _b1.has_method("apply_face_swapped"):
+			_b1.call("apply_face_swapped")
 		_spawn_float_text(pn.global_position + Vector2(0.0, -56.0 - _player_height()), "贴脸 · 方向错乱", Color("#C9A0E8"), 13, 1.0, false)
 	# E1/E2：玩家受击打断客座前摇（打断返还次数/火粮）
 	_interrupt_guest_windups("受击")
@@ -1977,6 +2049,9 @@ func _on_enemy_died(enemy) -> void:
 		_special.notify_scout_killed()
 	if _b1 != null and enemy != null and not bool(enemy.is_boss):
 		_b1.call("notify_summon_killed")
+	# b1 封禁条归零即封坛成功（非普通击杀）：Boss 阵亡路径同样置封坛标记，供结算判 sealed。
+	if _b1 != null and enemy != null and bool(enemy.is_boss) and str(enemy.enemy_id) == "b1":
+		_b1.sealed = true
 	_total_exp += int(enemy.exp_reward)
 	_total_money += int(enemy.drop_money)
 	# E2：击杀可燃敌人收烬（火相固定 + 杀式随机）；回炉回执：击杀目标返还 1 层火粮
@@ -2072,6 +2147,9 @@ func _finish(victory: bool) -> void:
 	# b7h 淮：阶段三封禁条归零才封坛成功；未封坛不判胜利
 	elif victory and _b7h != null and not bool(_b7h.sealed):
 		victory = false
+	# b1 千面假人：封禁条归零才封坛成功；未封坛不判胜利（封坛收尾由流程分支播回坛台演出）
+	elif victory and _b1 != null and not bool(_b1.is_sealed()):
+		victory = false
 	_finishing = true
 	if _special != null:
 		_special.notify_boss_defeated()
@@ -2097,6 +2175,10 @@ func _finish(victory: bool) -> void:
 		result["sealed"] = true
 		# 第七章双 Boss 顺序：淮封坛后写档标记（战后去向待定，不在此推进剧情）
 		GameState.flags["b7h_sealed"] = true
+	if _b1 != null and victory and bool(_b1.is_sealed()):
+		result["sealed"] = true
+		# 封坛收尾阶段标记：流程分支据此播最后一砸回酒池封坛台的强制演出；战斗层不演世界事务
+		result["b1_seal_stage"] = str(_b1.seal_stage())
 	if _b8 != null and victory and bool(_b8.gate_question_pending):
 		result["gate_question_pending"] = true
 	if _b8 != null and victory and not (_b8.pending_drops as Array).is_empty():
@@ -2201,6 +2283,8 @@ func _clear_battle() -> void:
 	_banner_timer = 0.0
 	_shake_time = 0.0
 	_shake_strength = 0.0
+	_hitstop_timer = 0.0
+	_enemy_attack_seq.clear()
 	_phase_flash = 0.0
 	_burn_tick_timer = 0.0
 	# M4-5：脱战/战斗结束清空技能冷却与酒引
@@ -2266,6 +2350,22 @@ func _spawn_float_text(pos: Vector2, text: String, color: Color, font_size: int 
 func _shake(duration: float, strength: float) -> void:
 	_shake_time = maxf(_shake_time, duration)
 	_shake_strength = maxf(_shake_strength, strength)
+
+
+## 设置 hitstop（取最长，不相互缩短）；冻结战斗模拟倒计时，结束自动恢复。
+func set_hitstop(duration: float) -> void:
+	if duration > 0.0:
+		_hitstop_timer = maxf(_hitstop_timer, duration)
+
+
+## 是否处于 hitstop 冻结中。
+func is_hitstopped() -> bool:
+	return _hitstop_timer > 0.0
+
+
+## 读取剩余 hitstop 秒数（测试/外部查询用）。
+func hitstop_time_left() -> float:
+	return _hitstop_timer
 
 
 # ————————————————————————————— 战斗特效生成 —————————————————————————————

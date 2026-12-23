@@ -71,9 +71,14 @@ var is_summon: bool = false          # 召唤物标记（b1 二阶段献脸假�
 var cast_lock: float = 0.0           # 施法锁定（砸地预警期间停步停攻）
 var face_index: int = 0              # b1 五张脸轮换序号（受击轮换表现用）
 var _move_cursor: int = 0
-var _windup_total: float = 0.28
+var _windup_total: float = WINDUP_DEFAULT
 var _charge_timer: float = 0.0
 var _charge_dir: Vector2 = Vector2.ZERO
+# 惧·退避：后撤步（既有移动原语，不新增系统）
+const RETREAT_DURATION := 0.45      # 单次退避时长（秒）
+const RETREAT_SPEED_MULT := 1.6     # 退避相对移速倍率
+var _retreat_timer: float = 0.0
+var _retreat_dir: Vector2 = Vector2.ZERO
 
 var _hp_bar_timer: float = 0.0
 var _hit_flash: float = 0.0
@@ -83,6 +88,25 @@ var _attack_anim: float = 0.0
 var _knockback: Vector2 = Vector2.ZERO
 var _walk_phase: float = 0.0
 var _facing: float = -1.0
+# —— Demo 手感：收招后摇 / 普通怪短受击硬直（Boss 按既有免疫/阶段规则）——
+const ENEMY_RECOVERY := 0.20   # 招式落地后的收招停顿，期间不追击不出手
+const ENEMY_HITSTUN := 0.15   # 普通怪受击硬直；Boss 不挂此硬直
+# —— 攻击前摇 / 动作时长（抽常量；调优只改这里）——
+const WINDUP_DEFAULT := 0.28   # 普通近战起手前摇（秒）
+const WINDUP_SPIN := 0.55      # 轮转双臂扫击前摇（秒）
+const WINDUP_SWEEP := 0.50     # 宽幅扫击前摇（秒）
+const WINDUP_AFTER_CHARGE := 0.18  # 突进落地后接普攻的前摇（秒）
+const ANIM_DEFAULT := 0.40     # 普通攻击动作时长（秒）
+const ANIM_HEAVY := 0.45       # 重击/砸地动作时长（秒）
+# —— 突进（charge）调优参数 ——
+const CHARGE_DURATION := 0.32        # 突进持续时长（秒）
+const CHARGE_SPEED_MULT := 3.0      # 突进相对移速倍率
+const CHARGE_RANGE_MAX := 360.0     # 触发突进的最远距离（px）
+const CHARGE_COOLDOWN_MULT := 0.8   # 突进后冷却折算倍率
+const CHARGE_HIT_RANGE_MULT := 0.9  # 突进落地命中距离倍率（相对 attack_range）
+var _recovery_timer: float = 0.0
+var _hitstun_timer: float = 0.0
+var _battle: Node = null       # 战斗管理器回指（hitstop 冻结判定用）
 
 # —— 美术内部状态 ——
 var _art_key: String = "default"
@@ -157,6 +181,9 @@ func configure(data: Dictionary) -> void:
 	current_move_id = ""
 	attack_height_tag = HeightRules.TAG_LEGACY_ALL
 	_attack_move_profile = {}
+	_recovery_timer = 0.0
+	_hitstun_timer = 0.0
+	_battle = null
 	var spawn_h: float = HeightRules._to_float(data.get("spawn_h", 0.0), 0.0)
 	if spawn_h > 0.0:
 		z_height = spawn_h
@@ -295,6 +322,29 @@ func _process(delta: float) -> void:
 	if not active or dead:
 		queue_redraw()
 		return
+	# hitstop：战斗模拟冻结，只保留绘制；倒计时由战斗管理器推进
+	var battle := _resolve_battle()
+	if battle != null and battle.has_method("is_hitstopped") and battle.is_hitstopped():
+		queue_redraw()
+		return
+	# 普通怪短受击硬直：硬直期间不追击/不出手，击退惯性照常结算（Boss 不挂此硬直）
+	if _hitstun_timer > 0.0:
+		_hitstun_timer = maxf(0.0, _hitstun_timer - delta)
+		_attack_timer = maxf(0.0, _attack_timer - delta)
+		if _knockback.length() > 1.0:
+			position += _knockback * delta
+			_knockback = _knockback.move_toward(Vector2.ZERO, 1200.0 * delta)
+			_clamp_to_bounds()
+		_integrate_vertical(delta)
+		queue_redraw()
+		return
+	# 收招后摇：招式落地后的停顿段，不追击不出手
+	if _recovery_timer > 0.0:
+		_recovery_timer = maxf(0.0, _recovery_timer - delta)
+		_attack_timer = maxf(0.0, _attack_timer - delta)
+		_integrate_vertical(delta)
+		queue_redraw()
+		return
 	_attack_timer = maxf(0.0, _attack_timer - delta)
 	if _hit_flash > 0.0:
 		_hit_flash = maxf(0.0, _hit_flash - delta)
@@ -319,6 +369,7 @@ func _process(delta: float) -> void:
 		if _windup_timer <= 0.0:
 			_windup_timer = -1.0
 			_attack_timer = attack_cooldown
+			_recovery_timer = ENEMY_RECOVERY
 			attack_landed.emit(self)
 		queue_redraw()
 		return
@@ -329,25 +380,39 @@ func _process(delta: float) -> void:
 	var dist: float = to_target.length()
 	if absf(to_target.x) > 4.0:
 		_facing = signf(to_target.x)
+	# 惧·退避：后撤步拉开距离，结束后回到基础行为
+	if behavior == "retreat":
+		if _retreat_timer <= 0.0:
+			_retreat_timer = RETREAT_DURATION
+			_retreat_dir = -to_target / maxf(dist, 0.001)
+		_retreat_timer -= delta
+		position += _retreat_dir * speed * RETREAT_SPEED_MULT * delta
+		_clamp_to_bounds()
+		_walk_phase += delta * 12.0
+		_walking = true
+		if _retreat_timer <= 0.0:
+			behavior = "basic"
+		queue_redraw()
+		return
 	# CH1-06：丧家犬类扑咬——中距离蓄力突进
 	if _charge_timer > 0.0:
 		_charge_timer -= delta
-		position += _charge_dir * speed * 3.0 * delta
+		position += _charge_dir * speed * CHARGE_SPEED_MULT * delta
 		_clamp_to_bounds()
 		_walk_phase += delta * 14.0
 		_walking = true
-		if dist <= attack_range * 0.9 or _charge_timer <= 0.0:
+		if dist <= attack_range * CHARGE_HIT_RANGE_MULT or _charge_timer <= 0.0:
 			_charge_timer = 0.0
-			_windup_total = 0.18
-			_windup_timer = 0.18
-			_attack_anim = 0.45
+			_windup_total = WINDUP_AFTER_CHARGE
+			_windup_timer = WINDUP_AFTER_CHARGE
+			_attack_anim = ANIM_HEAVY
 			_setup_attack_profile("")
 		queue_redraw()
 		return
-	if behavior == "charge" and _attack_timer <= 0.0 and dist > attack_range * 1.3 and dist <= 360.0:
-		_charge_timer = 0.32
+	if behavior == "charge" and _attack_timer <= 0.0 and dist > attack_range * 1.3 and dist <= CHARGE_RANGE_MAX:
+		_charge_timer = CHARGE_DURATION
 		_charge_dir = to_target / maxf(dist, 0.001)
-		_attack_timer = attack_cooldown * 0.8
+		_attack_timer = attack_cooldown * CHARGE_COOLDOWN_MULT
 		queue_redraw()
 		return
 	if dist > attack_range * 0.72:
@@ -372,20 +437,34 @@ func _process(delta: float) -> void:
 		if chosen == "slam":
 			# 砸地：交给 BattleManager 起预警圈，0.6 秒后结算
 			current_move_id = "b1_slam"
-			_attack_anim = 0.45
+			_attack_anim = ANIM_HEAVY
 			_attack_timer = attack_cooldown
 			special_move_requested.emit(self, "slam")
 			queue_redraw()
 			return
 		_setup_attack_profile(chosen)
-		_windup_total = 0.28
+		_windup_total = WINDUP_DEFAULT
 		if chosen == "spin_swipe":
-			_windup_total = 0.55
+			_windup_total = WINDUP_SPIN
 		elif behavior == "wide_sweep":
-			_windup_total = 0.50
+			_windup_total = WINDUP_SWEEP
 		_windup_timer = _windup_total
-		_attack_anim = 0.4
+		_attack_anim = ANIM_DEFAULT
 	queue_redraw()
+
+
+## 沿父节点链查找战斗管理器（名为 Battle）；缓存回指，失效后重新解析。
+func _resolve_battle() -> Node:
+	if _battle != null and is_instance_valid(_battle):
+		return _battle
+	var n := get_parent()
+	while n != null:
+		if n.name == "Battle":
+			_battle = n
+			return n
+		n = n.get_parent()
+	_battle = null
+	return null
 
 
 ## CH1-05：从招式池取下一招；池空回退默认招式。
@@ -395,6 +474,30 @@ func _pick_move_id() -> String:
 	var picked: String = str(move_pool[_move_cursor % move_pool.size()]).strip_edges()
 	_move_cursor += 1
 	return picked
+
+
+## b1 五脸 -> 既有 AI 原语接线：设置行为与招式池。
+## charge 突进 / slam 砸地 / spin_swipe 扫臂 / retreat 退避 / summon 召唤（召唤由管理器周期排空）。
+func apply_face_action(action: String) -> void:
+	match action:
+		"charge":
+			behavior = "charge"
+			move_pool = ["swipe"]
+		"slam":
+			behavior = "basic"
+			move_pool = ["slam"]
+		"spin_swipe":
+			behavior = "wide_sweep"
+			move_pool = ["spin_swipe"]
+		"retreat":
+			behavior = "retreat"
+			move_pool = []
+		"summon":
+			behavior = "basic"
+			move_pool = ["swipe"]
+		_:
+			behavior = "basic"
+			move_pool = ["swipe"]
 
 
 func _target_alive() -> bool:
@@ -495,6 +598,9 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, flash: bool
 		if away.length() > 0.001:
 			var force: float = 120.0 if is_boss else 380.0
 			_knockback += away.normalized() * force
+	# 普通怪短受击硬直；Boss 按既有免疫/阶段规则不挂硬直
+	if not is_boss and hp > 0:
+		_hitstun_timer = ENEMY_HITSTUN
 	if is_boss and hp > 0:
 		_update_phase()
 	queue_redraw()

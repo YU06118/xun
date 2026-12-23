@@ -255,6 +255,7 @@ func _run() -> void:
 	_p._update_block_state(false)
 	var unblocked_loss: int = _deal_damage(100, Vector2(100, 0), {"kind": "normal"})
 	_p._update_block_state(true)
+	_p._block_raise_timer = 0.0  # 夹具：已持盾状态，走普通格挡（非抬盾瞬间精准格挡）
 	var blocked_loss: int = _deal_damage(100, Vector2(100, 0), {"kind": "normal"})
 	_check("正面普通攻击减伤约 70%（承受约 30%）", blocked_loss > 0 and blocked_loss <= int(ceil(unblocked_loss * 0.34)))
 	_check("挡下后触发 0.05s 顿帧钩子", is_equal_approx(_p._block_hitstop_timer, 0.05))

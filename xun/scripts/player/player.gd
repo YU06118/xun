@@ -30,7 +30,16 @@ const DODGE_COOLDOWN := 0.7
 const DODGE_SPEED := 560.0
 const ATTACK_COOLDOWN := 0.35
 const ATTACK_REACH := 90.0
-const ATTACK_SWING_TIME := 0.18
+# —— Demo 战斗手感：普攻分段（前摇 0.06 / 有效窗 0.10 / 后摇 0.19，总 0.35）——
+const ATTACK_WINDUP := 0.06    # 前摇：起手判定前，不可取消
+const ATTACK_ACTIVE := 0.10    # 有效窗：挥砍判定时段
+const ATTACK_RECOVERY := 0.19 # 后摇：收招段，地面闪避可取消本段
+const ATTACK_TOTAL := ATTACK_WINDUP + ATTACK_ACTIVE + ATTACK_RECOVERY
+# —— 输入缓冲：普攻/翻滚/跳跃按下后保留 0.12s，超时丢弃，冷却/后摇结束后消费 ——
+const INPUT_BUFFER_WINDOW := 0.12
+# —— 精准格挡：真实抬盾后 0.14s 判定窗；窗内 0 伤害、不增格挡值、不硬直 ——
+const PERFECT_BLOCK_WINDOW := 0.14
+const PERFECT_BLOCK_HITSTOP := 0.09
 const HIT_INVINCIBLE_TIME := 0.35
 const HIT_FLASH_TIME := 0.16
 const HIT_STUN_TIME := 0.45  # 普通受击硬直 0.45 秒（v1.14 计划书 7.3 / 附录 E）
@@ -107,6 +116,18 @@ var _invincible_timer := 0.0
 var _attack_cooldown := 0.0
 var _attack_swing := 0.0
 var _attack_dir := Vector2.DOWN
+# —— 普攻阶段：none / windup / active / recovery ——
+var _atk_phase: String = "none"
+var _atk_phase_timer: float = 0.0
+# —— 输入缓冲（动作 -> 剩余缓冲秒数；0 = 无缓冲）——
+var _buffer_attack: float = 0.0
+var _buffer_dodge: float = 0.0
+var _buffer_jump: float = 0.0
+var _buffer_dodge_dir: Vector2 = Vector2.ZERO
+# —— 精准格挡：抬盾后剩余判定窗；回执最近一次受击是否为精准格挡 ——
+var _block_raise_timer: float = 0.0
+var last_hit_perfect: bool = false
+var _perfect_block_fx_timer: float = 0.0
 var _hit_flash := 0.0
 var _hit_stun := 0.0
 var _knockback_velocity := Vector2.ZERO
@@ -247,21 +268,37 @@ func _physics_process(delta: float) -> void:
 			Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
 			Input.get_action_strength("move_down") - Input.get_action_strength("move_up")
 		)
-		if _attack_cooldown <= 0.0 and Input.is_action_just_pressed("attack"):
-			try_attack()
-		if Input.is_action_just_pressed("jump"):
-			try_jump()
 		if face_swap_timer > 0.0:
 			# CH1-05：被贴假脸后左右方向反转（1.5 秒）
 			input_dir.x = -input_dir.x
+		# 输入缓冲：按下瞬间不可用则登记，冷却/后摇结束后由 _consume_buffer 消费；超时丢弃
+		if Input.is_action_just_pressed("attack"):
+			if _can_start_attack():
+				try_attack()
+			else:
+				_buffer_attack = INPUT_BUFFER_WINDOW
+		if Input.is_action_just_pressed("jump"):
+			if _can_jump():
+				try_jump()
+			else:
+				_buffer_jump = INPUT_BUFFER_WINDOW
 		# 格挡：按住 block 进入姿态；松开收招（仅地面可格挡）
 		_update_block_state(Input.is_action_pressed("block"))
-		if _dodge_cooldown <= 0.0 and _dodge_timer <= 0.0 and Input.is_action_just_pressed("dodge"):
+		if Input.is_action_just_pressed("dodge"):
 			var dd: Vector2 = input_dir.normalized() if input_dir.length() > 0.01 else _facing
 			if is_airborne:
-				try_air_dodge(dd)
+				if _can_air_dodge():
+					try_air_dodge(dd)
+				else:
+					_buffer_dodge = INPUT_BUFFER_WINDOW
+					_buffer_dodge_dir = dd
 			else:
-				try_dodge(dd)
+				if _can_dodge():
+					try_dodge(dd)
+				else:
+					_buffer_dodge = INPUT_BUFFER_WINDOW
+					_buffer_dodge_dir = dd
+		_consume_buffer(delta)
 
 	# —— 垂直高度积分：上升 / 下落 / 落地 ——
 	_integrate_vertical(delta)
@@ -367,6 +404,16 @@ func _tick_timers(delta: float) -> void:
 		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 	if _attack_swing > 0.0:
 		_attack_swing = maxf(0.0, _attack_swing - delta)
+	# 普攻阶段推进：前摇 -> 有效窗 -> 后摇 -> 收招
+	if _atk_phase != "none":
+		_atk_phase_timer -= delta
+		if _atk_phase_timer <= 0.0:
+			_advance_attack_phase()
+	# 精准格挡判定窗（只在持盾姿态内递减；松开再抬盾才重新开启）
+	if _block_raise_timer > 0.0:
+		_block_raise_timer = maxf(0.0, _block_raise_timer - delta)
+	if _perfect_block_fx_timer > 0.0:
+		_perfect_block_fx_timer = maxf(0.0, _perfect_block_fx_timer - delta)
 	if _hit_stun > 0.0:
 		_hit_stun = maxf(0.0, _hit_stun - delta)
 	if _hit_flash > 0.0:
@@ -516,6 +563,15 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	_invincible_timer = 0.0
 	_attack_cooldown = 0.0
 	_attack_swing = 0.0
+	_atk_phase = "none"
+	_atk_phase_timer = 0.0
+	_buffer_attack = 0.0
+	_buffer_dodge = 0.0
+	_buffer_jump = 0.0
+	_buffer_dodge_dir = Vector2.ZERO
+	_block_raise_timer = 0.0
+	last_hit_perfect = false
+	_perfect_block_fx_timer = 0.0
 	_hit_flash = 0.0
 	_hit_stun = 0.0
 	_knockback_velocity = Vector2.ZERO
@@ -671,6 +727,83 @@ func get_crit_chance() -> float:
 ## 普攻：朝当前 WASD 输入方向（无输入时沿当前朝向）发 attack_requested(origin, direction, damage, reach)。
 ## 返回是否成功出手（冷却中 / 死亡返回 false）。
 ## 半醉及以上、翻滚结束窗口内出手走「醉步追斩」派生：倍率/范围更高，其余结算流程一致。
+## 普攻是否可立即起手（缓冲消费与直连输入共用此闸门）。
+func _can_start_attack() -> bool:
+	return not _dead and _attack_cooldown <= 0.0 and not _frenzy and not is_blocking and not is_control_locked()
+
+
+## 地面翻滚是否可立即触发；前摇/有效窗进行中不可取消，仅后摇段可被翻滚取消。
+func _can_dodge() -> bool:
+	if _dead or _frenzy or is_blocking or is_control_locked():
+		return false
+	if _dodge_cooldown > 0.0 or _dodge_timer > 0.0:
+		return false
+	if _atk_phase == "windup" or _atk_phase == "active":
+		return false
+	return true
+
+
+## 空中翻滚是否可立即触发。
+func _can_air_dodge() -> bool:
+	if _dead or _frenzy or not input_enabled or _is_control_locked():
+		return false
+	if not is_in_air() or _air_dodge_used:
+		return false
+	return true
+
+
+## 跳跃是否可立即起跳。
+func _can_jump() -> bool:
+	if _dead or _frenzy or not input_enabled or is_blocking or is_control_locked():
+		return false
+	var max_jumps: int = MAX_JUMPS_DOUBLE if double_jump_unlocked else MAX_JUMPS_BASE
+	return _jumps_used < max_jumps
+
+
+## 消费缓冲：递减缓冲计时，过期丢弃；闸门打开则触发对应动作并清缓冲。
+func _consume_buffer(delta: float) -> void:
+	if _buffer_attack > 0.0:
+		_buffer_attack = maxf(0.0, _buffer_attack - delta)
+		if _buffer_attack > 0.0 and _can_start_attack():
+			if try_attack():
+				_buffer_attack = 0.0
+	if _buffer_dodge > 0.0:
+		_buffer_dodge = maxf(0.0, _buffer_dodge - delta)
+		if _buffer_dodge > 0.0:
+			if is_airborne:
+				if _can_air_dodge() and try_air_dodge(_buffer_dodge_dir):
+					_buffer_dodge = 0.0
+			elif _can_dodge() and try_dodge(_buffer_dodge_dir):
+				_buffer_dodge = 0.0
+	if _buffer_jump > 0.0:
+		_buffer_jump = maxf(0.0, _buffer_jump - delta)
+		if _buffer_jump > 0.0 and _can_jump():
+			if try_jump():
+				_buffer_jump = 0.0
+
+
+## 普攻阶段推进：前摇 -> 有效窗 -> 后摇 -> 收招。
+func _advance_attack_phase() -> void:
+	match _atk_phase:
+		"windup":
+			_atk_phase = "active"
+			_atk_phase_timer = ATTACK_ACTIVE
+		"active":
+			_atk_phase = "recovery"
+			_atk_phase_timer = ATTACK_RECOVERY
+		"recovery":
+			_atk_phase = "none"
+			_atk_phase_timer = 0.0
+		_:
+			_atk_phase = "none"
+			_atk_phase_timer = 0.0
+
+
+## 当前普攻阶段（none / windup / active / recovery），供测试与取消规则读取。
+func attack_phase() -> String:
+	return _atk_phase
+
+
 func try_attack() -> bool:
 	if _dead or _attack_cooldown > 0.0 or _frenzy or is_blocking or is_control_locked():
 		return false
@@ -700,14 +833,19 @@ func try_attack() -> bool:
 	if ts != null:
 		atk_speed_mult = ts.attack_speed_mult()
 	_attack_cooldown = ATTACK_COOLDOWN / maxf(atk_speed_mult, 0.01)
-	_attack_swing = ATTACK_SWING_TIME
+	_atk_phase = "windup"
+	_atk_phase_timer = ATTACK_WINDUP
+	_attack_swing = ATTACK_TOTAL
 	attack_requested.emit(global_position, dir, damage, reach)
 	return true
 
 
 ## 翻滚：0.22s 位移 + 无敌帧，冷却 0.7s（从触发时计）。返回是否成功。
+## 地面翻滚只能取消普攻后摇；前摇/有效窗进行中拒绝触发。
 func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 	if _dead or _dodge_cooldown > 0.0 or _dodge_timer > 0.0 or _frenzy or is_blocking or is_control_locked():
+		return false
+	if _atk_phase == "windup" or _atk_phase == "active":
 		return false
 	var dir: Vector2 = direction
 	if dir.length() < 0.01:
@@ -725,6 +863,11 @@ func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 	_facing = _dodge_dir
 	_hit_stun = 0.0
 	_knockback_velocity = Vector2.ZERO
+	# 取消普攻后摇（仅后摇段可达此处）
+	if _atk_phase == "recovery":
+		_atk_phase = "none"
+		_atk_phase_timer = 0.0
+		_attack_swing = 0.0
 	_trail.append({"pos": global_position, "life": DODGE_DURATION, "facing": _get_facing4(), "dir": _dodge_dir, "h": z_height})
 	_spawn_dodge_dust(4)
 	return true
@@ -947,6 +1090,16 @@ func apply_face_swap(duration: float = 1.5) -> void:
 	queue_redraw()
 
 
+func is_face_swapped() -> bool:
+	return face_swap_timer > 0.0
+
+
+## 撕掉假脸：清掉方向反转计时。
+func clear_face_swap() -> void:
+	face_swap_timer = 0.0
+	queue_redraw()
+
+
 func apply_super_armor(duration: float, damage_taken: float) -> void:
 	if duration <= 0.0:
 		return
@@ -961,20 +1114,24 @@ func get_incoming_damage_multiplier() -> float:
 	return 1.0
 
 
-## 是否满足格挡姿态条件：存活、非失控、输入可用、贴地、非空中翻滚、无硬直/喘气。
+## 是否满足格挡姿态条件：存活、非失控、输入可用、贴地、非空中翻滚、无硬直/喘气、
+## 且不在普攻前摇/有效窗（格挡不能无前摇取消攻击有效窗）。
 func can_block() -> bool:
 	return not _dead and not _frenzy and input_enabled and not is_in_air() \
-		and _air_dodge_timer <= 0.0 and not is_control_locked()
+		and _air_dodge_timer <= 0.0 and not is_control_locked() \
+		and _atk_phase != "windup" and _atk_phase != "active"
 
 
-## 轮询格挡键：按下且可格挡 → 进入姿态；松开 / 条件丢失 → 收招。
+## 轮询格挡键：按下且可格挡 → 进入姿态（开启 0.14s 精准格挡判定窗）；松开 / 条件丢失 → 收招。
 func _update_block_state(pressed: bool) -> void:
 	if pressed and can_block():
 		if not is_blocking:
 			is_blocking = true
+			_block_raise_timer = PERFECT_BLOCK_WINDOW
 			_face_nearest_enemy()
 	else:
 		is_blocking = false
+		_block_raise_timer = 0.0
 
 
 ## 格挡期间禁止主动技能释放（技能位轮询处调用）。
@@ -1114,6 +1271,7 @@ var last_hit_iframed: bool = false
 func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dictionary = {}) -> void:
 	last_hit_blocked = false
 	last_hit_iframed = false
+	last_hit_perfect = false
 	if _dead or amount <= 0:
 		return
 	# B 方案：高度带不通过直接放行，不扣血、不触发格挡 / 格挡值 / 受击硬直
@@ -1133,15 +1291,27 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dic
 	var applied: int = int(round(float(amount) * multiplier))
 	var kind: String = str(source.get("kind", "normal"))
 	# —— v1.13 格挡：正面普通攻击 −70%；背击 / 报应 / DoT / 红光不可格挡 ——
+	# —— Demo 手感：抬盾后 0.14s 内为精准格挡（0 伤害、不增格挡值、不硬直、独立回执）——
 	var blocked: bool = false
+	var perfect: bool = false
 	if is_blocking and _is_blockable_source(source) and _is_frontal(from_position):
-		applied = int(round(float(applied) * BLOCK_DAMAGE_TAKEN))
-		blocked = true
-		last_hit_blocked = true
-		_register_block_stack(str(source.get("move_id", "")))
-		_block_ring_timer = BLOCK_HITSTOP
-		_block_hitstop_timer = BLOCK_HITSTOP
-		_play_block_fx()
+		if _block_raise_timer > 0.0:
+			# 精准格挡：不扣血、不登记格挡值、不产生受击硬直
+			perfect = true
+			applied = 0
+			last_hit_perfect = true
+			_block_ring_timer = PERFECT_BLOCK_HITSTOP
+			_block_hitstop_timer = PERFECT_BLOCK_HITSTOP
+			_perfect_block_fx_timer = PERFECT_BLOCK_HITSTOP
+			_play_perfect_block_fx()
+		else:
+			applied = int(round(float(applied) * BLOCK_DAMAGE_TAKEN))
+			blocked = true
+			last_hit_blocked = true
+			_register_block_stack(str(source.get("move_id", "")))
+			_block_ring_timer = BLOCK_HITSTOP
+			_block_hitstop_timer = BLOCK_HITSTOP
+			_play_block_fx()
 	# 祟醒失控：生命不低于 1，不硬直/击退，不掉到死亡（§3.5.9 行 283 / §8.3.3 行 1002）
 	if GameState.frenzy_protect:
 		hp = maxi(1, hp - applied)
@@ -1162,9 +1332,9 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dic
 		if hp <= 0:
 			_die()
 		return
-	# 格挡成功：不触发受击硬直，只扣伤害与顿帧（7.3）
+	# 格挡成功：不触发受击硬直，只扣伤害与顿帧（7.3）；精准格挡同样不硬直
 	# 破防喘气期间受击不刷新硬直（7.6 破防喘气）
-	if not blocked and guard_break_timer <= 0.0 and not bool(source.get("no_hit_stun", false)):
+	if not blocked and not perfect and guard_break_timer <= 0.0 and not bool(source.get("no_hit_stun", false)):
 		# 受击保护（受击后无敌帧）只在简单难度出现（7.7）；其他难度不给无敌帧
 		if difficulty == "easy":
 			_invincible_timer = HIT_INVINCIBLE_TIME
@@ -1284,6 +1454,27 @@ func _play_block_fx() -> void:
 	var am := get_node_or_null("/root/AudioManager")
 	if am != null:
 		am.play_sfx("res://assets/audio/sfx/battle/block.wav", -6.0)
+
+
+## 精准格挡反馈：差异音效（parry）+ 短震屏 + vfx.perfect_block 鎏金月白弧光。
+## 素材/管理器缺失时静默返回，不报错。
+func _play_perfect_block_fx() -> void:
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.play_sfx("res://assets/audio/sfx/battle/parry.wav", -4.0)
+	var battle := _battle_node()
+	if battle != null and battle.has_method("_shake"):
+		battle.call("_shake", PERFECT_BLOCK_HITSTOP, 3.2)
+
+
+## 沿父节点链查找战斗管理器节点（名为 Battle）；纯世界/测试环境返回 null。
+func _battle_node() -> Node:
+	var node := get_parent()
+	while node != null:
+		if node.name == "Battle":
+			return node
+		node = node.get_parent()
+	return null
 
 
 ## 空中翻滚出手：酒气环反馈（残影由 _trail 携带 0.15s 寿命）。
@@ -1452,7 +1643,7 @@ func _draw() -> void:
 			tex = _hero_atk[facing4]
 			cells = _hero_atk_cells[facing4]
 			cols = int(cells.get("cols", 4))
-			var prog: float = 1.0 - clampf(_attack_swing / ATTACK_SWING_TIME, 0.0, 1.0)
+			var prog: float = 1.0 - clampf(_attack_swing / ATTACK_TOTAL, 0.0, 1.0)
 			frame = clampi(int(prog * float(cols) * 1.15), 0, cols - 1)
 		elif not _moving and _dodge_timer <= 0.0 and facing4 < _hero_idle.size() and _hero_idle[facing4] != null:
 			# 待机：呼吸帧（慢速循环）
@@ -1465,7 +1656,7 @@ func _draw() -> void:
 		_draw_sprite(tex, cells, frame, foot, Color.WHITE, 0.0)
 	else:
 		var flash_k: float = clampf(_hit_flash / HIT_FLASH_TIME, 0.0, 1.0)
-		var atk_t: float = clampf(_attack_swing / ATTACK_SWING_TIME, 0.0, 1.0) if _attack_swing > 0.0 else 0.0
+		var atk_t: float = clampf(_attack_swing / ATTACK_TOTAL, 0.0, 1.0) if _attack_swing > 0.0 else 0.0
 		HeroPainter.draw_hero(self, facing4, mov_phase, _moving and _dodge_timer <= 0.0 and _hit_stun <= 0.0,
 			atk_t, _attack_dir, flash_k, _anim_time)
 
@@ -1482,7 +1673,7 @@ func _draw() -> void:
 
 	# 5) 攻击剑气弧光（酒红扇面 + 月白刃光 + 飞白）
 	if _attack_swing > 0.0 and not _dead:
-		var prog: float = 1.0 - clampf(_attack_swing / ATTACK_SWING_TIME, 0.0, 1.0)
+		var prog: float = 1.0 - clampf(_attack_swing / ATTACK_TOTAL, 0.0, 1.0)
 		HeroPainter.draw_slash(self, prog, _attack_dir, ATTACK_REACH * 0.95, 1.0)
 		# 起手瞬间的酒红辉光
 		var glow: float = clampf(1.0 - prog * 2.4, 0.0, 1.0)
@@ -1506,6 +1697,12 @@ func _draw() -> void:
 			var p0: Vector2 = arc_center + dir_arc * 20.0
 			draw_line(p0, p0 + dir_arc * 6.0, Color(0.16, 0.18, 0.22, ring_a), 2.0, true)
 		HeroPainter.ellipse_line(self, Vector2(0.0, -30.0), 22.0, 34.0, Color(0.30, 0.34, 0.40, ring_a * 0.7), 1.4, 24)
+		# 精准格挡：鎏金 + 月白弧光（vfx.perfect_block），判定窗内短显
+		if _perfect_block_fx_timer > 0.0 and HdPixel.is_enabled() and HdBattleScene.is_active():
+			var pb_prog: float = 1.0 - clampf(_perfect_block_fx_timer / PERFECT_BLOCK_HITSTOP, 0.0, 1.0)
+			var pb_frame: int = HdBattleScene._frame_for_progress("vfx.perfect_block", pb_prog)
+			HdBattleScene.draw_anim(self, "vfx.perfect_block", Vector2(0.0, -30.0), pb_frame, Vector2.ONE, false,
+				clampf(_perfect_block_fx_timer / PERFECT_BLOCK_HITSTOP + 0.3, 0.0, 1.0))
 
 	# 5.6) v1.14 破防喘气：酒气环碎裂表现（断环弧段 + 裂纹），随喘气时长淡出
 	if guard_break_timer > 0.0 and not _dead:

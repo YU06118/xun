@@ -563,6 +563,8 @@ func _current_chapter() -> int:
 ## 键按 area_id 命名空间，避免不同区域的纸条/遭遇 id 撞串；条目格式 "area_id:id"。
 const FLAG_READ_NOTES := "read_notes"
 const FLAG_DEFEATED_ENCOUNTERS := "defeated_encounters"
+## 章末二选一：是否把阿寿真相告知陈老栓。三态：null 未选 / true 告知 / false 瞒着。随存档往返。
+const FLAG_ASHOU_TRUTH := "ashou_truth_told"
 
 
 func _persist_read_notes() -> void:
@@ -2928,6 +2930,21 @@ func _interact_press_line() -> void:
 		_toast("压祟句用过，复苏度 +1（本场战斗一次）", 2.2)
 	else:
 		_toast("压祟句本场已经用过", 1.6)
+
+
+## 章末二选一：读取阿寿真相是否已告知陈老栓。null=未选，true=告知，false=瞒着。
+## 选择面板与两句告别台词原文归 G-1~3；本侧只落持久 flag 与读写入口，阿寿不复活、不归来。
+func get_ashou_truth() -> Variant:
+	if not has_node("/root/GameState"):
+		return null
+	return GameState.flags.get(FLAG_ASHOU_TRUTH, null)
+
+
+## 写入告知/瞒着选择；重复选择覆盖旧值，随存档往返。
+func set_ashou_truth(told: bool) -> void:
+	if not has_node("/root/GameState"):
+		return
+	GameState.set_flag(FLAG_ASHOU_TRUTH, told)
 
 
 ## 是否已记名写档（方案 A：记名前不接主线、菸劇不开口）。

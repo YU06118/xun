@@ -28,9 +28,9 @@ const MODE_TABLE := {
 }
 
 const VIGNETTE_STRENGTH := 0.38
-## 颗粒/宣纸纹克制值：旧值偏强导致纸纹噪点盖过像素本体；中/高画质沿用此常量，低画质归零。
-const GRAIN_STRENGTH := 0.018
-const PAPER_STRENGTH := 0.020
+## 颗粒/宣纸纹克制值：全屏噪点大幅压低，材质噪点只保留在地块图集内；中/高画质沿用此常量，低画质归零。
+const GRAIN_STRENGTH := 0.005
+const PAPER_STRENGTH := 0.004
 const EXPOSURE := 1.0
 ## 五档基础滤镜强度（M3-3）：清醒 0 / 微醺 微暖 / 半醉 轻影 / 大醉 明显 / 醉生 满幅
 const TIER_BASE_INTOX: Dictionary = {

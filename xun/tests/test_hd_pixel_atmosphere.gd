@@ -44,12 +44,16 @@ func _run() -> void:
 	_check("低画质关闭宣纸纹", float(low.get("paper", 1.0)) == 0.0)
 	_check("低画质关闭环境粒子", float(low.get("ambient", 1.0)) == 0.0)
 
-	# 中/高画质：颗粒与宣纸纹克制（不回到旧的强纸纹噪点）
+	# 中/高画质：全屏颗粒/宣纸纹大幅压低（材质噪点只保留在地块图集内，不再全屏覆盖）
 	for tier in ["medium", "high"]:
 		var row: Dictionary = Atmosphere.QUALITY_TABLE[tier]
-		_check("%s 颗粒强度克制（≤0.022）" % tier, float(row.get("grain", 1.0)) <= 0.022)
-		_check("%s 宣纸纹强度克制（≤0.025）" % tier, float(row.get("paper", 1.0)) <= 0.025)
+		_check("%s 全屏颗粒强度极低（≤0.008）" % tier, float(row.get("grain", 1.0)) <= 0.008)
+		_check("%s 全屏宣纸纹强度极低（≤0.008）" % tier, float(row.get("paper", 1.0)) <= 0.008)
 		_check("%s 环境粒子强度在 0~1" % tier, float(row.get("ambient", 1.0)) >= 0.0 and float(row.get("ambient", 1.0)) <= 1.0)
+
+	# 默认常量即低颗粒：全屏颗粒/纸纹不在默认档留强噪点
+	_check("默认颗粒常量极低（≤0.008）", Atmosphere.GRAIN_STRENGTH <= 0.008)
+	_check("默认纸纹常量极低（≤0.008）", Atmosphere.PAPER_STRENGTH <= 0.008)
 
 	# 模式表环境粒子系数齐全（menu/world/battle/panel/pause/dialogue）
 	for mode in ["menu", "world", "battle", "panel", "pause", "dialogue"]:

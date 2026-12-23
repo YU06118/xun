@@ -87,6 +87,9 @@ func _fresh() -> void:
 	_p.block_stacks = 0
 	_p._attack_cooldown = 0.0
 	_p._attack_swing = 0.0
+	_p._atk_phase = "none"
+	_p._atk_phase_timer = 0.0
+	_p._block_raise_timer = 0.0
 	_p.difficulty = "normal"
 	_gs.set("in_battle", false)
 
@@ -199,6 +202,7 @@ func _s8() -> void:
 	_fresh()
 	_p._facing = Vector2.RIGHT
 	_p._update_block_state(true)
+	_p._block_raise_timer = 0.0
 	var hp_before: int = int(_p.hp)
 	var stamina_before: float = float(_p.stamina)
 	_p._invincible_timer = 0.0

@@ -38,6 +38,7 @@ func _reset_case() -> void:
 	_p._hit_flash = 0.0
 	_p._knockback_velocity = Vector2.ZERO
 	_p.is_blocking = false
+	_p._block_raise_timer = 0.0
 	_p.block_stacks = 0
 	_p.guard_break_timer = 0.0
 	_p._block_gain_windows.clear()
@@ -87,6 +88,7 @@ func _run() -> void:
 	# 正面普通攻击格挡成功 +1 格
 	_p._facing = Vector2.RIGHT
 	_p._update_block_state(true)
+	_p._block_raise_timer = 0.0  # 夹具：已持盾状态，走普通格挡（非抬盾瞬间的精准格挡）
 	var baseline: int = _deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "slash_1"})
 	_check("正面格挡成功登记 1 格", _p.block_stacks == 1)
 	_check("正面格挡承受约 30% 伤害", baseline > 0 and baseline <= int(ceil(100.0 * 0.34)))
@@ -109,6 +111,7 @@ func _run() -> void:
 	_reset_case()
 	_p._facing = Vector2.RIGHT
 	_p._update_block_state(true)
+	_p._block_raise_timer = 0.0  # 夹具：已持盾状态，走普通格挡
 	for i in 5:
 		_deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "combo_%d" % i})
 	_check("满 5 格触发破防喘气", _p.block_stacks == 5 and _p.is_guard_break())
@@ -152,6 +155,7 @@ func _run() -> void:
 	_reset_case()
 	_p._facing = Vector2.RIGHT
 	_p._update_block_state(true)
+	_p._block_raise_timer = 0.0
 	_deal(100, Vector2(100, 0), {"kind": "normal"})
 	_check("格挡成功不触发受击硬直", _p._hit_stun <= 0.0)
 	_check("格挡成功不给受击无敌帧", _p._invincible_timer <= 0.0)
@@ -196,6 +200,7 @@ func _run() -> void:
 	_p.apply_super_armor(3.0, 0.70)
 	_p._facing = Vector2.RIGHT
 	_p._update_block_state(true)
+	_p._block_raise_timer = 0.0  # 夹具：已持盾状态，走普通格挡
 	for i in 5:
 		_deal(100, Vector2(100, 0), {"kind": "normal", "move_id": "armored_%d" % i})
 	_check("霸体期间满格挡值仍破防喘气", _p.is_guard_break())

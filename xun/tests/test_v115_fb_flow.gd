@@ -156,6 +156,8 @@ func _check_prologue() -> void:
 	_check("FB-009 进入序章播片模式", bool(story.call("is_prologue")))
 	_check("FB-009 序章页数为 3", int(story.call("slide_count")) == 3)
 	_check("FB-009 首页索引为 0", int(story.call("current_slide_index")) == 0)
+	# 打字机口径：先补全当前页打字，再翻页（打字中第一次推进只补全不跳页）。
+	story.call("complete_current_slide")
 	story.call("next_slide")
 	_check("FB-009 下一页索引为 1", int(story.call("current_slide_index")) == 1)
 	story.call("prev_slide")
@@ -172,5 +174,5 @@ func _check_loading_page() -> void:
 		return
 	lp.call("open")
 	_check("FB-009 加载页打开", bool(lp.call("is_open")))
-	lp.call("advance")
+	lp.call("advance", true)
 	_check("FB-009 加载页推进后关闭", not bool(lp.call("is_open")))

@@ -96,10 +96,11 @@ func _process(delta: float) -> void:
 
 
 ## 供测试 / 外部直接推进；最短时长内忽略，与按键路径同口径。
-func advance() -> void:
+## force=true 跳过最短时长检查（headless 自动流程 / 回归用，不用于真机输入）。
+func advance(force: bool = false) -> void:
 	if not _open:
 		return
-	if _elapsed < MIN_DURATION:
+	if not force and _elapsed < MIN_DURATION:
 		return
 	close()
 	finished.emit()

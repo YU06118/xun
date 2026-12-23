@@ -115,7 +115,7 @@ static func _resolve_frame(p: Node, action: String, entry: Dictionary) -> int:
 			return int(float(_pv(p, "_anim_time", 0.0)) * fps) % total
 		"attack":
 			var swing: float = float(_pv(p, "_attack_swing", 0.0))
-			var swing_max: float = float(_pv(p, "ATTACK_SWING_TIME", 0.18))
+			var swing_max: float = float(_pv(p, "ATTACK_TOTAL", 0.35))
 			var prog: float = 1.0 - clampf(swing / maxf(0.001, swing_max), 0.0, 1.0)
 			return clampi(int(prog * float(total) * 1.15), 0, total - 1)
 		"jump":

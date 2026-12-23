@@ -153,8 +153,8 @@ func _run() -> void:
 	var old_well_pos: Variant = _world.get("_old_well_pos")
 	_check("老井地标坐标已接入", old_well_pos != null and not (old_well_pos as Vector2).is_equal_approx(_world.get("_well_pos")))
 	var kinds: Array = interactables.map(func(it): return str(it.get("kind", "")))
-	_check("存在枯井交互点（既有 well 分支）", kinds.has("well"))
-	_check("存在老井交互点（old_well 纯氛围）", kinds.has("old_well"))
+	_check("存在老井交互点（well：纯氛围 / 探索保底点）", kinds.has("well"))
+	_check("存在枯井交互点（dry_well：q2_side 第三躲藏点 + 75% 洞府入口）", kinds.has("dry_well"))
 	# 祠堂三件事默认可视交互点；行当/忌讳/残酿技/压祟句仍属调试占位
 	var action_items: Array = interactables.filter(func(it): return str(it.get("kind", "")) == "action")
 	_check("默认注册祠堂三件事 action 交互点（3 个）", action_items.size() == 3)

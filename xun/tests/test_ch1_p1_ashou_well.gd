@@ -131,7 +131,7 @@ func _refresh_world() -> void:
 
 
 func _well_hint() -> String:
-	var well := _find_by_key("well")
+	var well := _find_by_key("dry_well")
 	if well.is_empty():
 		return ""
 	_player.global_position = (well["pos"] as Vector2) + Vector2(12.0, 12.0)
@@ -159,7 +159,7 @@ func _test_well_pre_quest() -> void:
 	var qm := _qm()
 	qm.reset()
 	_dialogue_lines.clear()
-	var well := _find_by_key("well")
+	var well := _find_by_key("dry_well")
 	_check("CH1-11 老井交互点已注册", not well.is_empty())
 	if well.is_empty():
 		return
@@ -221,7 +221,7 @@ func _test_hide_flow() -> void:
 	_check("CH1-07 第 2 个躲藏点（祠堂后）已注册", not spot2.is_empty())
 
 	# ⑥ 进行中其他步（第 2 步）交互老井不完成任务
-	var well := _find_by_key("well")
+	var well := _find_by_key("dry_well")
 	if not well.is_empty():
 		_dialogue_lines.clear()
 		await _interact(well)
@@ -242,7 +242,7 @@ func _test_well_third_lead() -> void:
 	var qm := _qm()
 	var gs := _gs()
 	_check("CH1-11 进入第 3 步", qm.is_active("q2_side") and int(qm.get_step("q2_side")) == 3)
-	var well := _find_by_key("well")
+	var well := _find_by_key("dry_well")
 	if well.is_empty():
 		return
 	# 交互前先取第 3 步 hint（完成后会切换为已完成口径）
@@ -262,14 +262,15 @@ func _test_well_after_complete() -> void:
 	var qm := _qm()
 	_check("CH1-11 q2_side 已完成", qm.is_completed("q2_side"))
 	_dialogue_lines.clear()
-	var well := _find_by_key("well")
+	var well := _find_by_key("dry_well")
 	if well.is_empty():
 		return
 	await _interact(well)
 	var text := _lines_text()
 	_check("CH1-11 完成后台词提及井壁暗缝 / 洞府", text.contains("暗缝") or text.contains("洞府"))
 	_check("CH1-11 完成后 hint 为隐藏洞府入口", _well_hint() == "F 查看枯井（隐藏洞府入口）")
-	_check("CH1-11 完成后再看井仍记探索点", _gs().explore_visited("area_01").has("well"))
+	# 集成契约（G-2 探索点表）：dry_well 为 75% 奖励解锁的隐藏点，未开放时不入账；开放后的入账断言由 test_g2_explore_contract.gd 覆盖。
+	_check("CH1-11 未达 75% 时枯井隐藏点不入账", not _gs().explore_visited("area_01").has("dry_well"))
 
 	# 清理本测试写入的状态
 	qm.reset()

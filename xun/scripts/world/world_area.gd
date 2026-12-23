@@ -993,6 +993,13 @@ func _load_platforms() -> void:
 	_platforms = HeightRules.load_area_platforms(area_id, "world") if height_system_enabled else []
 	if _platform_canvas != null and is_instance_valid(_platform_canvas):
 		_platform_canvas.call("set_platforms", _platforms)
+	_sync_platform_debug()
+
+
+## 平台白盒色块与调试交互点共用同一开关：debug_interactables 关闭时一律不画、不注册。
+func _sync_platform_debug() -> void:
+	if _platform_canvas != null and is_instance_valid(_platform_canvas):
+		_platform_canvas.call("set_debug_draw", debug_interactables)
 
 
 func _resolve_wine_id(signature_wine: String) -> void:
@@ -1722,6 +1729,7 @@ func _build_layers() -> void:
 	add_child(platform_canvas)
 	_platform_canvas = platform_canvas
 	platform_canvas.call("set_platforms", _platforms)
+	_sync_platform_debug()
 
 	# 无月天井院子（天坑 / 竹林 / 枯坟坑棺 / 地底庙 / 四角符位）；非该区域隐藏。
 	var xin_courtyard := XIN_COURTYARD.new()
@@ -2218,6 +2226,7 @@ func get_screen_labels() -> Array:
 
 func _rebuild_interactables() -> void:
 	_interactables.clear()
+	_sync_platform_debug()
 	for i in range(_notes.size()):
 		var note: Dictionary = _notes[i]
 		_interactables.append({"kind": "note", "pos": note["pos"], "note": note, "key": "note:" + str(note["note_id"])})

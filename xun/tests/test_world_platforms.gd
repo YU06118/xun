@@ -114,6 +114,14 @@ func _run() -> void:
 		var z: int = canvas.z_index
 		_check("PlatformCanvas 层级介于静态层(-2)与实体层(2)之间", z > -2 and z < 2)
 		_check("画布持有 3 个平台", canvas.get_platforms().size() == 3)
+	# 白盒色块与调试交互点共用 debug_interactables 开关：默认隐藏
+	_check("默认关闭平台白盒色块", bool(canvas.get("debug_draw_boxes")) == false)
+	_world.set("debug_interactables", true)
+	_world.call("_rebuild_interactables")
+	_check("调试开关开启后平台白盒色块同步打开", bool(canvas.get("debug_draw_boxes")) == true)
+	_world.set("debug_interactables", false)
+	_world.call("_rebuild_interactables")
+	_check("调试开关关闭后平台白盒色块同步隐藏", bool(canvas.get("debug_draw_boxes")) == false)
 
 	# —— 5. 切区：重载平台并重新注入，不沿用旧区表 ——
 	if root.has_node("GameState"):

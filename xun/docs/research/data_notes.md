@@ -1,5 +1,6 @@
 # 《醺》M1 数据表说明（data 代理）
 
+> **历史/状态横幅（2026-12-22 加）**：本文源自 M1 数据表说明（2026-12-20，依据计划书 v1.1），后段又混入较新内容，头尾年代不一，**整体按历史文档对待**，不得作现行数据表规范。现行表结构以 `xun/data/` 实测与计划书 v1.15 为准；例如成就表实测在 `xun/data/legacy/achievements.csv`（45 条），`data/index.json` 登记的 `numbers/achievements.csv` 实际不存在。正文保留原文，不回改。
 > 版本：2026-12-20。范围：`data/**`、`tools/**`、本文件。
 > 依据：`docs/architecture/contracts.md` 第 3 节与《醺·游戏计划书》v1.1 第 4/6/8 章、附录 B/C/E/G。
 

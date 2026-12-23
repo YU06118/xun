@@ -241,6 +241,20 @@ func get_enemies() -> Array:
 	return out
 
 
+## 敌人侧信号守卫：已连接则跳过，避免重复接线产生多份回调。
+func _ensure_enemy_signals(enemy) -> void:
+	if enemy == null or not is_instance_valid(enemy):
+		return
+	if enemy.has_signal("attack_landed") and not enemy.attack_landed.is_connected(_on_enemy_attack_landed):
+		enemy.attack_landed.connect(_on_enemy_attack_landed)
+	if enemy.has_signal("died") and not enemy.died.is_connected(_on_enemy_died):
+		enemy.died.connect(_on_enemy_died)
+	if enemy.has_signal("phase_changed") and not enemy.phase_changed.is_connected(_on_enemy_phase_changed):
+		enemy.phase_changed.connect(_on_enemy_phase_changed)
+	if enemy.has_signal("special_move_requested") and not enemy.special_move_requested.is_connected(_on_enemy_special_move):
+		enemy.special_move_requested.connect(_on_enemy_special_move)
+
+
 ## v1.11 记仇一击中止战斗：清场、不计奖励/次数/门票；不发 battle_finished（由 Main 走黑屏传送流程）。
 func abort_battle() -> void:
 	_finishing = false
@@ -366,11 +380,16 @@ func _refresh_backdrop() -> void:
 		_bake_backdrop.call_deferred(bd)
 
 
+## 关键 await 后复检：节点非空且仍在场景树/未释放。
+func _backdrop_valid(bd) -> bool:
+	return bd != null and is_instance_valid(bd)
+
+
 ## 将战斗静态背景离屏烘焙为 1600×900 贴图（只做一次）；headless/失败时回退直接绘制。
 func _bake_backdrop(bd: BackdropLayer) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	if bd == null or not is_instance_valid(bd):
+	if not _backdrop_valid(bd):
 		return
 	var vp := SubViewport.new()
 	vp.size = Vector2i(int(FIELD_SIZE.x), int(FIELD_SIZE.y))
@@ -395,7 +414,7 @@ func _bake_backdrop(bd: BackdropLayer) -> void:
 	vp.queue_free()
 	if img == null or img.is_empty():
 		return
-	if bd == null or not is_instance_valid(bd):
+	if not _backdrop_valid(bd):
 		return
 	bd.baked = ImageTexture.create_from_image(img)
 	bd.queue_redraw()
@@ -620,10 +639,7 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 		enemy.target = _player
 		enemy.bounds = spawn_bounds
 		_enemy_layer.add_child(enemy)
-		enemy.attack_landed.connect(_on_enemy_attack_landed)
-		enemy.died.connect(_on_enemy_died)
-		enemy.phase_changed.connect(_on_enemy_phase_changed)
-		enemy.special_move_requested.connect(_on_enemy_special_move)
+		_ensure_enemy_signals(enemy)
 		_enemies.append(enemy)
 
 
@@ -767,6 +783,13 @@ static func _node_get(n: Node, key: String, fallback: Variant) -> Variant:
 	if v == null:
 		return fallback
 	return v
+
+
+static func _node_float(n: Node, key: String, fallback: float) -> float:
+	var v: Variant = _node_get(n, key, fallback)
+	if v is int or v is float:
+		return float(v)
+	return fallback
 
 
 func _player_height() -> float:
@@ -1030,10 +1053,7 @@ func _spawn_enemy_summon(enemy_id: String) -> void:
 	enemy.plate_row = _enemies.size() % 3
 	_enemy_layer.add_child(enemy)
 	# CH1-04：补齐信号连接与目标/边界，召唤物阵亡才能入账并从 _enemies 移除
-	enemy.attack_landed.connect(_on_enemy_attack_landed)
-	enemy.died.connect(_on_enemy_died)
-	enemy.phase_changed.connect(_on_enemy_phase_changed)
-	enemy.special_move_requested.connect(_on_enemy_special_move)
+	_ensure_enemy_signals(enemy)
 	_enemies.append(enemy)
 
 
@@ -1296,9 +1316,7 @@ func _spawn_special_summon(enemy_id: String) -> void:
 	enemy.target = _player
 	enemy.bounds = bounds
 	_enemy_layer.add_child(enemy)
-	enemy.attack_landed.connect(_on_enemy_attack_landed)
-	enemy.died.connect(_on_enemy_died)
-	enemy.phase_changed.connect(_on_enemy_phase_changed)
+	_ensure_enemy_signals(enemy)
 	_enemies.append(enemy)
 
 
@@ -1385,6 +1403,9 @@ func _tick_b1(delta: float) -> void:
 	if boss != null and is_instance_valid(boss):
 		hp_pct = float(boss.hp) / float(boss.max_hp) * 100.0
 	_b1.call("tick", delta, hp_pct)
+	# 五脸既有 AI 原语接线：把当前脸动作同步到 Boss 行为/招式池
+	if boss != null and is_instance_valid(boss) and boss.has_method("apply_face_action"):
+		boss.call("apply_face_action", str(_b1.call("current_ai_action")))
 	# CH1-05：扫臂二段延迟命中
 	for i in range(_b1_spin_followups.size() - 1, -1, -1):
 		var f: Dictionary = _b1_spin_followups[i]
@@ -1464,9 +1485,16 @@ func _resolve_b1_slam(tg: Dictionary) -> void:
 		return
 	if bool(_player.has_method("is_dead")) and bool(_player.is_dead()):
 		return
-	if pos.distance_to(_player.global_position) <= radius:
-		var src: Dictionary = {"kind": "slam", "move_id": "b1_slam", "height_tag": HeightRules.TAG_LEGACY_ALL}
-		_player.take_damage(dmg, pos, src)
+	if pos.distance_to(_player.global_position) > radius:
+		return
+	# 高度规则：slam 相对支撑面的贴地带（默认 0..36px）；玩家在安全高度（平台/二段跳高处）规避
+	var pz: float = _node_float(_player, "z_height", 0.0)
+	var psup: float = _node_float(_player, "support_height", 0.0)
+	var pbody: float = _node_float(_player, "body_height", HeightRules.PLAYER_BODY_HEIGHT)
+	if not HeightRules.height_band_ok(psup, HeightRules.TAG_SLAM, pz, pbody):
+		return
+	var src: Dictionary = {"kind": "slam", "move_id": "b1_slam", "height_tag": HeightRules.TAG_SLAM}
+	_player.take_damage(dmg, pos, src)
 
 
 ## CH1-05：扫臂二段延迟命中（同一 move_id 0.5 秒内只计 1 格格挡）。
@@ -1712,9 +1740,7 @@ func _spawn_b8_summon(enemy_id: String) -> void:
 	enemy.target = _player
 	enemy.bounds = bounds
 	_enemy_layer.add_child(enemy)
-	enemy.attack_landed.connect(_on_enemy_attack_landed)
-	enemy.died.connect(_on_enemy_died)
-	enemy.phase_changed.connect(_on_enemy_phase_changed)
+	_ensure_enemy_signals(enemy)
 	_enemies.append(enemy)
 
 

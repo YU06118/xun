@@ -156,6 +156,14 @@ func _run() -> void:
 	_check("道路中心线外 35px 仍覆盖", HDW._road_cell_covered(Vector2(64.0, 35.0), Vector2(0.0, 0.0), Vector2(128.0, 0.0)))
 	_check("道路 37px 外不覆盖", not HDW._road_cell_covered(Vector2(64.0, 37.0), Vector2(0.0, 0.0), Vector2(128.0, 0.0)))
 
+	# —— 2.51 实体排序：地面 y + z_height；高台上的实体排在台下实体之后 ——
+	var s_probe := S.new()
+	_check("实体排序比较器存在", s_probe.has_method("_entity_less"))
+	_check("同 y 低 z 排在前", S._entity_less({"y": 100.0, "z": 0.0}, {"y": 100.0, "z": 10.0}))
+	_check("同 y 高 z 不排在前", not S._entity_less({"y": 100.0, "z": 10.0}, {"y": 100.0, "z": 0.0}))
+	_check("低地面实体排在前", S._entity_less({"y": 90.0, "z": 0.0}, {"y": 100.0, "z": 0.0}))
+	_check("训练木桩独立绘制入口存在", s_probe.has_method("_draw_dummy_entity"))
+
 	# —— 2.6 区域切换必须立即废弃旧静态缓存，并重新烘焙 ——
 	var static_layer: Node = _world.get_node_or_null("LayerStatic")
 	var bake_generation_before: int = int(_world.get("_static_bake_generation"))

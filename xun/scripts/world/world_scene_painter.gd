@@ -57,6 +57,15 @@ static func _label(ci: CanvasItem, w, text: String, center: Vector2, font_size: 
 	ci.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
 
 
+## 实体排序键：地面 y + z_height（高台分层）。供 _entities 排序与回归测试共用。
+static func _entity_sort_key(it: Dictionary) -> float:
+	return float(it.get("y", 0.0)) + float(it.get("z", 0.0))
+
+
+static func _entity_less(a: Dictionary, b: Dictionary) -> bool:
+	return _entity_sort_key(a) < _entity_sort_key(b)
+
+
 # ——————————————————————————————— 静态层：地面 ———————————————————————————————
 
 static func paint_static(ci: CanvasItem, w) -> void:
@@ -1012,15 +1021,19 @@ static func _entities(ci: CanvasItem, w, t: float) -> void:
 	var items: Array = []
 	for i in range(w._npcs.size()):
 		var n: Dictionary = w._npcs[i]
-		items.append({"y": (n["pos"] as Vector2).y, "kind": "npc", "i": i, "ref": n})
+		items.append({"y": (n["pos"] as Vector2).y, "kind": "npc", "i": i, "ref": n,
+			"z": float(n.get("z_height", 0.0))})
 	for i in range(w._notes.size()):
 		var n2: Dictionary = w._notes[i]
-		items.append({"y": (n2["pos"] as Vector2).y, "kind": "note", "i": i, "ref": n2})
+		items.append({"y": (n2["pos"] as Vector2).y, "kind": "note", "i": i, "ref": n2,
+			"z": float(n2.get("z_height", 0.0))})
 	for i in range(w._encounters.size()):
 		var e: Dictionary = w._encounters[i]
-		items.append({"y": (e["pos"] as Vector2).y, "kind": "enc", "i": i, "ref": e})
+		items.append({"y": (e["pos"] as Vector2).y, "kind": "enc", "i": i, "ref": e,
+			"z": float(e.get("z_height", 0.0))})
 	items.append({"y": (w.DUMMY_POS as Vector2).y, "kind": "dummy", "i": 0, "ref": {}})
-	items.sort_custom(func(a, b): return float(a["y"]) < float(b["y"]))
+	# 排序键 = 地面 y + 实体 z_height（高处分层：台上实体压在台下实体之后绘制）。
+	items.sort_custom(_entity_less)
 	for it in items:
 		match str(it["kind"]):
 			"npc":
@@ -1033,14 +1046,48 @@ static func _entities(ci: CanvasItem, w, t: float) -> void:
 				_draw_dummy_entity(ci, w, t)
 
 
+# 训练木桩（假人）尺寸常量：柱半径 / 柱高 / 横杆半长，避免魔法数字。
+const DUMMY_POST_HALF := 4.0
+const DUMMY_POST_HEIGHT := 78.0
+const DUMMY_BAR_HALF := 18.0
+const DUMMY_WRAP_HALF := 7.0
+const DUMMY_WRAP_HALF_Y := 10.0
+
+
 static func _draw_dummy_entity(ci: CanvasItem, w, t: float) -> void:
 	var pos: Vector2 = w.DUMMY_POS
 	var pulse: float = 0.5 + 0.5 * sin(t * 1.6)
-	U.shadow_ellipse(ci, pos + Vector2(2.0, 4.0), 30.0, 10.0, 0.46)
-	# 木桩用稻草人贴图，中性偏灰调，区别于警戒中的田埂假人
-	var modulate := Color(0.78, 0.80, 0.82, 1.0)
-	if not _draw_sprite(ci, w, "scarecrow", pos, ANCH_SCARE, modulate):
-		P.scarecrow(ci, pos, sin(t * 1.0) * 1.6, false)
+	# 烘焙接触影（低 α 硬边椭圆，不做柔边渐变）
+	U.shadow_ellipse(ci, pos + Vector2(2.0, 3.0), 20.0, 7.0, 0.40)
+
+	# 独立造型：木桩 + 横杆 + 草绳捆扎 + 红布结，区别于稻草人敌人与村民 NPC。
+	# 支撑斜腿
+	ci.draw_line(pos + Vector2(-2.0, -6.0), pos + Vector2(-12.0, 0.0), U.WOOD_DARK, 3.0, true)
+	ci.draw_line(pos + Vector2(2.0, -6.0), pos + Vector2(12.0, 0.0), U.WOOD_DARK, 3.0, true)
+	# 主柱（暗边 + 木色 + 左侧受光条）
+	ci.draw_rect(Rect2(pos.x - DUMMY_POST_HALF, pos.y - DUMMY_POST_HEIGHT,
+		DUMMY_POST_HALF * 2.0, DUMMY_POST_HEIGHT), U.WOOD_DARK)
+	ci.draw_rect(Rect2(pos.x - DUMMY_POST_HALF + 1.0, pos.y - DUMMY_POST_HEIGHT + 1.0,
+		DUMMY_POST_HALF * 2.0 - 2.0, DUMMY_POST_HEIGHT - 2.0), U.WOOD)
+	ci.draw_rect(Rect2(pos.x - DUMMY_POST_HALF + 1.0, pos.y - DUMMY_POST_HEIGHT + 1.0,
+		2.0, DUMMY_POST_HEIGHT - 2.0), U.WOOD_LIGHT)
+	# 顶部木梢
+	ci.draw_rect(Rect2(pos.x - 2.0, pos.y - DUMMY_POST_HEIGHT - 4.0, 4.0, 4.0), U.WOOD_LIGHT)
+	# 横杆
+	ci.draw_rect(Rect2(pos.x - DUMMY_BAR_HALF, pos.y - 64.0,
+		DUMMY_BAR_HALF * 2.0, 6.0), U.WOOD_DARK)
+	ci.draw_rect(Rect2(pos.x - DUMMY_BAR_HALF + 1.0, pos.y - 64.0,
+		DUMMY_BAR_HALF * 2.0 - 2.0, 3.0), U.WOOD_LIGHT)
+	# 草绳捆扎（中层草束 + 垂落纤维）
+	U.fill_ellipse(ci, pos + Vector2(0.0, -51.0), DUMMY_WRAP_HALF, DUMMY_WRAP_HALF_Y, U.PAPER_DARK, 12)
+	for k in range(5):
+		var fx: float = pos.x - 5.0 + float(k) * 2.5
+		ci.draw_line(Vector2(fx, pos.y - 58.0), Vector2(fx - 1.0, pos.y - 42.0), U.PAPER, 1.0, true)
+	# 红布结与双尾
+	ci.draw_rect(Rect2(pos.x - 2.0, pos.y - 63.0, 4.0, 4.0), U.RED_CLOTH)
+	ci.draw_line(pos + Vector2(-1.0, -60.0), pos + Vector2(-3.0, -50.0), U.RED_CLOTH, 2.0, true)
+	ci.draw_line(pos + Vector2(1.0, -60.0), pos + Vector2(3.0, -50.0), U.RED_BRIGHT, 2.0, true)
+
 	_label(ci, w, "历练木桩", pos + Vector2(0.0, -100.0), 15,
 		Color(0.86, 0.78, 0.58, 0.95 + 0.05 * pulse))
 

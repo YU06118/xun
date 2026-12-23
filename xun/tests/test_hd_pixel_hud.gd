@@ -104,6 +104,8 @@ func _run() -> void:
 
 	# 5. 主角头像：8 情绪变体存在、64×64、硬边 α、限色板不出现 255 纯色爆点
 	_check_portraits()
+	# 5b. 按现有血量/醉意/战斗状态选情绪（纯函数，不改 GameState/战斗代码）
+	_check_emotion_selection()
 
 	# 6. 动画清单：hud.* 条目合法、图集存在、帧尺寸一致
 	_check_registry()
@@ -161,6 +163,21 @@ func _check_portraits() -> void:
 		_check("头像硬边 α（无半透明描边）: " + emo, alpha_ok)
 		_check("头像限色板（无 255 爆点）: " + emo, channel_ok)
 		_check("头像非空图（含不透明像素）: " + emo, opaque > 40)
+
+
+func _check_emotion_selection() -> void:
+	# 满气血/清醒/非战斗 → calm
+	_check("平静状态选 calm", HdPixelHud.portrait_emotion(1000.0, 1000.0, 0.0, false) == "calm")
+	# 高醉意 → drunk（醉意优先于低血/战斗）
+	_check("高醉意选 drunk", HdPixelHud.portrait_emotion(200.0, 1000.0, 70.0, true) == "drunk")
+	# 低气血、清醒、非战斗 → sad（受伤）
+	_check("低气血选 sad", HdPixelHud.portrait_emotion(200.0, 1000.0, 0.0, false) == "sad")
+	# 战斗中、气血充足 → resolute
+	_check("战斗中气血充足选 resolute", HdPixelHud.portrait_emotion(800.0, 1000.0, 0.0, true) == "resolute")
+	# 战斗中低气血 → sad（受伤优先于战斗姿态）
+	_check("战斗中低气血选 sad", HdPixelHud.portrait_emotion(200.0, 1000.0, 0.0, true) == "sad")
+	# 边界：气血比恰在受伤阈值以上、非战斗 → calm
+	_check("气血比高于受伤阈值选 calm", HdPixelHud.portrait_emotion(350.0, 1000.0, 0.0, false) == "calm")
 
 
 func _check_registry() -> void:

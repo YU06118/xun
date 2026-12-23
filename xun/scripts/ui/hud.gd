@@ -19,6 +19,7 @@ var _overlay: Vignette
 var _level_label: Label
 var _name_label: Label
 var _area_label: Label
+var _portrait: TextureRect = null
 var _hp_bar: StatBar
 var _hp_text: Label
 var _mp_bar: StatBar
@@ -972,19 +973,19 @@ func _build_status_panel() -> void:
 	v.add_child(top)
 	# P1 成图 2.2：主角平静头像（仅 HD 像素画风且贴图存在时显示；无头像槽位时不占位）
 	if HdPixelHud.is_hd():
-		# 情绪来源：本轮 GameState 尚未接情绪字段，默认 calm；映射表见 HdPixelHud.PORTRAIT_EMOTIONS。
+		# 情绪由现有血量/醉意/战斗状态在 refresh() 内选择；映射表见 HdPixelHud.PORTRAIT_EMOTIONS。
 		var portrait_tex := HdPixelHud.portrait_texture("calm")
 		if portrait_tex != null:
-			var portrait := TextureRect.new()
-			portrait.name = "HeroPortrait"
-			portrait.texture = portrait_tex
-			portrait.custom_minimum_size = Vector2(56, 56)
-			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			top.add_child(portrait)
+			_portrait = TextureRect.new()
+			_portrait.name = "HeroPortrait"
+			_portrait.texture = portrait_tex
+			_portrait.custom_minimum_size = Vector2(56, 56)
+			_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			top.add_child(_portrait)
 	# 等级徽章（金底墨字）
 	var lv_chip := PanelContainer.new()
 	lv_chip.add_theme_stylebox_override("panel", UiTheme.make_sb(Color(0.72, 0.58, 0.36, 0.92), Color(UiTheme.GOLD_BRIGHT, 0.9), 1, 4, 10, 1))
@@ -1689,6 +1690,7 @@ func refresh() -> void:
 	_area_label.text = "%s · %s" % [area_name, explore_text]
 	_hp_bar.set_values(hp, max_hp)
 	_hp_text.text = "%d / %d" % [int(round(hp)), int(round(max_hp))]
+	_refresh_portrait(hp, max_hp, intox, bool(gs.in_battle) if gs != null else false)
 	_mp_bar.set_values(mp, max_mp)
 	_mp_text.text = "%d / %d" % [int(round(mp)), int(round(max_mp))]
 	if _sanity_text != null:
@@ -1724,6 +1726,16 @@ func refresh() -> void:
 	_refresh_guest()
 	# 边缘效果
 	_overlay.intoxication = intox
+
+
+## 按现有血量/醉意/战斗状态刷新主角头像情绪；不新增 GameState 字段，不接战斗内部态。
+func _refresh_portrait(hp: float, max_hp: float, intox: float, in_battle: bool) -> void:
+	if _portrait == null:
+		return
+	var emotion: String = HdPixelHud.portrait_emotion(hp, max_hp, intox, in_battle)
+	var tex: Texture2D = HdPixelHud.portrait_texture(emotion)
+	if tex != null:
+		_portrait.texture = tex
 
 
 func _explore_tier(n: int, total: int) -> int:

@@ -74,6 +74,11 @@ var _move_cursor: int = 0
 var _windup_total: float = 0.28
 var _charge_timer: float = 0.0
 var _charge_dir: Vector2 = Vector2.ZERO
+# 惧·退避：后撤步（既有移动原语，不新增系统）
+const RETREAT_DURATION := 0.45      # 单次退避时长（秒）
+const RETREAT_SPEED_MULT := 1.6     # 退避相对移速倍率
+var _retreat_timer: float = 0.0
+var _retreat_dir: Vector2 = Vector2.ZERO
 
 var _hp_bar_timer: float = 0.0
 var _hit_flash: float = 0.0
@@ -362,6 +367,20 @@ func _process(delta: float) -> void:
 	var dist: float = to_target.length()
 	if absf(to_target.x) > 4.0:
 		_facing = signf(to_target.x)
+	# 惧·退避：后撤步拉开距离，结束后回到基础行为
+	if behavior == "retreat":
+		if _retreat_timer <= 0.0:
+			_retreat_timer = RETREAT_DURATION
+			_retreat_dir = -to_target / maxf(dist, 0.001)
+		_retreat_timer -= delta
+		position += _retreat_dir * speed * RETREAT_SPEED_MULT * delta
+		_clamp_to_bounds()
+		_walk_phase += delta * 12.0
+		_walking = true
+		if _retreat_timer <= 0.0:
+			behavior = "basic"
+		queue_redraw()
+		return
 	# CH1-06：丧家犬类扑咬——中距离蓄力突进
 	if _charge_timer > 0.0:
 		_charge_timer -= delta
@@ -442,6 +461,30 @@ func _pick_move_id() -> String:
 	var picked: String = str(move_pool[_move_cursor % move_pool.size()]).strip_edges()
 	_move_cursor += 1
 	return picked
+
+
+## b1 五脸 -> 既有 AI 原语接线：设置行为与招式池。
+## charge 突进 / slam 砸地 / spin_swipe 扫臂 / retreat 退避 / summon 召唤（召唤由管理器周期排空）。
+func apply_face_action(action: String) -> void:
+	match action:
+		"charge":
+			behavior = "charge"
+			move_pool = ["swipe"]
+		"slam":
+			behavior = "basic"
+			move_pool = ["slam"]
+		"spin_swipe":
+			behavior = "wide_sweep"
+			move_pool = ["spin_swipe"]
+		"retreat":
+			behavior = "retreat"
+			move_pool = []
+		"summon":
+			behavior = "basic"
+			move_pool = ["swipe"]
+		_:
+			behavior = "basic"
+			move_pool = ["swipe"]
 
 
 func _target_alive() -> bool:

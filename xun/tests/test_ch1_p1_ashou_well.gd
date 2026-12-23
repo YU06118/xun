@@ -32,11 +32,16 @@ func _run() -> void:
 	_main = packed.instantiate()
 	root.add_child(_main)
 	await create_timer(0.6).timeout
-	if root.has_node("YamiSystem"):
-		root.get_node("YamiSystem").set("forced_roll", 0.99)
 	_main.call("_on_start_requested")
 	await create_timer(0.6).timeout
+	# _on_start_requested 会 reset 新档 flag 触发必遇猫，须在开局后收猫并恢复 world_active，避免帧时序偶发遮挡 F 交互
+	if root.has_node("YamiSystem"):
+		var ys: Node = root.get_node("YamiSystem")
+		ys.set("forced_roll", 0.99)
+		ys.call("_despawn_cat")
 	_world = _main.get_node_or_null("World")
+	if _world != null:
+		_world.call("set_world_active", true)
 	_check("World 节点已构建", _world != null)
 	if _world == null:
 		_finish()

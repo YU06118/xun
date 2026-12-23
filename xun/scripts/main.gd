@@ -497,6 +497,9 @@ func _request_chapter_node(chapter_id: String, node_id: String) -> void:
 func _play_next_story() -> void:
 	if _chapter_story_active or _story == null:
 		return
+	# 开场加载页 / 序章播片期间不抢播：队列留到 _finish_intro 后按顺序播（真机：n1 曾被压在加载页后面丢掉）
+	if _intro_active or (_loading_page != null and bool(_loading_page.call("is_open"))):
+		return
 	if bool(_story.call("is_open")):
 		return
 	if _story_queue.is_empty():
@@ -1171,7 +1174,9 @@ func _on_story_closed() -> void:
 		_finish_chapter_story()
 		return
 	# 序章播片结束：回到可操作世界（FB-009）
-	if bool(_story.call("is_prologue")):
+	# StoryOverlay._finish_prologue 先复位 _prologue_mode 再发 story_closed，真机翻完/跳过序章时 is_prologue() 已是 false，
+	# 所以同时判 _intro_active（真机回归：否则序章播完停在 _intro_active=true、世界不恢复操作）
+	if _intro_active or bool(_story.call("is_prologue")):
 		_finish_intro()
 		return
 	if _state != State.STORY:

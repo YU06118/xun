@@ -196,7 +196,7 @@ func _refresh_prologue() -> void:
 	_prologue_body.text = str(slide.get("text", ""))
 	_prologue_progress.text = "%d / %d" % [_prologue_index + 1, _prologue_slides.size()]
 	_btn_prev.disabled = _prologue_index == 0
-	_btn_next.text = "跳过" if _prologue_index == _prologue_slides.size() - 1 else "下一页"
+	_btn_next.text = "完成" if _prologue_index == _prologue_slides.size() - 1 else "下一页"
 
 
 func _ensure_built() -> void:

@@ -27,11 +27,16 @@ func _run() -> void:
 	_main = packed.instantiate()
 	root.add_child(_main)
 	await create_timer(0.6).timeout
-	if root.has_node("YamiSystem"):
-		root.get_node("YamiSystem").set("forced_roll", 0.99)
 	_main.call("_on_start_requested")
 	await create_timer(0.6).timeout
+	# _on_start_requested 会 reset 新档 flag 触发必遇猫，须在开局后收猫并恢复 world_active，避免帧时序偶发遮挡 F 交互
+	if root.has_node("YamiSystem"):
+		var ys: Node = root.get_node("YamiSystem")
+		ys.set("forced_roll", 0.99)
+		ys.call("_despawn_cat")
 	_world = _main.get_node_or_null("World")
+	if _world != null:
+		_world.call("set_world_active", true)
 	_check("World 节点已构建", _world != null)
 	if _world == null:
 		_finish()
@@ -138,6 +143,10 @@ func _test_sq1_01_flow() -> void:
 	# 接取后酒篓交互点出现
 	var basket := _find_interactable({"kind": "pickup"})
 	_check("CH1-09 酒篓交互点已注册（sq1_01 进行中）", not basket.is_empty())
+	# 真机回归：_rebuild_interactables 必须请求实体层重绘，否则酒篓只有 F 提示、没有补贴图
+	var seq0: int = int(_world.call("get_redraw_seq"))
+	_world.call("_rebuild_interactables")
+	_check("CH1-09 重建交互点即请求重绘（酒篓补贴图可见）", int(_world.call("get_redraw_seq")) == seq0 + 1)
 	if not basket.is_empty():
 		var money_before: int = int(_gs().flags.get("money", 0))
 		var exp_before: int = int(_gs().exp)
@@ -234,11 +243,26 @@ func _test_baiwu_wine_hidden() -> void:
 	if not wine_obj.is_empty():
 		_check("CH1-08 低档位 hidden_wine_01 不可见", not bool(_world.call("is_hidden_visible", wine_obj)))
 
-	# 醉生档（tier 4）满足 reveal_level 2
+	# 醉生档（tier 4）满足 reveal_level 2；不手动 rebuild，验证醉意档变化后 _process 自动重建（真机回归）
+	var seq_before: int = int(_world.call("get_redraw_seq"))
 	gs.intox = 85.0
-	_world.call("_rebuild_interactables")
+	await process_frame
+	await process_frame
+	_check("CH1-08 醉意升档自动重建并请求重绘（真机回归）", int(_world.call("get_redraw_seq")) > seq_before)
 	var wine_item := _find_hidden_item("hidden_wine_01")
 	_check("CH1-08 醉生档 hidden_wine_01 可见可交互", not wine_item.is_empty())
+	if wine_item.is_empty():
+		return
+	# 档位回落：隐藏物自动撤下；再升档重新出现
+	gs.intox = 0.0
+	await process_frame
+	await process_frame
+	_check("CH1-08 醉意降档自动撤下 hidden_wine_01", _find_hidden_item("hidden_wine_01").is_empty())
+	gs.intox = 85.0
+	await process_frame
+	await process_frame
+	wine_item = _find_hidden_item("hidden_wine_01")
+	_check("CH1-08 醉意再升档 hidden_wine_01 重新可交互", not wine_item.is_empty())
 	if wine_item.is_empty():
 		return
 	await _interact(wine_item)

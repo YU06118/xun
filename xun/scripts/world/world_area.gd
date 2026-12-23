@@ -187,6 +187,9 @@ var _notes: Array = []         # {note_id,rule_id,title,text,description,pos}
 var _read_notes: Dictionary = {}   # note_id -> true
 var _encounters: Array = []    # {id,pos,enemies,defeated,ready_at}
 var _hidden: Array = []        # {hidden_id,name,kind,reveal_level,pos}（M3-3 隐藏物）
+# CH1-08 真机回归：醉意档变化（饮酒/消退）后重建隐藏物交互点；_redraw_seq 记录请求重绘次数供测试断言
+var _last_intox_tier: int = -1
+var _redraw_seq: int = 0
 var _shrine_pos: Vector2 = SHRINE_DEFAULT
 var _pool_center: Vector2 = POOL_CENTER_DEFAULT
 var _pool_radii: Vector2 = POOL_RADIUS
@@ -298,6 +301,7 @@ func _ready() -> void:
 	_spawn_player()
 	_setup_camera()
 	_rebuild_interactables()
+	_last_intox_tier = GameState.intox_tier() if has_node("/root/GameState") else -1
 	_font = _load_font()
 	_build_screen_labels()
 	_update_hint()
@@ -312,6 +316,12 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_anim_time += delta
 	_update_chapter1_clock()
+	# CH1-08 真机回归：醉意档变化（饮酒/消退）时重建交互点，隐藏物才按档位注册/撤下并重绘补贴图
+	if has_node("/root/GameState"):
+		var tier: int = GameState.intox_tier()
+		if tier != _last_intox_tier:
+			_last_intox_tier = tier
+			_rebuild_interactables()
 	_keep_player_in_bounds()
 	if _player == null:
 		_set_hint("")
@@ -1802,6 +1812,7 @@ func rebake_static() -> void:
 
 
 func _queue_all_redraw(include_static: bool = false) -> void:
+	_redraw_seq += 1
 	if include_static and _layer_static != null:
 		_layer_static.queue_redraw()
 	for child in get_children():
@@ -1892,6 +1903,11 @@ func _paint_entities_layer(ci: CanvasItem) -> void:
 
 
 ## CH1-08/09：已注册的隐藏物 / 酒篓拾取点在实体层补可见表现（复用现有贴图；缺失走程序化剪影）。
+## 测试/外部读取：实体层重绘请求计数（CH1-08/09 补贴图刷新断言用）。
+func get_redraw_seq() -> int:
+	return _redraw_seq
+
+
 func _paint_pickup_hidden(ci: CanvasItem) -> void:
 	for item in _interactables:
 		var kind: String = str(item.get("kind", ""))
@@ -2184,6 +2200,9 @@ func _rebuild_interactables() -> void:
 	# 第五章隐藏支线入口：第九窖最深处被酒坛封死的旧门（仅 area_05 出现）
 	if area_id == "area_05":
 		_interactables.append({"kind": "xin_door", "pos": Vector2(2340.0, 300.0), "key": "xin_door"})
+	# CH1-08/09 真机回归：酒篓/隐藏物补贴图在实体层按 _interactables 绘制；重建后必须请求重绘，
+	# 否则接取任务/醉意变化后只有名牌和 F 提示、看不到贴图。
+	_queue_all_redraw()
 
 
 ## M3b 白盒调试占位点：领行当、三件事、忌讳物、残酿技调试、压祟句调试；文案/动作 ID 读 ghosts.csv。

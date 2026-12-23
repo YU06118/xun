@@ -48,6 +48,7 @@ func _run() -> void:
 	await _test_headless_nonblocking()
 	await _test_full_playback_flow()
 	await _test_node_progress_and_roundtrip()
+	await _test_intro_loading_guard()
 	await _test_missing_text()
 	await _test_prologue_branch()
 
@@ -227,6 +228,48 @@ func _test_node_progress_and_roundtrip() -> void:
 	_check("读档后当前节点仍对齐 n5", str(cur2.get("title", "")) == "千面假人封坛")
 	var pos2 := int(ss2.node_pos.get("ch01", -1))
 	_check("读档后 node_pos 仍为末位（4）", pos2 == 4)
+
+
+# ————————————————————————————— ⑧ 真机回归：开场加载页/序章期间不抢播章节节点 —————————————————————————————
+
+func _test_intro_loading_guard() -> void:
+	# 真机窗口复现过：加载页还没按任意键，deferred 的 _play_next_story 就把 n1 播在加载页后面；
+	# 随后序章 open_prologue 覆盖 n1，n1 丢失且序章结束被章节分支劫持。
+	_gs().flags["ch1_played_nodes"] = []
+	_main.set("_story_queue", [])
+	_main.set("_chapter_story_active", false)
+	_ss().reset()
+	_main.set("story_playback_enabled", true)
+	var lp: Node = _main.get("_loading_page")
+	_main.set("_intro_active", true)
+	lp.call("open")
+	_main.call("_request_chapter_node", "ch01", "ch01-n1")
+	_main.call("_request_chapter_node", "ch01", "ch01-n2")
+	await _frames(3)
+	_check("加载页期间 n1 不抢播", not bool(_story().call("is_open")))
+	_check("加载页期间章节演出标记不置位", not bool(_main.get("_chapter_story_active")))
+	_check("加载页期间节点留在队列里", (_main.get("_story_queue") as Array).size() == 2)
+	lp.call("advance")
+	await _frames(2)
+	_check("加载页结束进入序章播片", bool(_story().call("is_open")) and bool(_story().call("is_prologue")))
+	_check("序章期间章节演出标记不置位", not bool(_main.get("_chapter_story_active")))
+	_check("序章有多张卡片", int(_story().call("slide_count")) >= 3)
+	var pro_slides: int = int(_story().call("slide_count"))
+	var next_btn: Button = _story().get("_btn_next")
+	var skip_btn: Button = _story().get("_btn_skip")
+	_check("序章首页主按钮文案为下一页", next_btn != null and next_btn.text == "下一页")
+	_story().set("_prologue_index", pro_slides - 1)
+	_story().call("_refresh_prologue")
+	_check("序章末页主按钮文案为完成（不与跳过重名）", next_btn.text == "完成" and skip_btn.text == "跳过")
+	_story().call("skip_prologue")
+	await _frames(2)
+	_check("序章结束后 n1 接续开播", bool(_story().call("is_open")) and bool(_main.get("_chapter_story_active")))
+	_check("n1 有题记 + 村口醒来两张卡片", int(_story().call("slide_count")) == 2)
+	_check("序章收尾后 intro_active 复位", not bool(_main.get("_intro_active")))
+	await _skip_current_story()
+	_check("n1 结束后 n2 接续开播", bool(_story().call("is_open")) and int(_story().call("slide_count")) == 1)
+	await _skip_current_story()
+	_check("n2 结束后回到世界态", int(_main.get("_state")) == STATE_WORLD and bool(_world.get("_world_active")))
 
 
 # ————————————————————————————— ⑥ 缺正文不崩 / 不播空片 —————————————————————————————

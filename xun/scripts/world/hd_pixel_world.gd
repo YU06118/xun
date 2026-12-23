@@ -28,6 +28,9 @@ const T_RIDGE := 12
 const T_PUDDLE := 13
 const T_GRASS_C := 14
 
+## 路面半宽（世界坐标）；按地块中心覆盖，保持 HD 像素道路连续。
+const ROAD_HALF_WIDTH := 36.0
+
 # 小道具图集矩形（props 256×256，32 网格）
 const PROP_RECT := {
 	"jar": Rect2(0, 0, 64, 64),
@@ -140,6 +143,21 @@ static func _draw_tile(ci: CanvasItem, slot: int, cell: Rect2) -> void:
 	ci.draw_texture_rect_region(_tex_tiles, cell, src)
 
 
+## 返回图块与地块边界的交集；防止非 32 对齐的矩形被整块图块撑大。
+static func _clip_tile_rect(cell: Rect2, bounds: Rect2) -> Rect2:
+	return cell.intersection(bounds)
+
+
+static func _draw_tile_clipped(ci: CanvasItem, slot: int, cell: Rect2, bounds: Rect2) -> void:
+	if _tex_tiles == null:
+		return
+	var dst := _clip_tile_rect(cell, bounds)
+	if dst.size.x <= 0.0 or dst.size.y <= 0.0:
+		return
+	var src_pos := Vector2((slot % 5) * 32, int(slot / 5) * 32) + dst.position - cell.position
+	ci.draw_texture_rect_region(_tex_tiles, dst, Rect2(src_pos, dst.size))
+
+
 static func _stamp_ellipse(ci: CanvasItem, spot: Array, slot_a: int, slot_b: int) -> void:
 	var cx: float = float(spot[0])
 	var cy: float = float(spot[1])
@@ -166,7 +184,8 @@ static func _stamp_rect(ci: CanvasItem, rect: Rect2, slot_a: int, slot_b: int) -
 	for cyi in range(y0, y1 + 1):
 		for cxi in range(x0, x1 + 1):
 			var slot: int = slot_b if _hash(cxi, cyi) > 0.5 else slot_a
-			_draw_tile(ci, slot, Rect2(cxi * 32, cyi * 32, 32, 32))
+			var cell := Rect2(cxi * 32, cyi * 32, 32, 32)
+			_draw_tile_clipped(ci, slot, cell, rect)
 
 
 static func _paint_ground(ci: CanvasItem, w) -> void:
@@ -200,14 +219,29 @@ static func _paint_fields(ci: CanvasItem, w) -> void:
 		var y0: int = int(floor(rect.position.y / 32.0))
 		var y1: int = int(floor((rect.position.y + rect.size.y) / 32.0))
 		for cxi in range(x0, x1 + 1):
-			_draw_tile(ci, T_RIDGE, Rect2(cxi * 32, y0 * 32, 32, 32))
-			_draw_tile(ci, T_RIDGE, Rect2(cxi * 32, y1 * 32, 32, 32))
+			_draw_tile_clipped(ci, T_RIDGE, Rect2(cxi * 32, y0 * 32, 32, 32), rect)
+			_draw_tile_clipped(ci, T_RIDGE, Rect2(cxi * 32, y1 * 32, 32, 32), rect)
 		for cyi in range(y0, y1 + 1):
-			_draw_tile(ci, T_RIDGE, Rect2(x0 * 32, cyi * 32, 32, 32))
-			_draw_tile(ci, T_RIDGE, Rect2(x1 * 32, cyi * 32, 32, 32))
+			_draw_tile_clipped(ci, T_RIDGE, Rect2(x0 * 32, cyi * 32, 32, 32), rect)
+			_draw_tile_clipped(ci, T_RIDGE, Rect2(x1 * 32, cyi * 32, 32, 32), rect)
+
+
+static func _distance_to_segment(point: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var denom: float = ab.length_squared()
+	if denom <= 0.0001:
+		return point.distance_to(a)
+	var t: float = clampf((point - a).dot(ab) / denom, 0.0, 1.0)
+	return point.distance_to(a + ab * t)
+
+
+static func _road_cell_covered(center: Vector2, a: Vector2, b: Vector2) -> bool:
+	return _distance_to_segment(center, a, b) <= ROAD_HALF_WIDTH
 
 
 static func _paint_roads(ci: CanvasItem, w) -> void:
+	# 沿道路中心线扩展到多个相邻图块；按中心点到线段的距离裁出连续路面。
+	var drawn_cells: Dictionary = {}
 	for ri in range(w._roads.size()):
 		var road: Array = w._roads[ri]
 		if road.size() < 2:
@@ -215,14 +249,21 @@ static func _paint_roads(ci: CanvasItem, w) -> void:
 		for i in range(road.size() - 1):
 			var a: Vector2 = road[i]
 			var b: Vector2 = road[i + 1]
-			var seg := b - a
-			var steps: int = maxi(1, int(ceil(seg.length() / 16.0)))
-			for k in range(steps + 1):
-				var p := a + seg * (float(k) / float(steps))
-				var cxi: int = int(floor(p.x / 32.0))
-				var cyi: int = int(floor(p.y / 32.0))
-				var slot: int = T_MUD_B if _hash(cxi, cyi) > 0.5 else T_MUD_A
-				_draw_tile(ci, slot, Rect2(cxi * 32, cyi * 32, 32, 32))
+			var x0: int = int(floor((minf(a.x, b.x) - ROAD_HALF_WIDTH - 16.0) / 32.0))
+			var x1: int = int(floor((maxf(a.x, b.x) + ROAD_HALF_WIDTH + 16.0) / 32.0))
+			var y0: int = int(floor((minf(a.y, b.y) - ROAD_HALF_WIDTH - 16.0) / 32.0))
+			var y1: int = int(floor((maxf(a.y, b.y) + ROAD_HALF_WIDTH + 16.0) / 32.0))
+			for cyi in range(y0, y1 + 1):
+				for cxi in range(x0, x1 + 1):
+					var cell_id := Vector2i(cxi, cyi)
+					if drawn_cells.has(cell_id):
+						continue
+					var cell := Rect2(cxi * 32, cyi * 32, 32, 32)
+					if not _road_cell_covered(cell.get_center(), a, b):
+						continue
+					drawn_cells[cell_id] = true
+					var slot: int = T_MUD_B if _hash(cxi, cyi) > 0.5 else T_MUD_A
+					_draw_tile(ci, slot, cell)
 
 
 static func _paint_yard_plazas(ci: CanvasItem, w) -> void:

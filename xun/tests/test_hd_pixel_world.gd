@@ -150,6 +150,24 @@ func _run() -> void:
 	_check("老井坐标不变", (_world.get("_well_pos") as Vector2).is_equal_approx(Vector2(1080.0, 620.0)))
 	_check("老槐树坐标不变", (_world.get("_tree_pos") as Vector2).is_equal_approx(Vector2(260.0, 1220.0)))
 
+	# —— 2.5 HD 地形几何：田地边缘必须严格裁切，道路需覆盖连续宽度 ——
+	var clipped: Rect2 = HDW._clip_tile_rect(Rect2(96.0, 1344.0, 32.0, 32.0), Rect2(110.0, 1370.0, 640.0, 360.0))
+	_check("田地图块裁切到矩形边界", clipped.position.is_equal_approx(Vector2(110.0, 1370.0)) and clipped.size.is_equal_approx(Vector2(18.0, 6.0)))
+	_check("道路中心线外 35px 仍覆盖", HDW._road_cell_covered(Vector2(64.0, 35.0), Vector2(0.0, 0.0), Vector2(128.0, 0.0)))
+	_check("道路 37px 外不覆盖", not HDW._road_cell_covered(Vector2(64.0, 37.0), Vector2(0.0, 0.0), Vector2(128.0, 0.0)))
+
+	# —— 2.6 区域切换必须立即废弃旧静态缓存，并重新烘焙 ——
+	var static_layer: Node = _world.get_node_or_null("LayerStatic")
+	var bake_generation_before: int = int(_world.get("_static_bake_generation"))
+	_gs.call("set_sealed", "G1")
+	var changed_to_area_02: bool = bool(_world.call("switch_area", "area_02"))
+	_check("解锁后可切换至 area_02", changed_to_area_02 and _world.get_area_id() == "area_02")
+	_check("切区立即清空旧 baked 贴图", static_layer != null and static_layer.get("baked") == null and str(static_layer.get("mode")) == "static")
+	_check("切区递增静态烘焙世代", int(_world.get("_static_bake_generation")) > bake_generation_before)
+	_check("切区后边界与房屋碰撞仍存在", _world.get_node_or_null("Boundary") != null and _world.get_node_or_null("HouseCollisions") != null)
+	var changed_back_to_area_01: bool = bool(_world.call("switch_area", "area_01"))
+	_check("可切回 area_01 并重建缓存", changed_back_to_area_01 and _world.get_area_id() == "area_01" and int(_world.get("_static_bake_generation")) > bake_generation_before + 1)
+
 	# —— 3. HD 路径转发与回退 ——
 	_check("HD 开启：area_01 走 HD 像素路径", HDW.handles("area_01"))
 	_check("HD 开启：area_02 未出图 → 回退旧绘制", not HDW.handles("area_02"))

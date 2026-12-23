@@ -241,6 +241,7 @@ var _pool_water_radii_cache: Vector2 = Vector2.ZERO  # 上次同步给池面矩�
 var _screen_label_layer: CanvasLayer = null  # 屏幕空间高清文字层（CanvasLayer 3）
 var _screen_labels_ready: bool = false
 var _static_tex: ImageTexture = null
+var _static_bake_generation: int = 0 # 丢弃区域切换前尚未完成的旧静态烘焙
 var _font_loaded: bool = false
 
 # —— 运行时 ——
@@ -703,12 +704,18 @@ func switch_area(target: String) -> bool:
 	_load_platforms()
 	_load_npcs()
 	_load_notes()
+	_load_hidden()
+	_build_decor()
 	if _player != null and _player.has_method("reset_state"):
 		_player.call("reset_state", _spawn_point, false)
 	_inject_platforms_to_player()
+	_rebuild_area_collisions()
+	_setup_camera()
 	_rebuild_interactables()
 	_refresh_xin_courtyard()
 	_update_hint()
+	_sync_pool_water()
+	_refresh_static_layer()
 	_queue_all_redraw()
 	queue_redraw()
 	return true
@@ -730,12 +737,18 @@ func enter_hidden_area(target: String) -> bool:
 	_load_platforms()
 	_load_npcs()
 	_load_notes()
+	_load_hidden()
+	_build_decor()
 	if _player != null and _player.has_method("reset_state"):
 		_player.call("reset_state", _spawn_point, false)
 	_inject_platforms_to_player()
+	_rebuild_area_collisions()
+	_setup_camera()
 	_rebuild_interactables()
 	_refresh_xin_courtyard()
 	_update_hint()
+	_sync_pool_water()
+	_refresh_static_layer()
 	_queue_all_redraw()
 	queue_redraw()
 	return true
@@ -811,6 +824,8 @@ func reset_world(preserve_vitals: bool = true) -> void:
 	_load_platforms()
 	_load_npcs()
 	_load_notes()
+	_load_hidden()
+	_build_decor()
 	for i in range(_encounters.size()):
 		var enc: Dictionary = _encounters[i]
 		enc["defeated"] = false
@@ -841,11 +856,15 @@ func reset_world(preserve_vitals: bool = true) -> void:
 		if _player.has_method("set_input_enabled"):
 			_player.call("set_input_enabled", _world_active)
 	_inject_platforms_to_player()
+	_rebuild_area_collisions()
+	_setup_camera()
 	if has_node("/root/GameState"):
 		GameState.state_changed.emit()
 	_rebuild_interactables()
 	_refresh_xin_courtyard()
 	_update_hint()
+	_sync_pool_water()
+	_refresh_static_layer()
 	_queue_all_redraw()
 	queue_redraw()
 	# M7：按区域挂探索曲与环境音层（昼夜时钟尚未实现，night 预留 false）
@@ -1795,10 +1814,17 @@ func _bake_static_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## 重新烘焙静态层（贴图切换/回退测试时调用）；烘焙失败则保持直接绘制。
+## 重新烘焙静态层。generation 防止快速连续切区时旧截图覆盖新地图。
 func rebake_static() -> void:
+	_static_bake_generation += 1
+	await _rebake_static_generation(_static_bake_generation)
+
+
+func _rebake_static_generation(generation: int) -> void:
 	var tex: ImageTexture = await _bake_static_texture()
-	if _layer_static == null:
+	if generation != _static_bake_generation:
+		return
+	if _layer_static == null or not is_instance_valid(_layer_static):
 		return
 	var canvas := _layer_static as WorldCanvas
 	if tex != null:
@@ -1808,7 +1834,22 @@ func rebake_static() -> void:
 	else:
 		canvas.baked = null
 		canvas.mode = "static"
+		_static_tex = null
 	canvas.queue_redraw()
+
+
+## 区域/读档数据变化后立即解除旧缓存，先显示新静态绘制，再异步烘焙新地图。
+func _refresh_static_layer() -> void:
+	if _layer_static == null or not is_instance_valid(_layer_static):
+		return
+	_static_bake_generation += 1
+	var generation := _static_bake_generation
+	var canvas := _layer_static as WorldCanvas
+	canvas.baked = null
+	canvas.mode = "static"
+	_static_tex = null
+	canvas.queue_redraw()
+	_rebake_static_generation.call_deferred(generation)
 
 
 func _queue_all_redraw(include_static: bool = false) -> void:
@@ -1967,6 +2008,19 @@ func _build_boundary() -> void:
 		col.position = info["pos"]
 		_boundary.add_child(col)
 	_build_house_collisions()
+
+
+## 区域切换后同步重建地图边界与房屋碰撞，避免沿用旧尺寸/旧屋坐标。
+func _rebuild_area_collisions() -> void:
+	if _boundary != null and is_instance_valid(_boundary):
+		remove_child(_boundary)
+		_boundary.free()
+	_boundary = null
+	var house_body := get_node_or_null("HouseCollisions")
+	if house_body != null:
+		remove_child(house_body)
+		house_body.free()
+	_build_boundary()
 
 
 ## FB-010：旧屋与祠堂按脚点加矩形碰撞（StaticBody2D，layer 1 / mask 0，与边界墙一致）。

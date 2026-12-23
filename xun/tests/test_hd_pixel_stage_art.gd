@@ -87,4 +87,18 @@ func _run() -> void:
 				else:
 					_check("背景主体为不透明图: " + key, opaque_count > 100)
 
+	# 一阶段酒池背景（代码常量直引，不走动画清单）
+	var area01 := "res://assets/art/hd_pixel/battle/battle_area01_bg.png"
+	_check("一阶段酒池背景图集存在", FileAccess.file_exists(area01))
+	if FileAccess.file_exists(area01) and ResourceLoader.exists(area01):
+		var img01 := Image.new()
+		if img01.load(ProjectSettings.globalize_path(area01)) == OK:
+			_check("酒池背景尺寸 1600×928", img01.get_width() == 1600 and img01.get_height() == 928)
+			var op01 := 0
+			for y in range(0, 928, 12):
+				for x in range(0, 1600, 12):
+					if img01.get_pixel(x, y).a > 0.5:
+						op01 += 1
+			_check("酒池背景主体不透明", op01 > 100)
+
 	_finish()

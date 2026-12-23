@@ -56,6 +56,20 @@ func _run() -> void:
 	_check("平台层为 1/1/2", layers == [1, 1, 2])
 	_check("平台含 rect/height 字段", all_valid)
 
+	# 0/1/2 物理高度层契约：层数必须落在 0..2，顶面高度 = 层 × 层高（56px）
+	_check("高度层上限 MAX_LAYER=2", HeightRules.MAX_LAYER == 2)
+	_check("层高 LAYER_HEIGHT=56", is_equal_approx(HeightRules.LAYER_HEIGHT, 56.0))
+	var layer_ok := true
+	var height_ok := true
+	for p in plats:
+		var ly: int = int(p["layer"])
+		if ly < 0 or ly > HeightRules.MAX_LAYER:
+			layer_ok = false
+		if not is_equal_approx(float(p["height"]), ly * HeightRules.LAYER_HEIGHT):
+			height_ok = false
+	_check("全部平台层数 ∈ 0/1/2", layer_ok)
+	_check("平台顶面高度 = 层 × 56", height_ok)
+
 	# —— 2. 玩家注入（player.gd 尚未合入 set_platforms 时跳过并备注）——
 	if _player != null and _player.has_method("set_platforms"):
 		var pp: Array = _player.get("_platforms")

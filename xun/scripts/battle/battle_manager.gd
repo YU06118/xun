@@ -27,6 +27,10 @@ const FIELD_SIZE := Vector2(1600.0, 900.0)
 const PLAYER_SPAWN := Vector2(260.0, 450.0)
 const ATTACK_ARC_DEG := 62.0     # 普攻扇形半角（度）
 const BURN_TICK: float = 0.5     # 灼烧 DoT 结算拍长（秒）
+# —— 真实短时 hitstop（冻结战斗模拟，结束/中止清理）——
+const HITSTOP_HIT := 0.06        # 普通命中
+const HITSTOP_CRIT := 0.09       # 暴击
+# 普通格挡 0.05 / 精准格挡 0.09 的顿帧常量在 player.gd（BLOCK_HITSTOP / PERFECT_BLOCK_HITSTOP）。
 # v1.14 技能自带霸体/减伤（skills.csv effect 文案落地；更高减伤与霸体 30% 取最高不叠加）
 # tx_u1 金刚不坏：5 秒减伤 80%（受伤 ×0.20）；tixiu_a9 金钟：短时间霸体，表未给更高减伤，
 # 按霸体默认 30% 减伤（受伤 ×0.70），时长 3 秒为可调参默认值，QA 已注明来源。
@@ -101,6 +105,7 @@ var _ambient: Array = []         # 萤火/尘埃
 var _cam: Camera2D = null
 var _shake_time: float = 0.0
 var _shake_strength: float = 0.0
+var _hitstop_timer: float = 0.0   # >0 即战斗模拟冻结中（hitstop），倒计时结束自动恢复
 var _phase_flash: float = 0.0
 var _player_slash: Array = []    # 剑气记录 {pos, dir, age, duration, reach, crit}
 var _banner_age: float = 0.0
@@ -457,11 +462,11 @@ func _spawn_player() -> void:
 	if p is Node2D:
 		(p as Node2D).position = PLAYER_SPAWN
 		(p as Node2D).visible = true
-	if p.has_signal("attack_requested"):
+	if p.has_signal("attack_requested") and not p.is_connected("attack_requested", _on_player_attack_requested):
 		p.connect("attack_requested", _on_player_attack_requested)
-	if p.has_signal("died"):
+	if p.has_signal("died") and not p.is_connected("died", _on_player_died):
 		p.connect("died", _on_player_died)
-	if p.has_signal("health_changed"):
+	if p.has_signal("health_changed") and not p.is_connected("health_changed", _on_player_health_changed):
 		p.connect("health_changed", _on_player_health_changed)
 	_setup_camera(p)
 
@@ -625,27 +630,31 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 func _process(delta: float) -> void:
 	if not _active:
 		return
+	# hitstop：冻结战斗模拟（敌人/技能/客座/Boss 控制器/灼烧），FX 与镜头仍按真实 delta 推进
+	var sim_delta := delta
+	if _hitstop_timer > 0.0:
+		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
+		sim_delta = 0.0
 	_battle_time += delta
 	_time += delta
-	# 醉意自然消退由 WineEffects.tick 按脱战/战斗档位推进，本处不再手动衰减。
-	# 灼烧 DoT：每 0.5s 结算一次，敌人死亡即取消灼烧
-	_burn_tick_timer += delta
+	# 灼烧 DoT：每 0.5s 结算一次，敌人死亡即取消灼烧；hitstop 期间不累计拍长
+	_burn_tick_timer += sim_delta
 	while _burn_tick_timer >= BURN_TICK:
 		_burn_tick_timer -= BURN_TICK
 		_process_burns(BURN_TICK)
 	# M4-5：技能冷却倒计时 + Q/E/R/X 施放
 	var _ss: Variant = _skill_system()
 	if _ss != null:
-		_ss.call("tick", delta)
+		_ss.call("tick", sim_delta)
 	_handle_skill_inputs()
 	# E1/E2：客座前摇推进 + 临时位/C/V 路由；E3/E4：试炼 Boss 机制推进
-	_tick_guest_systems(delta)
+	_tick_guest_systems(sim_delta)
 	_handle_guest_inputs()
-	_tick_special(delta)
-	_tick_b8(delta)
-	_tick_b7h(delta)
-	_tick_b1(delta)
-	_tick_xin(delta)
+	_tick_special(sim_delta)
+	_tick_b8(sim_delta)
+	_tick_b7h(sim_delta)
+	_tick_b1(sim_delta)
+	_tick_xin(sim_delta)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -827,8 +836,12 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 	var active_wine: String = WineEffects.active_wine_id()
 	var attacker_tags: Array = WineEffects.active_tags()
 	var hit_any: bool = false
+	var swing_hit: Dictionary = {}  # 本次挥砍已命中的敌人实例：同一挥砍同目标只命中一次
 	for enemy in _enemies.duplicate():
 		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
+			continue
+		var eid: int = enemy.get_instance_id()
+		if swing_hit.has(eid):
 			continue
 		var to_e: Vector2 = enemy.global_position - origin
 		var dist: float = to_e.length()
@@ -875,6 +888,7 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			# b7h 魂浴 miss：已由结算层出 MISS 飘字，不挂灼烧/背击/命中特效
 			hit_any = true
 			continue
+		swing_hit[eid] = true
 		# 灼烧 DoT：命中存活敌人挂/刷新层数（层数上限由 WineEffects 常量约束）
 		if burn_stacks > 0 and not enemy.dead:
 			_apply_burn(enemy, burn_stacks)
@@ -883,6 +897,8 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		hit_any = true
 		_spawn_hit_fx(hit_pos, dir, enemy.body_radius, crit, enemy.is_boss, float(enemy.defense))
 		_shake(0.16 if crit else 0.10, 4.2 if crit else 2.4)
+		# 真实短时 hitstop：普通命中 0.06 / 暴击 0.09（冻结战斗模拟，结束自动恢复）
+		set_hitstop(HITSTOP_CRIT if crit else HITSTOP_HIT)
 		if crit:
 			_sfx("sfx_battle_crit_hit_01", -3.0)
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "暴击 %d" % final_damage, Color("#F2C14E"), 18, 0.92, true)
@@ -2201,6 +2217,8 @@ func _clear_battle() -> void:
 	_banner_timer = 0.0
 	_shake_time = 0.0
 	_shake_strength = 0.0
+	_hitstop_timer = 0.0
+	_enemy_attack_seq.clear()
 	_phase_flash = 0.0
 	_burn_tick_timer = 0.0
 	# M4-5：脱战/战斗结束清空技能冷却与酒引
@@ -2266,6 +2284,22 @@ func _spawn_float_text(pos: Vector2, text: String, color: Color, font_size: int 
 func _shake(duration: float, strength: float) -> void:
 	_shake_time = maxf(_shake_time, duration)
 	_shake_strength = maxf(_shake_strength, strength)
+
+
+## 设置 hitstop（取最长，不相互缩短）；冻结战斗模拟倒计时，结束自动恢复。
+func set_hitstop(duration: float) -> void:
+	if duration > 0.0:
+		_hitstop_timer = maxf(_hitstop_timer, duration)
+
+
+## 是否处于 hitstop 冻结中。
+func is_hitstopped() -> bool:
+	return _hitstop_timer > 0.0
+
+
+## 读取剩余 hitstop 秒数（测试/外部查询用）。
+func hitstop_time_left() -> float:
+	return _hitstop_timer
 
 
 # ————————————————————————————— 战斗特效生成 —————————————————————————————

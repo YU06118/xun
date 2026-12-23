@@ -83,6 +83,12 @@ var _attack_anim: float = 0.0
 var _knockback: Vector2 = Vector2.ZERO
 var _walk_phase: float = 0.0
 var _facing: float = -1.0
+# —— Demo 手感：收招后摇 / 普通怪短受击硬直（Boss 按既有免疫/阶段规则）——
+const ENEMY_RECOVERY := 0.20   # 招式落地后的收招停顿，期间不追击不出手
+const ENEMY_HITSTUN := 0.15   # 普通怪受击硬直；Boss 不挂此硬直
+var _recovery_timer: float = 0.0
+var _hitstun_timer: float = 0.0
+var _battle: Node = null       # 战斗管理器回指（hitstop 冻结判定用）
 
 # —— 美术内部状态 ——
 var _art_key: String = "default"
@@ -157,6 +163,9 @@ func configure(data: Dictionary) -> void:
 	current_move_id = ""
 	attack_height_tag = HeightRules.TAG_LEGACY_ALL
 	_attack_move_profile = {}
+	_recovery_timer = 0.0
+	_hitstun_timer = 0.0
+	_battle = null
 	var spawn_h: float = HeightRules._to_float(data.get("spawn_h", 0.0), 0.0)
 	if spawn_h > 0.0:
 		z_height = spawn_h
@@ -295,6 +304,29 @@ func _process(delta: float) -> void:
 	if not active or dead:
 		queue_redraw()
 		return
+	# hitstop：战斗模拟冻结，只保留绘制；倒计时由战斗管理器推进
+	var battle := _resolve_battle()
+	if battle != null and battle.has_method("is_hitstopped") and battle.is_hitstopped():
+		queue_redraw()
+		return
+	# 普通怪短受击硬直：硬直期间不追击/不出手，击退惯性照常结算（Boss 不挂此硬直）
+	if _hitstun_timer > 0.0:
+		_hitstun_timer = maxf(0.0, _hitstun_timer - delta)
+		_attack_timer = maxf(0.0, _attack_timer - delta)
+		if _knockback.length() > 1.0:
+			position += _knockback * delta
+			_knockback = _knockback.move_toward(Vector2.ZERO, 1200.0 * delta)
+			_clamp_to_bounds()
+		_integrate_vertical(delta)
+		queue_redraw()
+		return
+	# 收招后摇：招式落地后的停顿段，不追击不出手
+	if _recovery_timer > 0.0:
+		_recovery_timer = maxf(0.0, _recovery_timer - delta)
+		_attack_timer = maxf(0.0, _attack_timer - delta)
+		_integrate_vertical(delta)
+		queue_redraw()
+		return
 	_attack_timer = maxf(0.0, _attack_timer - delta)
 	if _hit_flash > 0.0:
 		_hit_flash = maxf(0.0, _hit_flash - delta)
@@ -319,6 +351,7 @@ func _process(delta: float) -> void:
 		if _windup_timer <= 0.0:
 			_windup_timer = -1.0
 			_attack_timer = attack_cooldown
+			_recovery_timer = ENEMY_RECOVERY
 			attack_landed.emit(self)
 		queue_redraw()
 		return
@@ -386,6 +419,20 @@ func _process(delta: float) -> void:
 		_windup_timer = _windup_total
 		_attack_anim = 0.4
 	queue_redraw()
+
+
+## 沿父节点链查找战斗管理器（名为 Battle）；缓存回指，失效后重新解析。
+func _resolve_battle() -> Node:
+	if _battle != null and is_instance_valid(_battle):
+		return _battle
+	var n := get_parent()
+	while n != null:
+		if n.name == "Battle":
+			_battle = n
+			return n
+		n = n.get_parent()
+	_battle = null
+	return null
 
 
 ## CH1-05：从招式池取下一招；池空回退默认招式。
@@ -495,6 +542,9 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, flash: bool
 		if away.length() > 0.001:
 			var force: float = 120.0 if is_boss else 380.0
 			_knockback += away.normalized() * force
+	# 普通怪短受击硬直；Boss 按既有免疫/阶段规则不挂硬直
+	if not is_boss and hp > 0:
+		_hitstun_timer = ENEMY_HITSTUN
 	if is_boss and hp > 0:
 		_update_phase()
 	queue_redraw()

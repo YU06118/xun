@@ -96,6 +96,17 @@ func _test_house_collisions() -> void:
 			inside = true
 	_check("FB-010 出生点不与房屋碰撞体重叠", not inside)
 
+	# 重载重建后房屋碰撞不得丢失（reset_world/switch_area 都经 _rebuild_area_collisions）。
+	_world.call("reset_world", true)
+	var rebuilt: Node = _world.get_node_or_null("HouseCollisions")
+	_check("重载重建后房屋碰撞节点仍存在", rebuilt != null)
+	if rebuilt != null:
+		var rebuilt_shapes: Array = []
+		for c in rebuilt.get_children():
+			if c is CollisionShape2D:
+				rebuilt_shapes.append(c)
+		_check("重载重建后四屋 + 祠堂共 5 个碰撞体", rebuilt_shapes.size() >= 5)
+
 
 # —— FB-011：空地补装饰，不与已有交互点重叠 ————————————————————————
 
@@ -240,7 +251,7 @@ func _test_shrine_progressive() -> void:
 	var gs := root.get_node_or_null("GameState")
 	if gs == null:
 		return
-	var hud := root.get_node_or_null("Hud")
+	var hud := _main.get_node_or_null("Hud")
 	_player.global_position = shrine["pos"] + Vector2(12.0, 12.0)
 
 	var expected := [

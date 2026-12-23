@@ -43,6 +43,9 @@ func _run() -> void:
 		return
 	_player = _world.get_player()
 	_check("玩家节点已生成", _player != null)
+	# 新口径：主线在酒糟池记名写档后才接；测试显式记名并接 q1，聚焦步骤推进。
+	_gs().flags["hero_registered"] = true
+	_qm().accept("q1_main")
 
 	await _test_ch1_01_explore()
 	await _test_ch1_02_main_quest()

@@ -81,6 +81,8 @@ const LOCALES: Array = ["zh_CN", "zh_TW", "en_US", "ja_JP"]
 const QUALITY_TIERS: Array = ["low", "medium", "high"]
 ## 难度（7.7）：简单 / 普通 / 困难 / 地狱；旧档缺字段或非法值回落「普通」。「无伤」挑战档尚未接入。
 const DIFFICULTIES: Array = ["easy", "normal", "hard", "hell"]
+## Demo 阶段玩家可进入区域集合；正式版放开后移除本限制。序章 ch00 无独立区域。
+const DEMO_OPEN_AREAS: Array[String] = ["area_01"]
 
 # ---- 境界属性（M4 补全）----
 var level: int = 1
@@ -96,6 +98,10 @@ var talent_system: TalentSystem
 var skill_system: SkillSystem
 ## 当前流派 id（classes.csv）；建角默认剑修
 var sect: String = "jianxiu"
+## 开局建角：姓名 / 性别 / 出身（世俗出身，区别于剧情隐藏出身 origin）。
+var hero_name: String = ""
+var hero_gender: String = ""
+var hero_origin: String = ""
 ## 已学技能：skill_id -> 等级 1..5
 var skill_learned: Dictionary = {}
 ## 上阵主动位：skill_id 列表，上限 3
@@ -710,6 +716,9 @@ func to_dict() -> Dictionary:
 		"talent_wangsan_used": talent_wangsan_used,
 		"talent_confirmed": talent_confirmed,
 		"sect": sect,
+		"hero_name": hero_name,
+		"hero_gender": hero_gender,
+		"hero_origin": hero_origin,
 		"skill_learned": skill_learned.duplicate(true),
 		"skill_loadout": skill_loadout.duplicate(),
 		"break_cooldown": break_cooldown,
@@ -803,6 +812,9 @@ func from_dict(d: Dictionary) -> void:
 	talent_confirmed = bool(_cf) if _cf is bool else (int(_num(_cf, 0.0)) != 0)
 	# M4-5：流派 / 已学技能 / 上阵位容错——缺字段回落默认，坏类型丢弃；表外 id 末尾由 sanitize 清掉
 	sect = str(d.get("sect", sect))
+	hero_name = str(d.get("hero_name", hero_name))
+	hero_gender = str(d.get("hero_gender", hero_gender))
+	hero_origin = str(d.get("hero_origin", hero_origin))
 	sanity = clampf(_num(d.get("sanity", sanity), sanity), 0.0, sanity_max())
 	if d.has("skill_learned") and d["skill_learned"] is Dictionary:
 		skill_learned = _coerce_skill_learned(d["skill_learned"] as Dictionary)
@@ -1105,6 +1117,9 @@ func reset() -> void:
 	misc = {}
 	# M4-5：新游戏复位流派/已学/上阵位
 	sect = "jianxiu"
+	hero_name = ""
+	hero_gender = ""
+	hero_origin = ""
 	skill_learned = {}
 	skill_loadout = []
 	equipment = {}
@@ -1264,6 +1279,11 @@ func set_sealed(ghost_id: String) -> void:
 	if not flags.has("sealed") or not (flags["sealed"] is Dictionary):
 		flags["sealed"] = {}
 	(flags["sealed"] as Dictionary)[ghost_id] = true
+
+
+## Demo 阶段该区域是否对玩家开放（区域面板/前往入口拦截用）。
+func is_demo_area_open(area_id: String) -> bool:
+	return DEMO_OPEN_AREAS.has(area_id)
 
 
 ## 区域开放闸门：area_01 默认开放；其余区需前一区主祟封坛后解锁。

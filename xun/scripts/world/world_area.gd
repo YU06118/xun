@@ -26,6 +26,8 @@ signal brew_requested()
 signal minigame_requested(kind: String)
 ## CH1-12：第一章到点翻夜（夜幕铃响）；Main 收到后播 ch01-n3 正文
 signal chapter_night_bell
+## 方案 A：酒糟池记名选角请求（由 Main 打开立名入村界面）。
+signal register_name_requested
 
 @export var area_id: String = "area_01"
 ## CH1-13：白盒调试交互点开关。默认 false：正式游玩隐藏行当/三件事/忌讳/残酿技/压祟句等调试占位点；
@@ -578,6 +580,8 @@ func _current_chapter() -> int:
 ## 键按 area_id 命名空间，避免不同区域的纸条/遭遇 id 撞串；条目格式 "area_id:id"。
 const FLAG_READ_NOTES := "read_notes"
 const FLAG_DEFEATED_ENCOUNTERS := "defeated_encounters"
+## 章末二选一：是否把阿寿真相告知陈老栓。三态：null 未选 / true 告知 / false 瞒着。随存档往返。
+const FLAG_ASHOU_TRUTH := "ashou_truth_told"
 
 
 func _persist_read_notes() -> void:
@@ -817,6 +821,7 @@ func on_battle_finished(result: Dictionary) -> void:
 			enc["defeated"] = true
 			enc["ready_at"] = _clock + ENCOUNTER_COOLDOWN
 			_persist_defeated_encounters()
+			_mark_explore_once("enc:" + str(enc.get("id", "")))
 		if has_node("/root/QuestManager"):
 			QuestManager.report_event("battle_won")
 		enemy_killed_in_world.emit()
@@ -947,6 +952,8 @@ func interact() -> bool:
 			_interact_press_line()
 		"seal":
 			_interact_seal()
+		"name_register":
+			_interact_name_register()
 		"boss_seal":
 			_interact_boss_seal(target)
 		"boss_seal_sealed":
@@ -2239,6 +2246,9 @@ func _rebuild_interactables() -> void:
 		_interactables.append({"kind": "ashou_hide", "pos": ashou_spot["pos"], "spot": ashou_spot, "key": str(ashou_spot["key"])})
 	_interactables.append({"kind": "shrine", "pos": _shrine_pos, "key": "shrine"})
 	_interactables.append({"kind": "wine", "pos": _wine_pos, "key": "wine"})
+	# 方案 A：未记名时酒糟池边出「醒魄定形·记名」交互；写档后不再出现。
+	if not _is_hero_registered():
+		_interactables.append({"kind": "name_register", "pos": _wine_pos + Vector2(-120.0, -30.0), "key": "name_register"})
 	# FB-008 老槐树旁树桩 / FB-013 老井 / FB-016 荒村石碑（纯查看类交互）
 	_interactables.append({"kind": "stump", "pos": _tree_stump_pos(), "key": "stump:tree"})
 	_interactables.append({"kind": "well", "pos": _well_pos, "key": "well"})
@@ -2576,6 +2586,7 @@ func _interact_hidden(target: Dictionary) -> void:
 	if not GameState.is_hidden_visible(h):
 		return
 	_mark_hidden_claimed(hid)
+	_mark_explore_once("hidden:" + hid)
 	var kind: String = str(h.get("kind", "offering"))
 	var name: String = str(h.get("name", "隐藏之物"))
 	if kind == "wine_point" and hid == "hidden_wine_01":
@@ -2968,6 +2979,33 @@ func _interact_press_line() -> void:
 		_toast("压祟句本场已经用过", 1.6)
 
 
+## 章末二选一：读取阿寿真相是否已告知陈老栓。null=未选，true=告知，false=瞒着。
+## 选择面板与两句告别台词原文归 G-1~3；本侧只落持久 flag 与读写入口，阿寿不复活、不归来。
+func get_ashou_truth() -> Variant:
+	if not has_node("/root/GameState"):
+		return null
+	return GameState.flags.get(FLAG_ASHOU_TRUTH, null)
+
+
+## 写入告知/瞒着选择；重复选择覆盖旧值，随存档往返。
+func set_ashou_truth(told: bool) -> void:
+	if not has_node("/root/GameState"):
+		return
+	GameState.set_flag(FLAG_ASHOU_TRUTH, told)
+
+
+## 是否已记名写档（方案 A：记名前不接主线、菸劇不开口）。
+func _is_hero_registered() -> bool:
+	return has_node("/root/GameState") and bool(GameState.flags.get("hero_registered", false))
+
+
+## 方案 A：酒糟池「醒魄定形·记名」交互 → 上报 Main 打开立名入村界面。
+func _interact_name_register() -> void:
+	if _is_hero_registered():
+		return
+	register_name_requested.emit()
+
+
 ## CH1-03：旧封坛点已停用——章节完成统一由主祟 Boss 战胜后 seal_current_boss() 触发。
 func _interact_seal() -> void:
 	_toast("旧封坛点已停用：去挑战本区主祟，封印后再来封坛", 2.4)
@@ -2993,7 +3031,11 @@ func _gm() -> Node:
 func _hud() -> Node:
 	if not is_inside_tree():
 		return null
-	return get_tree().root.get_node_or_null("Hud")
+	# Hud 挂在 Main 节点下（非 root 直接子级），与 main.gd 取 HUD 口径一致。
+	var main := get_tree().root.get_node_or_null("Main")
+	if main == null:
+		return null
+	return main.get_node_or_null("Hud")
 
 
 func _toast(text: String, duration: float = 2.5) -> void:

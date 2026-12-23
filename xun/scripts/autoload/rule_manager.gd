@@ -192,6 +192,16 @@ func get_penalty_state() -> Dictionary:
 	}
 
 
+## 最近一条未爆暗记的剩余秒数；无暗记返回 0。供 HUD 报应倒计时反馈。
+func get_retribution_remaining() -> float:
+	if _marks.is_empty():
+		return 0.0
+	var min_due := INF
+	for mark in _marks:
+		min_due = minf(min_due, float(mark.get("due", 0.0)))
+	return maxf(min_due, 0.0)
+
+
 ## 暗记倒计时；第 2 格复苏度时延迟已在叠记时减半，这里只做递减
 func tick(delta: float) -> void:
 	for mark in _marks:

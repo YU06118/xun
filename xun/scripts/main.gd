@@ -16,6 +16,7 @@ const REGION_PANEL_SCRIPT := preload("res://scripts/ui/region_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
 const STORY_OVERLAY_SCRIPT := preload("res://scripts/ui/story_overlay.gd")
 const LOADING_PAGE_SCRIPT := preload("res://scripts/ui/loading_page.gd")
+const CHAR_CREATE_SCRIPT := preload("res://scripts/ui/character_create_panel.gd")
 const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
 const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 
@@ -51,6 +52,8 @@ var _fx: CanvasLayer = null
 var _story: CanvasLayer = null
 ## 新档开场加载页 / 序章播片（FB-009）
 var _loading_page: CanvasLayer = null
+## 开局建角页（Demo）；世界内酒糟池记名时打开，写档后绑定并接主线
+var _character_create: CanvasLayer = null
 var _intro_active: bool = false
 ## 开场流程开关；headless 下自动跳过（测试直调内部方法可置 true）
 var intro_enabled: bool = true
@@ -161,6 +164,11 @@ func _build_nodes() -> void:
 	_loading_page.name = "LoadingPage"
 	add_child(_loading_page)
 
+	# 开局建角页（Demo，层 18）
+	_character_create = CHAR_CREATE_SCRIPT.new() as CanvasLayer
+	_character_create.name = "CharacterCreate"
+	add_child(_character_create)
+
 
 func _connect_signals() -> void:
 	# 主菜单
@@ -182,6 +190,8 @@ func _connect_signals() -> void:
 	_world.connect("minigame_requested", Callable(self, "_on_minigame_requested"))
 	# CH1-12：翻夜铃响 → 播 ch01-n3 正文
 	_world.connect("chapter_night_bell", Callable(self, "_on_chapter_night_bell"))
+	# 方案 A：酒糟池记名选角 → 打开立名入村界面
+	_world.connect("register_name_requested", Callable(self, "_on_register_name_requested"))
 
 	# 战斗
 	_battle.connect("battle_finished", Callable(self, "_on_battle_finished"))
@@ -196,6 +206,7 @@ func _connect_signals() -> void:
 	_pause.connect("story_requested", Callable(self, "_on_story_requested"))
 	_story.connect("story_closed", Callable(self, "_on_story_closed"))
 	_loading_page.connect("finished", Callable(self, "_on_loading_finished"))
+	_character_create.connect("confirmed", Callable(self, "_on_character_confirmed"))
 
 	# 系统事件
 	QuestManager.quest_completed.connect(Callable(self, "_on_quest_completed"))
@@ -238,6 +249,10 @@ func _enter_menu() -> void:
 	_dialogue.hide_box()
 	_world.visible = false
 	_world.call("set_world_active", false)
+	# 回标题清掉残留剧情队列与活动标志，避免叠到下次开局（FB 流程回归）。
+	_story_queue.clear()
+	_chapter_story_active = false
+	_intro_active = false
 	_menu.open()
 
 
@@ -253,7 +268,8 @@ func _enter_world(fresh_game: bool) -> void:
 	_world.call("reset_world")
 	YamiSystem.bind_world(_world)
 	YamiSystem.on_world_entered(fresh_game)
-	if fresh_game:
+	# 方案 A：新档未记名不接主线；记名写档后（或已记名存档进入）才接 q1_main。
+	if fresh_game and bool(GameState.flags.get("hero_registered", false)):
 		QuestManager.accept(FIRST_QUEST_ID)
 	_state = State.WORLD
 	_world.call("set_world_active", true)
@@ -290,6 +306,12 @@ func _on_start_requested() -> void:
 	_first_panel_shown = false
 	_first_wine_shown = false
 	story_playback_enabled = not _is_headless()
+	# 方案 A：选角在世界内酒糟池记名交互；开场不弹建角页，记名写档后才绑定并接主线。
+	_begin_fresh_game()
+
+
+## 新档进入世界并接序章 / 开场提示。
+func _begin_fresh_game() -> void:
 	_enter_world(true)
 	if intro_enabled and not _is_headless():
 		_begin_intro()
@@ -297,10 +319,48 @@ func _on_start_requested() -> void:
 		_show_start_hints()
 
 
-## 开场提示（操作键位 + 葫芦开场台词）；序章播片结束后才弹出。
+## 酒糟池记名交互：打开立名入村界面（纯叙事选角，不显示系统面板）。
+func _on_register_name_requested() -> void:
+	if _state != State.WORLD:
+		return
+	_cancel_drink()
+	_world.call("set_world_active", false)
+	_fx.call("set_mode", "panel")
+	_hud.call("set_dimmed", true)
+	_hud.call("set_interact_hint", "")
+	_character_create.call("open")
+
+
+## 记名选择写入 GameState；写档后才绑定菸劇、开一次面板、接主线。随存档往返。
+func _on_character_confirmed(dict: Dictionary) -> void:
+	GameState.hero_name = str(dict.get("name", ""))
+	GameState.hero_gender = str(dict.get("gender", ""))
+	GameState.hero_origin = str(dict.get("origin", ""))
+	var picked_sect := str(dict.get("sect", ""))
+	if picked_sect != "":
+		GameState.sect = picked_sect
+	GameState.flags["hero_registered"] = true
+	# 绑定后菸劇第一次开口：直接叫所选名字或小子/丫头，不再用未命名称呼。
+	_bind_yanyu_first_line()
+	# 恢复世界后自动开一次系统面板（Tab 可关），再接主线。
+	_world.call("set_world_active", true)
+	_world.call("_rebuild_interactables")
+	_open_panel()
+	QuestManager.accept(FIRST_QUEST_ID)
+
+
+## 绑定首次称呼：有名字叫名字；性别缺省按丫头/小子回落。
+func _bind_yanyu_first_line() -> void:
+	var nm := GameState.hero_name.strip_edges()
+	var addr := nm if nm != "" else ("丫头" if GameState.hero_gender == "female" else "小子")
+	_hud.call("show_system_line", "……醒了？%s。老子在你这葫芦里，甩不脱的那种。先别问我是谁。" % addr, 5.0)
+
+
+## 开场提示（操作键位）；序章播片结束后才弹出。未记名不播菸劇开场台词。
 func _show_start_hints() -> void:
 	_hud.call("show_toast", "WASD 移动 · 左键 普攻 · 空格 翻滚 · F 交互 · Tab 系统面板 · Esc 暂停", 5.0)
-	_hud.call("show_system_line", SYSTEM_LINE_START, 5.0)
+	if bool(GameState.flags.get("hero_registered", false)):
+		_hud.call("show_system_line", SYSTEM_LINE_START, 5.0)
 
 
 ## —— 新档开场：加载页 → 序章翻页播片（FB-009）——
@@ -504,6 +564,9 @@ func _play_next_story() -> void:
 		return
 	if _story_queue.is_empty():
 		return
+	# 仅世界态可切到剧情态；战斗/对话/面板/暂停等态留队列，不抢播、不丢条目。
+	if _state != State.WORLD:
+		return
 	var entry: Dictionary = _story_queue.pop_front()
 	var slides := _build_chapter_slides(str(entry.get("chapter_id", "")), str(entry.get("node_id", "")))
 	if slides.is_empty():
@@ -548,6 +611,10 @@ func _on_continue_requested() -> void:
 	var slot: String = SaveManager.latest_slot()
 	if slot == "" or not SaveManager.load_game(slot):
 		return
+	# 读档后首提示重新复位，按当前存档进度再决定是否展示。
+	_first_battle_shown = false
+	_first_panel_shown = false
+	_first_wine_shown = false
 	_apply_persisted_settings()
 	_ensure_tracked_quest()
 	_enter_world(false)
@@ -718,6 +785,8 @@ func _process(delta: float) -> void:
 	if _state == State.WORLD:
 		YamiSystem.tick(delta)
 		YamiSystem.update_chase(_current_player(), delta)
+		RuleManager.tick(delta)
+		RuleManager.trigger_due()
 	# 翻滚可打断饮酒（FB-029）：受击打断同口径，白喝不扣量，随后接翻滚
 	if _drink_active and Input.is_action_just_pressed("dodge"):
 		_interrupt_drink_by_dodge()
@@ -1197,6 +1266,10 @@ func _on_loaded(slot: String) -> void:
 	_pause.call("close")
 	_hud.call("set_dimmed", false)
 	_hud.call("set_intox_visible", true)
+	# 读档后首提示重新复位，按当前存档进度再决定是否展示。
+	_first_battle_shown = false
+	_first_panel_shown = false
+	_first_wine_shown = false
 	# 读档后把玩家放回出生点，并按 GameState 重新同步生命/灵力
 	_world.call("reset_world")
 	_apply_persisted_settings()
@@ -1394,6 +1467,10 @@ func _on_region_selected(area_id: String) -> void:
 	if _state != State.REGION:
 		return
 	if _world == null:
+		return
+	# Demo 闸门：集合外区域拒绝切入（区域面板已禁用，这里兜底）。
+	if not GameState.is_demo_area_open(area_id):
+		_hud.call("show_toast", "该区域尚未开放", 2.0)
 		return
 	if bool(_world.call("switch_area", area_id)):
 		GameState.set_current_area(area_id)

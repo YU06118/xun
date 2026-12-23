@@ -14,6 +14,9 @@ const TAB_CHAPTER := "chapter"
 const TAB_STORYBOARD := "storyboard"
 const TAB_ENDING := "ending"
 
+## 打字机逐字间隔（秒）：序章 / 章节卡正文逐字打出的节奏。
+const TYPE_INTERVAL := 0.028
+
 var _built: bool = false
 var _root: Control
 var _dim: ColorRect
@@ -39,6 +42,11 @@ var _prologue_progress: Label
 var _btn_prev: Button
 var _btn_next: Button
 var _btn_skip: Button
+# 打字机状态：当前页全文 / 已打出字数 / 计时 / 是否仍在打字。
+var _full_text: String = ""
+var _typed_count: int = 0
+var _type_timer: float = 0.0
+var _typing: bool = false
 
 
 func _ready() -> void:
@@ -92,9 +100,34 @@ func current_slide_index() -> int:
 	return _prologue_index
 
 
-## 供测试 / 外部直接翻页；到末页再翻下一页即结束。
+## 当前页是否仍在打字（供测试 / 外部读取）。
+func is_typing() -> bool:
+	return _typing
+
+
+## 当前页打字进度 0..1（供测试 / 外部读取）。
+func typed_ratio() -> float:
+	if _full_text.length() == 0:
+		return 1.0
+	return float(_typed_count) / float(_full_text.length())
+
+
+## 补全当前页打字（不翻页）；打字中第一次推进走这里。
+func complete_current_slide() -> void:
+	if not _prologue_mode:
+		return
+	_typed_count = _full_text.length()
+	_typing = false
+	_prologue_body.text = _full_text
+	_update_buttons()
+
+
+## 供测试 / 外部直接翻页；打字中先补全当前页、不跳整页；到末页再翻下一页即结束。
 func next_slide() -> void:
 	if not _prologue_mode:
+		return
+	if _typing:
+		complete_current_slide()
 		return
 	if _prologue_index >= _prologue_slides.size() - 1:
 		_finish_prologue()
@@ -118,6 +151,7 @@ func skip_prologue() -> void:
 
 func _finish_prologue() -> void:
 	_prologue_mode = false
+	_typing = false
 	if _prologue_root != null:
 		_prologue_root.visible = false
 	visible = false
@@ -193,10 +227,40 @@ func _refresh_prologue() -> void:
 	_prologue_index = clampi(_prologue_index, 0, _prologue_slides.size() - 1)
 	var slide: Dictionary = _prologue_slides[_prologue_index]
 	_prologue_title.text = str(slide.get("title", ""))
-	_prologue_body.text = str(slide.get("text", ""))
+	_full_text = str(slide.get("text", ""))
+	_typed_count = 0
+	_type_timer = 0.0
+	_typing = _full_text.length() > 0
+	_prologue_body.text = ""
 	_prologue_progress.text = "%d / %d" % [_prologue_index + 1, _prologue_slides.size()]
+	_update_buttons()
+
+
+## 打字逐字推进；仅序章 / 章节卡演出期间运行。
+func _process(delta: float) -> void:
+	if not _prologue_mode or not _typing:
+		return
+	_type_timer += delta
+	while _type_timer >= TYPE_INTERVAL and _typed_count < _full_text.length():
+		_type_timer -= TYPE_INTERVAL
+		_typed_count += 1
+	_prologue_body.text = _full_text.substr(0, _typed_count)
+	if _typed_count >= _full_text.length():
+		_typing = false
+	_update_buttons()
+
+
+## 按钮状态可读：首页禁用上一页；未打完显示「快进」，打完显示「下一页 / 完成」。
+func _update_buttons() -> void:
+	if _btn_prev == null or _btn_next == null:
+		return
 	_btn_prev.disabled = _prologue_index == 0
-	_btn_next.text = "完成" if _prologue_index == _prologue_slides.size() - 1 else "下一页"
+	if _typing:
+		_btn_next.text = "快进"
+	elif _prologue_index == _prologue_slides.size() - 1:
+		_btn_next.text = "完成"
+	else:
+		_btn_next.text = "下一页"
 
 
 func _ensure_built() -> void:

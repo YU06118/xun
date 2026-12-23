@@ -113,7 +113,7 @@ func _run() -> void:
 	_rm.tick(300.0)
 	_rm.trigger_due()
 	var snap: Dictionary = _rm.to_dict()
-	_rm.from_dict({})
+	_rm.reset()
 	if _rm.has_method("is_soul_loss_active"):
 		_check("清空后失魂态解除", not bool(_rm.call("is_soul_loss_active")))
 	_rm.from_dict(snap)

@@ -55,4 +55,12 @@ func _run() -> void:
 	for mode in ["menu", "world", "battle", "panel", "pause", "dialogue"]:
 		_check("模式含环境粒子系数: " + mode, Atmosphere.MODE_TABLE.has(mode))
 
+	# 平滑逼近速度抽常量，不在逐帧逻辑里写死手感数字
+	_check("醉意逼近速度为正", Atmosphere.APPROACH_INTOX > 0.0)
+	_check("反打逼近速度为正", Atmosphere.APPROACH_RETRIB > 0.0)
+	_check("低血逼近速度为正", Atmosphere.APPROACH_LOW_HP > 0.0)
+	_check("残酿逼近速度为正", Atmosphere.APPROACH_SOUL > 0.0)
+	_check("环境逼近速度为正", Atmosphere.APPROACH_AMBIENT > 0.0)
+	_check("边缘逼近速度为正", Atmosphere.APPROACH_EDGE > 0.0)
+
 	_finish()

@@ -53,8 +53,14 @@ const EDGE_HINT_MAX := 0.12
 const LOW_HP_HIGH := 0.34
 const LOW_HP_LOW := 0.12
 const LOW_HP_MAX := 0.75
-## 失魂灰屏平滑速度（比报应红边稍慢，过渡更沉）
-const SOUL_APPROACH_SPEED := 2.8
+## 各滤镜系数平滑逼近速度（手感参数，抽常量不在逐帧逻辑写死）
+const APPROACH_INTOX := 2.6
+const APPROACH_RETRIB := 4.5
+const APPROACH_LOW_HP := 3.2
+## 失魂灰屏：比报应红边稍慢，过渡更沉
+const APPROACH_SOUL := 2.8
+const APPROACH_AMBIENT := 3.0
+const APPROACH_EDGE := 2.6
 
 var _mode: String = "menu"
 var _ambient_enabled: bool = true
@@ -253,12 +259,12 @@ func _process(delta: float) -> void:
 	_read_singletons()
 
 	# 醉意跟随（稍慢，配合酒意晕开）；报应/低血量跟随更快；失魂灰屏过渡更沉
-	_intox_shown = _approach(_intox_shown, _target_intox(), delta, 2.6)
-	_retrib_shown = _approach(_retrib_shown, _target_retrib(), delta, 4.5)
-	_low_hp_shown = _approach(_low_hp_shown, _target_low_hp(), delta, 3.2)
-	_soul_shown = _approach(_soul_shown, _target_soul(), delta, SOUL_APPROACH_SPEED)
-	_ambient_shown = _approach(_ambient_shown, _target_ambient(), delta, 3.0)
-	_edge_shown = _approach(_edge_shown, _target_edge(), delta, 2.6)
+	_intox_shown = _approach(_intox_shown, _target_intox(), delta, APPROACH_INTOX)
+	_retrib_shown = _approach(_retrib_shown, _target_retrib(), delta, APPROACH_RETRIB)
+	_low_hp_shown = _approach(_low_hp_shown, _target_low_hp(), delta, APPROACH_LOW_HP)
+	_soul_shown = _approach(_soul_shown, _target_soul(), delta, APPROACH_SOUL)
+	_ambient_shown = _approach(_ambient_shown, _target_ambient(), delta, APPROACH_AMBIENT)
+	_edge_shown = _approach(_edge_shown, _target_edge(), delta, APPROACH_EDGE)
 
 	_push_shader_values()
 	if _particles != null and _particles.has_method("set_intensity"):

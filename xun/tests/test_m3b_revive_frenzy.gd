@@ -114,7 +114,9 @@ func _run() -> void:
 	# ---- F. 压祟句每场一次：标记后再用拒绝；跨战复位后可再用 ----
 	_check("首次压祟句标记成功", bool(_gm.mark_press_line_used(1)))
 	_check("本场压祟句已用过", not bool(_gm.mark_press_line_used(1)))
+	_check("current 查询反映本场已用", bool(_gm.press_line_used_current()))
 	_gm.reset_battle_marks()
+	_check("复位后 current 查询为未用", not bool(_gm.press_line_used_current()))
 	_check("跨战复位后压祟句可再标记", bool(_gm.mark_press_line_used(1)))
 	_gm.reset_battle_marks()
 

@@ -1462,6 +1462,12 @@ func _refresh_guest() -> void:
 	var parts: Array = []
 	var fs: Variant = GameState.get("face_system")
 	var fr: Variant = GameState.get("fire_system")
+	# 压祟句本场可用/已用状态位（Boss 战一次；换场/重开由 reset_battle_marks 清掉）
+	var gm := get_node_or_null("/root/GhostManager")
+	if gm != null:
+		var pl_name: String = DataTables.t("hud.press_line", "压祟句")
+		var pl_state: String = "本场已用" if bool(gm.call("press_line_used_current")) else "可用"
+		parts.append("%s：%s" % [pl_name, pl_state])
 	if fs != null and bool(fs.call("is_unlocked")):
 		var entries: int = fs.call("spectrum_entries").size()
 		var loadout: Array = fs.call("temp_loadout")

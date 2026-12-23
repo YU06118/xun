@@ -165,6 +165,11 @@ func is_press_line_used(chapter: int) -> bool:
 	return bool(_press_line_used.get(chapter, false))
 
 
+## 当前章节压祟句是否已用过（HUD 状态位用，章节口径与内部 _current_chapter 一致）。
+func press_line_used_current() -> bool:
+	return is_press_line_used(_current_chapter)
+
+
 ## 清本场压祟句标记（换场/重开 Boss 时调用）
 func reset_battle_marks() -> void:
 	_press_line_used.clear()

@@ -2794,18 +2794,33 @@ func _interact_well() -> void:
 	var step: int = int(qm.get_step(ASHOU_QUEST_ID)) if active else -1
 	var lines: Array
 	var entrance_shown: bool = false
+	# 枯井隐藏洞府入口开放门槛：探索奖励档 ≥3（75%）。阿寿第三次带路先到井边，
+	# 探索未够时暗缝仍被枯藤封住，不提前开洞府。
+	var _visited: Array = GameState.explore_visited(area_id) if has_node("/root/GameState") else []
+	var _explore_tier: int = GameState.explore_reward_tier(_visited.size(), _explore_total()) if has_node("/root/GameState") else 0
 	if active and step == 3:
-		# 第三次：阿寿带路到枯井边，提示隐藏洞府入口
-		lines = [
-			"阿寿把你领到枯井边，踮脚指着井壁。",
-			"井壁上有道暗缝，拨开枯藤就是一处洞府入口——村里人都不知道。",
-		]
+		# 第三次：阿寿带路到枯井边；洞府入口按探索 75% 开放。
 		qm.report_event("ashou_well")
-		entrance_shown = true
+		if _explore_tier >= 3:
+			lines = [
+				"阿寿把你领到枯井边，踮脚指着井壁。",
+				"井壁上有道暗缝，拨开枯藤就是一处洞府入口——村里人都不知道。",
+			]
+			entrance_shown = true
+		else:
+			lines = [
+				"阿寿把你领到枯井边，井壁上像有道暗缝，却被枯藤封得严严实实。",
+				"先在村里多探些地方，摸清楚再来。",
+			]
 	elif active:
 		lines = ["井绳垂在黑沉沉的水里。阿寿说过，第三回在枯井边等你。"]
 	elif qm != null and qm.is_completed(ASHOU_QUEST_ID):
-		lines = ["井壁暗缝还开着，里头是一处藏了多年的洞府。"]
+		if _explore_tier >= 3:
+			lines = ["井壁暗缝还开着，里头是一处藏了多年的洞府。"]
+			if has_node("/root/GameState"):
+				GameState.set_flag("ashou_well_entrance_shown", true)
+		else:
+			lines = ["井壁上那道暗缝还被枯藤封着，先在村里多探些地方。"]
 	else:
 		lines = [
 			"井绳磨得发亮，垂到黑沉沉的水里。",

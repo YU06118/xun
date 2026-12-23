@@ -1090,6 +1090,16 @@ func apply_face_swap(duration: float = 1.5) -> void:
 	queue_redraw()
 
 
+func is_face_swapped() -> bool:
+	return face_swap_timer > 0.0
+
+
+## 撕掉假脸：清掉方向反转计时。
+func clear_face_swap() -> void:
+	face_swap_timer = 0.0
+	queue_redraw()
+
+
 func apply_super_armor(duration: float, damage_taken: float) -> void:
 	if duration <= 0.0:
 		return

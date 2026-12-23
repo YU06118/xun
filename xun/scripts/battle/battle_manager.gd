@@ -815,6 +815,11 @@ func _resolve_enemy_profile(enemy) -> Dictionary:
 func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float) -> void:
 	if not _active or _finishing:
 		return
+	# CH1-05：贴假脸期间连按攻击即撕掉假脸（撕满计数复位后清方向反转）。
+	if _boss_id == "b1" and _b1 != null and _player != null \
+			and _player.has_method("is_face_swapped") and bool(_player.is_face_swapped()):
+		if bool(_b1.call("tear_off_press")) and _player.has_method("clear_face_swap"):
+			_player.call("clear_face_swap")
 	var dir: Vector2 = direction.normalized() if direction.length() > 0.001 else Vector2.RIGHT
 	var arc_cos: float = cos(deg_to_rad(ATTACK_ARC_DEG))
 	var base_damage: int = damage
@@ -1123,6 +1128,8 @@ func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true
 		return _deal_xin_player_damage(enemy, amount, origin, flash, attack_kind)
 	if _b7h != null and _is_b7h_boss(enemy):
 		return _deal_b7h_player_damage(enemy, amount, origin, flash, attack_kind)
+	if _b1 != null and enemy != null and is_instance_valid(enemy) and bool(enemy.is_boss) and str(enemy.enemy_id) == "b1":
+		return _deal_b1_player_damage(enemy, amount, origin, flash)
 	if _special == null or not bool(enemy.is_boss):
 		enemy.take_damage(amount, origin, flash)
 		_b1_face_feedback(enemy)
@@ -1193,6 +1200,20 @@ func _deal_b7h_player_damage(enemy, amount: int, origin: Vector2, flash: bool, a
 	var sealed_now: bool = bool(policy.get("sealed", false))
 	enemy.take_damage(dmg, origin, flash)
 	if sealed_now:
+		_spawn_float_text(_float_spawn_pos(enemy), "封坛", Color("#F2C14E"), 18, 1.2, true)
+	return true
+
+
+## b1 千面假人：封禁条归零=封坛成功（非普通击杀）。前两阶段血条钳在阶段三门口；三阶段打空即 sealed。
+func _deal_b1_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true) -> bool:
+	var policy: Dictionary = _b1.policy_damage(int(enemy.hp), int(enemy.max_hp), amount)
+	var dmg: int = int(policy.get("damage", 0))
+	if dmg <= 0:
+		return false
+	var sealed_now: bool = bool(policy.get("sealed", false))
+	enemy.take_damage(dmg, origin, flash)
+	if sealed_now:
+		_b1.sealed = true
 		_spawn_float_text(_float_spawn_pos(enemy), "封坛", Color("#F2C14E"), 18, 1.2, true)
 	return true
 
@@ -1345,6 +1366,10 @@ func _setup_b1() -> void:
 		_apply_b1_moves(boss)
 		if not boss.special_move_requested.is_connected(_on_enemy_special_move):
 			boss.special_move_requested.connect(_on_enemy_special_move)
+		# 压祟句本场已用：进战即施加禁换脸锁（b1 五脸轮换被锁 5 秒）
+		var gm := _ghost_manager()
+		if gm != null and bool(gm.call("is_press_line_used", 1)):
+			_b1.apply_press_lock()
 
 
 ## 测试/外部读取 b1 控制器状态。
@@ -1421,7 +1446,7 @@ func _on_b1_slam(slam: Dictionary) -> void:
 	var radius: float = float(slam.get("radius", 320.0))
 	var dmg: int = int(slam.get("damage", 180))
 	var pos: Vector2 = boss.global_position
-	var warn: float = maxf(0.1, float(slam.get("warn", 0.6)))
+	var warn: float = maxf(0.1, float(slam.get("warn", 2.0)))
 	_b1_slam_telegraphs.append({"pos": pos, "radius": radius, "damage": dmg, "t": warn, "total": warn})
 	if is_instance_valid(boss):
 		boss.set("cast_lock", maxf(float(boss.get("cast_lock")), warn))
@@ -1467,7 +1492,7 @@ func _on_enemy_special_move(enemy, move_id: String) -> void:
 		return
 	if move_id != "slam" or _b1 == null or enemy == null or not is_instance_valid(enemy):
 		return
-	_on_b1_slam({"radius": float(_b1.get("slam_radius")), "damage": int(_b1.get("slam_damage")), "warn": 0.6})
+	_on_b1_slam({"radius": float(_b1.get("slam_radius")), "damage": int(_b1.get("slam_damage")), "warn": float(_b1.slam_warn)})
 
 
 ## 砸地预警的听觉/文字提示（时间差留给 _resolve_b1_slam 结算）。
@@ -1908,9 +1933,14 @@ func _on_enemy_attack_landed(enemy) -> void:
 	# CH1-05：扫臂二段——0.32 秒后同半径再判定一次，复用同一 move_id
 	if move_now == "spin_swipe":
 		_b1_spin_followups.append({"enemy": enemy, "time": 0.32, "radius": 200.0, "center": enemy.global_position, "move_id": first_move_id})
-	# CH1-05：千面假人「贴假脸」——命中后玩家左右方向反转 1.5 秒
+	# CH1-05：千面假人「贴假脸」——命中后玩家左右方向反转约 5 秒（时长读控制器常量/CSV）
 	if _boss_id == "b1" and move_now != "slam" and _player != null and _player.has_method("apply_face_swap"):
-		_player.call("apply_face_swap", 1.5)
+		var swap_dur: float = 5.0
+		if _b1 != null:
+			swap_dur = float(_b1.face_swap_duration)
+		_player.call("apply_face_swap", swap_dur)
+		if _b1 != null and _b1.has_method("apply_face_swapped"):
+			_b1.call("apply_face_swapped")
 		_spawn_float_text(pn.global_position + Vector2(0.0, -56.0 - _player_height()), "贴脸 · 方向错乱", Color("#C9A0E8"), 13, 1.0, false)
 	# E1/E2：玩家受击打断客座前摇（打断返还次数/火粮）
 	_interrupt_guest_windups("受击")
@@ -1993,6 +2023,9 @@ func _on_enemy_died(enemy) -> void:
 		_special.notify_scout_killed()
 	if _b1 != null and enemy != null and not bool(enemy.is_boss):
 		_b1.call("notify_summon_killed")
+	# b1 封禁条归零即封坛成功（非普通击杀）：Boss 阵亡路径同样置封坛标记，供结算判 sealed。
+	if _b1 != null and enemy != null and bool(enemy.is_boss) and str(enemy.enemy_id) == "b1":
+		_b1.sealed = true
 	_total_exp += int(enemy.exp_reward)
 	_total_money += int(enemy.drop_money)
 	# E2：击杀可燃敌人收烬（火相固定 + 杀式随机）；回炉回执：击杀目标返还 1 层火粮
@@ -2088,6 +2121,9 @@ func _finish(victory: bool) -> void:
 	# b7h 淮：阶段三封禁条归零才封坛成功；未封坛不判胜利
 	elif victory and _b7h != null and not bool(_b7h.sealed):
 		victory = false
+	# b1 千面假人：封禁条归零才封坛成功；未封坛不判胜利（封坛收尾由流程分支播回坛台演出）
+	elif victory and _b1 != null and not bool(_b1.is_sealed()):
+		victory = false
 	_finishing = true
 	if _special != null:
 		_special.notify_boss_defeated()
@@ -2113,6 +2149,10 @@ func _finish(victory: bool) -> void:
 		result["sealed"] = true
 		# 第七章双 Boss 顺序：淮封坛后写档标记（战后去向待定，不在此推进剧情）
 		GameState.flags["b7h_sealed"] = true
+	if _b1 != null and victory and bool(_b1.is_sealed()):
+		result["sealed"] = true
+		# 封坛收尾阶段标记：流程分支据此播最后一砸回酒池封坛台的强制演出；战斗层不演世界事务
+		result["b1_seal_stage"] = str(_b1.seal_stage())
 	if _b8 != null and victory and bool(_b8.gate_question_pending):
 		result["gate_question_pending"] = true
 	if _b8 != null and victory and not (_b8.pending_drops as Array).is_empty():

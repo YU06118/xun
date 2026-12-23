@@ -577,7 +577,7 @@ func _ensure_built() -> void:
 	btn_box.custom_minimum_size = Vector2(430, 0)
 	btn_panel.add_child(btn_box)
 
-	_start_btn = UiTheme.make_accent_button("新的微醺", 28)
+	_start_btn = UiTheme.make_accent_button(DataTables.t("menu.start", "新的微醺"), 28)
 	_start_btn.name = "StartButton"
 	_start_btn.custom_minimum_size = Vector2(430, 64)
 	_start_btn.add_theme_color_override("font_color", UiTheme.GOLD_BRIGHT)
@@ -585,7 +585,7 @@ func _ensure_built() -> void:
 	btn_box.add_child(_start_btn)
 	_decorate_button(_start_btn, true)
 
-	_continue_btn = UiTheme.make_button("继续", 26)
+	_continue_btn = UiTheme.make_button(DataTables.t("menu.continue", "继续"), 26)
 	_continue_btn.name = "ContinueButton"
 	_continue_btn.custom_minimum_size = Vector2(430, 62)
 	_continue_btn.pressed.connect(_on_continue_pressed)
@@ -601,7 +601,7 @@ func _ensure_built() -> void:
 	btn_box.add_child(_settings_btn)
 	_decorate_button(_settings_btn, false)
 
-	_quit_btn = UiTheme.make_button("退出", 26)
+	_quit_btn = UiTheme.make_button(DataTables.t("menu.quit", "退出"), 26)
 	_quit_btn.name = "QuitButton"
 	_quit_btn.custom_minimum_size = Vector2(430, 60)
 	_quit_btn.pressed.connect(_on_quit_pressed)
@@ -807,6 +807,16 @@ func _on_language_selected(idx: int) -> void:
 		for i in GameState.LOCALES.size():
 			_lang_btn.set_item_text(i, _locale_label(str(GameState.LOCALES[i])))
 		_lang_btn.select(_locale_index(lang))
+	_refresh_menu_labels()
+
+
+## 语言切换后刷新主菜单按钮 / 继续项文案（走 DataTables.t）。
+func _refresh_menu_labels() -> void:
+	if _start_btn != null:
+		_start_btn.text = DataTables.t("menu.start", "新的微醺")
+	if _quit_btn != null:
+		_quit_btn.text = DataTables.t("menu.quit", "退出")
+	refresh_continue_state()
 
 
 ## 根据是否存在存档刷新「继续」按钮状态。
@@ -827,7 +837,9 @@ func refresh_continue_state() -> void:
 				var nm: String = str(sum.get("name", ""))
 				summary_text = "　第%d章 · Lv.%d%s" % [chapter, level, (" · " + nm) if nm != "" else ""]
 	_continue_btn.disabled = not has_any
-	_continue_btn.text = ("继续" + summary_text) if has_any else "继续（暂无存档）"
+	var continue_base := DataTables.t("menu.continue", "继续")
+	var continue_empty := DataTables.t("menu.continue_empty", "继续（暂无存档）")
+	_continue_btn.text = (continue_base + summary_text) if has_any else continue_empty
 
 
 func open() -> void:

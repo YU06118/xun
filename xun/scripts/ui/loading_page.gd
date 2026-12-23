@@ -114,7 +114,7 @@ func _update_progress_bar() -> void:
 func _update_hint() -> void:
 	if _hint_label == null:
 		return
-	_hint_label.text = "按任意键继续" if _progress >= 1.0 else "加载中…"
+	_hint_label.text = DataTables.t("loading.continue", "按任意键继续") if _progress >= 1.0 else DataTables.t("loading.pending", "加载中…")
 
 
 func _ensure_built() -> void:
@@ -161,7 +161,7 @@ func _ensure_built() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(title)
 
-	var sub := UiTheme.make_label("荒村夜话", 22, UiTheme.MIST)
+	var sub := UiTheme.make_label(DataTables.t("loading.subtitle", "荒村夜话"), 22, UiTheme.MIST)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
 

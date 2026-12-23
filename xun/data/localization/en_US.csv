@@ -348,3 +348,26 @@ action.jump,Jump
 hud.super_armor,Super Armor
 hud.guard_break,Guard Break
 hud.block_gauge,Block
+menu.start,New Drunken Journey
+menu.continue,Continue
+menu.quit,Quit
+menu.continue_empty,Continue (No Save)
+loading.subtitle,Village Night Talk
+loading.pending,Loading…
+loading.continue,Press Any Key
+char.title,Name Your Wanderer
+char.name,Name
+char.gender,Gender
+char.origin,Origin
+char.sect,Order
+char.confirm,Enter the Village
+char.gender_male,Male
+char.gender_female,Female
+char.origin_peasant,Farmer
+char.origin_hunter,Hunter
+char.origin_merchant,Merchant
+char.origin_scholar,Scholar
+char.sect_jianxiu,Sword Cultivator
+char.sect_jiuxiu,Wine Cultivator
+char.sect_tixiu,Body Cultivator
+char.sect_pangmen,Hermetic Path

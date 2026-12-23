@@ -9,24 +9,24 @@ signal confirmed(dict: Dictionary)
 
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
 
-## 可选出身（id -> 显示名）；世俗出身，区别于剧情隐藏出身 origin。
+## 可选出身（id / l10n 键 / 中文回落）；世俗出身，区别于剧情隐藏出身 origin。
 const ORIGIN_OPTIONS: Array = [
-	{"id": "peasant", "label": "农家"},
-	{"id": "hunter", "label": "猎户"},
-	{"id": "merchant", "label": "商贩"},
-	{"id": "scholar", "label": "书生"},
+	{"id": "peasant", "key": "char.origin_peasant", "fallback": "农家"},
+	{"id": "hunter", "key": "char.origin_hunter", "fallback": "猎户"},
+	{"id": "merchant", "key": "char.origin_merchant", "fallback": "商贩"},
+	{"id": "scholar", "key": "char.origin_scholar", "fallback": "书生"},
 ]
 ## 可选教派（classes.csv 四派基础流派）；客座 / 隐藏职业不进 Demo 建角。
 const SECT_OPTIONS: Array = [
-	{"id": "jianxiu", "label": "剑修"},
-	{"id": "jiuxiu", "label": "酒修"},
-	{"id": "tixiu", "label": "体修"},
-	{"id": "pangmen", "label": "旁门"},
+	{"id": "jianxiu", "key": "char.sect_jianxiu", "fallback": "剑修"},
+	{"id": "jiuxiu", "key": "char.sect_jiuxiu", "fallback": "酒修"},
+	{"id": "tixiu", "key": "char.sect_tixiu", "fallback": "体修"},
+	{"id": "pangmen", "key": "char.sect_pangmen", "fallback": "旁门"},
 ]
-## 可选性别（id -> 显示名）。
+## 可选性别（id / l10n 键 / 中文回落）。
 const GENDER_OPTIONS: Array = [
-	{"id": "male", "label": "男"},
-	{"id": "female", "label": "女"},
+	{"id": "male", "key": "char.gender_male", "fallback": "男"},
+	{"id": "female", "key": "char.gender_female", "fallback": "女"},
 ]
 ## 姓名留空时的默认称谓。
 const DEFAULT_NAME := "旅人"
@@ -141,7 +141,7 @@ func _ensure_built() -> void:
 	v.add_theme_constant_override("separation", 18)
 	panel.add_child(v)
 
-	var title := UiTheme.make_title_label("立名入村", 30, UiTheme.GOLD_BRIGHT)
+	var title := UiTheme.make_title_label(DataTables.t("char.title", "立名入村"), 30, UiTheme.GOLD_BRIGHT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(title)
 
@@ -149,7 +149,7 @@ func _ensure_built() -> void:
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 12)
 	v.add_child(name_row)
-	var name_label := UiTheme.make_label("姓名", 20, UiTheme.MOON)
+	var name_label := UiTheme.make_label(DataTables.t("char.name", "姓名"), 20, UiTheme.MOON)
 	name_label.custom_minimum_size = Vector2(120, 44)
 	name_row.add_child(name_label)
 	_name_edit = LineEdit.new()
@@ -158,11 +158,11 @@ func _ensure_built() -> void:
 	_name_edit.max_length = 12
 	name_row.add_child(_name_edit)
 
-	_gender_buttons = _build_option_row(v, "性别", GENDER_OPTIONS, _gender, Callable(self, "set_gender"), _gender_buttons)
-	_origin_buttons = _build_option_row(v, "出身", ORIGIN_OPTIONS, _origin, Callable(self, "set_origin"), _origin_buttons)
-	_sect_buttons = _build_option_row(v, "教派", SECT_OPTIONS, _sect, Callable(self, "set_sect"), _sect_buttons)
+	_gender_buttons = _build_option_row(v, DataTables.t("char.gender", "性别"), GENDER_OPTIONS, _gender, Callable(self, "set_gender"), _gender_buttons)
+	_origin_buttons = _build_option_row(v, DataTables.t("char.origin", "出身"), ORIGIN_OPTIONS, _origin, Callable(self, "set_origin"), _origin_buttons)
+	_sect_buttons = _build_option_row(v, DataTables.t("char.sect", "教派"), SECT_OPTIONS, _sect, Callable(self, "set_sect"), _sect_buttons)
 
-	var confirm_btn := UiTheme.make_accent_button("踏入村口", 20)
+	var confirm_btn := UiTheme.make_accent_button(DataTables.t("char.confirm", "踏入村口"), 20)
 	confirm_btn.custom_minimum_size = Vector2(220, 50)
 	confirm_btn.pressed.connect(confirm)
 	v.add_child(confirm_btn)
@@ -178,7 +178,8 @@ func _build_option_row(parent: VBoxContainer, row_label: String, options: Array,
 	row.add_child(label)
 	for opt in options:
 		var id := str(opt.get("id", ""))
-		var btn := UiTheme.make_button(str(opt.get("label", "")), 18)
+		var opt_label: String = DataTables.t(str(opt.get("key", "")), str(opt.get("fallback", "")))
+		var btn := UiTheme.make_button(opt_label, 18)
 		btn.custom_minimum_size = Vector2(120, 44)
 		btn.pressed.connect(on_pick.bind(id))
 		row.add_child(btn)

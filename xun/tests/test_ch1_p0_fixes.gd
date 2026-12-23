@@ -161,11 +161,11 @@ func _test_ch1_02_main_quest() -> void:
 	var gs := _gs()
 	_check("CH1-02 q1_main 处于进行中", qm.is_active("q1_main"))
 	_check("CH1-02 q1_main 初始在第 1 步", int(qm.get_step("q1_main")) == 0)
-	# 与陈老栓对话 → 第 1 步完成，进入「走访三户」
+	# 第 1 户：陈老栓，按 npc_id 去重，单人不跳步
 	var chen := _find_npc_item("npc_01_chen")
 	_check("CH1-02 找到陈老栓", not chen.is_empty())
 	await _interact(chen)
-	_check("CH1-02 首次对话后 q1_main 进入第 2 步（走访三户）", int(qm.get_step("q1_main")) == 1)
+	_check("CH1-02 首次对话后仍在走访三户步", int(qm.get_step("q1_main")) == 0)
 	var visited_npcs: Array = gs.flags.get("q1_visited_npcs", [])
 	_check("CH1-02 走访计数记入 flags（1 户）", visited_npcs.size() == 1)
 	# 重复与陈老栓对话不重复计数
@@ -174,11 +174,17 @@ func _test_ch1_02_main_quest() -> void:
 	# 第二户
 	var zhou := _find_npc_item("npc_01_laozhou")
 	await _interact(zhou)
-	_check("CH1-02 走访第二户后仍在第 2 步", int(qm.get_step("q1_main")) == 1)
-	# 第三户 → 第 2 步完成
+	_check("CH1-02 走访第二户后仍在走访步", int(qm.get_step("q1_main")) == 0)
+	# 第三户 → 走访步完成，进入读纸条步
 	var qing := _find_npc_item("npc_01_qingyang")
 	await _interact(qing)
-	_check("CH1-02 走访三户去重后推进到第 3 步", int(qm.get_step("q1_main")) == 2)
+	_check("CH1-02 走访三户去重后推进到读纸条步", int(qm.get_step("q1_main")) == 1)
+	# 第 2 步：读实体规则纸条
+	var note_item := _find_interactable({"kind": "note"})
+	_check("CH1-02 找到规则纸条", not note_item.is_empty())
+	if not note_item.is_empty():
+		await _interact(note_item)
+	_check("CH1-02 读纸条后推进到入夜躲屋步", int(qm.get_step("q1_main")) == 2)
 	# 第 3 步：天黑前躲屋檐不推进（先站空地，避免提前满足躲屋）
 	_player.global_position = Vector2(900.0, 1200.0)
 	_world.call("_update_chapter1_clock")
@@ -193,7 +199,7 @@ func _test_ch1_02_main_quest() -> void:
 	var house_pos: Vector2 = (_world.get("_houses")[0]["pos"] as Vector2)
 	_player.global_position = house_pos + Vector2(0.0, 40.0)
 	_world.call("_update_chapter1_clock")
-	_check("CH1-02 天黑后躲进任意屋檐推进到第 4 步", int(qm.get_step("q1_main")) == 3)
+	_check("CH1-02 天黑后躲进任意屋檐推进到高地步", int(qm.get_step("q1_main")) == 3)
 	# 第 4 步：月光未升起时上高处不推进
 	var moon_at: float = float(_world.get("_moon_at"))
 	_check("CH1-02 躲屋后安排第二个月亮升起时间", moon_at > 0.0)

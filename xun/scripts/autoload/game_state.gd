@@ -1167,6 +1167,22 @@ static func explore_tier(n: int, total: int) -> int:
 		return 1
 	return 0
 
+## 探索奖励档位（结构稿四档）：0 未达 / 1 ≥25% 属性道具 / 2 ≥50% 全图标记 /
+## 3 ≥75% 枯井隐藏洞府 / 4 100% 糟魂酿+二段跳+守祠人。与展示档 explore_tier 互不覆盖。
+static func explore_reward_tier(n: int, total: int) -> int:
+	if total <= 0:
+		return 0
+	var ratio := float(n) / float(total)
+	if ratio >= 1.0:
+		return 4
+	if ratio >= 0.75:
+		return 3
+	if ratio >= 0.50:
+		return 2
+	if ratio >= 0.25:
+		return 1
+	return 0
+
 ## 当前区域 id；旧档缺 current_area 或类型错回落 area_01。
 func current_area_id() -> String:
 	var v: Variant = flags.get("current_area", AREA_DEFAULT)

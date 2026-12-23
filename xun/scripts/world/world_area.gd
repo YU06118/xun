@@ -28,6 +28,8 @@ signal minigame_requested(kind: String)
 signal chapter_night_bell
 ## 方案 A：酒糟池记名选角请求（由 Main 打开立名入村界面）。
 signal register_name_requested
+## 探索奖励档位跃迁：进入更高奖励档（1~4）时发出，奖励发放由 Main/对应系统接线。
+signal explore_tier_reached(tier: int)
 
 @export var area_id: String = "area_01"
 ## CH1-13：白盒调试交互点开关。默认 false：正式游玩隐藏行当/三件事/忌讳/残酿技/压祟句等调试占位点；
@@ -420,13 +422,18 @@ func get_support_height(pos: Vector2, current_h: float = 0.0) -> float:
 	return HeightRules.support_height_at(_platforms, pos, current_h)
 
 
+## 本区探索点总数（读 areas.csv explore_points，缺行回落 8）。
+func _explore_total() -> int:
+	var row := get_area_data()
+	if row.is_empty():
+		return 8
+	return DataTables.to_int(row.get("explore_points", 8), 8)
+
+
 ## 探索度进度：{visited, total, ratio, tier, marks}；tier 0 未访 / 1 粗探 / 2 深访 / 3 尽览。
 func explore_progress() -> Dictionary:
 	var visited: Array = GameState.explore_visited(area_id) if has_node("/root/GameState") else []
-	var total := 8
-	var row := get_area_data()
-	if not row.is_empty():
-		total = DataTables.to_int(row.get("explore_points", 8), 8)
+	var total := _explore_total()
 	var n := mini(visited.size(), total)
 	var tier := GameState.explore_tier(n, total)
 	return {
@@ -439,13 +446,19 @@ func explore_progress() -> Dictionary:
 
 
 ## CH1-01：登记探索点（按 key 去重）并上报 explore_mark 事件；返回是否首次计入。
+## 首次计入后对比奖励档位，进入更高档时发 explore_tier_reached（奖励发放由 Main/对应系统接）。
 func _mark_explore_once(mark: String) -> bool:
 	if mark == "" or not has_node("/root/GameState"):
 		return false
 	var visited: Array = GameState.explore_visited(area_id)
 	if visited.has(mark):
 		return false
+	var total := _explore_total()
+	var before_tier: int = GameState.explore_reward_tier(visited.size(), total)
 	GameState.mark_explore(area_id, mark)
+	var after_tier: int = GameState.explore_reward_tier(GameState.explore_visited(area_id).size(), total)
+	if after_tier > before_tier:
+		explore_tier_reached.emit(after_tier)
 	if has_node("/root/QuestManager"):
 		QuestManager.report_event("explore_mark")
 	return true
@@ -477,8 +490,8 @@ func _register_npc_visit(npc_id: String) -> void:
 		arr.append(npc_id)
 		GameState.flags["q1_visited_npcs"] = arr
 	if has_node("/root/QuestManager") and QuestManager.is_active("q1_main"):
-		# 第 2 步「走访三户」用专用事件 q1_visit_three，避免任意一次 talk_npc 就跳步
-		if int(QuestManager.get_step("q1_main")) == 1 and arr.size() >= Q1_VISITED_NPCS_MAX:
+		# 第 1 步「走访三户」用专用事件 q1_visit_three，按 npc_id 去重达 3 户才推进，避免单人聊两次跳步。
+		if int(QuestManager.get_step("q1_main")) == 0 and arr.size() >= Q1_VISITED_NPCS_MAX:
 			QuestManager.report_event("q1_visit_three")
 
 
@@ -501,8 +514,9 @@ func _update_chapter1_clock() -> void:
 	var ppos: Vector2 = _player.global_position
 	if step == 2:
 		if _night and _near_house_front(ppos):
-			var res: Dictionary = QuestManager.complete_step("q1_main", 2)
-			if bool(res.get("ok", false)):
+			var before: int = int(QuestManager.get_step("q1_main"))
+			QuestManager.report_event("night_ring_enter_house")
+			if int(QuestManager.get_step("q1_main")) != before:
 				_moon_at = _clock + 3.0
 				_toast("你躲进屋里，铃声渐渐远了……", 2.6)
 		return
@@ -802,6 +816,7 @@ func on_battle_finished(result: Dictionary) -> void:
 			enc["defeated"] = true
 			enc["ready_at"] = _clock + ENCOUNTER_COOLDOWN
 			_persist_defeated_encounters()
+			_mark_explore_once("enc:" + str(enc.get("id", "")))
 		if has_node("/root/QuestManager"):
 			QuestManager.report_event("battle_won")
 		enemy_killed_in_world.emit()
@@ -2561,6 +2576,7 @@ func _interact_hidden(target: Dictionary) -> void:
 	if not GameState.is_hidden_visible(h):
 		return
 	_mark_hidden_claimed(hid)
+	_mark_explore_once("hidden:" + hid)
 	var kind: String = str(h.get("kind", "offering"))
 	var name: String = str(h.get("name", "隐藏之物"))
 	if kind == "wine_point" and hid == "hidden_wine_01":

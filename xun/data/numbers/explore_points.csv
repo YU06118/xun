@@ -12,7 +12,6 @@ npc:npc_01_laozhou,area_01,老周,npc,base,0,走访
 npc:npc_01_qingyang,area_01,青阳子,npc,base,0,走访
 stump:tree,area_01,老槐树桩,prop,base,0,可交互物
 stele:village,area_01,荒村石碑,prop,base,0,可放大查看
-hall,area_01,祠堂,prop,base,0,换魂线索
 pool_edge,area_01,酒糟池外围,prop,base,0,池面外围可逛
 high_point,area_01,高处,high_point,base,0,第二个月亮躲藏点
 brew,area_01,酿酒台,brew,base,0,酿酒小游戏入口

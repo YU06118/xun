@@ -972,7 +972,8 @@ func _build_status_panel() -> void:
 	v.add_child(top)
 	# P1 成图 2.2：主角平静头像（仅 HD 像素画风且贴图存在时显示；无头像槽位时不占位）
 	if HdPixelHud.is_hd():
-		var portrait_tex := HdPixelHud.texture(HdPixelHud.PORTRAIT_IDLE)
+		# 情绪来源：本轮 GameState 尚未接情绪字段，默认 calm；映射表见 HdPixelHud.PORTRAIT_EMOTIONS。
+		var portrait_tex := HdPixelHud.portrait_texture("calm")
 		if portrait_tex != null:
 			var portrait := TextureRect.new()
 			portrait.name = "HeroPortrait"

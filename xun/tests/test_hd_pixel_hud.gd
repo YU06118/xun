@@ -102,7 +102,10 @@ func _run() -> void:
 	var sanity_text: Label = hud.get("_sanity_text")
 	_check("清明数值文本正常", sanity_text != null and sanity_text.text.contains(" / "))
 
-	# 5. 动画清单：hud.* 条目合法、图集存在、帧尺寸一致
+	# 5. 主角头像：8 情绪变体存在、64×64、硬边 α、限色板不出现 255 纯色爆点
+	_check_portraits()
+
+	# 6. 动画清单：hud.* 条目合法、图集存在、帧尺寸一致
 	_check_registry()
 
 	# —— HD 关闭：回退旧样式 ——
@@ -121,6 +124,43 @@ func _run() -> void:
 
 	_gs.call("set_hd_pixel_enabled", true)
 	_finish()
+
+
+func _check_portraits() -> void:
+	var emotions := ["calm", "smile", "surprised", "angry", "drunk", "confused", "sad", "resolute"]
+	_check("头像情绪映射表覆盖 8 种情绪", HdPixelHud.PORTRAIT_EMOTIONS.size() == 8)
+	var calm_tex: Texture2D = HdPixelHud.portrait_texture("calm")
+	_check("平静头像贴图可加载", calm_tex != null)
+	var fallback: Texture2D = HdPixelHud.portrait_texture("not_a_mood")
+	_check("未知情绪回退平静头像", fallback == calm_tex)
+	var angry_tex: Texture2D = HdPixelHud.portrait_texture("angry")
+	_check("愤怒头像贴图可加载且与平静不同", angry_tex != null and angry_tex != calm_tex)
+	for emo in emotions:
+		var rel := "res://assets/art/hd_pixel/ui/hero_portrait_%s.png" % emo
+		_check("头像文件存在: " + emo, FileAccess.file_exists(rel))
+		if not FileAccess.file_exists(rel):
+			continue
+		var img := Image.new()
+		if img.load(ProjectSettings.globalize_path(rel)) != OK:
+			_check("头像可解码: " + emo, false)
+			continue
+		var sz := img.get_size()
+		_check("头像尺寸 64×64: " + emo, sz.x == 64 and sz.y == 64)
+		var alpha_ok := true
+		var channel_ok := true
+		var opaque := 0
+		for y in range(sz.y):
+			for x in range(sz.x):
+				var px := img.get_pixel(x, y)
+				if px.a > 0.01 and px.a < 0.99:
+					alpha_ok = false
+				if px.r > 235.0 / 255.0 or px.g > 235.0 / 255.0 or px.b > 235.0 / 255.0:
+					channel_ok = false
+				if px.a > 0.5:
+					opaque += 1
+		_check("头像硬边 α（无半透明描边）: " + emo, alpha_ok)
+		_check("头像限色板（无 255 爆点）: " + emo, channel_ok)
+		_check("头像非空图（含不透明像素）: " + emo, opaque > 40)
 
 
 func _check_registry() -> void:

@@ -23,6 +23,10 @@ const FACES: Array[String] = ["joy", "anger", "grief", "fear", "laugh"]  # 喜/�
 const FACE_MOVE: Dictionary = {
 	"joy": "pounce", "anger": "stomp", "grief": "wail", "fear": "drone", "laugh": "summon",
 }
+## 五脸 -> 敌人既有 AI 原语（惧脸设定稿未定，用既有移动原语做可读「惧·退避」，不新增系统/剧情）。
+const FACE_AI_ACTION: Dictionary = {
+	"joy": "charge", "anger": "slam", "grief": "spin_swipe", "fear": "retreat", "laugh": "summon",
+}
 const FACE_TELL: Dictionary = {
 	"joy": 0.35, "anger": 0.45, "grief": 0.40, "fear": 0.30, "laugh": 0.50,
 }
@@ -30,11 +34,13 @@ var face_swap_duration: float = 5.0   # 贴假脸方向反转秒数（表5：约
 var press_lock_sec: float = 5.0       # 压祟句禁换脸秒数（G1 boss1_no_face_swap_5s）
 var slam_warn: float = 2.0            # 三阶段第二个月亮砸地前摇/预警秒数（表5：2 秒）
 var tear_presses: int = 3             # 连按撕掉假脸所需按压次数
+var face_rotate_interval: float = 4.0  # 五脸自动轮换间隔（秒，CSV 可覆盖）
 var face_index: int = 0
 var press_lock_remaining: float = 0.0
 var sealed: bool = false
 var _tear_count: int = 0
 var _face_swapped: bool = false
+var _face_rotate_timer: float = 0.0
 
 var _summon_timer: float = 0.0
 var _slam_timer: float = 0.0
@@ -78,6 +84,8 @@ func configure(id: String, dt) -> void:
 				slam_warn = dt.to_number(val, slam_warn)
 			"tear_presses":
 				tear_presses = dt.to_int(val, tear_presses)
+			"face_rotate_interval":
+				face_rotate_interval = dt.to_number(val, face_rotate_interval)
 	# 兜底：表缺失时的最小递进招式池
 	if moves.is_empty():
 		moves[1] = ["swipe"]
@@ -98,6 +106,14 @@ func tick(delta: float, hp_pct: float) -> void:
 	# 压祟句锁倒计时；锁内禁止换脸
 	if press_lock_remaining > 0.0:
 		press_lock_remaining = maxf(0.0, press_lock_remaining - delta)
+	# 五脸自动轮换：间隔到点且未被压祟句锁住才换脸
+	if can_face_swap():
+		_face_rotate_timer += delta
+		if _face_rotate_timer >= face_rotate_interval:
+			_face_rotate_timer = 0.0
+			rotate_face()
+	else:
+		_face_rotate_timer = 0.0
 	# 阶段判定（与 b7 同口径：血量回升可落回低阶段）
 	if hp_pct <= phase3_pct:
 		phase = 3
@@ -169,6 +185,21 @@ func current_face() -> String:
 
 func face_move(face: String) -> String:
 	return str(FACE_MOVE.get(face, ""))
+
+
+## 某张脸对应的敌人既有 AI 原语（charge/slam/spin_swipe/retreat/summon）。
+func face_ai_action(face: String) -> String:
+	return str(FACE_AI_ACTION.get(face, ""))
+
+
+## 当前脸的可读招式名。
+func current_move() -> String:
+	return face_move(current_face())
+
+
+## 当前脸对应的敌人既有 AI 原语。
+func current_ai_action() -> String:
+	return face_ai_action(current_face())
 
 
 func face_tell(face: String) -> float:

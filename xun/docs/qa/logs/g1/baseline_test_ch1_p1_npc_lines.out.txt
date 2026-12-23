@@ -1,0 +1,48 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS World 节点已构建
+PASS DataTables autoload 存在
+PASS npc_state_lines 表 ≥13 行（实得 16）
+PASS npc_state_lines 每行 speaker/台词非空且无空段
+PASS 陈老栓 未接取→unstarted 台词
+PASS 陈老栓 第 0 步无精确行→active 通配台词
+PASS 陈老栓 进行中第 1 步→精确台词
+PASS 陈老栓 进行中第 2 步→精确台词
+PASS 陈老栓 进行中第 3 步→精确台词
+PASS 陈老栓 已完成→completed 台词
+PASS 陈老栓 三态台词互不相同
+PASS 阿寿 未接取→unstarted 台词
+PASS 阿寿 第 0 步无精确行→active 通配台词
+PASS 阿寿 进行中第 1 步→精确台词
+PASS 阿寿 已完成→completed 台词
+PASS 阿寿 三态台词互不相同
+PASS 白五 未接取→unstarted 台词
+PASS 白五 第 0 步无精确行→active 通配台词
+PASS 白五 进行中第 1 步→精确台词
+PASS 白五 已完成→completed 台词
+PASS 白五 三态台词互不相同
+PASS 找到陈老栓交互点
+PASS 首次对话后 q1_main 推进到第 1 步
+PASS 陈老栓记入走访 flags
+PASS 记 npc:npc_01_chen 探索点
+PASS 重复对话陈老栓走访计数不增加
+PASS 重复对话陈老栓步序不重置
+PASS 找到阿寿交互点
+PASS 首次交互后 q2_side 已接取并进行中
+PASS 重复交互不重置 q2_side 步序
+PASS 重复交互后仍为进行中
+PASS q2_side 完成后仍为完成态
+PASS 完成后再交互不重复接取
+PASS 完成后交互台词为 completed 态
+PASS 找到白五交互点
+PASS 首次交互后 q3_side 已接取并进行中
+PASS q3_side 完成后仍为完成态
+PASS 完成后再交互不重复接取
+PASS 完成后交互台词为 completed 态
+PASS 老周无任务回落原台词且非空
+PASS 老周回落台词为 dialogues.csv 原文
+RESULT pass=41 fail=0
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 2 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

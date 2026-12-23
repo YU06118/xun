@@ -103,8 +103,14 @@ func _check_dialogue_resumed() -> void:
 
 
 func _check_quest_flow() -> void:
-	_qm.report_event("talk_npc")
-	_check("FB-031 talk_npc 推进 q1_main 到第 1 步", _qm.get_step("q1_main") == 1)
+	# 严格契约：step0 需三个不同 npc_id 才完成；同一 npc 重复与未满三户均不推进
+	_qm.report_event("talk_npc", 1, "npc_01_chen")
+	_qm.report_event("talk_npc", 1, "npc_01_chen")
+	_check("FB-031 重复同一 npc_id 不重复计数", _qm._quests["q1_main"].get("visited", []).size() == 1)
+	_qm.report_event("talk_npc", 1, "npc_01_laozhou")
+	_check("FB-031 两户仍在 step0", _qm.get_step("q1_main") == 0)
+	_qm.report_event("talk_npc", 1, "npc_01_qingyang")
+	_check("FB-031 三户凑齐推进到第 1 步", _qm.get_step("q1_main") == 1)
 	# 错误事件不跳步
 	_qm.report_event("enemy_killed")
 	_check("FB-031 错误事件不跳步", _qm.get_step("q1_main") == 1)

@@ -1,0 +1,109 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS realms 行数=7（期望 7）
+PASS monsters 行数=41（期望 41）
+PASS bosses 行数=12（期望 12）
+PASS wines 行数=10（期望 10）
+PASS classes 行数=8（期望 8）
+PASS talents 行数=10（期望 10）
+PASS skills 行数=88（期望 ≥88）
+PASS skill_levels 行数=5（期望 5）
+PASS faces 行数=10（期望 ≥9）
+PASS fire_phases 行数=4（期望 4）
+PASS fire_strikes 行数=4（期望 4）
+PASS rules 行数=41（期望 41）
+PASS ghosts 行数=8（期望 8）
+PASS quests 行数=3（期望 3）
+PASS chapters 行数=9（期望 9）
+PASS story_nodes 行数=46（期望 46）
+PASS endings 行数=4（期望 4）
+PASS ngplus 行数=22（期望 22）
+PASS storyboards 行数=46（期望 46）
+PASS system_lines 行数=30（期望 30）
+PASS npc_lines 行数=27（期望 27）
+PASS npc_state_lines 表头 6 列顺序正确
+PASS npc_state_lines 行数=16（期望 16）
+PASS sidequests 行数=24（期望 24）
+PASS npcs 行数=33（期望 33）
+PASS dialogues 行数=33（期望 33）
+PASS notes 行数=32（期望 32）
+PASS areas 行数=9（期望 9）
+PASS zh_CN 行数=349（期望 349）
+PASS brewing_recipes 行数=3（期望 3）
+PASS brewing_config 行数=11（期望 11）
+PASS starting_inventory 行数=11（期望 11）
+PASS breakthrough_mats 行数=20（期望 20）
+PASS attrs 行数=15（期望 15）
+PASS stats_rules 行数=12（期望 12）
+PASS combat_rules 行数=24（期望 24）
+PASS sanity 行数=11（期望 11）
+PASS ranks 行数=5（期望 5）
+PASS affixes 行数=10（期望 10）
+PASS equipments 行数=19（期望 19）
+PASS sets 行数=2（期望 2）
+PASS artifacts 行数=7（期望 7）
+PASS artifact_enhance 行数=4（期望 4）
+PASS equipment_rules 行数=10（期望 10）
+PASS achievements 行数=46（期望 46）
+PASS 成就 ACH_YA_MIMI_HELLO 存在
+PASS 成就 ACH_YA_MIMI_IGNORE 存在
+PASS 成就 ach_22（问天，真结局隐藏）存在
+PASS 道具 item_ya_mimi_poop 存在
+PASS 雅咪三语键对齐 localization/zh_TW.csv（缺 0 个：）
+PASS 雅咪三语键对齐 localization/en_US.csv（缺 0 个：）
+PASS 雅咪配置可解析为字典
+PASS spawn_rate=0.03
+PASS explore_check_interval_sec=90
+PASS check_cooldown_sec=60
+PASS shield_cap=2
+PASS coat_pool 6 种花色
+PASS 配置不含保底（pity）字段
+PASS monsters 名称/区域非空
+PASS rules 规则原文非空
+PASS ghosts 21 列/忌讳/压祟句/boss_id 非空
+PASS b8 Boss 名为问天·天门一目
+PASS b8 掉落问天眼核
+PASS 道具 wentian_yanhe（问天眼核）存在
+PASS 法宝 tianmen_tong（天门瞳）存在
+PASS G8 行当为守瞳人
+PASS G8 压祟句为只答所问，不答所求
+PASS wines 名称/效果类型非空
+PASS skills jianxiu 主动=10（实得 10）
+PASS skills jianxiu 大招=4（实得 4）
+PASS skills jiuxiu 主动=10（实得 10）
+PASS skills jiuxiu 大招=4（实得 4）
+PASS skills tixiu 主动=10（实得 10）
+PASS skills tixiu 大招=4（实得 4）
+PASS skills pangmen 主动=10（实得 10）
+PASS skills pangmen 大招=4（实得 4）
+PASS 基础四派大招总数=16（实得 16）
+PASS 大招倍率≥1500%/灵力≥60/冷却≥45/有酒引/章节 5-8
+PASS skill_levels 5 级倍率 1.0/1.2/1.4/1.65/2.0
+PASS equipments 五格/品阶/套装/词条引用齐全
+PASS artifacts 主材/器灵口径正确
+PASS artifact_enhance 成功率/失败口径正确
+PASS index.json 注册 platforms / height_moves / boss_b7h_mech
+PASS platforms 表头 12 列顺序正确
+PASS platforms 行数=5（期望 ≥5）
+PASS platforms 12 列/场景/数值/one_way 合法
+PASS platforms layer 范围 0..2
+PASS area_01 至少 1 个 world 平台与 1 个 battle 平台
+PASS height_moves 表头 7 列顺序正确
+PASS height_moves 行数=1（期望 ≥1）
+PASS height_moves 7 列且 b7h 占位行不填标签
+PASS height_moves 含 owner_id=b7h 占位行
+PASS b7h Boss 名为淮
+PASS b7h chapter=7/region=7/seat=sub
+PASS b7h 三阶段阈值 100/66/33
+PASS b7h 酒类特攻醉仙酿/规则锁 R7-04
+PASS b7h loot_id 按定稿待填留空
+PASS boss_b7h_mech 表头 6 列顺序正确
+PASS boss_b7h_mech 行数=34（期望 ≥30）
+PASS boss_b7h_mech 6 列/boss_id=b7h/招式行数值待补占位
+PASS boss_b7h_mech 招式行 12 条（阶段一 6 + 阶段二三/封坛 6）
+PASS G7 压祟句效果含 b7h 5 秒锁定
+PASS skills.csv 末尾追加 height_tag, air_cast
+PASS skills 每行 15 列且 air_cast 为空/0/1
+PASS monsters.csv 末尾追加 height_mode, body_height, behavior
+PASS monsters 每行 16 列且 height_mode/behavior 合法
+RESULT pass=106 fail=0

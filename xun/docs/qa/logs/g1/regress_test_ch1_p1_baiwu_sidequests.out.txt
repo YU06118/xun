@@ -1,0 +1,55 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS World 节点已构建
+PASS 玩家节点已生成
+PASS CH1-09 未接取 sq1_01 时酒篓不可拾取
+PASS CH1-09 找到老周
+PASS CH1-09 老周 quest_id 指向 sq1_01
+PASS CH1-09 对话老周接取 sq1_01
+PASS CH1-09 首次对话后步号 0→1
+PASS CH1-09 酒篓交互点已注册（sq1_01 进行中）
+PASS CH1-09 重建交互点即请求重绘（酒篓补贴图可见）
+PASS CH1-09 酒篓领取写入 flags
+PASS CH1-09 酒篓推进 sq1_01 到回报步
+PASS CH1-09 酒篓领取后不再可交互
+PASS CH1-09 回报老周完成 sq1_01
+PASS CH1-09 完成支线入账浮生钱 +20
+PASS CH1-09 完成支线入账经验 +10
+PASS CH1-09 找到青阳子
+PASS CH1-09 青阳子 quest_id 指向 sq1_02
+PASS CH1-09 对话青阳子接取 sq1_02
+PASS CH1-09 首次对话后步号 0→1
+PASS CH1-09 找到第一张纸条
+PASS CH1-09 读第一张纸条推进 sq1_02
+PASS CH1-09 读第二张纸条不再误推进
+PASS CH1-09 回报青阳子完成 sq1_02
+PASS CH1-09 q3_side 初始未接取
+PASS CH1-09 sq1_03 接取重定向到 q3_side
+PASS CH1-09 重定向后 q3_side 进行中
+PASS CH1-09 _quests 不写 sq1_03 本体
+PASS CH1-09 别名 id 经 is_active 命中
+PASS CH1-09 重复接取 sq1_03 返回 false
+PASS CH1-09 未与 q3_side 双开
+PASS CH1-08 找到白五
+PASS CH1-08 白五 quest_id 指向 q3_side
+PASS CH1-08 q3_side 进入找酒步
+PASS CH1-08 explore_mark 不误推进 q3_side
+PASS CH1-08 read_note 不误推进 q3_side
+PASS CH1-08 醉意档不足时隐藏物不可交互
+PASS CH1-08 取到 hidden_wine_01 数据
+PASS CH1-08 低档位 hidden_wine_01 不可见
+PASS CH1-08 醉意升档自动重建并请求重绘（真机回归）
+PASS CH1-08 醉生档 hidden_wine_01 可见可交互
+PASS CH1-08 醉意降档自动撤下 hidden_wine_01
+PASS CH1-08 醉意再升档 hidden_wine_01 重新可交互
+PASS CH1-08 领取藏酒写入 flags
+PASS CH1-08 藏酒上报 baiwu_find_wine 推进 q3_side
+PASS CH1-08 藏酒领取后不再可交互
+PASS CH1-08 回报白五完成 q3_side
+PASS CH1-09 sidequests 表可取回 sq1_01 标题
+PASS CH1-09 完成 toast 取到 sidequest 标题
+RESULT pass=48 fail=0
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 2 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

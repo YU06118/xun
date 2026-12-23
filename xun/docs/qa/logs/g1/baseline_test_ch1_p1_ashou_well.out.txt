@@ -1,0 +1,43 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS World 节点已构建
+PASS 玩家节点已生成
+PASS CH1-07 quests 表存在 q2_side
+PASS CH1-07 step_events 为 talk_npc;ashou_hide_1;ashou_hide_2;ashou_well
+PASS CH1-07 step_events 不再含 explore_mark
+PASS CH1-11 老井交互点已注册
+PASS CH1-11 任务前老井保留井绳 / 回声氛围文案
+PASS CH1-11 任务前 q2_side 未接取
+PASS CH1-11 任务前 hint 为查看老井
+PASS CH1-07 未接取时不注册躲藏点
+PASS CH1-07 未接取时 current_spot 为空
+PASS CH1-07 explore_mark 不会接取 q2_side
+PASS CH1-07 接取后停在第 0 步
+PASS CH1-07 完成第 0 步后进入第 1 步
+PASS CH1-07 进行中 explore_mark 不误推进
+PASS CH1-07 第 1 个躲藏点（晒谷场）已注册
+PASS CH1-07 第 2 个躲藏点尚未出现
+PASS CH1-07 错误步交互不推进
+PASS CH1-07 找到阿寿后推进到第 2 步
+PASS CH1-07 躲藏计数记为 1
+PASS CH1-07 第 1 个躲藏点完成后不再出现
+PASS CH1-07 第 2 个躲藏点（祠堂后）已注册
+PASS CH1-11 第 3 步前交互老井不完成 q2_side
+PASS CH1-07 找到阿寿后推进到第 3 步
+PASS CH1-07 躲藏计数记为 2
+PASS CH1-07 第 3 步不再注册躲藏点
+PASS CH1-07 current_spot 在第 3 步为空
+PASS CH1-11 进入第 3 步
+PASS CH1-11 井边交互完成 q2_side
+PASS CH1-11 隐藏洞府入口 flag 置位
+PASS CH1-11 第三次台词含枯井 / 暗缝 / 洞府
+PASS CH1-11 第 3 步 hint 为跟随阿寿
+PASS CH1-11 q2_side 已完成
+PASS CH1-11 完成后台词提及井壁暗缝 / 洞府
+PASS CH1-11 完成后 hint 为隐藏洞府入口
+PASS CH1-11 完成后再看井仍记探索点
+RESULT pass=36 fail=0
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 2 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

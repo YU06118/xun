@@ -1,0 +1,77 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS World 节点已构建
+PASS 玩家节点已生成
+PASS CH1-01 新档初始探索点为 0
+PASS CH1-01 旧档按已收录规则折算补齐探索点
+PASS CH1-01 找到纸条交互点
+PASS CH1-01 读纸条写入探索点 note:note_1_01
+PASS CH1-01 重复读同一张纸条不重复计数
+PASS CH1-01 查看老井记探索点
+PASS CH1-01 土地庙上香记探索点
+PASS CH1-01 探索度统计达到 3 点以上
+PASS CH1-01 探索度不超过总点数
+PASS CH1-02 q1_main 处于进行中
+PASS CH1-02 q1_main 初始在第 1 步
+PASS CH1-02 找到陈老栓
+PASS CH1-02 首次对话后 q1_main 进入第 2 步（走访三户）
+PASS CH1-02 走访计数记入 flags（1 户）
+PASS CH1-02 重复对话陈老栓不重复计数
+PASS CH1-02 走访第二户后仍在第 2 步
+PASS CH1-02 走访三户去重后推进到第 3 步
+PASS CH1-02 天黑前躲屋檐不推进
+PASS CH1-02 到点触发天黑
+PASS CH1-02 刚落夜时尚未推进（需躲进屋内）
+PASS CH1-02 天黑后躲进任意屋檐推进到第 4 步
+PASS CH1-02 躲屋后安排第二个月亮升起时间
+PASS CH1-02 第二个月亮升起前上高处不推进
+PASS CH1-02 第二个月亮播报已触发
+PASS CH1-02 月亮升起但在地面不推进
+PASS CH1-02 月亮升起后到高处完成第 4 步
+PASS CH1-02 高点记入探索点
+PASS CH1-03 旧封坛交互点已停用（不再注册）
+PASS CH1-03 旧封坛入口不再能提前完成章节
+PASS CH1-03 FB-019 封印门槛可达成（主线+规则+探索）
+PASS CH1-03 seal_current_boss 写入主祟封坛
+PASS CH1-03 seal_current_boss 完成 ch01
+PASS CH1-03 封坛后第二章区域解锁
+PASS CH1-03 重复封坛保持完成态
+PASS CH1-04 b1 战斗启动
+PASS CH1-04 50% 血量进二阶段
+PASS CH1-04 二阶段周期召出假人
+PASS CH1-04 召唤物已入场且标记 is_summon
+PASS CH1-04 召唤物注入 target=玩家
+PASS CH1-04 召唤物注入 bounds 场地边界
+PASS CH1-04 召唤物 died 信号已连接
+PASS CH1-04 召唤物 attack_landed 信号已连接
+PASS CH1-04 击杀召唤物后从 _enemies 移除
+PASS CH1-04 献脸假人击破后 Boss 回血
+PASS CH1-04 再召出一只假人
+PASS CH1-04 击杀 Boss 后战斗收尾（active=false）
+PASS CH1-04 击杀 Boss 后触发 battle_finished(victory=true)
+PASS CH1-04 结算后场上无残留敌人
+PASS CH1-05 一阶段 AI 招式池仅默认近战（无 spin_swipe/slam）
+PASS CH1-05 二阶段 AI 招式池含 spin_swipe
+PASS CH1-05 三阶段 AI 招式池含 slam
+PASS CH1-05 扫臂一段在 170px 命中
+PASS CH1-05 扫臂命中后登记二段延迟判定
+PASS CH1-05 贴假脸后玩家方向反转 1.5 秒
+PASS CH1-05 扫臂二段延迟命中
+PASS CH1-05 砸地先起预警圈（未立即扣血）
+PASS CH1-05 砸地预警期间 Boss 施法锁定
+PASS CH1-05 预警 0.3s 时尚未结算
+PASS CH1-05 预警圈 0.6s 到点结算伤害
+PASS CH1-05 砸地预警圈已消费
+PASS CH1-05 千面假人受击轮换下一张脸
+PASS CH1-06 普通遭遇战生成 2 只怪
+PASS CH1-06 借皮客读取 behavior=charge
+PASS CH1-06 稻草大王读取 behavior=wide_sweep
+PASS CH1-06 稻草大王攻击距离改为 108 / 冷却 2.6
+PASS CH1-06 借皮客中距离起手蓄力扑击
+PASS CH1-06 稻草大王进入 0.5s 横扫前摇
+PASS CH1-06 稻草大王 150px 处仍被横扫命中
+RESULT pass=70 fail=0
+WARNING: 17 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 8 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

@@ -238,17 +238,17 @@ func _test_interact_dedup_fallback() -> void:
 	qm.reset()
 	qm.start_quest("q1_main")
 
-	# 陈老栓：首次对话推进主线；走访计数与 npc: 探索点登记；重复对话不重复计数
+	# 陈老栓：首次对话登记走访；严格契约未满三个不同 npc_id 不推进；重复对话不重复计数
 	var chen_item := _find_npc_item("npc_01_chen")
 	_check("找到陈老栓交互点", not chen_item.is_empty())
 	await _interact(chen_item)
-	_check("首次对话后 q1_main 推进到第 1 步", int(qm.get_step("q1_main")) == 1)
+	_check("首次对话后仍在 step0（未满三户）", int(qm.get_step("q1_main")) == 0)
 	_check("陈老栓记入走访 flags", (gs.flags.get("q1_visited_npcs", []) as Array).has("npc_01_chen"))
 	_check("记 npc:npc_01_chen 探索点", gs.explore_visited("area_01").has("npc:npc_01_chen"))
 	var visit_count := (gs.flags.get("q1_visited_npcs", []) as Array).size()
 	await _interact(chen_item)
 	_check("重复对话陈老栓走访计数不增加", (gs.flags.get("q1_visited_npcs", []) as Array).size() == visit_count)
-	_check("重复对话陈老栓步序不重置", int(qm.get_step("q1_main")) >= 1)
+	_check("重复对话陈老栓仍停在 step0", int(qm.get_step("q1_main")) == 0)
 
 	# 阿寿：首次交互接取 q2_side；重复交互不重置；完成后再交互保持完成态、不重复接取
 	var ashou_item := _find_npc_item("npc_01_ashou")

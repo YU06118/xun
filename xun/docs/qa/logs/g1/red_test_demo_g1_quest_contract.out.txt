@@ -1,0 +1,11 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS GameState 已就绪
+PASS QuestManager 已就绪
+PASS DataTables 已就绪
+SCRIPT ERROR: Invalid access to property or key 'boss_ready' on a base object of type 'Node (quest_manager.gd)'.
+   at: _run (res://tests/test_demo_g1_quest_contract.gd:48)
+   GDScript backtrace (most recent call first):
+       [0] _run (res://tests/test_demo_g1_quest_contract.gd:48)
+       [1] _process (res://tests/test_demo_g1_quest_contract.gd:36)
+RESULT pass=3 fail=0

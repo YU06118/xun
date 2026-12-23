@@ -248,6 +248,10 @@ func _enter_menu() -> void:
 	_dialogue.hide_box()
 	_world.visible = false
 	_world.call("set_world_active", false)
+	# 回标题清掉残留剧情队列与活动标志，避免叠到下次开局（FB 流程回归）。
+	_story_queue.clear()
+	_chapter_story_active = false
+	_intro_active = false
 	_menu.open()
 
 
@@ -536,6 +540,9 @@ func _play_next_story() -> void:
 		return
 	if _story_queue.is_empty():
 		return
+	# 仅世界态可切到剧情态；战斗/对话/面板/暂停等态留队列，不抢播、不丢条目。
+	if _state != State.WORLD:
+		return
 	var entry: Dictionary = _story_queue.pop_front()
 	var slides := _build_chapter_slides(str(entry.get("chapter_id", "")), str(entry.get("node_id", "")))
 	if slides.is_empty():
@@ -580,6 +587,10 @@ func _on_continue_requested() -> void:
 	var slot: String = SaveManager.latest_slot()
 	if slot == "" or not SaveManager.load_game(slot):
 		return
+	# 读档后首提示重新复位，按当前存档进度再决定是否展示。
+	_first_battle_shown = false
+	_first_panel_shown = false
+	_first_wine_shown = false
 	_apply_persisted_settings()
 	_ensure_tracked_quest()
 	_enter_world(false)
@@ -1231,6 +1242,10 @@ func _on_loaded(slot: String) -> void:
 	_pause.call("close")
 	_hud.call("set_dimmed", false)
 	_hud.call("set_intox_visible", true)
+	# 读档后首提示重新复位，按当前存档进度再决定是否展示。
+	_first_battle_shown = false
+	_first_panel_shown = false
+	_first_wine_shown = false
 	# 读档后把玩家放回出生点，并按 GameState 重新同步生命/灵力
 	_world.call("reset_world")
 	_apply_persisted_settings()

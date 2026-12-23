@@ -1,0 +1,42 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS QuestManager 已就绪
+PASS RuleManager 已就绪
+PASS DataTables 已就绪
+PASS 任务表含 q1_main
+PASS 任务表含 q2_side
+PASS 旧错误 id q1_01 已移除
+PASS 旧错误 id q1_02 已移除
+PASS 接取 q1_main 成功
+PASS q1_main 处于进行中
+PASS 追踪文本含任务标题
+PASS 进行中列表含 q1_main
+PASS 合并行标题非空
+PASS 合并行步骤数为 4
+PASS 未知 id 接取返回 false
+PASS 重复接取返回 false
+PASS 跳步被拒绝
+PASS 完成第 1 步
+PASS 完成第 2 步
+PASS 完成第 3 步
+PASS 完成第 4 步
+PASS 逐步完成后任务已结
+PASS 步骤完成信号触发
+PASS 任务完成信号触发
+PASS 领奖成功
+PASS 浮生钱入账 +50
+PASS 线索文本持久化
+PASS 重复领奖被拒绝
+PASS 读档后任务已结保留
+PASS 往返后任务条目保留
+PASS 开场无暗记
+PASS 饮酒违规入账成功
+PASS 规则已收录
+PASS 暗记惩罚条目为 P1_hunpo
+PASS 暗记到期时间为正
+PASS 暗记已叠到 R1-03
+PASS 暗记入账信号触发
+PASS 入账后有报应暗记
+PASS 消账后无暗记
+PASS 消账信号触发
+RESULT pass=39 fail=0

@@ -14,12 +14,20 @@ signal boss_ready(quest_id: String)
 
 const FLAG_KEY: String = "quests"
 
+## 主线任务规范 id（G-1 门槛判定用）。
+const Q1_MAIN: String = "q1_main"
+
 ## CH1-09：重复支线别名（sq1_03 与 q3_side 同一件事；不物理删行，接取时重定向到规范 id）。
 ## 规范 id 始终用 q3_side；外部传别名走 _canonical 归一。
 const QUEST_ALIAS: Dictionary = {"sq1_03": "q3_side"}
 
 ## G-1：单步多事件备选分隔符；单元格内 `read_note|explore_mark` 表示任一命中即推进。
 const EVENT_ALT_SEP: String = "|"
+
+## G-1：step0 走访去重需对话的不同 npc_id 数量（v1.1 表3 第1步）。
+const Q1_VISIT_NPC_COUNT: int = 3
+## G-1：step3 祠堂/池底/阁楼需登记的不同地点数量。
+const Q1_SITE_COUNT: int = 3
 
 var _quests: Dictionary = {}   # id -> {status: active/completed/claimed, step: int, reward_claimed: bool}
 
@@ -45,8 +53,8 @@ func start_quest(id: String) -> bool:
 		return false
 	if _row(c).is_empty():
 		return false
-	_quests[c] = {"status": "active", "step": 0, "reward_claimed": false, "visited": [], "boss_ready": false}
-	# visited 记录已上报的实体 id（如 npc_id），供走访去重查询；推进口径仍按步事件命中。
+	_quests[c] = {"status": "active", "step": 0, "reward_claimed": false, "visited": [], "sites": [], "boss_ready": false}
+	# visited 记录走访 npc_id；sites 记录 step3 已登记地点；均去重持久化。
 	quest_started.emit(c)
 	tracker_changed.emit()
 	_sync()
@@ -216,6 +224,16 @@ func _step_event_alts(id: String, step: int) -> Array:
 	return out
 
 
+## G-1：step0 走访去重门槛（q1_main 第 0 步 talk_npc）。
+func _is_npc_gate(id: String, step: int, event_name: String) -> bool:
+	return id == Q1_MAIN and step == 0 and event_name == "talk_npc"
+
+
+## G-1：step3 三地点登记门槛（q1_main 末步 explore_mark）。
+func _is_site_gate(id: String, step: int, event_name: String) -> bool:
+	return id == Q1_MAIN and step == _steps(id).size() - 1 and event_name == "explore_mark"
+
+
 func _steps(id: String) -> Array:
 	var row := _row(id)
 	if row.is_empty():
@@ -310,14 +328,25 @@ func report_event(event_name: String, amount: int = 1, entity_id: String = "") -
 		if str(state.get("status", "")) != "active":
 			continue
 		var step := int(state.get("step", 0))
-		if entity_id != "":
-			var visited: Array = state.get("visited", [])
-			if not visited.has(entity_id):
-				visited.append(entity_id)
-				state["visited"] = visited
 		var alts := _step_event_alts(id, step)
 		if alts.is_empty() or not alts.has(event_name):
 			continue
+		# step0 走访去重：同一 npc_id 重复入账不计数，凑齐不同 npc_id 才推进。
+		if _is_npc_gate(id, step, event_name):
+			var visited: Array = state.get("visited", [])
+			if entity_id != "" and not visited.has(entity_id):
+				visited.append(entity_id)
+				state["visited"] = visited
+			if visited.size() < Q1_VISIT_NPC_COUNT:
+				continue
+		# step3 三地点登记：祠堂/池底/阁楼各一次，齐套才推进。
+		elif _is_site_gate(id, step, event_name):
+			var sites: Array = state.get("sites", [])
+			if entity_id != "" and not sites.has(entity_id):
+				sites.append(entity_id)
+				state["sites"] = sites
+			if sites.size() < Q1_SITE_COUNT:
+				continue
 		complete_step(id, step)
 		# G-1：主线末步完成即 Boss 入口就绪，置位并发 boss_ready 信号。
 		if step == _steps(id).size() - 1:

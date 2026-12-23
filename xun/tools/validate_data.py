@@ -573,7 +573,6 @@ def main():
     VALID_EVENTS = {
         "talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark",
         "laozhou_basket", "baiwu_find_wine",
-        "q1_visit_three", "q1_high_point",
         "ashou_hide_1", "ashou_hide_2", "ashou_well",
         # G-1 主线契约事件：入夜躲屋 / Boss 入口就绪
         "night_ring_enter_house", "boss_ready",

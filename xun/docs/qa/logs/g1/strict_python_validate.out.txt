@@ -1,0 +1,182 @@
+PASS realms.csv 列名一致
+PASS realms.csv 行数 7
+PASS realms.csv id 唯一（7）
+PASS monsters.csv 列名一致
+PASS monsters.csv 行数 41
+PASS monsters.csv id 唯一（41）
+PASS bosses.csv 列名一致
+PASS bosses.csv 行数 12
+PASS bosses.csv id 唯一（12）
+PASS wines.csv 列名一致
+PASS wines.csv 行数 10
+PASS wines.csv id 唯一（10）
+PASS skills.csv 列名一致
+PASS skills.csv id 唯一（88）
+PASS classes.csv 列名一致
+PASS classes.csv 行数 8
+PASS classes.csv id 唯一（8）
+PASS talents.csv 列名一致
+PASS talents.csv 行数 10
+PASS talents.csv id 唯一（10）
+PASS faces.csv 列名一致
+PASS fire_phases.csv 列名一致
+PASS fire_phases.csv 行数 4
+PASS fire_phases.csv id 唯一（4）
+PASS fire_strikes.csv 列名一致
+PASS fire_strikes.csv 行数 4
+PASS fire_strikes.csv id 唯一（4）
+PASS trial_bosses_mech.csv 列名一致
+PASS boss_b7_mech.csv 列名一致
+PASS boss_b7h_mech.csv 列名一致
+PASS boss_special_mech.csv 列名一致
+PASS loot.csv 列名一致
+PASS loot.csv id 唯一（31）
+PASS shop.csv 列名一致
+PASS shop.csv id 唯一（12）
+PASS starting_inventory.csv 列名一致
+PASS starting_inventory.csv 行数 11
+PASS starting_inventory.csv id 唯一（11）
+PASS breakthrough_mats.csv 列名一致
+PASS breakthrough_mats.csv 行数 20
+PASS attrs.csv 列名一致
+PASS attrs.csv 行数 15
+PASS attrs.csv id 唯一（15）
+PASS stats_rules.csv 列名一致
+PASS stats_rules.csv 行数 12
+PASS stats_rules.csv id 唯一（12）
+PASS combat_rules.csv 列名一致
+PASS combat_rules.csv 行数 24
+PASS combat_rules.csv id 唯一（24）
+PASS sanity.csv 列名一致
+PASS sanity.csv 行数 11
+PASS sanity.csv id 唯一（11）
+PASS ranks.csv 列名一致
+PASS ranks.csv 行数 5
+PASS ranks.csv id 唯一（5）
+PASS affixes.csv 列名一致
+PASS affixes.csv 行数 10
+PASS affixes.csv id 唯一（10）
+PASS equipments.csv 列名一致
+PASS equipments.csv 行数 19
+PASS equipments.csv id 唯一（19）
+PASS sets.csv 列名一致
+PASS sets.csv 行数 2
+PASS sets.csv id 唯一（2）
+PASS artifacts.csv 列名一致
+PASS artifacts.csv 行数 7
+PASS artifacts.csv id 唯一（7）
+PASS artifact_enhance.csv 列名一致
+PASS artifact_enhance.csv 行数 4
+PASS artifact_enhance.csv id 唯一（4）
+PASS equipment_rules.csv 列名一致
+PASS equipment_rules.csv 行数 10
+PASS equipment_rules.csv id 唯一（10）
+PASS brewing_recipes.csv 列名一致
+PASS brewing_recipes.csv 行数 3
+PASS brewing_recipes.csv id 唯一（3）
+PASS brewing_config.csv 列名一致
+PASS brewing_config.csv 行数 11
+PASS brewing_config.csv id 唯一（11）
+PASS rules.csv 列名一致
+PASS rules.csv 行数 41
+PASS rules.csv id 唯一（41）
+PASS ghosts.csv 列名一致
+PASS ghosts.csv 行数 8
+PASS ghosts.csv id 唯一（8）
+PASS quests.csv 列名一致
+PASS quests.csv 行数 3
+PASS quests.csv id 唯一（3）
+PASS chapters.csv 列名一致
+PASS chapters.csv 行数 9
+PASS chapters.csv id 唯一（9）
+PASS story_nodes.csv 列名一致
+PASS story_nodes.csv 行数 46
+PASS story_nodes.csv id 唯一（46）
+PASS endings.csv 列名一致
+PASS endings.csv 行数 4
+PASS endings.csv id 唯一（4）
+PASS ngplus.csv 列名一致
+PASS ngplus.csv 行数 22
+PASS storyboards.csv 列名一致
+PASS storyboards.csv 行数 46
+PASS storyboards.csv id 唯一（46）
+PASS system_lines.csv 列名一致
+PASS system_lines.csv 行数 30
+PASS system_lines.csv id 唯一（30）
+PASS npc_lines.csv 列名一致
+PASS npc_lines.csv 行数 27
+PASS npc_state_lines.csv 列名一致
+PASS areas.csv 列名一致
+PASS areas.csv 行数 9
+PASS areas.csv id 唯一（9）
+PASS npcs.csv 列名一致
+PASS npcs.csv 行数 33
+PASS npcs.csv id 唯一（33）
+PASS dialogues.csv 列名一致
+PASS dialogues.csv 行数 33
+PASS dialogues.csv id 唯一（33）
+PASS notes.csv 列名一致
+PASS notes.csv 行数 32
+PASS notes.csv id 唯一（32）
+PASS sidequests.csv 列名一致
+PASS sidequests.csv 行数 24
+PASS sidequests.csv id 唯一（24）
+PASS zh_CN.csv 列名一致
+PASS zh_CN.csv 行数 349
+PASS zh_CN.csv id 唯一（349）
+PASS skill_levels.csv 列名一致
+PASS skill_levels.csv 行数 5
+PASS skill_levels.csv id 唯一（5）
+PASS achievements.csv 列名一致
+PASS achievements.csv 行数 46
+PASS achievements.csv id 唯一（46）
+PASS brewing_recipes 自酿三酒/材料/天数口径正确
+PASS brewing_config 键集合齐全
+PASS starting_inventory 酒/材料/消耗品引用齐全
+PASS breakthrough_mats 材料引用齐全
+PASS equipments 五格/品阶/套装/词条引用齐全
+PASS sets 2/4 件套属性键合法
+PASS artifacts 主材/器灵/蕴养等级口径正确
+PASS artifact_enhance 成功率/失败口径正确
+PASS equipment_rules 规则键齐全
+PASS attrs 七项基础可加点、进阶/特色不可加点
+PASS stats_rules 初始 10 / 每级 5 / 60 级 305 口径一致
+PASS combat_rules 战斗公式键集合齐全（24）
+PASS skills 88 行
+PASS skills 四派各 10 主动 + 16 大招，大招口径符合 §6.5
+PASS skill_levels 五级倍率 1.0/1.2/1.4/1.65/2.0
+PASS faces 10 行
+PASS ghosts 忌讳/三件事/压祟句齐全
+PASS ghosts 主祟 boss_id 一一映射
+PASS areas 八区 area_01–area_08 齐全有序（隐藏子区 ['area_05_xin']）
+PASS npcs 对话/任务引用齐全
+PASS npc_state_lines 行数 16（≥13）
+PASS npc_state_lines NPC/任务引用、state/step/speaker/lines 口径正确
+PASS notes 规则引用齐全（32 条基础规则）
+PASS sidequests 接取人/事件/步骤/奖励分档/署名口径正确（24 条）
+PASS v1.13 第 7 章占位 / 第 8 章新 Boss·守瞳人·掉落口径正确
+PASS 规则原文字数 ≤22（去标点口径）
+PASS 八区基础规则真伪分布符合 §3.5.6
+PASS 伪造规则 G.5-F 在位
+PASS 隐藏条文 8 条
+PASS 隐藏条文/伪造规则 enforceable 口径正确
+PASS zh_TW.csv 雅咪键齐全（349）
+PASS en_US.csv 雅咪键齐全（349）
+PASS 成就 ACH_YA_MIMI_HELLO 存在
+PASS 成就 ACH_YA_MIMI_IGNORE 存在
+PASS 道具 item_ya_mimi_poop 存在
+PASS spawn_rate=0.03
+PASS 检查周期 90s
+PASS 检查冷却 60s
+PASS 护盾上限 2
+PASS 花色池 6 种
+PASS 配置无保底字段
+PASS chapters 区域/Boss/祟/残酿引用与解锁链齐全
+PASS story_nodes 章节归属与节点链齐全
+PASS endings 四结局/成就 id/真结局条件口径正确
+PASS ngplus 继承/重置/隐藏出身条目齐全
+PASS storyboards 46 张（章节 34 + 结局 12）分布与告别格正确
+PASS system_lines 章节/好感档合法，第 1–7 章无「梦」字
+PASS npc_lines 每章性别/出身台词齐全
+
+RESULT pass=180 fail=0

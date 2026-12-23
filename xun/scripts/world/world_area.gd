@@ -141,6 +141,8 @@ const POOL_CENTER_DEFAULT := Vector2(1980.0, 760.0)
 const POOL_RADIUS := Vector2(180.0, 130.0)
 const WINE_POINT_DEFAULT := Vector2(1800.0, 760.0)
 const WELL_DEFAULT := Vector2(1080.0, 620.0)
+## G-2：枯井洞府入口相对老井的偏移（老井 well 为氛围点，枯井 dry_well 为独立点位）
+const DRY_WELL_OFFSET := Vector2(72.0, 16.0)
 const TREE_DEFAULT := Vector2(260.0, 1220.0)
 const HALL_DEFAULT := Vector2(1350.0, 400.0)
 ## M3c 酿酒台默认位置（出生点西侧空地）
@@ -196,6 +198,7 @@ var _pool_radii: Vector2 = POOL_RADIUS
 var _wine_pos: Vector2 = WINE_POINT_DEFAULT
 var _wine_id: String = ""
 var _well_pos: Vector2 = WELL_DEFAULT
+var _dry_well_pos: Vector2 = WELL_DEFAULT + DRY_WELL_OFFSET
 var _tree_pos: Vector2 = TREE_DEFAULT
 var _hall_pos: Vector2 = HALL_DEFAULT
 ## M3c 酿酒台位置
@@ -418,32 +421,46 @@ func get_support_height(pos: Vector2, current_h: float = 0.0) -> float:
 	return HeightRules.support_height_at(_platforms, pos, current_h)
 
 
-## 探索度进度：{visited, total, ratio, tier, marks}；tier 0 未访 / 1 粗探 / 2 深访 / 3 尽览。
+## 探索度进度：{visited, total, ratio, tier, marks, unlocked_rewards, pending_rewards}；tier 0 未访 / 1 粗探 / 2 深访 / 3 尽览。
+## total 以 explore_points.csv 点位表为准（G-2）；表未覆盖的区回落 areas.csv explore_points。
 func explore_progress() -> Dictionary:
 	var visited: Array = GameState.explore_visited(area_id) if has_node("/root/GameState") else []
-	var total := 8
-	var row := get_area_data()
-	if not row.is_empty():
-		total = DataTables.to_int(row.get("explore_points", 8), 8)
+	var total := 0
+	if has_node("/root/GameState") and GameState.explore_system != null:
+		total = GameState.explore_system.total_points(area_id)
+	if total <= 0:
+		var row := get_area_data()
+		if not row.is_empty():
+			total = DataTables.to_int(row.get("explore_points", 8), 8)
 	var n := mini(visited.size(), total)
 	var tier := GameState.explore_tier(n, total)
+	var unlocked: Array = []
+	var pending: Array = []
+	if has_node("/root/GameState") and GameState.explore_system != null:
+		var prog: Dictionary = GameState.explore_system.progress(area_id)
+		unlocked = prog.get("unlocked_rewards", [])
+		pending = prog.get("pending_rewards", [])
 	return {
 		"visited": n,
 		"total": total,
 		"ratio": clampf(float(n) / float(maxi(1, total)), 0.0, 1.0),
 		"tier": tier,
 		"marks": visited.duplicate(),
+		"unlocked_rewards": unlocked,
+		"pending_rewards": pending,
 	}
 
 
-## CH1-01：登记探索点（按 key 去重）并上报 explore_mark 事件；返回是否首次计入。
+## CH1-01：登记探索点（按 key 去重，表外 id 不入账）并上报 explore_mark 事件；返回是否首次计入。
 func _mark_explore_once(mark: String) -> bool:
 	if mark == "" or not has_node("/root/GameState"):
 		return false
 	var visited: Array = GameState.explore_visited(area_id)
 	if visited.has(mark):
 		return false
-	GameState.mark_explore(area_id, mark)
+	var discovered: bool = GameState.explore_discover(area_id, mark)
+	if not discovered:
+		return false
 	if has_node("/root/QuestManager"):
 		QuestManager.report_event("explore_mark")
 	return true
@@ -906,6 +923,8 @@ func interact() -> bool:
 			_interact_stump()
 		"well":
 			_interact_well()
+		"dry_well":
+			_interact_dry_well()
 		"stele":
 			_interact_stele()
 		"brew":
@@ -969,6 +988,7 @@ func _load_area_config() -> void:
 	_pool_center = _clamp_point(POOL_CENTER_DEFAULT, 230.0)
 	_wine_pos = _clamp_point(WINE_POINT_DEFAULT, 70.0)
 	_well_pos = _clamp_point(WELL_DEFAULT, 70.0)
+	_dry_well_pos = _clamp_point(WELL_DEFAULT + DRY_WELL_OFFSET, 70.0)
 	_tree_pos = _clamp_point(TREE_DEFAULT, 90.0)
 	_hall_pos = _clamp_point(HALL_DEFAULT, 220.0)
 	_brew_pos = _clamp_point(BREW_STATION_DEFAULT, 70.0)
@@ -2222,6 +2242,8 @@ func _rebuild_interactables() -> void:
 	# FB-008 老槐树旁树桩 / FB-013 老井 / FB-016 荒村石碑（纯查看类交互）
 	_interactables.append({"kind": "stump", "pos": _tree_stump_pos(), "key": "stump:tree"})
 	_interactables.append({"kind": "well", "pos": _well_pos, "key": "well"})
+	# G-2：枯井洞府入口（75% 奖励结算后开放；未开放时交互提示入口封着）
+	_interactables.append({"kind": "dry_well", "pos": _dry_well_pos, "key": "dry_well"})
 	_interactables.append({"kind": "stele", "pos": VILLAGE_STELE_POS, "key": "stele:village"})
 	# M3c 酿酒台
 	_interactables.append({"kind": "brew", "pos": _brew_pos, "key": "brew"})
@@ -2764,6 +2786,31 @@ func _interact_stump() -> void:
 	dialogue_requested.emit("老槐树", ["只是个快糟朽的树桩。木纹一捏就掉渣，底下还长了几片潮蘑。"])
 
 
+## G-2：枯井洞府入口。75% 探索奖励（dry_well_cavern_75）结算后开放；未开放时交互只提示入口封着。
+func _interact_dry_well() -> void:
+	var open := is_dry_well_open()
+	if not open:
+		dialogue_requested.emit("枯井", [
+			"井壁让枯藤封死了，暗缝看不真切。",
+			"先把村里该看的都看过，再来。",
+		])
+		return
+	if _mark_explore_once("dry_well"):
+		_system_line("井壁暗缝拨开枯藤，洞府入口就在脚下。", 3.2)
+	_rebuild_interactables()
+	_update_hint()
+
+
+## G-2：75% 枯井洞府是否开放（转发 GameState 探索奖励状态）。
+func is_dry_well_open() -> bool:
+	return has_node("/root/GameState") and GameState.is_dry_well_open(area_id)
+
+
+## G-2：100% 残酿已捞后池底才可下；之前池面外围可逛，池底不可进入（转发 GameState 闸门）。
+func can_enter_pool_bottom() -> bool:
+	return has_node("/root/GameState") and GameState.can_enter_pool_bottom(area_id)
+
+
 ## FB-013 / CH1-11：老井即枯井，作为 q2_side 第三步触发点；台词随任务前 / 进行中 / 第三次 / 完成后变化。
 func _interact_well() -> void:
 	var qm := QuestManager if has_node("/root/QuestManager") else null
@@ -2965,12 +3012,14 @@ func _system_line(text: String, duration: float = 3.0) -> void:
 func _interact_wine() -> void:
 	if _wine_id == "":
 		return
+	_mark_explore_once("pool_edge")
 	wine_available.emit(_wine_id)
 	drink_wine_requested.emit(_wine_id)
 
 
 ## M3c：酿酒台交互 → 发信号交 Main 打开酿酒面板
 func _interact_brew() -> void:
+	_mark_explore_once("brew")
 	brew_requested.emit()
 
 
@@ -2979,6 +3028,7 @@ func _interact_minigame(target: Dictionary) -> void:
 	var kind := str(target.get("mg_kind", "fishing"))
 	if kind not in ["fishing", "farming", "dice"]:
 		kind = "fishing"
+	_mark_explore_once(str(target.get("key", "mg:" + kind)))
 	minigame_requested.emit(kind)
 
 
@@ -3026,6 +3076,7 @@ func _interact_encounter(target: Dictionary) -> void:
 		return
 	if _pending_encounter_id != "":
 		return
+	_mark_explore_once(str(target.get("key", "enc:" + str(enc.get("id", "")))))
 	_trigger_encounter(enc)
 
 

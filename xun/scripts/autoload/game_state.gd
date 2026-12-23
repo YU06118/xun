@@ -109,6 +109,8 @@ var fire_system: FireSystem
 var minigame_hub: MinigameHub
 ## M6 剧情系统（story_system.gd）：章节链 / 节点 / 四结局 / 二周目 / 隐藏出身；状态随存档往返
 var story_system: StorySystem
+## G-2 探索点 / 阈值奖励系统（explore_system.gd）：点位去重、档位解锁、奖励幂等结算、旧档折算与闸门
+var explore_system: ExploreSystem
 ## 可用自由属性点：初始 10，每级 +5，60 级累计 305（§6.3 行779）
 var attr_points: int = 10
 ## 已加点数：表41 中文属性名 -> 点数（酒量/气运键名沿用 M3a/M3c 既有口径）
@@ -177,6 +179,8 @@ func _ready() -> void:
 	minigame_hub.seed_starter()
 	# M6：剧情系统（章节链 / 结局 / 二周目）
 	story_system = StorySystem.new(self, dt)
+	# G-2：探索点 / 阈值奖励系统
+	explore_system = ExploreSystem.new(self, dt)
 	stats_system.recalc(self)
 
 
@@ -825,6 +829,10 @@ func from_dict(d: Dictionary) -> void:
 	story_system.from_dict(d.get("story", {}))
 	if d.has("flags") and d["flags"] is Dictionary:
 		flags = (d["flags"] as Dictionary).duplicate(true)
+	# G-2：旧档探索段清洗折算（去重、剔表外坏 id、保留已领奖励）
+	if explore_system == null:
+		explore_system = ExploreSystem.new(self, get_tree().root.get_node_or_null("DataTables"))
+	explore_system.ingest_legacy(flags.get("explore", {}))
 	if d.has("easter_egg") and d["easter_egg"] is Dictionary:
 		easter_egg = _coerce_easter_egg(d["easter_egg"] as Dictionary)
 	else:
@@ -1116,6 +1124,8 @@ func reset() -> void:
 		minigame_hub.reset()
 	if story_system != null:
 		story_system.reset()
+	if explore_system != null:
+		explore_system.reset()
 	_sync_level = 1
 	_reconcile_attrs()
 	if realm_system != null:
@@ -1181,6 +1191,7 @@ func explore_visited(area_id: String) -> Array:
 
 
 func mark_explore(area_id: String, mark: String) -> void:
+	# 旧口径：规则折算 / 旧档兼容补录写入，不做点位表校验（backfill 路径保留）。
 	if area_id == "" or mark == "":
 		return
 	if not flags.has("explore") or not (flags["explore"] is Dictionary):
@@ -1193,6 +1204,48 @@ func mark_explore(area_id: String, mark: String) -> void:
 	if not visited.has(mark):
 		visited.append(mark)
 	per["visited"] = visited
+
+
+# ---- G-2 探索系统转发 API（World / main 接入口径）----
+
+## 登记探索点；首次入账返回 true。点位表外 id 不入账（交互上报口径）。
+func explore_discover(area_id: String, point_id: String) -> bool:
+	return explore_system != null and explore_system.discover(area_id, point_id)
+
+
+## 进度汇总：visited/total/ratio/tier/unlocked_rewards/pending_rewards。
+func explore_progress(area_id: String) -> Dictionary:
+	if explore_system == null:
+		return {"visited": 0, "total": 0, "ratio": 0.0, "tier": 0, "unlocked_rewards": [], "pending_rewards": []}
+	return explore_system.progress(area_id)
+
+
+## 奖励领取状态：{key, threshold_pct, title, grant_type, target, unlocked, granted}
+func explore_reward_state(area_id: String, reward_key: String) -> Dictionary:
+	if explore_system == null:
+		return {"key": reward_key, "unlocked": false, "granted": false}
+	return explore_system.reward_state(area_id, reward_key)
+
+
+## 结算奖励；幂等。返回 {ok, reason, reward}。
+func grant_explore_reward(area_id: String, reward_key: String) -> Dictionary:
+	if explore_system == null:
+		return {"ok": false, "reason": "system_missing", "reward": {}}
+	return explore_system.grant_reward(area_id, reward_key)
+
+
+func is_explore_reward_granted(area_id: String, reward_key: String) -> bool:
+	return explore_system != null and explore_system.is_reward_granted(area_id, reward_key)
+
+
+## 75% 枯井洞府是否开放。
+func is_dry_well_open(area_id: String) -> bool:
+	return explore_system != null and explore_system.is_dry_well_open(area_id)
+
+
+## 100% 残酿已捞后池底才可下。
+func can_enter_pool_bottom(area_id: String) -> bool:
+	return explore_system != null and explore_system.can_enter_pool_bottom(area_id)
 
 
 ## 主祟是否已封坛（Boss 胜利后写位；重复封坛幂等）。

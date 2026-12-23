@@ -16,6 +16,7 @@ const REGION_PANEL_SCRIPT := preload("res://scripts/ui/region_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
 const STORY_OVERLAY_SCRIPT := preload("res://scripts/ui/story_overlay.gd")
 const LOADING_PAGE_SCRIPT := preload("res://scripts/ui/loading_page.gd")
+const CHAR_CREATE_SCRIPT := preload("res://scripts/ui/character_create_panel.gd")
 const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
 const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 
@@ -51,6 +52,9 @@ var _fx: CanvasLayer = null
 var _story: CanvasLayer = null
 ## 新档开场加载页 / 序章播片（FB-009）
 var _loading_page: CanvasLayer = null
+## 开局建角页（Demo）；确认后才进入世界
+var _character_create: CanvasLayer = null
+var _pending_start_after_create: bool = false
 var _intro_active: bool = false
 ## 开场流程开关；headless 下自动跳过（测试直调内部方法可置 true）
 var intro_enabled: bool = true
@@ -161,6 +165,11 @@ func _build_nodes() -> void:
 	_loading_page.name = "LoadingPage"
 	add_child(_loading_page)
 
+	# 开局建角页（Demo，层 18）
+	_character_create = CHAR_CREATE_SCRIPT.new() as CanvasLayer
+	_character_create.name = "CharacterCreate"
+	add_child(_character_create)
+
 
 func _connect_signals() -> void:
 	# 主菜单
@@ -196,6 +205,7 @@ func _connect_signals() -> void:
 	_pause.connect("story_requested", Callable(self, "_on_story_requested"))
 	_story.connect("story_closed", Callable(self, "_on_story_closed"))
 	_loading_page.connect("finished", Callable(self, "_on_loading_finished"))
+	_character_create.connect("confirmed", Callable(self, "_on_character_confirmed"))
 
 	# 系统事件
 	QuestManager.quest_completed.connect(Callable(self, "_on_quest_completed"))
@@ -290,11 +300,33 @@ func _on_start_requested() -> void:
 	_first_panel_shown = false
 	_first_wine_shown = false
 	story_playback_enabled = not _is_headless()
+	if _is_headless():
+		_begin_fresh_game()
+	else:
+		_pending_start_after_create = true
+		_character_create.call("open")
+
+
+## 新档建角确认后（headless 下直接）进入世界并接序章 / 开场提示。
+func _begin_fresh_game() -> void:
+	_pending_start_after_create = false
 	_enter_world(true)
 	if intro_enabled and not _is_headless():
 		_begin_intro()
 	else:
 		_show_start_hints()
+
+
+## 建角选择写入 GameState；随存档往返。
+func _on_character_confirmed(dict: Dictionary) -> void:
+	GameState.hero_name = str(dict.get("name", ""))
+	GameState.hero_gender = str(dict.get("gender", ""))
+	GameState.hero_origin = str(dict.get("origin", ""))
+	var picked_sect := str(dict.get("sect", ""))
+	if picked_sect != "":
+		GameState.sect = picked_sect
+	if _pending_start_after_create:
+		_begin_fresh_game()
 
 
 ## 开场提示（操作键位 + 葫芦开场台词）；序章播片结束后才弹出。

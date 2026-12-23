@@ -96,6 +96,10 @@ var talent_system: TalentSystem
 var skill_system: SkillSystem
 ## 当前流派 id（classes.csv）；建角默认剑修
 var sect: String = "jianxiu"
+## 开局建角：姓名 / 性别 / 出身（世俗出身，区别于剧情隐藏出身 origin）。
+var hero_name: String = ""
+var hero_gender: String = ""
+var hero_origin: String = ""
 ## 已学技能：skill_id -> 等级 1..5
 var skill_learned: Dictionary = {}
 ## 上阵主动位：skill_id 列表，上限 3
@@ -706,6 +710,9 @@ func to_dict() -> Dictionary:
 		"talent_wangsan_used": talent_wangsan_used,
 		"talent_confirmed": talent_confirmed,
 		"sect": sect,
+		"hero_name": hero_name,
+		"hero_gender": hero_gender,
+		"hero_origin": hero_origin,
 		"skill_learned": skill_learned.duplicate(true),
 		"skill_loadout": skill_loadout.duplicate(),
 		"break_cooldown": break_cooldown,
@@ -799,6 +806,9 @@ func from_dict(d: Dictionary) -> void:
 	talent_confirmed = bool(_cf) if _cf is bool else (int(_num(_cf, 0.0)) != 0)
 	# M4-5：流派 / 已学技能 / 上阵位容错——缺字段回落默认，坏类型丢弃；表外 id 末尾由 sanitize 清掉
 	sect = str(d.get("sect", sect))
+	hero_name = str(d.get("hero_name", hero_name))
+	hero_gender = str(d.get("hero_gender", hero_gender))
+	hero_origin = str(d.get("hero_origin", hero_origin))
 	sanity = clampf(_num(d.get("sanity", sanity), sanity), 0.0, sanity_max())
 	if d.has("skill_learned") and d["skill_learned"] is Dictionary:
 		skill_learned = _coerce_skill_learned(d["skill_learned"] as Dictionary)
@@ -1097,6 +1107,9 @@ func reset() -> void:
 	misc = {}
 	# M4-5：新游戏复位流派/已学/上阵位
 	sect = "jianxiu"
+	hero_name = ""
+	hero_gender = ""
+	hero_origin = ""
 	skill_learned = {}
 	skill_loadout = []
 	equipment = {}

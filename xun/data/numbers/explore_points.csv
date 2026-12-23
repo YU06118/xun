@@ -1,0 +1,27 @@
+point_id,area_id,name,kind,layer,required,note
+note:note_1_01,area_01,村口告示,note,base,1,R1-01 实体主载体
+npc:npc_01_chen,area_01,陈老栓,npc,base,1,首次对话
+well,area_01,老井,well,base,1,氛围与规则旁证；与枯井 dry_well 分 ID
+shrine,area_01,土地庙,shrine,base,0,上香
+note:note_1_02,area_01,祠堂门板,note,base,0,R1-02
+note:note_1_03,area_01,酒糟池边木牌,note,base,0,R1-03
+note:note_1_04,area_01,后山红布条,note,base,0,R1-04
+npc:npc_01_ashou,area_01,阿寿,npc,base,0,走访
+npc:npc_01_baiwu,area_01,白五,npc,base,0,走访
+npc:npc_01_laozhou,area_01,老周,npc,base,0,走访
+npc:npc_01_qingyang,area_01,青阳子,npc,base,0,走访
+stump:tree,area_01,老槐树桩,prop,base,0,可交互物
+stele:village,area_01,荒村石碑,prop,base,0,可放大查看
+hall,area_01,祠堂,prop,base,0,换魂线索
+pool_edge,area_01,酒糟池外围,prop,base,0,池面外围可逛
+high_point,area_01,高处,high_point,base,0,第二个月亮躲藏点
+brew,area_01,酿酒台,brew,base,0,酿酒小游戏入口
+mg:fishing,area_01,河边钓鱼,minigame,base,0,副玩法
+mg:farming,area_01,自留地种田,minigame,base,0,副玩法
+mg:dice,area_01,酒肆骰桌,minigame,base,0,副玩法
+enc:m1_1,area_01,田埂假人,encounter,base,0,首个弱怪
+ashou_hide_1,area_01,晒谷场躲藏点,side,side,0,阿寿带路躲藏点
+ashou_hide_2,area_01,祠堂后躲藏点,side,side,0,阿寿带路躲藏点
+pickup:laozhou_basket,area_01,老周酒篓,pickup,side,0,支线拾取
+hidden:hidden_wine_01,area_01,井边藏酒,hidden,hidden,0,白五委托藏酒
+dry_well,area_01,枯井,dry_well,hidden,0,75% 奖励解锁的洞府入口

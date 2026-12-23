@@ -1,0 +1,5 @@
+reward_key,threshold_pct,title,grant_type,target,count,flags
+attr_item_25,25,属性道具·洗尘丹,consumable,xichen_dan,1,
+map_markers_50,50,全图标记,flag,map_markers_unlocked,1,
+dry_well_cavern_75,75,枯井洞府,flag,dry_well_open,1,
+relic_100,100,糟魂酿·二段跳·守祠人,relic,zao_hun_niang,1,double_jump;ghost_role

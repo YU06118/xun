@@ -4100,6 +4100,144 @@
       ],
       "flip": "none",
       "note": "跳跃落地尘土 4 帧（成图 2.18）"
+    },
+    "battlescene.b1_attic_bg": {
+      "atlas": "res://assets/art/hd_pixel/battle/b1_attic_bg.png",
+      "frame_size": [
+        1600,
+        928
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          1600,
+          928
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        800,
+        464
+      ],
+      "flip": "none",
+      "note": "二阶段祠堂阁楼内景（木梁窄室）；流程分支按阶段取用，本轮不接战斗接线"
+    },
+    "battlescene.b1_roof_bg": {
+      "atlas": "res://assets/art/hd_pixel/battle/b1_roof_bg.png",
+      "frame_size": [
+        1600,
+        928
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          1600,
+          928
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        800,
+        464
+      ],
+      "flip": "none",
+      "note": "三阶段祠堂屋顶外景（瓦檐/夜空/可落点房梁）；流程分支按阶段取用"
+    },
+    "battlescene.b1_moon_slam_overlay": {
+      "atlas": "res://assets/art/hd_pixel/battle/b1_moon_slam_overlay.png",
+      "frame_size": [
+        1600,
+        928
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          1600,
+          928
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        800,
+        464
+      ],
+      "flip": "none",
+      "note": "第二个月亮砸地预警叠加层（透明底）；前摇预警视觉，流程分支叠加"
+    },
+    "prologue.dream": {
+      "atlas": "res://assets/art/hd_pixel/prologue/prologue_dream.png",
+      "frame_size": [
+        960,
+        512
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          960,
+          512
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        480,
+        256
+      ],
+      "flip": "none",
+      "note": "序章醉梦：墨村化雾、悬葫芦、呼吸雾；不画系统绑定与角色开口"
+    },
+    "prologue.village": {
+      "atlas": "res://assets/art/hd_pixel/prologue/prologue_village.png",
+      "frame_size": [
+        960,
+        512
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          960,
+          512
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        480,
+        256
+      ],
+      "flip": "none",
+      "note": "序章荒村：空巷、断篱、老树、冷晨光"
+    },
+    "prologue.gourd": {
+      "atlas": "res://assets/art/hd_pixel/prologue/prologue_gourd.png",
+      "frame_size": [
+        960,
+        512
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          960,
+          512
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        480,
+        256
+      ],
+      "flip": "none",
+      "note": "序章葫芦未醒：石上封葫芦、绳结、静雾；无人无台词"
     }
   }
 }

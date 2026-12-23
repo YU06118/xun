@@ -1,11 +1,12 @@
-## 《醺》Demo G-1 主线任务事件名 / QuestManager 推进契约测试（headless）
+## 《醺》Demo G-1 主线任务事件名 / QuestManager 推进契约测试（headless，严格口径）
 ## 覆盖：
 ## ① quests.csv q1_main 四步事件对齐 v1.1 表3：走访去重 → 纸条/异常 → night_ring_enter_house → 祠堂/池底/阁楼 explore_mark + boss_ready；
-## ② 步事件备选（`|` 分隔）匹配：read_note 或 explore_mark 均可推进备夜步；
-## ③ 走访实体登记：同一 npc_id 重复入账只记一次（去重集合持久化）；
-## ④ boss_ready 事件入账并置位，is_boss_ready 可查；
-## ⑤ q2_side / q3_side 既有支线只守数据契约：专用事件推进，通用 explore_mark / read_note 不误推；sq1_03 别名重定向 q3_side；
-## ⑥ 存档往返：走访登记与 boss_ready 标记持久化。
+## ② step0 仅三个不同 npc_id 才完成，重复 npc_id 不推进；
+## ③ step1 只认实体规则/异常事件（read_note|explore_mark），不接受 q1_visit_three；
+## ④ step2 只接受 night_ring_enter_house；
+## ⑤ step3 需 shrine/pool_bottom/attic 三个不同地点各登记一次后才 boss_ready，无 q1_high_point 兼容捷径；
+## ⑥ q2/q3 支线只守数据契约：专用事件推进，通用 explore_mark/read_note 不误推；sq1_03 别名重定向 q3_side；
+## ⑦ 存档往返：走访/地点登记与 boss_ready 标记持久化。
 ## 运行：$G --headless --path <xun> --script res://tests/test_demo_g1_quest_contract.gd
 
 extends SceneTree
@@ -85,8 +86,12 @@ func _test_table_contract() -> void:
 	_check("G-1 第1步事件为 talk_npc（走访去重）", evs[0] == "talk_npc")
 	var step1_alts := _alts(evs[1])
 	_check("G-1 第2步备选含 read_note（实体规则纸条）", step1_alts.has("read_note"))
+	_check("G-1 第2步备选含 explore_mark（异常线索）", step1_alts.has("explore_mark"))
+	_check("G-1 第2步不接受旧专用事件 q1_visit_three", not step1_alts.has("q1_visit_three"))
 	_check("G-1 第3步事件为 night_ring_enter_house", evs[2] == "night_ring_enter_house")
-	_check("G-1 第4步备选含 explore_mark（祠堂/池底/阁楼）", _alts(evs[3]).has("explore_mark"))
+	var step3_alts := _alts(evs[3])
+	_check("G-1 第4步备选含 explore_mark（祠堂/池底/阁楼）", step3_alts.has("explore_mark"))
+	_check("G-1 第4步不接受旧专用事件 q1_high_point", not step3_alts.has("q1_high_point"))
 
 	# q2_side / q3_side 既有支线数据契约
 	var q2: Array = _events("q2_side")
@@ -110,27 +115,42 @@ func _test_q1_four_steps() -> void:
 	_check("G-1 接取后停在第 0 步", int(_qm.get_step(Q1_MAIN)) == 0)
 	_check("G-1 未到末步前 boss_ready 为否", not bool(_qm.is_boss_ready(Q1_MAIN)))
 
-	# 走访登记：同一 npc_id 重复入账只记一次
+	# step0：同一 npc_id 重复入账只记一次，未满三个不同 npc_id 不推进
 	_qm.report_event("talk_npc", 1, "npc_01_chen")
 	_qm.report_event("talk_npc", 1, "npc_01_chen")
 	_check("G-1 重复同一 npc_id 走访登记不重复", int(_qm._quests[Q1_MAIN].get("visited", []).size()) == 1)
-	_check("G-1 talk_npc 推进到第 2 步（走访完成）", int(_qm.get_step(Q1_MAIN)) == 1)
+	_check("G-1 未满三户不推进 step0", int(_qm.get_step(Q1_MAIN)) == 0)
+	_qm.report_event("talk_npc", 1, "npc_01_laozhou")
+	_check("G-1 两户仍不推进 step0", int(_qm.get_step(Q1_MAIN)) == 0)
+	_qm.report_event("talk_npc", 1, "npc_01_qingyang")
+	_check("G-1 三户不同 npc_id 凑齐后推进到第 2 步", int(_qm.get_step(Q1_MAIN)) == 1)
 
-	# 错误事件不跳步
+	# step1：错误事件不跳步；旧专用事件 q1_visit_three 不再被接受
 	_qm.report_event("enemy_killed")
 	_check("G-1 错误事件不推进", int(_qm.get_step(Q1_MAIN)) == 1)
+	_qm.report_event("q1_visit_three")
+	_check("G-1 q1_visit_three 不再推进 step1", int(_qm.get_step(Q1_MAIN)) == 1)
 
-	# 第 2 步：实体规则纸条 read_note 入账推进（备选 explore_mark 同组）
+	# step1：实体规则纸条 read_note 入账推进（备选 explore_mark 同组）
 	_qm.report_event("read_note")
 	_check("G-1 读纸条推进到第 3 步（备夜完成）", int(_qm.get_step(Q1_MAIN)) == 2)
 
-	# 第 3 步：入夜响铃躲屋 night_ring_enter_house
-	_qm.report_event("night_ring_enter_house")
-	_check("G-1 躲屋事件推进到第 4 步", int(_qm.get_step(Q1_MAIN)) == 3)
-
-	# 第 4 步：祠堂/池底/阁楼 explore_mark → 任务完成，boss_ready 置位
+	# step2：只接受 night_ring_enter_house；其余事件在此步不推进
 	_qm.report_event("explore_mark")
-	_check("G-1 explore_mark 后主线完成", bool(_qm.is_completed(Q1_MAIN)))
+	_qm.report_event("read_note")
+	_qm.report_event("talk_npc")
+	_check("G-1 非躲屋事件在 step2 不推进", int(_qm.get_step(Q1_MAIN)) == 2)
+	_qm.report_event("night_ring_enter_house")
+	_check("G-1 night_ring_enter_house 推进到第 4 步", int(_qm.get_step(Q1_MAIN)) == 3)
+
+	# step3：祠堂/池底/阁楼三个不同地点各登记一次，齐套才完成并 boss_ready
+	_qm.report_event("explore_mark", 1, "shrine")
+	_check("G-1 祠堂登记后仍在 step3", int(_qm.get_step(Q1_MAIN)) == 3)
+	_qm.report_event("explore_mark", 1, "pool_bottom")
+	_check("G-1 池底登记后仍在 step3", int(_qm.get_step(Q1_MAIN)) == 3)
+	_check("G-1 两地点未齐不完成", not bool(_qm.is_completed(Q1_MAIN)))
+	_qm.report_event("explore_mark", 1, "attic")
+	_check("G-1 三地点齐套后主线完成", bool(_qm.is_completed(Q1_MAIN)))
 	_check("G-1 末步完成后 boss_ready 为是", bool(_qm.is_boss_ready(Q1_MAIN)))
 	_check("G-1 boss_ready 信号触发一次", _boss_ready_count == 1)
 

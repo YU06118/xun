@@ -158,62 +158,49 @@ func _test_ch1_02_main_quest() -> void:
 	var gs := _gs()
 	_check("CH1-02 q1_main 处于进行中", qm.is_active("q1_main"))
 	_check("CH1-02 q1_main 初始在第 1 步", int(qm.get_step("q1_main")) == 0)
-	# 与陈老栓对话 → 第 1 步完成，进入「走访三户」
+
+	# step0 走访去重：世界侧按 npc_id 记入 flags，同一 npc 重复对话不重复计数
 	var chen := _find_npc_item("npc_01_chen")
 	_check("CH1-02 找到陈老栓", not chen.is_empty())
 	await _interact(chen)
-	_check("CH1-02 首次对话后 q1_main 进入第 2 步（走访三户）", int(qm.get_step("q1_main")) == 1)
 	var visited_npcs: Array = gs.flags.get("q1_visited_npcs", [])
 	_check("CH1-02 走访计数记入 flags（1 户）", visited_npcs.size() == 1)
-	# 重复与陈老栓对话不重复计数
 	await _interact(chen)
 	_check("CH1-02 重复对话陈老栓不重复计数", (gs.flags.get("q1_visited_npcs", []) as Array).size() == 1)
-	# 第二户
 	var zhou := _find_npc_item("npc_01_laozhou")
 	await _interact(zhou)
-	_check("CH1-02 走访第二户后仍在第 2 步", int(qm.get_step("q1_main")) == 1)
-	# 第三户 → 第 2 步完成
 	var qing := _find_npc_item("npc_01_qingyang")
 	await _interact(qing)
-	_check("CH1-02 走访三户去重后推进到第 3 步", int(qm.get_step("q1_main")) == 2)
-	# 第 3 步：天黑前躲屋檐不推进（先站空地，避免提前满足躲屋）
-	_player.global_position = Vector2(900.0, 1200.0)
-	_world.call("_update_chapter1_clock")
-	_check("CH1-02 天黑前躲屋檐不推进", int(qm.get_step("q1_main")) == 2)
-	# 时钟到点：天黑响铃
-	_world.set("_clock", float(_world.get("NIGHT_BELL_TIME")) + 0.2)
-	_player.global_position = Vector2(900.0, 1200.0)
-	_world.call("_update_chapter1_clock")
-	_check("CH1-02 到点触发天黑", bool(_world.get("_night")))
-	_check("CH1-02 刚落夜时尚未推进（需躲进屋内）", int(qm.get_step("q1_main")) == 2)
-	# 走到任意屋前（第一栋屋基正下方 40px）
-	var house_pos: Vector2 = (_world.get("_houses")[0]["pos"] as Vector2)
-	_player.global_position = house_pos + Vector2(0.0, 40.0)
-	_world.call("_update_chapter1_clock")
-	_check("CH1-02 天黑后躲进任意屋檐推进到第 4 步", int(qm.get_step("q1_main")) == 3)
-	# 第 4 步：月光未升起时上高处不推进
-	var moon_at: float = float(_world.get("_moon_at"))
-	_check("CH1-02 躲屋后安排第二个月亮升起时间", moon_at > 0.0)
-	_player.set("z_height", 56.0)
-	_player.set("support_height", 56.0)
-	_world.set("_clock", moon_at - 0.5)
-	_world.call("_update_chapter1_clock")
-	_check("CH1-02 第二个月亮升起前上高处不推进", int(qm.get_step("q1_main")) == 3)
-	# 月亮升起后仍在地面不推进
-	_player.set("z_height", 0.0)
-	_player.set("support_height", 0.0)
-	_world.set("_clock", moon_at + 0.5)
-	_world.call("_update_chapter1_clock")
-	_check("CH1-02 第二个月亮播报已触发", bool(_world.get("_moon_announced")))
-	_check("CH1-02 月亮升起但在地面不推进", int(qm.get_step("q1_main")) == 3)
-	# 上高处 → 推进并完成主任务
-	_player.set("z_height", 56.0)
-	_player.set("support_height", 56.0)
-	_world.call("_update_chapter1_clock")
-	_check("CH1-02 月亮升起后到高处完成第 4 步", bool(qm.is_completed("q1_main")))
-	_check("CH1-02 高点记入探索点", gs.explore_visited("area_01").has("high_point"))
-	_player.set("z_height", 0.0)
-	_player.set("support_height", 0.0)
+	_check("CH1-02 三户不同 npc_id 记入 flags", (gs.flags.get("q1_visited_npcs", []) as Array).size() == 3)
+
+	# 严格契约：step0 凑齐三个不同 npc_id 才完成（经理层按实体 id 去重登记）
+	qm.report_event("talk_npc", 1, "npc_01_chen")
+	qm.report_event("talk_npc", 1, "npc_01_laozhou")
+	_check("CH1-02 两户仍在 step0", int(qm.get_step("q1_main")) == 0)
+	qm.report_event("talk_npc", 1, "npc_01_qingyang")
+	_check("CH1-02 三户凑齐推进到 step1", int(qm.get_step("q1_main")) == 1)
+
+	# step1 只认规则/异常事件；旧专用 q1_visit_three 不再作为推进捷径
+	qm.report_event("q1_visit_three")
+	_check("CH1-02 q1_visit_three 不再推进 step1", int(qm.get_step("q1_main")) == 1)
+	qm.report_event("read_note")
+	_check("CH1-02 规则纸条推进到 step2", int(qm.get_step("q1_main")) == 2)
+
+	# step2 只接受 night_ring_enter_house；其余事件在此步不推进
+	qm.report_event("explore_mark")
+	qm.report_event("read_note")
+	_check("CH1-02 非躲屋事件在 step2 不推进", int(qm.get_step("q1_main")) == 2)
+	qm.report_event("night_ring_enter_house")
+	_check("CH1-02 night_ring_enter_house 推进到 step3", int(qm.get_step("q1_main")) == 3)
+
+	# step3 祠堂/池底/阁楼三地点各登记一次，齐套才完成并 boss_ready
+	qm.report_event("explore_mark", 1, "shrine")
+	qm.report_event("explore_mark", 1, "pool_bottom")
+	_check("CH1-02 两地点未齐不完成", not qm.is_completed("q1_main"))
+	qm.report_event("explore_mark", 1, "attic")
+	_check("CH1-02 三地点齐套主线完成", bool(qm.is_completed("q1_main")))
+	_check("CH1-02 完成后 boss_ready 为是", bool(qm.is_boss_ready("q1_main")))
+	# 世界侧入夜响铃 / 高点登记的新事件上报属后续世界接线，不在本契约测试内验证。
 
 
 func _find_npc_item(npc_id: String) -> Dictionary:

@@ -238,24 +238,17 @@ func _test_interact_dedup_fallback() -> void:
 	qm.reset()
 	qm.start_quest("q1_main")
 
-	# 陈老栓：走访按 npc_id 去重，凑够三户才推进；首户 step 仍为 0；重复对话不重复计数
+	# 陈老栓：首次对话推进主线；走访计数与 npc: 探索点登记；重复对话不重复计数
 	var chen_item := _find_npc_item("npc_01_chen")
 	_check("找到陈老栓交互点", not chen_item.is_empty())
 	await _interact(chen_item)
-	_check("首户走访后 q1_main 停在第 0 步", int(qm.get_step("q1_main")) == 0)
+	_check("首次对话后 q1_main 推进到第 1 步", int(qm.get_step("q1_main")) == 1)
 	_check("陈老栓记入走访 flags", (gs.flags.get("q1_visited_npcs", []) as Array).has("npc_01_chen"))
 	_check("记 npc:npc_01_chen 探索点", gs.explore_visited("area_01").has("npc:npc_01_chen"))
 	var visit_count := (gs.flags.get("q1_visited_npcs", []) as Array).size()
 	await _interact(chen_item)
 	_check("重复对话陈老栓走访计数不增加", (gs.flags.get("q1_visited_npcs", []) as Array).size() == visit_count)
-	_check("重复对话陈老栓步序不重置", int(qm.get_step("q1_main")) == 0)
-
-	# 再走访老周、青阳子两户凑够三户，q1_main 才推进到第 1 步。
-	var zhou_item := _find_npc_item("npc_01_laozhou")
-	await _interact(zhou_item)
-	var qy_item := _find_npc_item("npc_01_qingyang")
-	await _interact(qy_item)
-	_check("走访三户后 q1_main 推进到第 1 步", int(qm.get_step("q1_main")) == 1)
+	_check("重复对话陈老栓步序不重置", int(qm.get_step("q1_main")) >= 1)
 
 	# 阿寿：首次交互接取 q2_side；重复交互不重置；完成后再交互保持完成态、不重复接取
 	var ashou_item := _find_npc_item("npc_01_ashou")
@@ -286,10 +279,9 @@ func _test_interact_dedup_fallback() -> void:
 	_check("完成后交互台词为 completed 态", _lines_eq(_last_lines, BAIWU_COMPLETED))
 
 	# 无任务 NPC 回落原台词（dialogues.csv 原文）
-	qm.reset()
-	var zhou_fallback := _find_npc_item("npc_01_laozhou")
+	var zhou_item := _find_npc_item("npc_01_laozhou")
 	_last_lines.clear()
-	await _interact(zhou_fallback)
+	await _interact(zhou_item)
 	_check("老周无任务回落原台词且非空", not _last_lines.is_empty())
 	_check("老周回落台词为 dialogues.csv 原文", str(_last_lines[0]).contains("货郎老周"))
 

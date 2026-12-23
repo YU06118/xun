@@ -28,8 +28,6 @@ signal minigame_requested(kind: String)
 signal chapter_night_bell
 ## 方案 A：酒糟池记名选角请求（由 Main 打开立名入村界面）。
 signal register_name_requested
-## 探索奖励档位跃迁：进入更高奖励档（1~4）时发出，奖励发放由 Main/对应系统接线。
-signal explore_tier_reached(tier: int)
 
 @export var area_id: String = "area_01"
 ## CH1-13：白盒调试交互点开关。默认 false：正式游玩隐藏行当/三件事/忌讳/残酿技/压祟句等调试占位点；
@@ -422,18 +420,13 @@ func get_support_height(pos: Vector2, current_h: float = 0.0) -> float:
 	return HeightRules.support_height_at(_platforms, pos, current_h)
 
 
-## 本区探索点总数（读 areas.csv explore_points，缺行回落 8）。
-func _explore_total() -> int:
-	var row := get_area_data()
-	if row.is_empty():
-		return 8
-	return DataTables.to_int(row.get("explore_points", 8), 8)
-
-
 ## 探索度进度：{visited, total, ratio, tier, marks}；tier 0 未访 / 1 粗探 / 2 深访 / 3 尽览。
 func explore_progress() -> Dictionary:
 	var visited: Array = GameState.explore_visited(area_id) if has_node("/root/GameState") else []
-	var total := _explore_total()
+	var total := 8
+	var row := get_area_data()
+	if not row.is_empty():
+		total = DataTables.to_int(row.get("explore_points", 8), 8)
 	var n := mini(visited.size(), total)
 	var tier := GameState.explore_tier(n, total)
 	return {
@@ -446,19 +439,13 @@ func explore_progress() -> Dictionary:
 
 
 ## CH1-01：登记探索点（按 key 去重）并上报 explore_mark 事件；返回是否首次计入。
-## 首次计入后对比奖励档位，进入更高档时发 explore_tier_reached（奖励发放由 Main/对应系统接）。
 func _mark_explore_once(mark: String) -> bool:
 	if mark == "" or not has_node("/root/GameState"):
 		return false
 	var visited: Array = GameState.explore_visited(area_id)
 	if visited.has(mark):
 		return false
-	var total := _explore_total()
-	var before_tier: int = GameState.explore_reward_tier(visited.size(), total)
 	GameState.mark_explore(area_id, mark)
-	var after_tier: int = GameState.explore_reward_tier(GameState.explore_visited(area_id).size(), total)
-	if after_tier > before_tier:
-		explore_tier_reached.emit(after_tier)
 	if has_node("/root/QuestManager"):
 		QuestManager.report_event("explore_mark")
 	return true
@@ -490,8 +477,8 @@ func _register_npc_visit(npc_id: String) -> void:
 		arr.append(npc_id)
 		GameState.flags["q1_visited_npcs"] = arr
 	if has_node("/root/QuestManager") and QuestManager.is_active("q1_main"):
-		# 第 1 步「走访三户」用专用事件 q1_visit_three，按 npc_id 去重达 3 户才推进，避免单人聊两次跳步。
-		if int(QuestManager.get_step("q1_main")) == 0 and arr.size() >= Q1_VISITED_NPCS_MAX:
+		# 第 2 步「走访三户」用专用事件 q1_visit_three，避免任意一次 talk_npc 就跳步
+		if int(QuestManager.get_step("q1_main")) == 1 and arr.size() >= Q1_VISITED_NPCS_MAX:
 			QuestManager.report_event("q1_visit_three")
 
 
@@ -514,9 +501,8 @@ func _update_chapter1_clock() -> void:
 	var ppos: Vector2 = _player.global_position
 	if step == 2:
 		if _night and _near_house_front(ppos):
-			var before: int = int(QuestManager.get_step("q1_main"))
-			QuestManager.report_event("night_ring_enter_house")
-			if int(QuestManager.get_step("q1_main")) != before:
+			var res: Dictionary = QuestManager.complete_step("q1_main", 2)
+			if bool(res.get("ok", false)):
 				_moon_at = _clock + 3.0
 				_toast("你躲进屋里，铃声渐渐远了……", 2.6)
 		return
@@ -2794,33 +2780,18 @@ func _interact_well() -> void:
 	var step: int = int(qm.get_step(ASHOU_QUEST_ID)) if active else -1
 	var lines: Array
 	var entrance_shown: bool = false
-	# 枯井隐藏洞府入口开放门槛：探索奖励档 ≥3（75%）。阿寿第三次带路先到井边，
-	# 探索未够时暗缝仍被枯藤封住，不提前开洞府。
-	var _visited: Array = GameState.explore_visited(area_id) if has_node("/root/GameState") else []
-	var _explore_tier: int = GameState.explore_reward_tier(_visited.size(), _explore_total()) if has_node("/root/GameState") else 0
 	if active and step == 3:
-		# 第三次：阿寿带路到枯井边；洞府入口按探索 75% 开放。
+		# 第三次：阿寿带路到枯井边，提示隐藏洞府入口
+		lines = [
+			"阿寿把你领到枯井边，踮脚指着井壁。",
+			"井壁上有道暗缝，拨开枯藤就是一处洞府入口——村里人都不知道。",
+		]
 		qm.report_event("ashou_well")
-		if _explore_tier >= 3:
-			lines = [
-				"阿寿把你领到枯井边，踮脚指着井壁。",
-				"井壁上有道暗缝，拨开枯藤就是一处洞府入口——村里人都不知道。",
-			]
-			entrance_shown = true
-		else:
-			lines = [
-				"阿寿把你领到枯井边，井壁上像有道暗缝，却被枯藤封得严严实实。",
-				"先在村里多探些地方，摸清楚再来。",
-			]
+		entrance_shown = true
 	elif active:
 		lines = ["井绳垂在黑沉沉的水里。阿寿说过，第三回在枯井边等你。"]
 	elif qm != null and qm.is_completed(ASHOU_QUEST_ID):
-		if _explore_tier >= 3:
-			lines = ["井壁暗缝还开着，里头是一处藏了多年的洞府。"]
-			if has_node("/root/GameState"):
-				GameState.set_flag("ashou_well_entrance_shown", true)
-		else:
-			lines = ["井壁上那道暗缝还被枯藤封着，先在村里多探些地方。"]
+		lines = ["井壁暗缝还开着，里头是一处藏了多年的洞府。"]
 	else:
 		lines = [
 			"井绳磨得发亮，垂到黑沉沉的水里。",

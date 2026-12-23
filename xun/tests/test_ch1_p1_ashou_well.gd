@@ -250,10 +250,9 @@ func _test_well_third_lead() -> void:
 	_dialogue_lines.clear()
 	await _interact(well)
 	_check("CH1-11 井边交互完成 q2_side", qm.is_completed("q2_side"))
-	# 探索未到 75%：带路到井边但洞府暗缝仍被枯藤封住，入口 flag 不置位。
-	_check("CH1-11 探索未到 75% 入口不置位", not bool(gs.flags.get("ashou_well_entrance_shown", false)))
+	_check("CH1-11 隐藏洞府入口 flag 置位", bool(gs.flags.get("ashou_well_entrance_shown", false)))
 	var text := _lines_text()
-	_check("CH1-11 第三次台词含枯井 / 暗缝", text.contains("枯井") and text.contains("暗缝"))
+	_check("CH1-11 第三次台词含枯井 / 暗缝 / 洞府", text.contains("枯井") and (text.contains("洞府") or text.contains("暗缝")))
 	_check("CH1-11 第 3 步 hint 为跟随阿寿", lead_hint == "F 枯井边·跟随阿寿")
 
 
@@ -261,10 +260,7 @@ func _test_well_third_lead() -> void:
 
 func _test_well_after_complete() -> void:
 	var qm := _qm()
-	var gs := _gs()
 	_check("CH1-11 q2_side 已完成", qm.is_completed("q2_side"))
-	# 先凑探索到 75%（18/24），枯井洞府暗缝才开放并置入口 flag。
-	_mark_explore_points(18)
 	_dialogue_lines.clear()
 	var well := _find_by_key("well")
 	if well.is_empty():
@@ -272,21 +268,13 @@ func _test_well_after_complete() -> void:
 	await _interact(well)
 	var text := _lines_text()
 	_check("CH1-11 完成后台词提及井壁暗缝 / 洞府", text.contains("暗缝") or text.contains("洞府"))
-	_check("CH1-11 探索到 75% 入口 flag 置位", bool(gs.flags.get("ashou_well_entrance_shown", false)))
 	_check("CH1-11 完成后 hint 为隐藏洞府入口", _well_hint() == "F 查看枯井（隐藏洞府入口）")
-	_check("CH1-11 完成后再看井仍记探索点", gs.explore_visited("area_01").has("well"))
+	_check("CH1-11 完成后再看井仍记探索点", _gs().explore_visited("area_01").has("well"))
 
 	# 清理本测试写入的状态
 	qm.reset()
-	gs.flags["ashou_hide_count"] = 0
-	gs.flags["ashou_well_entrance_shown"] = false
-
-
-## 手动凑 n 个探索点（验证 75% 枯井洞府门槛）。
-func _mark_explore_points(n: int) -> void:
-	var gs := _gs()
-	for i in range(n):
-		gs.mark_explore("area_01", "test_marker_%d" % i)
+	_gs().flags["ashou_hide_count"] = 0
+	_gs().flags["ashou_well_entrance_shown"] = false
 
 
 func _finish() -> void:

@@ -106,9 +106,8 @@ func _check_dialogue_resumed() -> void:
 
 
 func _check_quest_flow() -> void:
-	# 新口径：q1 第 0 步绑定 q1_visit_three（三户去重），talk_npc 不推主线；命中当前步事件才推进。
-	_qm.report_event("q1_visit_three")
-	_check("FB-031 走访三户事件推进 q1_main 到第 1 步", _qm.get_step("q1_main") == 1)
+	_qm.report_event("talk_npc")
+	_check("FB-031 talk_npc 推进 q1_main 到第 1 步", _qm.get_step("q1_main") == 1)
 	# 错误事件不跳步
 	_qm.report_event("enemy_killed")
 	_check("FB-031 错误事件不跳步", _qm.get_step("q1_main") == 1)

@@ -14,6 +14,11 @@ const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
 const BATTLE_LABEL_OVERLAY := preload("res://scripts/ui/battle_label_overlay.gd")
 const B8Mechanics = preload("res://scripts/systems/boss_b8_mechanics.gd")
+const B7hMechanics = preload("res://scripts/systems/boss_b7h_mechanics.gd")
+const B1Mechanics = preload("res://scripts/systems/boss_b1_mechanics.gd")
+const XinMechanics = preload("res://scripts/systems/boss_xin_mechanics.gd")
+const HdPixel = preload("res://scripts/systems/hd_pixel.gd")
+const HdBattleScene = preload("res://scripts/battle/hd_pixel_battle_scene.gd")
 
 signal battle_finished(result: Dictionary)
 
@@ -53,6 +58,17 @@ var _special: BossSpecialMechanics = null
 var _special_blades: Array = []
 ## b8 问天·天门一目专属机制控制器；其余 Boss 保持原战斗流程
 var _b8: BossB8Mechanics = null
+## b7h 第七章章末终章 Boss「淮」专属机制控制器；其余战斗为 null
+var _b7h: BossB7hMechanics = null
+## b1 千面假人专属三阶段机制控制器；其余 Boss 为 null
+var _b1: RefCounted = null
+var _b1_base_attack: int = 0
+var _b1_base_cooldown: float = 0.0
+# CH1-05：三阶段砸地预警圈（先画圈，0.6 秒后结算）与扫臂二段延迟命中
+var _b1_slam_telegraphs: Array = []
+var _b1_spin_followups: Array = []
+## 第五章隐藏支线 Boss「鑫」专属机制控制器；其余战斗为 null
+var _xin: RefCounted = null
 var _battle_time: float = 0.0
 var _burn_tick_timer: float = 0.0   # 灼烧 DoT 结算累计计时（0.5s 一拍）
 var _bg_color: Color = Color("#141414")
@@ -65,6 +81,9 @@ var _banner_duration: float = 2.4
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _last_player_hp: int = -1
 var _enemy_attack_seq: Dictionary = {}  # enemy instance id -> 本次战斗内的攻击序号（生成 move_id）
+# —— B 方案高度分层（M2）：场地平台表与总开关；开关关闭时等价 v1.14 行为 ——
+var _platforms: Array = []
+var height_system_enabled: bool = true
 
 
 ## M7：经 AudioManager 按 manifest id 播放战斗音效；管理器缺失/缺文件静默返回。
@@ -124,6 +143,7 @@ class BannerOrnament extends Control:
 
 
 func _ready() -> void:
+	HdPixel.apply_nearest_filter(self)
 	_rng.randomize()
 	_title_font = HeroPainter.get_title_font()
 	_body_font = HeroPainter.get_kai_font()
@@ -251,6 +271,16 @@ func start_battle(config: Dictionary) -> void:
 	_area_id = str(config.get("area_id", "area_01")).strip_edges()
 	if _area_id == "":
 		_area_id = "area_01"
+	_platforms.clear()
+	if height_system_enabled:
+		var raw_platforms: Variant = config.get("platforms", [])
+		if raw_platforms is Array and not raw_platforms.is_empty():
+			for raw in raw_platforms:
+				var norm: Dictionary = HeightRules.normalize_platform(raw)
+				if not norm.is_empty():
+					_platforms.append(norm)
+		else:
+			_platforms = HeightRules.load_area_platforms(_area_id, "battle")
 	var enemies_cfg: Array = []
 	var raw_enemies: Variant = config.get("enemies", [])
 	if raw_enemies is Array:
@@ -262,6 +292,9 @@ func start_battle(config: Dictionary) -> void:
 	_setup_trial_controller()
 	_setup_special()
 	_setup_b8()
+	_setup_b7h()
+	_setup_b1()
+	_setup_xin()
 	if _player == null or _enemies.is_empty():
 		push_warning("[BattleManager] 战斗初始化失败：玩家或敌人缺失（boss=%s, enemies=%s）" % [_boss_id, str(enemies_cfg)])
 		_active = false
@@ -417,6 +450,10 @@ func _spawn_player() -> void:
 		p.set_input_enabled(true)
 	if p.has_method("reset_state"):
 		p.reset_state(PLAYER_SPAWN)
+	if p.has_method("set_platforms"):
+		p.call("set_platforms", _platforms)
+	if "height_system_enabled" in p:
+		p.set("height_system_enabled", height_system_enabled)
 	if p is Node2D:
 		(p as Node2D).position = PLAYER_SPAWN
 		(p as Node2D).visible = true
@@ -443,8 +480,9 @@ func _setup_camera(p: Node) -> void:
 	cam.limit_top = int(_field_rect.position.y)
 	cam.limit_right = int(_field_rect.end.x)
 	cam.limit_bottom = int(_field_rect.end.y)
-	cam.zoom = Vector2(2.2, 2.2)
-	cam.position_smoothing_enabled = true
+	# HD 像素（P0）：战斗相机 zoom 统一 2.0；关闭开关回退 2.2
+	cam.zoom = HdPixel.battle_camera_zoom()
+	cam.position_smoothing_enabled = not HdPixel.is_enabled()
 	cam.position_smoothing_speed = 8.0
 	cam.offset = Vector2.ZERO
 	cam.make_current()
@@ -535,8 +573,8 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 				"attack": DataTables.to_int(row2.get("atk", 14), 14),
 				"defense": DataTables.to_int(row2.get("def", 0), 0),
 				"speed": 90.0,
-				"attack_range": 62.0,
-				"attack_cooldown": 1.8,
+				"attack_range": 108.0 if str(row2.get("behavior", "")) == "wide_sweep" else 62.0,
+				"attack_cooldown": 2.6 if str(row2.get("behavior", "")) == "wide_sweep" else 1.8,
 				"exp": DataTables.to_int(row2.get("exp", 0), 0),
 				"money": 0,
 				"weak_wine": str(row2.get("wine_tag", "")),
@@ -545,6 +583,9 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 				"tags": _enemy_tags(str(row2.get("id", id))),
 				"burnable": int(row2.get("burnable", 0)),
 				"performable": int(row2.get("performable", 1)),
+				"height_mode": str(row2.get("height_mode", "ground")),
+				"body_height": row2.get("body_height", ""),
+				"behavior": str(row2.get("behavior", "basic")),
 			})
 	var count: int = datas.size()
 	if count == 0:
@@ -564,6 +605,11 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 		var enemy = EnemyScript.new()
 		enemy.name = "Enemy_%d" % i
 		enemy.configure(data)
+		enemy.set_platforms(_platforms)
+		var spawn_h: float = HeightRules._to_float(data.get("spawn_h", 0.0), 0.0)
+		if spawn_h > 0.0:
+			enemy.set("z_height", spawn_h)
+			enemy.set("support_height", spawn_h)
 		enemy.plate_row = i % 3
 		enemy.position = pos
 		enemy.target = _player
@@ -572,6 +618,7 @@ func _spawn_enemies(enemies_cfg: Array, boss_id: String) -> void:
 		enemy.attack_landed.connect(_on_enemy_attack_landed)
 		enemy.died.connect(_on_enemy_died)
 		enemy.phase_changed.connect(_on_enemy_phase_changed)
+		enemy.special_move_requested.connect(_on_enemy_special_move)
 		_enemies.append(enemy)
 
 
@@ -596,6 +643,9 @@ func _process(delta: float) -> void:
 	_handle_guest_inputs()
 	_tick_special(delta)
 	_tick_b8(delta)
+	_tick_b7h(delta)
+	_tick_b1(delta)
+	_tick_xin(delta)
 	# 飘字寿命
 	if not _fx.is_empty():
 		for i in range(_fx.size() - 1, -1, -1):
@@ -660,6 +710,11 @@ func _process(delta: float) -> void:
 	# 动态前景重绘
 	if _fx_layer != null and is_instance_valid(_fx_layer):
 		_fx_layer.queue_redraw()
+	# HD 像素（P0）：相机位置与震屏偏移吸附整数美术像素（只动渲染，不改逻辑坐标）
+	if HdPixel.is_enabled():
+		if _cam != null and is_instance_valid(_cam):
+			_cam.offset = HdPixel.snap_vec(_cam.offset)
+		HdPixel.snap_camera(_cam)
 
 
 func _standard_defense(level: int) -> float:
@@ -684,8 +739,8 @@ func _process_burns(tick: float) -> void:
 		var burn_ratio := CombatFormula.rule("burn_dps_per_stack", WineEffects.BURN_DPS_PER_STACK)
 		var dot: int = maxi(1, int(round(float(enemy.burn_stacks) * burn_ratio * tick)))
 		# DoT 不触发受击闪白/击退，出小额灼烧伤害字（普通字号，非暴击大字）
-		_deal_player_damage(enemy, dot, enemy.global_position, false)
-		if not enemy.dead:
+		var applied: bool = _deal_player_damage(enemy, dot, enemy.global_position, false, "dot")
+		if applied and not enemy.dead:
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-8.0, 8.0)), "%d" % dot, Color("#E8834A"), 12, 0.6, false)
 		if not enemy.dead and enemy.burn_time <= 0.0:
 			enemy.burn_stacks = 0
@@ -693,6 +748,61 @@ func _process_burns(tick: float) -> void:
 
 
 ## 玩家普攻结算：扇形范围内敌人受伤（契约 4.3 / 设计书 6.7；M4-7 公式走 CombatFormula）。
+# —— B 方案高度分层（M2）辅助 ——
+
+## 节点属性读取（Object.get 仅 1 参，缺省返回 fallback；兼容 player.gd 尚未合入高度字段的阶段）。
+static func _node_get(n: Node, key: String, fallback: Variant) -> Variant:
+	if n == null:
+		return fallback
+	var v: Variant = n.get(key)
+	if v == null:
+		return fallback
+	return v
+
+
+func _player_height() -> float:
+	if _player == null:
+		return 0.0
+	return float(_node_get(_player, "z_height", 0.0))
+
+
+func _player_body_height() -> float:
+	if _player == null:
+		return HeightRules.PLAYER_BODY_HEIGHT
+	var v: Variant = _node_get(_player, "body_height", null)
+	if v == null or str(v).strip_edges() == "":
+		return HeightRules.PLAYER_BODY_HEIGHT
+	return float(v)
+
+
+func _player_in_air() -> bool:
+	if _player == null:
+		return false
+	if _player.has_method("is_in_air"):
+		return bool(_player.call("is_in_air"))
+	var z: float = float(_node_get(_player, "z_height", 0.0))
+	var sup: float = float(_node_get(_player, "support_height", 0.0))
+	return bool(_node_get(_player, "is_airborne", false)) or z > sup + 0.5
+
+
+## 玩家普攻高度带：落地 ground_melee，离地 air_attack。
+func _player_attack_profile() -> String:
+	return "air_attack" if _player_in_air() else "ground_melee"
+
+
+## 敌人招式高度带：优先 current_move_id 查 height_moves；查不到回退 attack_height_tag；默认 legacy_all。
+func _resolve_enemy_profile(enemy) -> Dictionary:
+	var mid: String = str(_node_get(enemy, "current_move_id", ""))
+	if mid != "":
+		var by_move: Dictionary = HeightRules.move_profile(mid)
+		if str(by_move.get("height_tag", HeightRules.TAG_LEGACY_ALL)) != HeightRules.TAG_LEGACY_ALL:
+			return by_move
+	var tag: String = str(_node_get(enemy, "attack_height_tag", HeightRules.TAG_LEGACY_ALL)).strip_edges()
+	if tag == "":
+		tag = HeightRules.TAG_LEGACY_ALL
+	return HeightRules.resolve_profile(tag)
+
+
 func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float) -> void:
 	if not _active or _finishing:
 		return
@@ -729,6 +839,12 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 			in_arc = dir.dot(to_e / dist) >= arc_cos
 		if not in_arc:
 			continue
+		# 高度带过滤：2D 距离/扇形通过后再判垂直重叠；不通过跳过（后续伤害/灼烧/背击/特效不动）
+		if height_system_enabled:
+			var enemy_z: float = float(_node_get(enemy, "z_height", 0.0))
+			var enemy_body: float = float(_node_get(enemy, "body_height", 64.0))
+			if not HeightRules.height_band_ok(_player_height(), _player_attack_profile(), enemy_z, enemy_body):
+				continue
 		# b8 凝视锁定期：绕背偷袭判无效（背击失效）
 		if _b8 != null and bool(enemy.is_boss) and not _b8_backstab_valid() and _b8_is_rear_hit(enemy, origin):
 			continue
@@ -752,9 +868,13 @@ func _on_player_attack_requested(origin: Vector2, direction: Vector2, damage: in
 		var crit: bool = res.crit
 		# 酒类特攻倍率（雷音阴邪 / 黄泉鬼类，按 enemy_tags 判定）已并入 CombatFormula 克制乘区
 		# M4-3：天赋动态攻击加成（t9 醉意≥60 攻击 +15%；t10 对眩晕/倒地敌人 +20%，控制状态接入前占位）
-		var hit_pos: Vector2 = enemy.global_position
+		var hit_pos: Vector2 = enemy.global_position + Vector2(0.0, -float(_node_get(enemy, "z_height", 0.0)))
 		var was_alive: bool = not enemy.dead
-		_deal_player_damage(enemy, final_damage, origin)
+		var applied: bool = _deal_player_damage(enemy, final_damage, origin, true, "normal")
+		if not applied:
+			# b7h 魂浴 miss：已由结算层出 MISS 飘字，不挂灼烧/背击/命中特效
+			hit_any = true
+			continue
 		# 灼烧 DoT：命中存活敌人挂/刷新层数（层数上限由 WineEffects 常量约束）
 		if burn_stacks > 0 and not enemy.dead:
 			_apply_burn(enemy, burn_stacks)
@@ -866,11 +986,33 @@ func _spawn_enemy_summon(enemy_id: String) -> void:
 		"tags": _enemy_tags(enemy_id),
 		"burnable": int(row.get("burnable", 0)),
 		"performable": int(row.get("performable", 1)),
+		"height_mode": str(row.get("height_mode", "ground")),
+		"body_height": row.get("body_height", ""),
+		"behavior": str(row.get("behavior", "basic")),
+		"is_summon": true,
 	}
-	var enemy := BattleEnemy.new()
-	add_child(enemy)
+	var enemy := EnemyScript.new()
 	enemy.configure(data)
-	enemy.position = Vector2(400, 300) + Vector2(randf_range(-80.0, 80.0), randf_range(-60.0, 60.0))
+	enemy.set_platforms(_platforms)
+	enemy.is_summon = true
+	var spawn_bounds: Rect2 = _enemy_bounds()
+	var boss = _b7h_boss_enemy()
+	var center: Vector2 = boss.global_position if boss != null and is_instance_valid(boss) else spawn_bounds.get_center()
+	var side: float = 1.0 if (_enemies.size() % 2 == 0) else -1.0
+	var spawn_pos := Vector2(
+		clampf(center.x + side * 96.0, spawn_bounds.position.x + 40.0, spawn_bounds.end.x - 40.0),
+		clampf(center.y + (34.0 if side > 0.0 else -34.0), spawn_bounds.position.y + 40.0, spawn_bounds.end.y - 40.0)
+	)
+	enemy.position = spawn_pos
+	enemy.target = _player
+	enemy.bounds = spawn_bounds
+	enemy.plate_row = _enemies.size() % 3
+	_enemy_layer.add_child(enemy)
+	# CH1-04：补齐信号连接与目标/边界，召唤物阵亡才能入账并从 _enemies 移除
+	enemy.attack_landed.connect(_on_enemy_attack_landed)
+	enemy.died.connect(_on_enemy_died)
+	enemy.phase_changed.connect(_on_enemy_phase_changed)
+	enemy.special_move_requested.connect(_on_enemy_special_move)
 	_enemies.append(enemy)
 
 
@@ -947,26 +1089,96 @@ func _is_b7_grab_ultimate(row: Dictionary, is_ult: bool) -> bool:
 	return unlock == 7
 
 
+## CH1-05：千面假人受击轮换五张脸的文字反馈（一圈轮完提示一次）。
+func _b1_face_feedback(enemy) -> void:
+	if _b1 == null or enemy == null or not is_instance_valid(enemy):
+		return
+	if not bool(enemy.is_boss) or str(enemy.enemy_id) != "b1" or bool(enemy.dead):
+		return
+	if int(enemy.get("face_index")) == 0:
+		_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "又换了一张脸", Color("#C9A0E8"), 12, 0.7, false)
+
+
 ## 玩家命中敌人的伤害结算统一入口（普攻 / 技能 / 灼烧 DoT）。
 ## b7 三阶段封坛闭环：核心未破前 Boss 血条（封禁条）不归零、不提前胜利；
 ## 眼核暴露后命中转打眼核一层，本体不掉血；核心破碎即封坛收束。
-func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true) -> void:
+func _deal_player_damage(enemy, amount: int, origin: Vector2, flash: bool = true, attack_kind: String = "normal") -> bool:
+	if _xin != null and _is_xin_boss(enemy):
+		return _deal_xin_player_damage(enemy, amount, origin, flash, attack_kind)
+	if _b7h != null and _is_b7h_boss(enemy):
+		return _deal_b7h_player_damage(enemy, amount, origin, flash, attack_kind)
 	if _special == null or not bool(enemy.is_boss):
 		enemy.take_damage(amount, origin, flash)
-		return
+		_b1_face_feedback(enemy)
+		return true
 	if int(_special.phase) != 3 or bool(_special.sealed):
 		enemy.take_damage(amount, origin, flash)
-		return
+		return true
 	if bool(_special.core_exposed()):
 		# 眼核已暴露：本次命中打眼核一层，本体不掉血
 		if bool(_special.damage_eye_core()):
 			_finish(true)
-			return
-		return
+		return true
 	# 核心未暴露：本体伤害压到血条 1 点，封禁条不归零
 	var hp: int = int(enemy.hp)
 	if hp > 1:
 		enemy.take_damage(mini(amount, hp - 1), origin, flash)
+	return true
+
+
+func _is_xin_boss(enemy) -> bool:
+	if _xin == null or enemy == null or not is_instance_valid(enemy) or not bool(enemy.is_boss):
+		return false
+	return _boss_id == "xin" or str(enemy.enemy_id) == "xin"
+
+
+## 鑫：格挡（认真起不查朝向）→ 击中回血（3% / 暴走 5%）→ 第四阶段锁 1 点血。
+## 完美格挡扣 1% 血与 5 秒僵直由控制器回执；完美格挡判定窗口接入前，真实格挡先记普通格挡。
+func _deal_xin_player_damage(enemy, amount: int, origin: Vector2, flash: bool, attack_kind: String) -> bool:
+	if _xin.xin_block_available():
+		_xin.notify_xin_blocked()
+		_spawn_float_text(_float_spawn_pos(enemy), "格挡", Color("#7FC8D8"), 14, 0.8, false)
+		return true
+	var scaled: int = maxi(1, int(round(float(maxi(1, amount)))))
+	var heal: int = _xin.notify_boss_hit(scaled)
+	if _xin.phase == 4:
+		var hp4: int = int(enemy.hp)
+		if hp4 > 1:
+			enemy.take_damage(mini(scaled, hp4 - 1), origin, flash)
+	else:
+		enemy.take_damage(scaled, origin, flash)
+	if heal > 0:
+		enemy.hp = mini(int(enemy.max_hp), int(enemy.hp) + heal)
+		_spawn_float_text(_float_spawn_pos(enemy), "回血 +%d" % heal, Color("#7FC8A9"), 12, 0.7, false)
+	return true
+
+
+## b7h 淮：魂浴 miss → 琉璃盏耐久（仅出招露出）→ 45% 减伤/破灯 +25% → 前两阶段血量停在 33% 门口 / 阶段三封坛。
+## attack_kind: "normal" / "active" / "skill" / "ult" / "ultimate" / "dot"；dot 不扣琉璃盏耐久。
+func _deal_b7h_player_damage(enemy, amount: int, origin: Vector2, flash: bool, attack_kind: String) -> bool:
+	if _b7h.roll_player_miss(_rng.randf()):
+		_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "MISS", Color("#9FB8C8"), 13, 0.7, false)
+		return false
+	var lantern_event: Dictionary = {"hit": false, "broken": false, "hp": _b7h.lantern_hp}
+	if attack_kind in ["normal", "skill", "active", "ult", "ultimate"]:
+		lantern_event = _b7h.player_hit_lantern(attack_kind, _b7h.lantern_exposed)
+	var scaled: int = maxi(1, int(round(float(maxi(1, amount)) * _b7h.boss_damage_taken_mult())))
+	var policy: Dictionary = _b7h.policy_damage(int(enemy.hp), int(enemy.max_hp), scaled)
+	var dmg: int = int(policy.get("damage", 0))
+	if bool(lantern_event.get("broken", false)):
+		_spawn_float_text(_float_spawn_pos(enemy), "琉璃盏破碎", Color("#F2C14E"), 16, 1.1, true)
+	elif bool(lantern_event.get("hit", false)):
+		_spawn_float_text(_float_spawn_pos(enemy), "琉璃盏 %d/%d" % [int(lantern_event.get("hp", 0)), _b7h.lantern_max], Color("#D8C58A"), 12, 0.7, false)
+	if dmg <= 0:
+		return false
+	if bool(policy.get("sealed", false)):
+		# 先置封坛标记再结算击杀，避免 _on_enemy_died → _finish 抢先清掉控制器引用
+		_b7h.sealed = true
+	var sealed_now: bool = bool(policy.get("sealed", false))
+	enemy.take_damage(dmg, origin, flash)
+	if sealed_now:
+		_spawn_float_text(_float_spawn_pos(enemy), "封坛", Color("#F2C14E"), 18, 1.2, true)
+	return true
 
 
 # ————————————————————————————— b7 梦外大将专属机制钩子 —————————————————————————————
@@ -1081,6 +1293,277 @@ func _tick_b8(delta: float) -> void:
 		_b8.answer_wake(false)
 	for sid in _b8.drain_summons():
 		_spawn_b8_summon(str(sid))
+
+
+# ————————————————————————————— b7h 淮专属机制钩子 —————————————————————————————
+
+func _setup_b7h() -> void:
+	_b7h = null
+	if _boss_id != "b7h":
+		return
+	var ctl: BossB7hMechanics = BossB7hMechanics.new()
+	ctl.configure(_boss_id, DataTables)
+	# 压祟句本场已用：进战即施加 5 秒「不能虚化/不能召分身」锁（G7 压祟句对淮）
+	var gm := _ghost_manager()
+	if gm != null and bool(gm.call("is_press_line_used", ctl.chapter)):
+		ctl.apply_press_lock()
+	_b7h = ctl
+
+
+# ————————————————————————————— b1 千面假人专属机制钩子 —————————————————————————————
+
+func _setup_b1() -> void:
+	_b1 = null
+	_b1_base_attack = 0
+	_b1_base_cooldown = 0.0
+	if _boss_id != "b1":
+		return
+	var ctl: RefCounted = B1Mechanics.new()
+	ctl.configure(_boss_id, DataTables)
+	_b1 = ctl
+	var boss = _b7h_boss_enemy()
+	if boss != null:
+		_b1_base_attack = int(boss.attack)
+		_b1_base_cooldown = float(boss.attack_cooldown)
+		# CH1-05：阶段招式池接进 AI（一阶段无池=普通近战；二阶段挥击+扫臂；三阶段加砸地）
+		_apply_b1_moves(boss)
+		if not boss.special_move_requested.is_connected(_on_enemy_special_move):
+			boss.special_move_requested.connect(_on_enemy_special_move)
+
+
+## 测试/外部读取 b1 控制器状态。
+func b1_controller() -> RefCounted:
+	return _b1
+
+
+func _tick_b1(delta: float) -> void:
+	if _b1 == null:
+		return
+	var boss = _b7h_boss_enemy()
+	var hp_pct := 100.0
+	if boss != null and is_instance_valid(boss):
+		hp_pct = float(boss.hp) / float(boss.max_hp) * 100.0
+	_b1.call("tick", delta, hp_pct)
+	# CH1-05：扫臂二段延迟命中
+	for i in range(_b1_spin_followups.size() - 1, -1, -1):
+		var f: Dictionary = _b1_spin_followups[i]
+		f["time"] = float(f["time"]) - delta
+		if float(f["time"]) > 0.0:
+			_b1_spin_followups[i] = f
+			continue
+		_b1_spin_followups.remove_at(i)
+		_resolve_b1_spin_followup(f)
+	# CH1-05：砸地预警圈倒计时，到点结算
+	for i in range(_b1_slam_telegraphs.size() - 1, -1, -1):
+		var tg: Dictionary = _b1_slam_telegraphs[i]
+		tg["t"] = float(tg["t"]) - delta
+		if float(tg["t"]) > 0.0:
+			_b1_slam_telegraphs[i] = tg
+			continue
+		_b1_slam_telegraphs.remove_at(i)
+		_resolve_b1_slam(tg)
+	for sid in _b1.call("drain_summons"):
+		_spawn_enemy_summon(str(sid))
+	for slam in _b1.call("drain_slams"):
+		_on_b1_slam(slam)
+	var heal: int = int(_b1.call("drain_heal"))
+	if heal > 0 and boss != null and is_instance_valid(boss) and not bool(boss.dead):
+		boss.heal(heal)
+		_spawn_float_text(_float_spawn_pos(boss), "献脸回血 %d" % heal, Color("#E8C36A"), 14, 0.9, true)
+	_apply_b1_enrage(boss)
+
+
+## 三阶段狂暴：以进场时的本体攻击/冷却为基准按倍率重算；落回低阶段自动复位，避免重复叠乘。
+func _apply_b1_enrage(boss) -> void:
+	if _b1 == null or boss == null or _b1_base_attack <= 0:
+		return
+	var mult: float = float(_b1.attack_mult())
+	boss.attack = int(round(float(_b1_base_attack) * mult))
+	boss.attack_cooldown = _b1_base_cooldown * float(_b1.attack_cooldown_mult())
+	_apply_b1_moves(boss)
+
+
+## CH1-05：把控制器 phase_moves() 同步成 Boss 的实际选招池。
+func _apply_b1_moves(boss) -> void:
+	if _b1 == null or boss == null or not is_instance_valid(boss):
+		return
+	var want: Array = []
+	if _b1.has_method("phase_moves"):
+		for mv in _b1.call("phase_moves"):
+			want.append(str(mv))
+	if boss.move_pool == want:
+		return
+	boss.move_pool = want
+	boss.set("_move_cursor", 0)
+
+
+## CH1-05：三阶段砸地（第二个月亮）——先起预警圈，0.6 秒后结算。
+func _on_b1_slam(slam: Dictionary) -> void:
+	var boss = _b7h_boss_enemy()
+	if boss == null or _player == null or not is_instance_valid(_player):
+		return
+	var radius: float = float(slam.get("radius", 320.0))
+	var dmg: int = int(slam.get("damage", 180))
+	var pos: Vector2 = boss.global_position
+	var warn: float = maxf(0.1, float(slam.get("warn", 0.6)))
+	_b1_slam_telegraphs.append({"pos": pos, "radius": radius, "damage": dmg, "t": warn, "total": warn})
+	if is_instance_valid(boss):
+		boss.set("cast_lock", maxf(float(boss.get("cast_lock")), warn))
+	_scare_telegraph(pos, radius)
+	queue_redraw()
+
+
+func _resolve_b1_slam(tg: Dictionary) -> void:
+	var pos: Vector2 = tg.get("pos", Vector2.ZERO)
+	var radius: float = float(tg.get("radius", 320.0))
+	var dmg: int = int(tg.get("damage", 180))
+	_shake(0.22, 5.0)
+	_spawn_impact_fx(pos, radius, true)
+	if _player == null or not is_instance_valid(_player):
+		return
+	if bool(_player.has_method("is_dead")) and bool(_player.is_dead()):
+		return
+	if pos.distance_to(_player.global_position) <= radius:
+		var src: Dictionary = {"kind": "slam", "move_id": "b1_slam", "height_tag": HeightRules.TAG_LEGACY_ALL}
+		_player.take_damage(dmg, pos, src)
+
+
+## CH1-05：扫臂二段延迟命中（同一 move_id 0.5 秒内只计 1 格格挡）。
+func _resolve_b1_spin_followup(f: Dictionary) -> void:
+	var fe = f.get("enemy")
+	if fe == null or not is_instance_valid(fe) or bool(fe.dead) or not bool(fe.active):
+		return
+	if _player == null or not is_instance_valid(_player) or (_player.has_method("is_dead") and bool(_player.is_dead())):
+		return
+	var center: Vector2 = f.get("center", Vector2.ZERO)
+	var ppos: Vector2 = _player.global_position
+	if center.distance_to(ppos) > float(f.get("radius", 200.0)):
+		return
+	var hit2: Dictionary = apply_enemy_hit_to_player(fe, str(f.get("move_id", "b1_spin_swipe")), {"kind": "normal", "height_tag": HeightRules.TAG_LEGACY_ALL})
+	if bool(hit2.get("ok", false)):
+		_spawn_impact_fx(ppos + Vector2(0.0, -8.0 - _player_height()), fe.body_radius, true)
+		_shake(0.10, 2.8)
+
+
+## CH1-05：AI 主动选到 slam 时触发同一套预警圈结算。
+func _on_enemy_special_move(enemy, move_id: String) -> void:
+	if not _active or _finishing:
+		return
+	if move_id != "slam" or _b1 == null or enemy == null or not is_instance_valid(enemy):
+		return
+	_on_b1_slam({"radius": float(_b1.get("slam_radius")), "damage": int(_b1.get("slam_damage")), "warn": 0.6})
+
+
+## 砸地预警的听觉/文字提示（时间差留给 _resolve_b1_slam 结算）。
+func _scare_telegraph(pos: Vector2, _radius: float) -> void:
+	_spawn_float_text(pos + Vector2(0.0, -168.0), "砸地！", Color("#E05555"), 18, 0.6, true)
+	_sfx("sfx_battle_boss_phase_01", -6.0)
+
+
+## 测试/外部读取 b7h 控制器状态。
+func b7h_controller() -> RefCounted:
+	return _b7h
+
+
+func _is_b7h_boss(enemy) -> bool:
+	if _b7h == null or enemy == null or not is_instance_valid(enemy) or not bool(enemy.is_boss):
+		return false
+	return _boss_id == "b7h" or str(enemy.enemy_id) == "b7h"
+
+
+func _b7h_boss_enemy():
+	for e in _enemies:
+		if e != null and is_instance_valid(e) and bool(e.is_boss):
+			return e
+	return null
+
+
+## 每帧：阶段（66% / 600 秒先到先算）→ 琉璃盏露出 → 魂火 0.5%/秒独立 DoT → 阶段同步。
+func _tick_b7h(delta: float) -> void:
+	if _b7h == null:
+		return
+	var boss = _b7h_boss_enemy()
+	var hp_pct := 100.0
+	if boss != null and float(boss.max_hp) > 0.0:
+		hp_pct = float(boss.hp) / float(boss.max_hp) * 100.0
+	var pmax: float = 0.0
+	if _player != null and is_instance_valid(_player):
+		pmax = float(_node_get(_player, "max_hp", GameState.max_hp))
+	if pmax <= 0.0:
+		pmax = float(GameState.max_hp)
+	# 琉璃盏平时藏腰间，只在出招（前摇/出手动作）露出时可被命中
+	if boss != null:
+		var windup: float = float(_node_get(boss, "_windup_timer", -1.0))
+		var attack_anim: float = float(_node_get(boss, "_attack_anim", 0.0))
+		_b7h.set_lantern_exposed(windup >= 0.0 or attack_anim > 0.0)
+	var events: Dictionary = _b7h.tick(delta, hp_pct, pmax)
+	if boss != null and int(boss.phase) != int(_b7h.phase):
+		boss.set("phase", _b7h.phase)
+		_on_enemy_phase_changed(boss, _b7h.phase)
+	var dot: int = int(events.get("soul_fire_damage", 0))
+	if dot > 0 and _player != null and is_instance_valid(_player):
+		var dead: bool = bool(_player.call("is_dead")) if _player.has_method("is_dead") else false
+		if not dead:
+			var ppos: Vector2 = (_player as Node2D).global_position if _player is Node2D else Vector2.ZERO
+			# 魂火：独立 DoT，无视无敌帧/格挡/硬直，持续到战斗结束
+			_player.take_damage(dot, ppos, {"kind": "dot", "move_id": "b7h_soul_fire", "bypass_iframe": true, "no_hit_stun": true, "height_ok": true})
+			_spawn_float_text(ppos + Vector2(0.0, -32.0 - _player_height()), "魂火 -%d" % dot, Color("#C86A6A"), 12, 0.6, false)
+
+
+func _setup_xin() -> void:
+	_xin = null
+	if _boss_id != "xin":
+		return
+	var ctl: RefCounted = XinMechanics.new()
+	ctl.configure(_boss_id, DataTables)
+	_xin = ctl
+
+
+## 测试/外部读取鑫控制器状态。
+func xin_controller() -> RefCounted:
+	return _xin
+
+
+func _xin_boss_enemy():
+	for e in _enemies:
+		if e != null and is_instance_valid(e) and bool(e.is_boss):
+			return e
+	return null
+
+
+## 每帧：四阶段推进 → 黄符叠层 / 积水硬化 / 引雷避雷 → 阶段同步。
+func _tick_xin(delta: float) -> void:
+	if _xin == null:
+		return
+	var boss = _xin_boss_enemy()
+	var hp_pct := 100.0
+	if boss != null and float(boss.max_hp) > 0.0:
+		hp_pct = float(boss.hp) / float(boss.max_hp) * 100.0
+	var events: Dictionary = _xin.tick(delta, hp_pct)
+	if boss != null and int(boss.phase) != int(_xin.phase):
+		boss.set("phase", _xin.phase)
+		_on_enemy_phase_changed(boss, _xin.phase)
+	# 引雷到积水：不在硬化符台上则受雷击（即死级伤害；麻痹/避雷数值以实机调优为准）
+	if bool(events.get("lightning_strike", false)) and _player != null and is_instance_valid(_player):
+		var ppos := (_player as Node2D).global_position
+		if not _xin.is_on_platform(ppos):
+			_player.take_damage(99999, ppos, {"kind": "rule_punish", "move_id": "xin_lightning", "bypass_iframe": true, "no_hit_stun": true, "height_ok": true})
+			_spawn_float_text(ppos + Vector2(0.0, -32.0 - _player_height()), "雷殛", Color("#E8E2B8"), 14, 0.8, true)
+	# 进入第四阶段：主角自动满血
+	if bool(events.get("entering_phase4", false)):
+		_heal_player_full()
+
+
+func _heal_player_full() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var pmax: int = int(_node_get(_player, "max_hp", GameState.max_hp))
+	if _player.has_method("heal"):
+		_player.call("heal", pmax)
+	else:
+		_player.set("hp", pmax)
+	GameState.hp = pmax
+	GameState.hp_changed.emit(GameState.hp, GameState.max_hp)
 
 
 ## 客座职业（第二大招）名单；其余为本派流派大招四。
@@ -1247,11 +1730,19 @@ func _cast_skill(skill_id: String) -> Dictionary:
 	var ss: Variant = _skill_system()
 	if ss == null:
 		return {"ok": false, "reason": "技能系统缺失"}
+	var row: Dictionary = ss.call("row", skill_id)
+	# air_cast=0：离地不能施放；直接返回，不扣蓝、不挂冷却（不调用 ss.cast）
+	var air_cast_raw: Variant = row.get("air_cast", 1)
+	var air_cast: int = 1
+	if air_cast_raw != null and str(air_cast_raw).strip_edges() != "":
+		air_cast = int(air_cast_raw)
+	if air_cast == 0 and _player_in_air():
+		_show_skill_reason("需落地施放")
+		return {"ok": false, "reason": "需落地施放", "code": "air_only"}
 	var res: Dictionary = ss.call("cast", skill_id)
 	if not bool(res.get("ok", false)):
 		_show_skill_reason(str(res.get("reason", "")))
 		return res
-	var row: Dictionary = ss.call("row", skill_id)
 	_apply_skill_armor(skill_id, row)
 	var is_ult := str(row.get("kind", "")) == "ultimate"
 	# b7 三阶段：合格大招（基础四派大招三 / 客座第 5 章大招）抢回落脚点
@@ -1268,12 +1759,23 @@ func _cast_skill(skill_id: String) -> Dictionary:
 			dir = facing as Vector2
 	var reach := 260.0 if is_ult else 170.0
 	var arc_cos: float = cos(deg_to_rad(ATTACK_ARC_DEG + 20.0))
+	var skill_tag: String = str(row.get("height_tag", "")).strip_edges()
+	if skill_tag == "":
+		skill_tag = HeightRules.TAG_LEGACY_ALL
 	for enemy in _enemies.duplicate():
 		if enemy == null or not is_instance_valid(enemy) or enemy.dead or not enemy.active:
 			continue
 		# b8 凝视锁定期：绕背偷袭判无效
 		if _b8 != null and bool(enemy.is_boss) and not _b8_backstab_valid() and _b8_is_rear_hit(enemy, origin):
 			continue
+		if height_system_enabled:
+			var s_origin: float = _player_height()
+			if HeightRules.is_support_relative(skill_tag):
+				s_origin = float(_node_get(_player, "support_height", 0.0))
+			var enemy_z: float = float(_node_get(enemy, "z_height", 0.0))
+			var enemy_body: float = float(_node_get(enemy, "body_height", 64.0))
+			if not HeightRules.height_band_ok(s_origin, skill_tag, enemy_z, enemy_body):
+				continue
 		if not is_ult:
 			var to_e: Vector2 = enemy.global_position - origin
 			var dist: float = to_e.length()
@@ -1286,11 +1788,13 @@ func _cast_skill(skill_id: String) -> Dictionary:
 				continue
 		var value: int = _skill_damage(enemy, mult)
 		var was_alive: bool = not enemy.dead
-		_deal_player_damage(enemy, value, origin)
+		var applied: bool = _deal_player_damage(enemy, value, origin, true, "ult" if is_ult else "active")
+		if not applied:
+			continue
 		if _b8 != null and bool(enemy.is_boss):
 			var ult_kind := "guest_ult_2" if _B8_GUEST_CLASSES.has(str(row.get("class", ""))) else "sect_ult_4"
 			_b8_on_boss_hit(enemy, "ult" if is_ult else "active", ult_kind)
-		_spawn_hit_fx(enemy.global_position, dir, enemy.body_radius, false, enemy.is_boss, float(enemy.defense))
+		_spawn_hit_fx(enemy.global_position + Vector2(0.0, -float(_node_get(enemy, "z_height", 0.0))), dir, enemy.body_radius, false, enemy.is_boss, float(enemy.defense))
 		if is_ult:
 			_shake(0.22, 5.0)
 			_spawn_float_text(_float_spawn_pos(enemy, _rng.randf_range(-10.0, 10.0)), "大招 %d" % value, Color("#E8C36A"), 18, 1.0, true)
@@ -1340,7 +1844,7 @@ func _skill_damage(enemy, mult: float) -> int:
 func _show_skill_reason(reason: String) -> void:
 	if reason == "" or _player == null or not is_instance_valid(_player) or not (_player is Node2D):
 		return
-	_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -40.0), reason, Color("#E8834A"), 12, 0.8, false)
+	_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -40.0 - _player_height()), reason, Color("#E8834A"), 12, 0.8, false)
 
 
 func _on_enemy_attack_landed(enemy) -> void:
@@ -1352,8 +1856,24 @@ func _on_enemy_attack_landed(enemy) -> void:
 		return
 	var pn: Node2D = _player as Node2D
 	var dist: float = pn.global_position.distance_to(enemy.global_position)
-	if dist > float(enemy.attack_range) + 32.0:
+	var move_now: String = str(enemy.get("current_move_id"))
+	var reach: float = float(enemy.attack_range) + 32.0
+	# CH1-05/06：扫臂范围更大；稻草大王横扫范围更大
+	if move_now == "spin_swipe":
+		reach = 200.0
+	elif str(enemy.get("behavior")) == "wide_sweep":
+		reach = float(enemy.attack_range) + 60.0
+	if dist > reach:
 		return  # 前摇期间玩家翻滚离开则落空
+	# 高度带过滤：2D 距离通过后、记仇/护盾之前判定；不命中直接返回，不消耗护盾、不扣血、不硬直
+	var profile: Dictionary = _resolve_enemy_profile(enemy)
+	var tag: String = str(profile.get("height_tag", HeightRules.TAG_LEGACY_ALL))
+	if height_system_enabled:
+		var e_origin: float = float(_node_get(enemy, "z_height", 0.0))
+		if HeightRules.is_support_relative(profile):
+			e_origin = float(_node_get(enemy, "support_height", 0.0))
+		if not HeightRules.height_band_ok(e_origin, profile, _player_height(), _player_body_height()):
+			return
 	# v1.11：记仇一击（无视护盾/减伤/无敌帧/归魂符，不走普通受伤结算）；其次雅咪护盾抵消本次直接命中。
 	var hit_res: Dictionary = YamiSystem.notify_enemy_hit(_boss_id != "")
 	if bool(hit_res.get("revenge", false)):
@@ -1361,22 +1881,84 @@ func _on_enemy_attack_landed(enemy) -> void:
 		return
 	if bool(hit_res.get("blocked", false)):
 		_sfx("sfx_battle_block", -4.0)
-		_spawn_float_text(pn.global_position + Vector2(0.0, -32.0), "护盾", Color("#7FC8D8"), 15, 0.8, false)
-		_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, false)
+		_spawn_float_text(pn.global_position + Vector2(0.0, -32.0 - _player_height()), "护盾", Color("#7FC8D8"), 15, 0.8, false)
+		_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0 - _player_height()), enemy.body_radius, false)
 		_shake(0.08, 2.0)
 		return
-	var res: Dictionary = CombatFormula.calc_enemy_hit(
-		float(enemy.attack), enemy.level, GameState.defense, GameState.level)
-	var dmg: int = res.damage
-	if _player.has_method("take_damage"):
-		_player.take_damage(dmg, enemy.global_position, {"kind": "normal", "move_id": _next_enemy_move_id(enemy)})
+	var first_move_id: String = _next_enemy_move_id(enemy)
+	var hit: Dictionary = apply_enemy_hit_to_player(enemy, first_move_id, {"kind": "normal", "height_tag": tag})
+	if not bool(hit.get("ok", false)):
+		return
+	# CH1-05：扫臂二段——0.32 秒后同半径再判定一次，复用同一 move_id
+	if move_now == "spin_swipe":
+		_b1_spin_followups.append({"enemy": enemy, "time": 0.32, "radius": 200.0, "center": enemy.global_position, "move_id": first_move_id})
+	# CH1-05：千面假人「贴假脸」——命中后玩家左右方向反转 1.5 秒
+	if _boss_id == "b1" and move_now != "slam" and _player != null and _player.has_method("apply_face_swap"):
+		_player.call("apply_face_swap", 1.5)
+		_spawn_float_text(pn.global_position + Vector2(0.0, -56.0 - _player_height()), "贴脸 · 方向错乱", Color("#C9A0E8"), 13, 1.0, false)
 	# E1/E2：玩家受击打断客座前摇（打断返还次数/火粮）
 	_interrupt_guest_windups("受击")
 	var hurt_variants := ["sfx_battle_hurt_01", "sfx_battle_hurt_02", "sfx_battle_hurt_03"]
 	_sfx(str(hurt_variants[_rng.randi() % hurt_variants.size()]), -3.0)
 	# 敌方攻击命中玩家：落点冲击 + 轻震
-	_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0), enemy.body_radius, true)
+	_spawn_impact_fx(pn.global_position + Vector2(0.0, -8.0 - _player_height()), enemy.body_radius, true)
 	_shake(0.12, 3.4)
+
+
+## 所有敌人/Boss 对玩家伤害的统一入口（M2）。旧机制不传 move_id 自动回退 legacy_all；
+## source.height_ok 为 false 时直接不扣血。返回 {ok, damage, move_id, height_tag}。
+func apply_enemy_hit_to_player(enemy, move_id: String, source: Dictionary = {}) -> Dictionary:
+	if _player == null or not is_instance_valid(_player):
+		return {"ok": false, "reason": "玩家缺失"}
+	if bool(source.get("height_ok", true)) == false:
+		return {"ok": false, "reason": "height_ok=false", "height_tag": str(source.get("height_tag", HeightRules.TAG_LEGACY_ALL))}
+	var resolved_move: String = str(move_id).strip_edges()
+	if resolved_move == "":
+		resolved_move = str(source.get("move_id", "")).strip_edges()
+	var tag: String = str(source.get("height_tag", "")).strip_edges()
+	if tag == "":
+		tag = HeightRules.TAG_LEGACY_ALL
+	var res: Dictionary = CombatFormula.calc_enemy_hit(
+		float(enemy.attack), enemy.level, GameState.defense, GameState.level)
+	var dmg: int = res.damage
+	var src: Dictionary = source.duplicate()
+	src["kind"] = str(src.get("kind", "normal"))
+	src["move_id"] = resolved_move
+	src["height_tag"] = tag
+	src["height_ok"] = true
+	var b7h_context: bool = _is_b7h_boss(enemy)
+	var b7h_iframed: bool = false
+	if b7h_context:
+		# 魂火期间受伤 +25%；被淮命中进入/刷新癫狂 300 秒（阶段二起同时挂魂火）；受击硬直 0.45→0.6 秒
+		b7h_iframed = _player.has_method("is_iframe_active") and bool(_player.call("is_iframe_active"))
+		if not b7h_iframed:
+			_b7h.on_boss_hit_lands()
+			dmg = maxi(1, int(round(float(dmg) * _b7h.player_damage_taken_mult())))
+		src["hit_stun_time"] = _b7h.player_hit_stun_time()
+	if _player.has_method("take_damage"):
+		_player.take_damage(dmg, enemy.global_position, src)
+	if b7h_context:
+		var was_iframed: bool = b7h_iframed or bool(_node_get(_player, "last_hit_iframed", false))
+		if was_iframed:
+			# 防反：无敌帧吃下伤害计 1 次（“躲过”只认无敌帧）
+			_b7h.notify_player_iframe()
+		elif bool(_node_get(_player, "last_hit_blocked", false)):
+			# 防反：成功格挡计 1 次（触发后细节待补，只做计数与触发回执）
+			_b7h.notify_player_block()
+	if _xin != null and _is_xin_boss(enemy):
+		var xin_blocked: bool = bool(_node_get(_player, "last_hit_blocked", false))
+		var xin_iframed: bool = _player.has_method("is_iframe_active") and bool(_player.call("is_iframe_active"))
+		if xin_blocked:
+			# 普通格挡：击飞/击退由表现层落地；完美格挡窗口接入前先记普通格挡
+			_xin.notify_player_block(false)
+		elif not xin_iframed:
+			# 未格挡/未闪避：流血连击累加；一阶段格挡失败按 90% 最大生命承伤，满 5 刀处决
+			if _xin.phase == 1:
+				var pmax_x: int = int(_node_get(_player, "max_hp", GameState.max_hp))
+				dmg = maxi(1, int(round(float(pmax_x) * 0.9)))
+			if _xin.notify_boss_hit_player():
+				dmg = 99999
+	return {"ok": true, "damage": dmg, "move_id": resolved_move, "height_tag": tag}
 
 
 ## 每次敌方攻击命中生成一个 move_id；同一多段招式的后续段应复用同一 id（0.5 秒内只计 1 格）。
@@ -1393,6 +1975,8 @@ func _on_enemy_died(enemy) -> void:
 	_kills += 1
 	if _special != null and enemy != null and not bool(enemy.is_boss):
 		_special.notify_scout_killed()
+	if _b1 != null and enemy != null and not bool(enemy.is_boss):
+		_b1.call("notify_summon_killed")
 	_total_exp += int(enemy.exp_reward)
 	_total_money += int(enemy.drop_money)
 	# E2：击杀可燃敌人收烬（火相固定 + 杀式随机）；回炉回执：击杀目标返还 1 层火粮
@@ -1404,6 +1988,20 @@ func _on_enemy_died(enemy) -> void:
 	_spawn_kill_fx(enemy.global_position, enemy.body_radius, enemy.is_boss)
 	_spawn_float_text(_float_spawn_pos(enemy), "击杀", Color("#E8C36A"), 15, 0.95, true)
 	_shake(0.18, 4.6 if enemy.is_boss else 2.6)
+	var was_boss: bool = bool(enemy.is_boss)
+	if was_boss:
+		# CH1-04：Boss 阵亡后清理仍在场的召唤物，战斗随 Boss 死亡直接进结算
+		for i in range(_enemies.size() - 1, -1, -1):
+			var other = _enemies[i]
+			if other == null or not is_instance_valid(other):
+				_enemies.remove_at(i)
+				continue
+			if other == enemy:
+				continue
+			if not bool(other.is_boss):
+				other.active = false
+				other.queue_free()
+				_enemies.remove_at(i)
 	_enemies.erase(enemy)
 	if enemy != null and is_instance_valid(enemy):
 		enemy.active = false
@@ -1433,21 +2031,46 @@ func _on_player_health_changed(hp: int, _max_hp: int) -> void:
 		return
 	if _last_player_hp >= 0 and hp < _last_player_hp and _player != null and is_instance_valid(_player) and _player is Node2D:
 		var lost: int = _last_player_hp - hp
-		_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -32.0), "-%d" % lost, Color("#FF6B6B"), 14, 0.85, false)
+		_spawn_float_text((_player as Node2D).global_position + Vector2(0.0, -32.0 - _player_height()), "-%d" % lost, Color("#FF6B6B"), 14, 0.85, false)
 	_last_player_hp = hp
 
 
 func _on_player_died() -> void:
 	if not _active or _finishing:
 		return
+	if _xin != null:
+		var outcome: Dictionary = _xin.notify_player_died()
+		if bool(outcome.get("revive", false)):
+			# 第四阶段：满血重开，鑫当前血量与阶段状态保留
+			_heal_player_full()
+			if _player != null and is_instance_valid(_player) and _player.has_method("reset_state"):
+				_player.call("reset_state", PLAYER_SPAWN)
+			return
+		if bool(outcome.get("settled", false)):
+			_finish(true)
+			return
 	_finish(false)
 
 
 func _finish(victory: bool) -> void:
 	if _finishing:
 		return
+	# CH1-04：结算前清掉已阵亡/无效的残留引用，避免召唤物尸体卡住胜利判定
+	for i in range(_enemies.size() - 1, -1, -1):
+		var dead_ref = _enemies[i]
+		if dead_ref == null or not is_instance_valid(dead_ref) or bool(_node_get(dead_ref, "dead", false)):
+			_enemies.remove_at(i)
+	_b1_slam_telegraphs.clear()
+	_b1_spin_followups.clear()
+	# 鑫第四阶段收尾：第七次死亡后鑫停手，按收尾结算判胜，不走普通击杀封坛/掉落
+	var xin_settled: bool = _xin != null and bool(_xin.settled)
+	if xin_settled:
+		victory = true
 	# b7 封坛闭环：核心未破（未封坛）不判胜利，走失败重来路径；血条钳制在结算层已拦截提前归零
-	if victory and _special != null and not bool(_special.sealed):
+	elif victory and _special != null and not bool(_special.sealed):
+		victory = false
+	# b7h 淮：阶段三封禁条归零才封坛成功；未封坛不判胜利
+	elif victory and _b7h != null and not bool(_b7h.sealed):
 		victory = false
 	_finishing = true
 	if _special != null:
@@ -1455,23 +2078,36 @@ func _finish(victory: bool) -> void:
 	# 仅胜利才走 Boss 击败回执；失败不挂天门问答钩子、不落 Boss 掉落
 	if _b8 != null and victory:
 		_b8.notify_boss_defeated()
+	if _b7h != null:
+		_b7h.notify_boss_defeated()
 	var result: Dictionary = {
 		"victory": victory,
-		"exp": _total_exp if victory else 0,
-		"money": _total_money if victory else 0,
+		"exp": _total_exp if victory and not xin_settled else 0,
+		"money": _total_money if victory and not xin_settled else 0,
 		"enemies_killed": _kills,
 		"boss": _boss_id,
 		"area_id": _area_id,
 		"duration": snappedf(_battle_time, 0.01),
 	}
+	if xin_settled:
+		result["xin_settled"] = true
 	if _special != null and bool(_special.sealed):
 		result["sealed"] = true
+	if _b7h != null and victory and bool(_b7h.sealed):
+		result["sealed"] = true
+		# 第七章双 Boss 顺序：淮封坛后写档标记（战后去向待定，不在此推进剧情）
+		GameState.flags["b7h_sealed"] = true
 	if _b8 != null and victory and bool(_b8.gate_question_pending):
 		result["gate_question_pending"] = true
 	if _b8 != null and victory and not (_b8.pending_drops as Array).is_empty():
 		result["boss_drops"] = (_b8.pending_drops as Array).duplicate()
 	_sfx("sfx_battle_victory" if victory else "sfx_battle_defeat", -2.0)
-	if victory:
+	if xin_settled:
+		# 鑫收尾结算：不按普通击杀发奖；写隐藏成就与第五章真相碎片标记
+		GameState.flags["xin_settled"] = true
+		GameState.flags["xin_truth_fragment"] = true
+		GameState.unlock_achievement("ACH_XIN_SEVEN_DEATHS")
+	elif victory:
 		if int(result["exp"]) > 0:
 			GameState.add_exp(int(result["exp"]))
 		if int(result["money"]) > 0:
@@ -1520,7 +2156,15 @@ func _clear_battle() -> void:
 		fr.call("reset_battle")
 	_trial = null
 	_special_blades.clear()
+	_b1_slam_telegraphs.clear()
+	_b1_spin_followups.clear()
 	_special = null
+	_b7h = null
+	_b1 = null
+	_b1_base_attack = 0
+	_b1_base_cooldown = 0.0
+	_xin = null
+	_platforms.clear()
 	if _player != null and is_instance_valid(_player):
 		if _player.has_method("set_input_enabled"):
 			_player.set_input_enabled(false)
@@ -1594,7 +2238,7 @@ func _show_banner(text: String) -> void:
 
 ## 伤害/击杀/阶段飘字的出字点：落在名牌（name_anchor）正上方，避免压住名字与血条。
 func _float_spawn_pos(enemy, rand_x: float = 0.0) -> Vector2:
-	var y_off: float = -float(enemy.body_radius) - 58.0
+	var y_off: float = -float(enemy.body_radius) - 58.0 - float(_node_get(enemy, "z_height", 0.0))
 	if enemy.has_method("get_plate_layout"):
 		var layout: Dictionary = enemy.call("get_plate_layout")
 		var name_anchor: Vector2 = layout.get("name_anchor", Vector2.ZERO)
@@ -1820,12 +2464,16 @@ func _draw_fx(ci: Node2D) -> void:
 			# 飘落枯叶
 			var fall: float = fmod(t * speed * 46.0 + ph * 30.0, 900.0)
 			var p3 := Vector2(base.x + sin(t * speed * 2.0 + ph) * amp + fall * 0.25, base.y + fall)
-			var c3: Color = Color(0.60, 0.46, 0.24) if is_warm else Color(0.50, 0.24, 0.22)
 			var rot: float = t * speed * 2.2 + ph
-			ci.draw_set_transform(p3, rot, Vector2(1.0, 0.5))
-			HeroPainter.ellipse(ci, Vector2.ZERO, sz * 1.6, sz * 0.8, Color(c3.r, c3.g, c3.b, 0.82), 8)
-			ci.draw_line(Vector2(-sz, 0.0), Vector2(sz, 0.0), Color(0.1, 0.07, 0.04, 0.4), 0.9, true)
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if HdPixel.is_enabled():
+				var lf: int = int(fmod(t * speed * 6.0 + ph * 4.0, 4.0))
+				HdBattleScene.draw_leaf(ci, p3, lf, rot, 0.82)
+			else:
+				var c3: Color = Color(0.60, 0.46, 0.24) if is_warm else Color(0.50, 0.24, 0.22)
+				ci.draw_set_transform(p3, rot, Vector2(1.0, 0.5))
+				HeroPainter.ellipse(ci, Vector2.ZERO, sz * 1.6, sz * 0.8, Color(c3.r, c3.g, c3.b, 0.82), 8)
+				ci.draw_line(Vector2(-sz, 0.0), Vector2(sz, 0.0), Color(0.1, 0.07, 0.04, 0.4), 0.9, true)
+				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# 3) 敌人攻击预警高亮（地面扇形/圆形范围 + 收缩落点圈）
 	for e in _enemies:
 		if e == null or not is_instance_valid(e) or e.dead or not e.active:
@@ -1859,6 +2507,9 @@ func _draw_fx(ci: Node2D) -> void:
 		var origin: Vector2 = sl["pos"]
 		var sdir: Vector2 = sl["dir"]
 		var reach: float = float(sl["reach"])
+		if HdPixel.is_enabled():
+			HdBattleScene.draw_slash_fx(ci, origin, sdir, pr, reach)
+			continue
 		var fade: float = pow(1.0 - pr, 1.5)
 		var base_ang: float = sdir.angle()
 		var half: float = deg_to_rad(58.0)
@@ -1877,6 +2528,9 @@ func _draw_fx(ci: Node2D) -> void:
 		var spos: Vector2 = sp["pos"]
 		var col: Color = sp.get("color", Color(1.0, 0.97, 0.9, 0.9))
 		var sz2: float = float(sp.get("size", 2.0))
+		if HdPixel.is_enabled() and str(sp["kind"]) in ["crescent", "spark"]:
+			HdBattleScene.draw_hit_spark(ci, spos, k2, 1.0 - k2)
+			continue
 		match str(sp["kind"]):
 			"crescent":
 				# 命中白色月牙（切向弧光，快速显出后淡去）
@@ -1925,6 +2579,17 @@ func _draw_fx(ci: Node2D) -> void:
 		var bend: Vector2 = bpos + bdir * breach
 		ci.draw_line(bpos, bend, Color(0.62, 0.78, 0.95, 0.22 * bk), bw, true)
 		ci.draw_line(bpos, bend, Color(0.86, 0.94, 1.0, 0.5 * bk), 2.0, true)
+	# 7) CH1-05：Boss 砸地预警圈（红圈收缩 + 内圈填充，到点前可跑出圈）
+	for tg in _b1_slam_telegraphs:
+		var tpos: Vector2 = tg.get("pos", Vector2.ZERO)
+		var trad: float = float(tg.get("radius", 320.0))
+		var tt: float = float(tg.get("t", 0.0))
+		var ttot: float = maxf(0.05, float(tg.get("total", 0.6)))
+		var prog: float = clampf(1.0 - tt / ttot, 0.0, 1.0)
+		var tg_pulse: float = 0.75 + 0.25 * sin(t * 18.0)
+		HeroPainter.ellipse(ci, tpos, trad, trad * 0.58, Color(0.86, 0.22, 0.20, 0.10 + 0.12 * prog), 32)
+		HeroPainter.ellipse_line(ci, tpos, trad * (1.0 - prog * 0.15), trad * 0.58 * (1.0 - prog * 0.15), Color(0.95, 0.32, 0.26, 0.55 * tg_pulse), 3.0, 28)
+		HeroPainter.ellipse(ci, tpos, trad * prog, trad * 0.58 * prog, Color(0.95, 0.40, 0.30, 0.22), 24)
 	# 7) 阶段切换闪光（酒红薄幕）
 	if _phase_flash > 0.0:
 		ci.draw_rect(Rect2(0.0, 0.0, 1600.0, 900.0), Color(0.55, 0.16, 0.16, 0.16 * _phase_flash))

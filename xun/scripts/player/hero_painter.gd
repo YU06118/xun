@@ -4,6 +4,9 @@ extends RefCounted
 ## 四向（0 下 / 1 左 / 2 右 / 3 上）、行走摆动、攻击出剑、受击闪白与残影剪影。
 ## 颜色取自计划书 10.1 六色板并叠加同色系明暗阶。所有绘制均为纯代码，无外部素材依赖。
 
+const HdPixel = preload("res://scripts/systems/hd_pixel.gd")
+const HdBattleScene = preload("res://scripts/battle/hd_pixel_battle_scene.gd")
+
 const MOON := Color("#E8E4D8")
 const WINE := Color("#8C2F32")
 const WINE_DARK := Color("#5E1E22")
@@ -569,44 +572,58 @@ static func _draw_back(ci: CanvasItem, step_l: float, step_r: float, sleeve_sw: 
 ## 攻击弧光：progress 0→1；dir 为攻击方向（局部坐标）；reach 为半径。
 ## 多层笔触扇面（酒红半透 + 月白亮面 + 流光细线）+ 弧形剑光。
 static func draw_slash(ci: CanvasItem, progress: float, dir: Vector2, reach: float, strength: float = 1.0) -> void:
+	if HdPixel.is_enabled():
+		HdBattleScene.draw_slash_fx(ci, Vector2.ZERO, dir, clampf(progress, 0.0, 1.0), reach)
+		return
 	var p: float = clampf(progress, 0.0, 1.0)
-	var d: Vector2 = dir.normalized() if dir.length() > 0.001 else Vector2.DOWN
-	var base: float = d.angle()
-	var half: float = deg_to_rad(60.0)
+	if dir.length() < 0.001:
+		dir = Vector2.DOWN
+	var fwd: Vector2 = dir.normalized()
+	var side := Vector2(-fwd.y, fwd.x)
 	var sweep: float = clampf(p * 1.25, 0.0, 1.0)
-	var fade: float = clampf(1.0 - pow(p, 1.7), 0.0, 1.0) * strength
+	var fade: float = clampf(1.0 - pow(p, 1.7), 0.0, 1.0)
 	if fade <= 0.001:
 		return
-	var a0: float = base - half
-	var a1: float = base - half + 2.0 * half * sweep
-	var seg: int = 16
-	# 1) 酒红扇面底（三层粗细不同半径形成飞白边）
-	for layer in 3:
-		var r_out: float = reach * (1.0 - 0.085 * float(layer))
-		var r_in: float = reach * (0.50 + 0.12 * float(layer) + 0.10 * (1.0 - sweep))
-		var col: Color = Color(0.55, 0.17, 0.19, 0.16 * fade) if layer == 0 else (Color(0.88, 0.52, 0.44, 0.18 * fade) if layer == 1 else Color(0.96, 0.90, 0.80, 0.20 * fade))
-		for i in seg:
-			var f0: float = float(i) / float(seg)
-			var f1: float = float(i + 1) / float(seg)
-			var b0: float = lerpf(a0, a1, f0)
-			var b1: float = lerpf(a0, a1, f1)
-			# 弧线中段更亮（笔触饱满）
-			var w: float = 0.55 + 0.45 * sin(PI * (f0 + f1) * 0.5)
-			ci.draw_colored_polygon(PackedVector2Array([
-				Vector2(cos(b0), sin(b0)) * (r_in + (r_out - r_in) * (1.0 - w)),
-				Vector2(cos(b1), sin(b1)) * (r_in + (r_out - r_in) * (1.0 - w)),
-				Vector2(cos(b1), sin(b1)) * r_out,
-				Vector2(cos(b0), sin(b0)) * r_out,
-			]), Color(col.r, col.g, col.b, col.a * w))
-	# 2) 刀锋般锐利的月白弧线（前沿）
-	ci.draw_arc(Vector2.ZERO, reach * 0.95, maxf(a0, a1 - 0.55), a1, 14, Color(1.0, 0.98, 0.93, 0.88 * fade), 3.2, true)
-	ci.draw_arc(Vector2.ZERO, reach * 0.86, maxf(a0, a1 - 0.85), a1 - 0.06, 14, Color(1.0, 0.95, 0.86, 0.42 * fade), 1.6, true)
-	ci.draw_arc(Vector2.ZERO, reach * 0.70, maxf(a0, a1 - 0.70), a1 - 0.14, 12, Color(0.92, 0.54, 0.44, 0.55 * fade), 2.0, true)
-	# 3) 起手处细碎飞白
-	var tip: Vector2 = Vector2(cos(a1), sin(a1)) * reach * 0.93
-	for j in 5:
-		var off: Vector2 = Vector2(cos(a1 + 1.3 + float(j) * 0.25), sin(a1 + 1.3 + float(j) * 0.25)) * (2.0 + float(j) * 1.7) * (0.4 + p * 0.6)
-		ci.draw_circle(tip + off * 2.6, 1.7 - float(j) * 0.2, Color(1.0, 0.95, 0.85, 0.55 * fade * (1.0 - float(j) * 0.13)))
+	var k: float = clampf(strength, 0.0, 1.0) * fade
+	var half: float = deg_to_rad(58.0)
+	var a0: float = -half
+	var a1: float = a0 + 2.0 * half * sweep
+	var fan_r: float = reach * 0.96
+
+	# 1) 酒红扇面底（挥砍扫过的范围，随 sweep 展开）
+	var fan := PackedVector2Array([Vector2.ZERO])
+	for i in 9:
+		var a: float = lerpf(a0, a1, float(i) / 8.0)
+		fan.append(fwd * cos(a) * fan_r + side * sin(a) * fan_r)
+	ci.draw_colored_polygon(fan, Color(0.55, 0.17, 0.19, 0.16 * k))
+
+	# 2) 刀锋主体：外层酒红粗线 + 内缘月白刃光，沿攻击方向居中
+	var blade_r: float = reach * 0.92
+	var bpts := PackedVector2Array()
+	for i in 13:
+		var a: float = lerpf(a0, a1, float(i) / 12.0)
+		bpts.append(fwd * cos(a) * blade_r + side * sin(a) * blade_r)
+	ci.draw_polyline(bpts, Color(0.86, 0.3, 0.32, 0.32 * k), 5.0, true)
+	ci.draw_polyline(bpts, Color(1.0, 0.97, 0.9, 0.86 * k), 2.6, true)
+
+	# 3) 拖尾：两层渐淡短弧，收在刀锋内侧
+	for t in [0.14, 0.28]:
+		var tr: float = blade_r * (1.0 - t)
+		var tpts := PackedVector2Array()
+		for i in 11:
+			var a: float = lerpf(a0, a1, float(i) / 10.0)
+			tpts.append(fwd * cos(a) * tr + side * sin(a) * tr)
+		ci.draw_polyline(tpts, Color(0.95, 0.88, 0.76, 0.2 * k * (1.0 - t / 0.32)), 1.8, true)
+
+	# 4) 命中闪白 / 火星：刀锋前沿中段显白，前后淡出
+	var spark_k: float = clampf(1.0 - absf(sweep - 0.5) * 2.0, 0.0, 1.0)
+	if spark_k > 0.01:
+		var mid: float = (a0 + a1) * 0.5
+		var tip: Vector2 = fwd * cos(mid) * blade_r + side * sin(mid) * blade_r
+		ellipse(ci, tip, 7.0, 6.0, Color(1.0, 0.97, 0.9, 0.22 * spark_k * k), 16)
+		ellipse(ci, tip, 3.6, 3.2, Color(1.0, 0.98, 0.92, 0.55 * spark_k * k), 12)
+		for d in [Vector2(1, 0), Vector2(0, 1)]:
+			ci.draw_line(tip - d * 6.0, tip + d * 6.0, Color(1.0, 0.96, 0.86, 0.45 * spark_k * k), 1.6, true)
 
 
 ## 翻滚尘土（单粒）：pos 为世界坐标（已转换为局部）；radius 为初始半径；

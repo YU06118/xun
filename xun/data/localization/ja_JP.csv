@@ -30,6 +30,7 @@ ghost.mechanic,残醸技
 ghost.hidden,隠されたもの
 ghost.retort_l1,見たところ、いたって落ち着いてるな。何事も起きやしねえ。
 ghost.frenzy_line,灯が消えた。音について振り返るな。
+ghost.frenzy_warning,祟り状態：意識が忌み場所へ引っ張られている。耐えろ。
 ghost.hidden_found,ここに何かが隠されてるみたいだ。
 quest.track,追跡
 common.confirm,確認
@@ -54,6 +55,8 @@ brew.close,壇を封じて立ち去る
 brew.ferment_progress,発酵の進捗
 brew.materials,材料
 brew.heat_segment,火加減の段階
+brew.heat_hit,火加減ぴったり！
+brew.heat_miss,火加減がずれた……
 brew.quality_premium,上品
 brew.quality_common,並
 brew.result_added,壇一つを庫に納めた。

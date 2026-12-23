@@ -81,6 +81,18 @@ func _min_count(path: String, min: int, label: String) -> Array:
 	return rows
 
 
+## 读取 CSV 表头行（去首尾空白）。
+func _read_header(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	var fa := FileAccess.open(path, FileAccess.READ)
+	if fa == null:
+		return ""
+	var header := fa.get_line().strip_edges()
+	fa.close()
+	return header
+
+
 ## 雅咪三语键：三语表都必须逐字包含；现有 107 条中文键本轮未翻译，缺失时运行时回落 zh_CN。
 const YAMI_KEYS: Array = [
 	"npc.ya_mimi.name", "npc.ya_mimi.option.hello", "npc.ya_mimi.option.ignore",
@@ -178,7 +190,7 @@ func _init() -> void:
 	# 契约行数
 	_row_count(DATA + "numbers/realms.csv", 7, "realms")
 	_row_count(DATA + "numbers/monsters.csv", 41, "monsters")
-	_row_count(DATA + "numbers/bosses.csv", 11, "bosses")
+	_row_count(DATA + "numbers/bosses.csv", 12, "bosses")
 	_row_count(DATA + "numbers/wines.csv", 10, "wines")
 	_row_count(DATA + "numbers/classes.csv", 8, "classes")
 	_row_count(DATA + "numbers/talents.csv", 10, "talents")
@@ -191,18 +203,21 @@ func _init() -> void:
 	_row_count(DATA + "rules/ghosts.csv", 8, "ghosts")
 	_row_count(DATA + "story/quests.csv", 3, "quests")
 	_row_count(DATA + "story/chapters.csv", 9, "chapters")
-	_row_count(DATA + "story/story_nodes.csv", 45, "story_nodes")
+	_row_count(DATA + "story/story_nodes.csv", 46, "story_nodes")
 	_row_count(DATA + "story/endings.csv", 4, "endings")
 	_row_count(DATA + "story/ngplus.csv", 22, "ngplus")
 	_row_count(DATA + "story/storyboards.csv", 46, "storyboards")
 	_row_count(DATA + "story/system_lines.csv", 30, "system_lines")
 	_row_count(DATA + "story/npc_lines.csv", 27, "npc_lines")
+	var nsl_header := _read_header(DATA + "story/npc_state_lines.csv")
+	_check(nsl_header == "npc_id,quest_id,state,step,speaker,lines", "npc_state_lines 表头 6 列顺序正确")
+	_row_count(DATA + "story/npc_state_lines.csv", 16, "npc_state_lines")
 	_row_count(DATA + "story/sidequests.csv", 24, "sidequests")
 	_row_count(DATA + "story/npcs.csv", 33, "npcs")
 	_row_count(DATA + "story/dialogues.csv", 33, "dialogues")
 	_row_count(DATA + "story/notes.csv", 32, "notes")
-	_row_count(DATA + "numbers/areas.csv", 8, "areas")
-	_row_count(DATA + "localization/zh_CN.csv", 346, "zh_CN")
+	_row_count(DATA + "numbers/areas.csv", 9, "areas")
+	_row_count(DATA + "localization/zh_CN.csv", 349, "zh_CN")
 	_row_count(DATA + "numbers/brewing_recipes.csv", 3, "brewing_recipes")
 	_row_count(DATA + "numbers/brewing_config.csv", 11, "brewing_config")
 	_row_count(DATA + "numbers/starting_inventory.csv", 11, "starting_inventory")
@@ -221,7 +236,7 @@ func _init() -> void:
 
 	# ---- v1.11 雅咪彩蛋：成就 / 道具 / 三语 / 配置 ----
 	var achievements := _read_csv(DATA + "legacy/achievements.csv")
-	_check(achievements.size() == 45, "achievements 行数=%d（期望 45）" % achievements.size())
+	_check(achievements.size() == 46, "achievements 行数=%d（期望 46）" % achievements.size())
 	var ach_ids: Array = []
 	for r in achievements:
 		if r.size() >= 1:
@@ -357,6 +372,124 @@ func _init() -> void:
 			enh_ok = false
 			break
 	_check(enh_ok, "artifact_enhance 成功率/失败口径正确")
+
+	# ---- B 方案：高度分层数据表（platforms / height_moves / 列追加） ----
+	var idx_fa := FileAccess.open(DATA + "index.json", FileAccess.READ)
+	var idx_ok := false
+	if idx_fa != null:
+		var idx_parsed: Variant = JSON.parse_string(idx_fa.get_as_text())
+		idx_fa.close()
+		if idx_parsed is Dictionary:
+			var tabs: Dictionary = (idx_parsed as Dictionary).get("tables", {})
+			idx_ok = tabs.has("platforms") and tabs.has("height_moves") and tabs.has("boss_b7h_mech")
+	_check(idx_ok, "index.json 注册 platforms / height_moves / boss_b7h_mech")
+
+	var plat_header := _read_header(DATA + "world/platforms.csv")
+	_check(plat_header == "area_id,platform_id,scene,x,y,w,h,layer,kind,one_way,visual,note", "platforms 表头 12 列顺序正确")
+	var plat_rows := _min_count(DATA + "world/platforms.csv", 5, "platforms")
+	var plat_ok := true
+	var layer_ok := true
+	var area01_world := 0
+	var area01_battle := 0
+	for r in plat_rows:
+		if r.size() != 12:
+			plat_ok = false
+			continue
+		var scene := String(r[2]).strip_edges()
+		if not ["world", "battle", "trial"].has(scene):
+			plat_ok = false
+		for ci in [3, 4, 5, 6]:
+			if not String(r[ci]).strip_edges().is_valid_float():
+				plat_ok = false
+		if float(String(r[5])) <= 0.0 or float(String(r[6])) <= 0.0:
+			plat_ok = false
+		var layer_txt := String(r[7]).strip_edges()
+		if not ["0", "1", "2"].has(layer_txt):
+			layer_ok = false
+			plat_ok = false
+		if not ["0", "1"].has(String(r[9]).strip_edges()):
+			plat_ok = false
+		if String(r[0]).strip_edges() == "area_01":
+			if scene == "world":
+				area01_world += 1
+			elif scene == "battle":
+				area01_battle += 1
+	_check(plat_ok, "platforms 12 列/场景/数值/one_way 合法")
+	_check(layer_ok, "platforms layer 范围 0..2")
+	_check(area01_world >= 1 and area01_battle >= 1, "area_01 至少 1 个 world 平台与 1 个 battle 平台")
+
+	var hm_header := _read_header(DATA + "numbers/height_moves.csv")
+	_check(hm_header == "move_id,owner_id,height_tag,rel_min,rel_max,air_ok,note", "height_moves 表头 7 列顺序正确")
+	var hm_rows := _min_count(DATA + "numbers/height_moves.csv", 1, "height_moves")
+	var hm_ok := true
+	var has_b7h := false
+	for r in hm_rows:
+		if r.size() != 7:
+			hm_ok = false
+			continue
+		if String(r[1]).strip_edges() == "b7h":
+			has_b7h = true
+			if String(r[2]).strip_edges() != "":
+				hm_ok = false
+	_check(hm_ok, "height_moves 7 列且 b7h 占位行不填标签")
+	_check(has_b7h, "height_moves 含 owner_id=b7h 占位行")
+
+	# ---- Boss 淮（b7h）定稿数据 ----
+	var b7h_rows := bosses.filter(func(r): return r.size() >= 2 and String(r[0]).strip_edges() == "b7h")
+	_check(b7h_rows.size() == 1 and String(b7h_rows[0][1]).strip_edges() == "淮", "b7h Boss 名为淮")
+	_check(b7h_rows.size() == 1 and String(b7h_rows[0][2]).strip_edges() == "7" and String(b7h_rows[0][3]).strip_edges() == "7" and String(b7h_rows[0][4]).strip_edges() == "sub", "b7h chapter=7/region=7/seat=sub")
+	_check(b7h_rows.size() == 1 and String(b7h_rows[0][5]).strip_edges() == "100" and String(b7h_rows[0][6]).strip_edges() == "66" and String(b7h_rows[0][7]).strip_edges() == "33", "b7h 三阶段阈值 100/66/33")
+	_check(b7h_rows.size() == 1 and String(b7h_rows[0][12]).strip_edges() == "zuixianniang" and String(b7h_rows[0][13]).strip_edges() == "R7-04", "b7h 酒类特攻醉仙酿/规则锁 R7-04")
+	_check(b7h_rows.size() == 1 and String(b7h_rows[0][11]).strip_edges() == "", "b7h loot_id 按定稿待填留空")
+	var b7h_mech_header := _read_header(DATA + "numbers/boss_b7h_mech.csv")
+	_check(b7h_mech_header == "boss_id,phase,mechanic,value,unit,desc", "boss_b7h_mech 表头 6 列顺序正确")
+	var b7h_mech_rows := _min_count(DATA + "numbers/boss_b7h_mech.csv", 30, "boss_b7h_mech")
+	var b7h_mech_ok := true
+	var b7h_move_rows := 0
+	for r in b7h_mech_rows:
+		if r.size() != 6 or String(r[0]).strip_edges() != "b7h" or String(r[2]).strip_edges() == "":
+			b7h_mech_ok = false
+			break
+		if String(r[2]).strip_edges().begins_with("move."):
+			b7h_move_rows += 1
+			if String(r[4]).strip_edges() != "招式" or not String(r[5]).contains("待补"):
+				b7h_mech_ok = false
+				break
+	_check(b7h_mech_ok, "boss_b7h_mech 6 列/boss_id=b7h/招式行数值待补占位")
+	_check(b7h_move_rows == 12, "boss_b7h_mech 招式行 12 条（阶段一 6 + 阶段二三/封坛 6）")
+	var g7_rows := ghosts.filter(func(r): return r.size() >= 12 and String(r[0]).strip_edges() == "G7")
+	_check(g7_rows.size() == 1 and String(g7_rows[0][12]).contains("boss7_no_vanish_summon_5s"), "G7 压祟句效果含 b7h 5 秒锁定")
+
+	var sk_header := _read_header(DATA + "numbers/skills.csv")
+	_check(sk_header.ends_with(",height_tag,air_cast"), "skills.csv 末尾追加 height_tag, air_cast")
+	var sk_rows2 := _read_csv(DATA + "numbers/skills.csv")
+	var sk_cols_ok := true
+	for r in sk_rows2:
+		if r.size() != 15:
+			sk_cols_ok = false
+			break
+		var ac := String(r[14]).strip_edges()
+		if ac != "" and ac != "0" and ac != "1":
+			sk_cols_ok = false
+			break
+	_check(sk_cols_ok, "skills 每行 15 列且 air_cast 为空/0/1")
+
+	var mo_header := _read_header(DATA + "numbers/monsters.csv")
+	_check(mo_header.ends_with(",height_mode,body_height,behavior"), "monsters.csv 末尾追加 height_mode, body_height, behavior")
+	var mo_rows2 := _read_csv(DATA + "numbers/monsters.csv")
+	var mo_cols_ok := true
+	for r in mo_rows2:
+		if r.size() != 16:
+			mo_cols_ok = false
+			break
+		var hmode := String(r[13]).strip_edges()
+		if hmode != "" and not ["ground", "flyer", "boss_jumper"].has(hmode):
+			mo_cols_ok = false
+			break
+		if not ["basic", "reuse_basic", "charge", "wide_sweep"].has(String(r[15]).strip_edges()):
+			mo_cols_ok = false
+			break
+	_check(mo_cols_ok, "monsters 每行 16 列且 height_mode/behavior 合法")
 
 	print("RESULT pass=%d fail=%d" % [_pass, _fail])
 	quit(1 if _fail > 0 else 0)

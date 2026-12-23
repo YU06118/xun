@@ -1,5 +1,5 @@
 ## DataTables 自动加载
-## 读取 res://data/numbers、data/rules、data/localization、data/story 下的 CSV。
+## 读取 res://data/numbers、data/rules、data/localization、data/story、data/world 下的 CSV。
 ## 目录不存在或表缺失不崩：get_table 返回空数组，find_row 返回空字典。
 ## CSV 约定：UTF-8，首行表头；空值留空；数字解析失败回落 0。
 
@@ -17,7 +17,7 @@ var locale: String = "zh_CN"
 ## 已确认可用的语言清单（M7 四语）
 const LOCALES: Array = ["zh_CN", "zh_TW", "en_US", "ja_JP"]
 
-const _SUBDIRS: Array[String] = ["numbers", "rules", "localization", "story", "generated", "legacy"]
+const _SUBDIRS: Array[String] = ["numbers", "rules", "localization", "story", "generated", "legacy", "world"]
 
 
 func _ready() -> void:

@@ -231,7 +231,7 @@ func _test_data_mapping() -> void:
 	_check("b7 属第 7 章", int(b7.get("chapter", 0)) == 7)
 	_check("b7 规则锁 R7-03", str(b7.get("rule_id", "")) == "R7-03")
 	var g7: Dictionary = _dt.find_row("ghosts", "chapter", "7")
-	_check("G7 压祟句禁撕隙效果", str(g7.get("press_effect", "")) == "boss7_no_rift_drag_5s")
+	_check("G7 压祟句含 b7 禁撕隙效果（并挂 b7h 5 秒锁）", str(g7.get("press_effect", "")).contains("boss7_no_rift_drag_5s") and str(g7.get("press_effect", "")).contains("boss7_no_vanish_summon_5s"))
 	_check("b7 主材掉落 id 在 loot 表", _dt.get_row("loot", "mengwai_suanpian", "id").size() > 0)
 	_check("概率法宝天外铁 id 在 loot 表", _dt.get_row("loot", "tianwai_tie", "id").size() > 0)
 	var rows: Array = _dt.get_table("boss_b7_mech")
@@ -316,6 +316,18 @@ func _world_link_test() -> void:
 		return
 	if _player != null:
 		_player.global_position = seal["pos"] + Vector2(12.0, 12.0)
+	# FB-019：封印开放门槛——主线已接取 / 规则收录 ≥2 / 探索点 ≥3；未达标前 interact 只给锁定提示
+	var qm := root.get_node_or_null("QuestManager")
+	if qm != null:
+		qm.accept("q1_main")
+	var rm := root.get_node_or_null("RuleManager")
+	if rm != null:
+		rm.collect_rule("R1-01")
+		rm.collect_rule("R1-02")
+	if gs != null:
+		gs.mark_explore("area_07", "fb19_n1")
+		gs.mark_explore("area_07", "fb19_n2")
+		gs.mark_explore("area_07", "fb19_n3")
 	_world.call("interact")
 	await create_timer(0.2).timeout
 	var last: Dictionary = _battle_configs[-1] if not _battle_configs.is_empty() else {}

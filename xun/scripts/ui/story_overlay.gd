@@ -28,6 +28,18 @@ var _list_items: Array = []
 var _selected_id: String = ""
 var _ending_result: Label
 
+# —— 新档开场序章播片（FB-009）——
+var _prologue_mode: bool = false
+var _prologue_slides: Array = []
+var _prologue_index: int = 0
+var _prologue_root: Control
+var _prologue_title: Label
+var _prologue_body: RichTextLabel
+var _prologue_progress: Label
+var _btn_prev: Button
+var _btn_next: Button
+var _btn_skip: Button
+
 
 func _ready() -> void:
 	layer = 16
@@ -38,16 +50,153 @@ func _ready() -> void:
 
 func open() -> void:
 	_ensure_built()
+	_prologue_mode = false
+	if _prologue_root != null:
+		_prologue_root.visible = false
 	visible = true
 	_refresh()
 
 
+## 开场序章播片：slides = [{title, text}, ...]；可翻回、可跳过，结束发 story_closed。
+func open_prologue(slides: Array) -> void:
+	_ensure_built()
+	_prologue_mode = true
+	_prologue_slides = slides.duplicate()
+	_prologue_index = 0
+	if _root != null:
+		_root.visible = false
+	_ensure_prologue_built()
+	_prologue_root.visible = true
+	visible = true
+	_refresh_prologue()
+
+
 func close() -> void:
+	_prologue_mode = false
 	visible = false
 
 
 func is_open() -> bool:
 	return visible
+
+
+func is_prologue() -> bool:
+	return _prologue_mode
+
+
+func slide_count() -> int:
+	return _prologue_slides.size()
+
+
+func current_slide_index() -> int:
+	return _prologue_index
+
+
+## 供测试 / 外部直接翻页；到末页再翻下一页即结束。
+func next_slide() -> void:
+	if not _prologue_mode:
+		return
+	if _prologue_index >= _prologue_slides.size() - 1:
+		_finish_prologue()
+		return
+	_prologue_index += 1
+	_refresh_prologue()
+
+
+func prev_slide() -> void:
+	if not _prologue_mode:
+		return
+	_prologue_index = maxi(0, _prologue_index - 1)
+	_refresh_prologue()
+
+
+func skip_prologue() -> void:
+	if not _prologue_mode:
+		return
+	_finish_prologue()
+
+
+func _finish_prologue() -> void:
+	_prologue_mode = false
+	if _prologue_root != null:
+		_prologue_root.visible = false
+	visible = false
+	story_closed.emit()
+
+
+func _ensure_prologue_built() -> void:
+	if _prologue_root != null:
+		return
+	_prologue_root = Control.new()
+	_prologue_root.name = "PrologueRoot"
+	_prologue_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_prologue_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_prologue_root)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.02, 0.022, 0.86)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_prologue_root.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prologue_root.add_child(center)
+
+	var panel: PanelContainer = UiTheme.make_decor_panel_container(
+		Color(0.060, 0.056, 0.052, 0.96), Color(UiTheme.GOLD, 0.86), 38, 28)
+	panel.custom_minimum_size = Vector2(1080, 620)
+	center.add_child(panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	panel.add_child(v)
+
+	_prologue_title = UiTheme.make_title_label("", 30, UiTheme.GOLD_BRIGHT)
+	v.add_child(_prologue_title)
+
+	_prologue_body = RichTextLabel.new()
+	_prologue_body.bbcode_enabled = false
+	_prologue_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_prologue_body.scroll_following = false
+	_prologue_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_prologue_body)
+
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 12)
+	v.add_child(bottom)
+
+	_btn_prev = UiTheme.make_button("上一页", 18)
+	_btn_prev.custom_minimum_size = Vector2(130, 44)
+	_btn_prev.pressed.connect(prev_slide)
+	bottom.add_child(_btn_prev)
+
+	_prologue_progress = UiTheme.make_label("", 17, UiTheme.MIST)
+	_prologue_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_prologue_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bottom.add_child(_prologue_progress)
+
+	_btn_next = UiTheme.make_accent_button("下一页", 18)
+	_btn_next.custom_minimum_size = Vector2(130, 44)
+	_btn_next.pressed.connect(next_slide)
+	bottom.add_child(_btn_next)
+
+	_btn_skip = UiTheme.make_button("跳过", 18)
+	_btn_skip.custom_minimum_size = Vector2(110, 44)
+	_btn_skip.pressed.connect(skip_prologue)
+	bottom.add_child(_btn_skip)
+
+
+func _refresh_prologue() -> void:
+	if _prologue_slides.is_empty():
+		return
+	_prologue_index = clampi(_prologue_index, 0, _prologue_slides.size() - 1)
+	var slide: Dictionary = _prologue_slides[_prologue_index]
+	_prologue_title.text = str(slide.get("title", ""))
+	_prologue_body.text = str(slide.get("text", ""))
+	_prologue_progress.text = "%d / %d" % [_prologue_index + 1, _prologue_slides.size()]
+	_btn_prev.disabled = _prologue_index == 0
+	_btn_next.text = "完成" if _prologue_index == _prologue_slides.size() - 1 else "下一页"
 
 
 func _ensure_built() -> void:
@@ -353,6 +502,9 @@ func _on_ending_choice(choice: String) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if _prologue_mode:
+		_prologue_input(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var ev := event as InputEventKey
 		if ev.is_action_pressed("pause") or ev.keycode == KEY_ESCAPE:
@@ -360,6 +512,38 @@ func _input(event: InputEvent) -> void:
 				return
 			get_viewport().set_input_as_handled()
 			story_closed.emit()
+
+
+func _prologue_input(event: InputEvent) -> void:
+	var advance := false
+	var back := false
+	var skip := false
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			advance = true
+	elif event is InputEventKey:
+		var k := event as InputEventKey
+		if not k.pressed or k.echo:
+			return
+		if k.is_action_pressed("pause") or k.keycode == KEY_ESCAPE:
+			skip = true
+		elif k.keycode in [KEY_SPACE, KEY_ENTER, KEY_F, KEY_RIGHT, KEY_D]:
+			advance = true
+		elif k.keycode in [KEY_LEFT, KEY_A]:
+			back = true
+	if skip:
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		skip_prologue()
+	elif advance:
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		next_slide()
+	elif back:
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		prev_slide()
 
 
 ## 正文去 Markdown 标题井号（RichTextLabel 未开 bbcode，不渲染 # 标记）

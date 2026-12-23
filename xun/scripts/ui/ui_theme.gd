@@ -1,5 +1,7 @@
 class_name UiTheme
 extends RefCounted
+
+const HdPixelHud := preload("res://scripts/ui/hd_pixel_hud.gd")
 ## 《醺》UI 公共主题（仅 scripts/ui/** 内部复用，不依赖场景与 autoload）
 ## 配色：墨黑 #141414 / 冷青灰 #5C7A80 / 月白 #E8E4D8 / 酒红 #8C2F32 / 鎏金 #B08D57 / 雾灰 #9AA3A3
 ## 美术方向：深色漆器 + 宣纸 + 细金线双描边 + 四角云纹 + 渐变内阴影；标题行楷、正文楷/宋。
@@ -321,6 +323,9 @@ class DecorPanel extends PanelContainer:
 		var h: float = size.y
 		if w < 40.0 or h < 40.0:
 			return
+		# HD 像素画风：角饰由九宫格像素框承担，跳过旧版曲线回纹叠加。
+		if HdPixelHud.is_hd():
+			return
 		var bc: Color = border_color
 		var bd: Color = Color(bc, bc.a * 0.42)
 		var inset: float = 3.0 + corner_inset
@@ -492,6 +497,46 @@ static func style_button(b: Button, font_size: int = 22, accent: bool = false, h
 		b.add_theme_stylebox_override("pressed", sb_p)
 	b.add_theme_stylebox_override("disabled", make_sb(Color(INK, 0.52), Color(MIST, 0.20), 1, 6, 18, 8))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+
+## OptionButton 漆器/鎏金风格：本体按钮态与下拉 PopupMenu 一并套主题。
+## 与 make_button 同一套墨底/金线/悬停金描边口径，避免下拉框残留 Godot 默认灰框。
+static func style_option_button(ob: OptionButton) -> void:
+	if ob == null:
+		return
+	ob.focus_mode = Control.FOCUS_NONE
+	ob.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	ob.add_theme_font_override("font", font_body())
+	ob.add_theme_font_size_override("font_size", 20)
+	ob.add_theme_color_override("font_color", GOLD_BRIGHT)
+	ob.add_theme_color_override("font_hover_color", GOLD_BRIGHT)
+	ob.add_theme_color_override("font_pressed_color", INK_DEEP)
+	ob.add_theme_color_override("font_disabled_color", Color(MIST, 0.42))
+	ob.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.55))
+	ob.add_theme_constant_override("outline_size", 1)
+	var sb_n := make_sb(Color(0.095, 0.082, 0.078, 0.94), Color(GOLD, 0.50), 2, 6, 18, 8)
+	sb_n.shadow_color = Color(0.0, 0.0, 0.0, 0.38)
+	sb_n.shadow_size = 4
+	sb_n.shadow_offset = Vector2(0, 2)
+	ob.add_theme_stylebox_override("normal", sb_n)
+	ob.add_theme_stylebox_override("hover", make_sb(Color(0.19, 0.145, 0.10, 0.97), GOLD_BRIGHT, 2, 6, 18, 8))
+	ob.add_theme_stylebox_override("pressed", make_sb(Color(GOLD, 0.95), GOLD_BRIGHT, 2, 6, 18, 8))
+	ob.add_theme_stylebox_override("disabled", make_sb(Color(INK, 0.52), Color(MIST, 0.20), 1, 6, 18, 8))
+	ob.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var popup: PopupMenu = ob.get_popup()
+	if popup == null:
+		return
+	popup.add_theme_font_override("font", font_body())
+	popup.add_theme_font_size_override("font_size", 20)
+	popup.add_theme_color_override("font_color", MOON)
+	popup.add_theme_color_override("font_hover_color", GOLD_BRIGHT)
+	popup.add_theme_color_override("font_disabled_color", Color(MIST, 0.42))
+	popup.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.55))
+	popup.add_theme_constant_override("outline_size", 1)
+	popup.add_theme_constant_override("item_separation", 4)
+	popup.add_theme_stylebox_override("panel", make_sb(Color(0.060, 0.056, 0.052, 0.97), Color(GOLD, 0.86), 2, 8, 16, 12))
+	popup.add_theme_stylebox_override("hover", make_sb(Color(0.19, 0.145, 0.10, 0.97), GOLD_BRIGHT, 1, 6, 16, 8))
+	popup.add_theme_stylebox_override("separator", make_sb(Color(0.04, 0.04, 0.04, 0.60), Color(GOLD, 0.30), 1, 2, 8, 4))
 
 
 static func make_button(text: String, font_size: int = 22) -> Button:

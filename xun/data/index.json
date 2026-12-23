@@ -14,6 +14,9 @@
     "sidequests": "res://data/story/sidequests.csv",
     "dialogues": "res://data/story/dialogues.csv",
     "npcs": "res://data/story/npcs.csv",
-    "notes": "res://data/story/notes.csv"
+    "notes": "res://data/story/notes.csv",
+    "platforms": "res://data/world/platforms.csv",
+    "height_moves": "res://data/numbers/height_moves.csv",
+    "boss_b7h_mech": "res://data/numbers/boss_b7h_mech.csv"
   }
 }

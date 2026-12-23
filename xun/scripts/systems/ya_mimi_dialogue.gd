@@ -59,6 +59,7 @@ func _ensure_built() -> void:
 	portrait_wrap.custom_minimum_size = Vector2(120, 120)
 	h.add_child(portrait_wrap)
 	_portrait = CAT_SCRIPT.new() as Node2D
+	_portrait.set("portrait_mode", true)
 	_portrait.scale = Vector2(1.5, 1.5)
 	_portrait.position = Vector2(60, 60)
 	portrait_wrap.add_child(_portrait)

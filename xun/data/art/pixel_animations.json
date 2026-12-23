@@ -1,0 +1,4105 @@
+{
+  "version": 1,
+  "grid": 32,
+  "art_base": [
+    960,
+    540
+  ],
+  "zoom": 2.0,
+  "animations": {
+    "battlescene.ground_0": {
+      "atlas": "res://assets/art/hd_pixel/tiles/battle/ground.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.ground_1": {
+      "atlas": "res://assets/art/hd_pixel/tiles/battle/ground.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          32,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.ground_2": {
+      "atlas": "res://assets/art/hd_pixel/tiles/battle/ground.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          64,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.ground_3": {
+      "atlas": "res://assets/art/hd_pixel/tiles/battle/ground.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          96,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_banner": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          160,
+          32,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_basket": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          160,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_bowl": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          224,
+          32,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_broken_jar": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          192,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_crate": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          96,
+          32,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_grass": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          32,
+          32,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_jar": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          32,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_lantern": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_leaves": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          32,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_puddle": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          64,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_rope": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          128,
+          32,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_skull": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          192,
+          32,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_stone": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          224,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_tablet": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          96,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_tree": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          128,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.prop_well": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/props.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          64,
+          32,
+          32,
+          32
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "battlescene.shrine": {
+      "atlas": "res://assets/art/hd_pixel/props/battle/shrine.png",
+      "frame_size": [
+        128,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          128,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": true,
+      "anchor": [
+        64,
+        32
+      ],
+      "note": "陈氏宗祠立面（P1 占位）",
+      "flip": "none"
+    },
+    "boss.b1.attack": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p1.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          800,
+          128,
+          160
+        ],
+        [
+          128,
+          800,
+          128,
+          160
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.6：千面假人阶段一「显形」"
+    },
+    "boss.b1.idle": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p1.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          128,
+          160
+        ],
+        [
+          128,
+          0,
+          128,
+          160
+        ],
+        [
+          0,
+          160,
+          128,
+          160
+        ],
+        [
+          128,
+          160,
+          128,
+          160
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.6：千面假人阶段一「显形」"
+    },
+    "boss.b1.phase2.attack": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p2.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          800,
+          128,
+          160
+        ],
+        [
+          128,
+          800,
+          128,
+          160
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.7：千面假人阶段二「定则」（人脸堆主体）"
+    },
+    "boss.b1.phase2.idle": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p2.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          128,
+          160
+        ],
+        [
+          128,
+          0,
+          128,
+          160
+        ],
+        [
+          0,
+          160,
+          128,
+          160
+        ],
+        [
+          128,
+          160,
+          128,
+          160
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.7：千面假人阶段二「定则」（人脸堆主体）"
+    },
+    "boss.b1.phase2.walk": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p2.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          320,
+          128,
+          160
+        ],
+        [
+          128,
+          320,
+          128,
+          160
+        ],
+        [
+          0,
+          480,
+          128,
+          160
+        ],
+        [
+          128,
+          480,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.7：千面假人阶段二「定则」（人脸堆主体）"
+    },
+    "boss.b1.phase2.windup": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p2.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          640,
+          128,
+          160
+        ],
+        [
+          128,
+          640,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.7：千面假人阶段二「定则」（人脸堆主体）"
+    },
+    "boss.b1.phase3.attack": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p3.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          800,
+          128,
+          160
+        ],
+        [
+          128,
+          800,
+          128,
+          160
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.8：千面假人阶段三「封坛」（巨面）"
+    },
+    "boss.b1.phase3.idle": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p3.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          128,
+          160
+        ],
+        [
+          128,
+          0,
+          128,
+          160
+        ],
+        [
+          0,
+          160,
+          128,
+          160
+        ],
+        [
+          128,
+          160,
+          128,
+          160
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.8：千面假人阶段三「封坛」（巨面）"
+    },
+    "boss.b1.phase3.walk": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p3.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          320,
+          128,
+          160
+        ],
+        [
+          128,
+          320,
+          128,
+          160
+        ],
+        [
+          0,
+          480,
+          128,
+          160
+        ],
+        [
+          128,
+          480,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.8：千面假人阶段三「封坛」（巨面）"
+    },
+    "boss.b1.phase3.windup": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p3.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          640,
+          128,
+          160
+        ],
+        [
+          128,
+          640,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.8：千面假人阶段三「封坛」（巨面）"
+    },
+    "boss.b1.walk": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p1.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          320,
+          128,
+          160
+        ],
+        [
+          128,
+          320,
+          128,
+          160
+        ],
+        [
+          0,
+          480,
+          128,
+          160
+        ],
+        [
+          128,
+          480,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.6：千面假人阶段一「显形」"
+    },
+    "boss.b1.windup": {
+      "atlas": "res://assets/art/hd_pixel/bosses/b1_qianmian_jiaren_p1.png",
+      "frame_size": [
+        128,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          640,
+          128,
+          160
+        ],
+        [
+          128,
+          640,
+          128,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        64,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.6：千面假人阶段一「显形」"
+    },
+    "enemy.m1_1.attack": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          192,
+          64,
+          96
+        ],
+        [
+          64,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：田埂假人（单姿派生帧）"
+    },
+    "enemy.m1_1.hit": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：田埂假人（单姿派生帧）"
+    },
+    "enemy.m1_1.idle": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          96
+        ],
+        [
+          64,
+          0,
+          64,
+          96
+        ],
+        [
+          128,
+          0,
+          64,
+          96
+        ],
+        [
+          192,
+          0,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：田埂假人（单姿派生帧）"
+    },
+    "enemy.m1_1.walk": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_1_scarecrow.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          96
+        ],
+        [
+          64,
+          96,
+          64,
+          96
+        ],
+        [
+          128,
+          96,
+          64,
+          96
+        ],
+        [
+          192,
+          96,
+          64,
+          96
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：田埂假人（单姿派生帧）"
+    },
+    "enemy.m1_2.attack": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          192,
+          64,
+          96
+        ],
+        [
+          64,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：糟池藕鬼（单姿派生帧）"
+    },
+    "enemy.m1_2.hit": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：糟池藕鬼（单姿派生帧）"
+    },
+    "enemy.m1_2.idle": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          96
+        ],
+        [
+          64,
+          0,
+          64,
+          96
+        ],
+        [
+          128,
+          0,
+          64,
+          96
+        ],
+        [
+          192,
+          0,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：糟池藕鬼（单姿派生帧）"
+    },
+    "enemy.m1_2.walk": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_2_lotus.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          96
+        ],
+        [
+          64,
+          96,
+          64,
+          96
+        ],
+        [
+          128,
+          96,
+          64,
+          96
+        ],
+        [
+          192,
+          96,
+          64,
+          96
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：糟池藕鬼（单姿派生帧）"
+    },
+    "enemy.m1_3.attack": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          192,
+          64,
+          96
+        ],
+        [
+          64,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：借皮客（单姿派生帧）"
+    },
+    "enemy.m1_3.hit": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：借皮客（单姿派生帧）"
+    },
+    "enemy.m1_3.idle": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          96
+        ],
+        [
+          64,
+          0,
+          64,
+          96
+        ],
+        [
+          128,
+          0,
+          64,
+          96
+        ],
+        [
+          192,
+          0,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：借皮客（单姿派生帧）"
+    },
+    "enemy.m1_3.walk": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_3_skinchanger.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          96
+        ],
+        [
+          64,
+          96,
+          64,
+          96
+        ],
+        [
+          128,
+          96,
+          64,
+          96
+        ],
+        [
+          192,
+          96,
+          64,
+          96
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：借皮客（单姿派生帧）"
+    },
+    "hero.attack.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          576,
+          64,
+          88
+        ],
+        [
+          0,
+          672,
+          64,
+          88
+        ],
+        [
+          64,
+          672,
+          64,
+          88
+        ],
+        [
+          128,
+          672,
+          64,
+          88
+        ]
+      ],
+      "fps": 14,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.attack.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          576,
+          64,
+          88
+        ],
+        [
+          0,
+          672,
+          64,
+          88
+        ],
+        [
+          64,
+          672,
+          64,
+          88
+        ],
+        [
+          128,
+          672,
+          64,
+          88
+        ]
+      ],
+      "fps": 14,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.attack.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          576,
+          64,
+          88
+        ],
+        [
+          0,
+          672,
+          64,
+          88
+        ],
+        [
+          64,
+          672,
+          64,
+          88
+        ],
+        [
+          128,
+          672,
+          64,
+          88
+        ]
+      ],
+      "fps": 14,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.attack.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          576,
+          64,
+          88
+        ],
+        [
+          0,
+          672,
+          64,
+          88
+        ],
+        [
+          64,
+          672,
+          64,
+          88
+        ],
+        [
+          128,
+          672,
+          64,
+          88
+        ]
+      ],
+      "fps": 14,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.block.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          480,
+          64,
+          88
+        ],
+        [
+          0,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.block.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          480,
+          64,
+          88
+        ],
+        [
+          0,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.block.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          480,
+          64,
+          88
+        ],
+        [
+          0,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.block.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          480,
+          64,
+          88
+        ],
+        [
+          0,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.dodge.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          384,
+          64,
+          88
+        ],
+        [
+          0,
+          480,
+          64,
+          88
+        ],
+        [
+          64,
+          480,
+          64,
+          88
+        ],
+        [
+          128,
+          480,
+          64,
+          88
+        ]
+      ],
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.dodge.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          384,
+          64,
+          88
+        ],
+        [
+          0,
+          480,
+          64,
+          88
+        ],
+        [
+          64,
+          480,
+          64,
+          88
+        ],
+        [
+          128,
+          480,
+          64,
+          88
+        ]
+      ],
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.dodge.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          384,
+          64,
+          88
+        ],
+        [
+          0,
+          480,
+          64,
+          88
+        ],
+        [
+          64,
+          480,
+          64,
+          88
+        ],
+        [
+          128,
+          480,
+          64,
+          88
+        ]
+      ],
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.dodge.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          192,
+          384,
+          64,
+          88
+        ],
+        [
+          0,
+          480,
+          64,
+          88
+        ],
+        [
+          64,
+          480,
+          64,
+          88
+        ],
+        [
+          128,
+          480,
+          64,
+          88
+        ]
+      ],
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.hit.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          64,
+          576,
+          64,
+          88
+        ],
+        [
+          128,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.hit.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          64,
+          576,
+          64,
+          88
+        ],
+        [
+          128,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.hit.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          64,
+          576,
+          64,
+          88
+        ],
+        [
+          128,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.hit.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          64,
+          576,
+          64,
+          88
+        ],
+        [
+          128,
+          576,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.idle.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          88
+        ],
+        [
+          64,
+          0,
+          64,
+          88
+        ],
+        [
+          128,
+          0,
+          64,
+          88
+        ],
+        [
+          192,
+          0,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.idle.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          88
+        ],
+        [
+          64,
+          0,
+          64,
+          88
+        ],
+        [
+          128,
+          0,
+          64,
+          88
+        ],
+        [
+          192,
+          0,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.idle.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          88
+        ],
+        [
+          64,
+          0,
+          64,
+          88
+        ],
+        [
+          128,
+          0,
+          64,
+          88
+        ],
+        [
+          192,
+          0,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.idle.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          88
+        ],
+        [
+          64,
+          0,
+          64,
+          88
+        ],
+        [
+          128,
+          0,
+          64,
+          88
+        ],
+        [
+          192,
+          0,
+          64,
+          88
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.jump.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          384,
+          64,
+          88
+        ],
+        [
+          64,
+          384,
+          64,
+          88
+        ],
+        [
+          128,
+          384,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.jump.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          384,
+          64,
+          88
+        ],
+        [
+          64,
+          384,
+          64,
+          88
+        ],
+        [
+          128,
+          384,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.jump.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          384,
+          64,
+          88
+        ],
+        [
+          64,
+          384,
+          64,
+          88
+        ],
+        [
+          128,
+          384,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.jump.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          384,
+          64,
+          88
+        ],
+        [
+          64,
+          384,
+          64,
+          88
+        ],
+        [
+          128,
+          384,
+          64,
+          88
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.run.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          88
+        ],
+        [
+          192,
+          192,
+          64,
+          88
+        ],
+        [
+          0,
+          288,
+          64,
+          88
+        ],
+        [
+          64,
+          288,
+          64,
+          88
+        ],
+        [
+          128,
+          288,
+          64,
+          88
+        ],
+        [
+          192,
+          288,
+          64,
+          88
+        ]
+      ],
+      "fps": 12,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.run.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          88
+        ],
+        [
+          192,
+          192,
+          64,
+          88
+        ],
+        [
+          0,
+          288,
+          64,
+          88
+        ],
+        [
+          64,
+          288,
+          64,
+          88
+        ],
+        [
+          128,
+          288,
+          64,
+          88
+        ],
+        [
+          192,
+          288,
+          64,
+          88
+        ]
+      ],
+      "fps": 12,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.run.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          88
+        ],
+        [
+          192,
+          192,
+          64,
+          88
+        ],
+        [
+          0,
+          288,
+          64,
+          88
+        ],
+        [
+          64,
+          288,
+          64,
+          88
+        ],
+        [
+          128,
+          288,
+          64,
+          88
+        ],
+        [
+          192,
+          288,
+          64,
+          88
+        ]
+      ],
+      "fps": 12,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.run.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          88
+        ],
+        [
+          192,
+          192,
+          64,
+          88
+        ],
+        [
+          0,
+          288,
+          64,
+          88
+        ],
+        [
+          64,
+          288,
+          64,
+          88
+        ],
+        [
+          128,
+          288,
+          64,
+          88
+        ],
+        [
+          192,
+          288,
+          64,
+          88
+        ]
+      ],
+      "fps": 12,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.walk.down": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_down.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          88
+        ],
+        [
+          64,
+          96,
+          64,
+          88
+        ],
+        [
+          128,
+          96,
+          64,
+          88
+        ],
+        [
+          192,
+          96,
+          64,
+          88
+        ],
+        [
+          0,
+          192,
+          64,
+          88
+        ],
+        [
+          64,
+          192,
+          64,
+          88
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.walk.left": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          88
+        ],
+        [
+          64,
+          96,
+          64,
+          88
+        ],
+        [
+          128,
+          96,
+          64,
+          88
+        ],
+        [
+          192,
+          96,
+          64,
+          88
+        ],
+        [
+          0,
+          192,
+          64,
+          88
+        ],
+        [
+          64,
+          192,
+          64,
+          88
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.walk.right": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_left.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          88
+        ],
+        [
+          64,
+          96,
+          64,
+          88
+        ],
+        [
+          128,
+          96,
+          64,
+          88
+        ],
+        [
+          192,
+          96,
+          64,
+          88
+        ],
+        [
+          0,
+          192,
+          64,
+          88
+        ],
+        [
+          64,
+          192,
+          64,
+          88
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "horizontal",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hero.walk.up": {
+      "atlas": "res://assets/art/hd_pixel/chars/hero/hero_up.png",
+      "frame_size": [
+        64,
+        88
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          88
+        ],
+        [
+          64,
+          96,
+          64,
+          88
+        ],
+        [
+          128,
+          96,
+          64,
+          88
+        ],
+        [
+          192,
+          96,
+          64,
+          88
+        ],
+        [
+          0,
+          192,
+          64,
+          88
+        ],
+        [
+          64,
+          192,
+          64,
+          88
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        88
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.1：主角设定稿（三视图 + 动作小样）；单姿派生帧，逐帧待补"
+    },
+    "hud.bar_fill": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_bar_fill.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "状态条填充平铺（P1 占位）"
+    },
+    "hud.bar_frame": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_bar_frame.png",
+      "frame_size": [
+        64,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "状态条框（P1 占位）"
+    },
+    "hud.icon_block": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_block.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_hp": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_hp.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_intox": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_intox.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_mp": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_mp.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_skill": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_skill.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_slot": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_slot.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_stamina": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_stamina.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_wine": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_wine.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.panel": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_panel.png",
+      "frame_size": [
+        96,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          96,
+          96
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "核心 HUD 面板九宫格（P1 占位）"
+    },
+    "hud.slot": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_slot.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "技能/快捷槽位九宫格（P1 占位）"
+    },
+    "hud.slot_selected": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_slot_selected.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "槽位选中态（P1 占位）"
+    },
+    "vfx.dodge_afterimage": {
+      "atlas": "res://assets/art/hd_pixel/vfx/dodge_afterimage.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          96
+        ],
+        [
+          64,
+          0,
+          64,
+          96
+        ],
+        [
+          128,
+          0,
+          64,
+          96
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        48
+      ],
+      "note": "翻滚残影：逐级降透明，不模糊",
+      "flip": "none"
+    },
+    "vfx.fog": {
+      "atlas": "res://assets/art/hd_pixel/vfx/fog.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ],
+        [
+          32,
+          0,
+          32,
+          32
+        ],
+        [
+          64,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 2,
+      "loop": true,
+      "anchor": [
+        16,
+        16
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "vfx.guard_break": {
+      "atlas": "res://assets/art/hd_pixel/vfx/guard_break.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          96
+        ],
+        [
+          64,
+          0,
+          64,
+          96
+        ],
+        [
+          128,
+          0,
+          64,
+          96
+        ],
+        [
+          192,
+          0,
+          64,
+          96
+        ],
+        [
+          256,
+          0,
+          64,
+          96
+        ]
+      ],
+      "fps": 8,
+      "loop": false,
+      "anchor": [
+        32,
+        48
+      ],
+      "note": "格挡破防：盾片碎裂下落",
+      "flip": "none"
+    },
+    "vfx.hit_spark": {
+      "atlas": "res://assets/art/hd_pixel/vfx/hit_spark.png",
+      "frame_size": [
+        48,
+        48
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          48,
+          48
+        ],
+        [
+          48,
+          0,
+          48,
+          48
+        ],
+        [
+          96,
+          0,
+          48,
+          48
+        ],
+        [
+          144,
+          0,
+          48,
+          48
+        ]
+      ],
+      "fps": 12,
+      "loop": false,
+      "anchor": [
+        24,
+        24
+      ],
+      "note": "命中火星：月白 + 酒红",
+      "flip": "none"
+    },
+    "vfx.leaf": {
+      "atlas": "res://assets/art/hd_pixel/vfx/leaf.png",
+      "frame_size": [
+        16,
+        16
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          16,
+          16
+        ],
+        [
+          16,
+          0,
+          16,
+          16
+        ],
+        [
+          0,
+          16,
+          16,
+          16
+        ],
+        [
+          16,
+          16,
+          16,
+          16
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        8,
+        8
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "vfx.perfect_block": {
+      "atlas": "res://assets/art/hd_pixel/vfx/perfect_block.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          64
+        ],
+        [
+          64,
+          0,
+          64,
+          64
+        ],
+        [
+          128,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 8,
+      "loop": false,
+      "anchor": [
+        32,
+        32
+      ],
+      "note": "完美格挡：鎏金 + 月白",
+      "flip": "none"
+    },
+    "vfx.rain": {
+      "atlas": "res://assets/art/hd_pixel/vfx/rain.png",
+      "frame_size": [
+        16,
+        16
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          16,
+          16
+        ],
+        [
+          16,
+          0,
+          16,
+          16
+        ]
+      ],
+      "fps": 8,
+      "loop": true,
+      "anchor": [
+        8,
+        8
+      ],
+      "flip": "none",
+      "note": ""
+    },
+    "vfx.skill_windup": {
+      "atlas": "res://assets/art/hd_pixel/vfx/skill_windup.png",
+      "frame_size": [
+        96,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          96,
+          96
+        ],
+        [
+          96,
+          0,
+          96,
+          96
+        ],
+        [
+          192,
+          0,
+          96,
+          96
+        ],
+        [
+          288,
+          0,
+          96,
+          96
+        ]
+      ],
+      "fps": 8,
+      "loop": false,
+      "anchor": [
+        48,
+        48
+      ],
+      "note": "技能起手：气血向上汇聚",
+      "flip": "none"
+    },
+    "vfx.slash": {
+      "atlas": "res://assets/art/hd_pixel/vfx/slash.png",
+      "frame_size": [
+        96,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          96,
+          96
+        ],
+        [
+          96,
+          0,
+          96,
+          96
+        ],
+        [
+          192,
+          0,
+          96,
+          96
+        ],
+        [
+          288,
+          0,
+          96,
+          96
+        ],
+        [
+          384,
+          0,
+          96,
+          96
+        ]
+      ],
+      "fps": 12,
+      "loop": false,
+      "anchor": [
+        48,
+        48
+      ],
+      "note": "普攻挥砍 5 帧（成图 2.11）；三档方向共用，按朝向水平翻转",
+      "flip": "none"
+    },
+    "vfx.wine_jar_break": {
+      "atlas": "res://assets/art/hd_pixel/vfx/wine_jar_break.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          64
+        ],
+        [
+          64,
+          0,
+          64,
+          64
+        ],
+        [
+          128,
+          0,
+          64,
+          64
+        ],
+        [
+          192,
+          0,
+          64,
+          64
+        ],
+        [
+          256,
+          0,
+          64,
+          64
+        ],
+        [
+          320,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        32,
+        32
+      ],
+      "note": "酒坛碎裂：坛片 + 酒液溅落",
+      "flip": "none"
+    },
+    "world.basket": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          64,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：竹篮"
+    },
+    "world.brew_station": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        128,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          192,
+          128,
+          96
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        64,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：酿酒台"
+    },
+    "world.clothesline": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        128,
+        64
+      ],
+      "frames": [
+        [
+          160,
+          128,
+          128,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        64,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：晾衣绳"
+    },
+    "world.fence": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        96,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          128,
+          96,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        48,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：篱笆段"
+    },
+    "world.firewood": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          64,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：柴垛"
+    },
+    "world.grindstone": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          192,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：石磨"
+    },
+    "world.hall": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        224,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          224,
+          160
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        112,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：祠堂整张像素图，非 32 图块拼接"
+    },
+    "world.haystack": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          96,
+          128,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：草垛"
+    },
+    "world.house_a": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        160,
+        128
+      ],
+      "frames": [
+        [
+          0,
+          160,
+          160,
+          128
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        80,
+        128
+      ],
+      "flip": "none",
+      "note": "P1 占位：旧屋 A 整张像素图"
+    },
+    "world.house_b": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        160,
+        128
+      ],
+      "frames": [
+        [
+          160,
+          160,
+          160,
+          128
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        80,
+        128
+      ],
+      "flip": "none",
+      "note": "P1 占位：旧屋 B 整张像素图"
+    },
+    "world.house_c": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        160,
+        128
+      ],
+      "frames": [
+        [
+          0,
+          288,
+          160,
+          128
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        80,
+        128
+      ],
+      "flip": "none",
+      "note": "P1 占位：旧屋 C 整张像素图"
+    },
+    "world.house_d": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        160,
+        128
+      ],
+      "frames": [
+        [
+          160,
+          288,
+          160,
+          128
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        80,
+        128
+      ],
+      "flip": "none",
+      "note": "P1 占位：旧屋 D 整张像素图"
+    },
+    "world.jar": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：酒坛"
+    },
+    "world.shrine": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        96,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          416,
+          96,
+          96
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        48,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：土地庙整张像素图"
+    },
+    "world.stele": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          192,
+          64,
+          64,
+          96
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：石碑"
+    },
+    "world.stone": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          128,
+          64,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：石墩/乱石"
+    },
+    "world.stump": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          64,
+          64,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：树桩"
+    },
+    "world.tree": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        128,
+        192
+      ],
+      "frames": [
+        [
+          192,
+          416,
+          128,
+          192
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        64,
+        192
+      ],
+      "flip": "none",
+      "note": "P1 占位：老槐树整张像素图，前景树冠遮挡沿用旧逻辑"
+    },
+    "world.vat": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          128,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：水缸"
+    },
+    "world.well": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        96,
+        128
+      ],
+      "frames": [
+        [
+          96,
+          416,
+          96,
+          128
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        48,
+        128
+      ],
+      "flip": "none",
+      "note": "P1 占位：老井整张像素图"
+    },
+    "enemy.m1_4.idle": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_4_crier.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          96
+        ],
+        [
+          64,
+          0,
+          64,
+          96
+        ],
+        [
+          128,
+          0,
+          64,
+          96
+        ],
+        [
+          192,
+          0,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：哭丧傀（单姿派生帧）"
+    },
+    "enemy.m1_4.walk": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_4_crier.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          96,
+          64,
+          96
+        ],
+        [
+          64,
+          96,
+          64,
+          96
+        ],
+        [
+          128,
+          96,
+          64,
+          96
+        ],
+        [
+          192,
+          96,
+          64,
+          96
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：哭丧傀（单姿派生帧）"
+    },
+    "enemy.m1_4.attack": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_4_crier.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          192,
+          64,
+          96
+        ],
+        [
+          64,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：哭丧傀（单姿派生帧）"
+    },
+    "enemy.m1_4.hit": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_4_crier.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          128,
+          192,
+          64,
+          96
+        ]
+      ],
+      "fps": 6,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.4：哭丧傀（单姿派生帧）"
+    },
+    "elite.m1_5.idle": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_5_straw_king.png",
+      "frame_size": [
+        160,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          160,
+          160
+        ],
+        [
+          160,
+          0,
+          160,
+          160
+        ],
+        [
+          0,
+          160,
+          160,
+          160
+        ],
+        [
+          160,
+          160,
+          160,
+          160
+        ]
+      ],
+      "fps": 6,
+      "loop": true,
+      "anchor": [
+        80,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.5：精英怪 稻草大王（单姿派生帧）"
+    },
+    "elite.m1_5.walk": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_5_straw_king.png",
+      "frame_size": [
+        160,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          320,
+          160,
+          160
+        ],
+        [
+          160,
+          320,
+          160,
+          160
+        ],
+        [
+          0,
+          480,
+          160,
+          160
+        ],
+        [
+          160,
+          480,
+          160,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": true,
+      "anchor": [
+        80,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.5：精英怪 稻草大王（单姿派生帧）"
+    },
+    "elite.m1_5.windup": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_5_straw_king.png",
+      "frame_size": [
+        160,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          640,
+          160,
+          160
+        ],
+        [
+          160,
+          640,
+          160,
+          160
+        ]
+      ],
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        80,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.5：精英怪 稻草大王（单姿派生帧）"
+    },
+    "elite.m1_5.attack": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_5_straw_king.png",
+      "frame_size": [
+        160,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          800,
+          160,
+          160
+        ],
+        [
+          160,
+          800,
+          160,
+          160
+        ]
+      ],
+      "fps": 14,
+      "loop": false,
+      "anchor": [
+        80,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.5：精英怪 稻草大王（单姿派生帧）"
+    },
+    "elite.m1_5.hit": {
+      "atlas": "res://assets/art/hd_pixel/enemies/m1_5_straw_king.png",
+      "frame_size": [
+        160,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          960,
+          160,
+          160
+        ]
+      ],
+      "fps": 6,
+      "loop": false,
+      "anchor": [
+        80,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 成图 2.5：精英怪 稻草大王（单姿派生帧）"
+    },
+    "vfx.landing_dust": {
+      "atlas": "res://assets/art/hd_pixel/vfx/landing_dust.png",
+      "frame_size": [
+        48,
+        48
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          48,
+          48
+        ],
+        [
+          48,
+          0,
+          48,
+          48
+        ],
+        [
+          96,
+          0,
+          48,
+          48
+        ],
+        [
+          144,
+          0,
+          48,
+          48
+        ]
+      ],
+      "fps": 12,
+      "loop": false,
+      "anchor": [
+        24,
+        24
+      ],
+      "flip": "none",
+      "note": "跳跃落地尘土 4 帧（成图 2.18）"
+    }
+  }
+}

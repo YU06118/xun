@@ -6,6 +6,8 @@ extends RefCounted
 ## 纯代码确定性生成，颜色统一取区域配色并混入六色板。
 
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
+const HdPixel = preload("res://scripts/systems/hd_pixel.gd")
+const HdBattleScene = preload("res://scripts/battle/hd_pixel_battle_scene.gd")
 
 const MOON := Color("#E8E4D8")
 const WINE := Color("#8C2F32")
@@ -57,6 +59,9 @@ static func _glow(ci: CanvasItem, center: Vector2, radius: float, color: Color, 
 
 # ————————————————————————————— 总入口（静态背景） —————————————————————————————
 static func draw_static(ci: CanvasItem, area_id: String, bg: Color, ground: Color, accent: Color) -> void:
+	if HdPixel.is_enabled() and area_id == "area_01":
+		HdBattleScene.draw_static(ci, area_id, bg, ground, accent)
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7301 + (abs(area_id.hash()) % 997)
 	var palette: Dictionary = _make_palette(bg, ground, accent)

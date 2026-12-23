@@ -15,6 +15,7 @@ const MINIGAME_PANEL_SCRIPT := preload("res://scripts/ui/minigame_panel.gd")
 const REGION_PANEL_SCRIPT := preload("res://scripts/ui/region_panel.gd")
 const PAUSE_SCRIPT := preload("res://scripts/ui/pause_menu.gd")
 const STORY_OVERLAY_SCRIPT := preload("res://scripts/ui/story_overlay.gd")
+const LOADING_PAGE_SCRIPT := preload("res://scripts/ui/loading_page.gd")
 const FX_SCRIPT := preload("res://scripts/fx/atmosphere.gd")
 const WineEffects = preload("res://scripts/systems/wine_effects.gd")
 
@@ -48,6 +49,17 @@ var _pause: CanvasLayer = null
 var _fx: CanvasLayer = null
 ## M6 剧情回望层（三页签）
 var _story: CanvasLayer = null
+## 新档开场加载页 / 序章播片（FB-009）
+var _loading_page: CanvasLayer = null
+var _intro_active: bool = false
+## 开场流程开关；headless 下自动跳过（测试直调内部方法可置 true）
+var intro_enabled: bool = true
+## 章节正文演出开关；headless 下默认关闭（只记已播状态与节点推进，不切 State、不阻塞；测试可置 true 走内部方法）
+var story_playback_enabled: bool = true
+## ch01 章节节点演出队列：排队顺序播，前一段关闭后再开下一段
+var _story_queue: Array = []
+## 当前正在播放的章节正文演出（区别于序章 prologue）
+var _chapter_story_active: bool = false
 
 var _battle_config: Dictionary = {}
 var _first_battle_shown: bool = false
@@ -144,6 +156,11 @@ func _build_nodes() -> void:
 	_story.name = "StoryOverlay"
 	add_child(_story)
 
+	# 新档开场加载页（FB-009，层 17）
+	_loading_page = LOADING_PAGE_SCRIPT.new() as CanvasLayer
+	_loading_page.name = "LoadingPage"
+	add_child(_loading_page)
+
 
 func _connect_signals() -> void:
 	# 主菜单
@@ -163,6 +180,8 @@ func _connect_signals() -> void:
 	_world.connect("brew_requested", Callable(self, "_on_brew_requested"))
 	# M5-S5 副玩法世界交互点
 	_world.connect("minigame_requested", Callable(self, "_on_minigame_requested"))
+	# CH1-12：翻夜铃响 → 播 ch01-n3 正文
+	_world.connect("chapter_night_bell", Callable(self, "_on_chapter_night_bell"))
 
 	# 战斗
 	_battle.connect("battle_finished", Callable(self, "_on_battle_finished"))
@@ -176,11 +195,18 @@ func _connect_signals() -> void:
 	_pause.connect("quit_game_requested", Callable(self, "_on_quit_game"))
 	_pause.connect("story_requested", Callable(self, "_on_story_requested"))
 	_story.connect("story_closed", Callable(self, "_on_story_closed"))
+	_loading_page.connect("finished", Callable(self, "_on_loading_finished"))
 
 	# 系统事件
 	QuestManager.quest_completed.connect(Callable(self, "_on_quest_completed"))
+	QuestManager.tracker_changed.connect(Callable(self, "_on_tracker_changed"))
 	RuleManager.mark_added.connect(Callable(self, "_on_mark_added"))
 	RuleManager.marks_cleared.connect(Callable(self, "_on_marks_cleared"))
+
+	# CH1-12：章节封坛完成 → 播收尾节点（ch01-n5）；story_system 实例随存档复用，信号只连一次
+	var _ss: Variant = GameState.get("story_system")
+	if _ss != null and not _ss.chapter_completed.is_connected(Callable(self, "_on_chapter_completed")):
+		_ss.chapter_completed.connect(Callable(self, "_on_chapter_completed"))
 
 	# v1.11 雅咪彩蛋
 	YamiSystem.toast.connect(Callable(self, "_on_yami_toast"))
@@ -236,12 +262,18 @@ func _enter_world(fresh_game: bool) -> void:
 		am.call("play_cue", am.call("cue_for_area", _world_area_id(), false))
 	_fx.call("set_mode", "world")
 	_hud.call("refresh")
+	# CH1-12：新档进村播 ch01-n1（首卡带题记）+ n2；已播节点由 flags 去重，读档不重播
+	if fresh_game:
+		_request_chapter_node("ch01", "ch01-n1")
+		_request_chapter_node("ch01", "ch01-n2")
 
 
 func _resume_world() -> void:
 	_state = State.WORLD
 	_world.call("set_world_active", true)
 	_fx.call("set_mode", "world")
+	# 对话/面板关闭后恢复左下醉意面板（FB-022：读木牌后整套 HUD 消失）
+	_hud.call("set_intox_visible", true)
 	_hud.call("refresh")
 
 
@@ -257,9 +289,257 @@ func _on_start_requested() -> void:
 	_first_battle_shown = false
 	_first_panel_shown = false
 	_first_wine_shown = false
+	story_playback_enabled = not _is_headless()
 	_enter_world(true)
+	if intro_enabled and not _is_headless():
+		_begin_intro()
+	else:
+		_show_start_hints()
+
+
+## 开场提示（操作键位 + 葫芦开场台词）；序章播片结束后才弹出。
+func _show_start_hints() -> void:
 	_hud.call("show_toast", "WASD 移动 · 左键 普攻 · 空格 翻滚 · F 交互 · Tab 系统面板 · Esc 暂停", 5.0)
 	_hud.call("show_system_line", SYSTEM_LINE_START, 5.0)
+
+
+## —— 新档开场：加载页 → 序章翻页播片（FB-009）——
+
+func _begin_intro() -> void:
+	_intro_active = true
+	_world.call("set_world_active", false)
+	_loading_page.call("open")
+
+
+func _on_loading_finished() -> void:
+	if not _intro_active:
+		return
+	var slides := _build_prologue_slides()
+	if slides.is_empty():
+		_finish_intro()
+		return
+	_story.call("open_prologue", slides)
+
+
+func _finish_intro() -> void:
+	_intro_active = false
+	_story.call("close")
+	_world.call("set_world_active", true)
+	_state = State.WORLD
+	_fx.call("set_mode", "world")
+	_hud.call("refresh")
+	_show_start_hints()
+	# 序章播片结束后接续章节正文中排队的节点
+	_play_next_story()
+
+
+func _on_tracker_changed() -> void:
+	if _hud != null:
+		_hud.call("refresh")
+
+
+## 解析序章正文（texts/ch00.md）为翻页卡片：每个 ## 小节一张，标题取小节名。
+func _build_prologue_slides() -> Array:
+	var out: Array = []
+	var ss: Variant = GameState.get("story_system")
+	var text: String = ""
+	if ss != null:
+		text = str(ss.call("chapter_text", "ch00"))
+	if text.strip_edges() == "" or text.strip_edges() == "（正文缺失）":
+		return out
+	var current_title := ""
+	var current_lines: Array[String] = []
+	var fallback_title := "序章·葫芦初醒"
+	for raw in text.split("\n"):
+		var line := raw.strip_edges()
+		if line.begins_with("## "):
+			if current_title != "":
+				out.append({"title": current_title, "text": "\n".join(current_lines).strip_edges()})
+			current_title = line.lstrip("#").strip_edges()
+			current_lines = []
+		elif line.begins_with("# "):
+			fallback_title = line.lstrip("#").strip_edges()
+		elif line != "":
+			current_lines.append(line)
+	if current_title != "":
+		out.append({"title": current_title, "text": "\n".join(current_lines).strip_edges()})
+	if out.is_empty():
+		out.append({"title": fallback_title, "text": text})
+	return out
+
+
+# ——————————————————————————————— CH1-12 章节正文演出 ———————————————————————————————
+
+## 已播节点记录键（存 GameState.flags，随存档往返；读档后不重播）
+const FLAG_CH1_PLAYED_NODES := "ch1_played_nodes"
+
+## 解析 markdown：## 小节名 → 正文（去标题井号）；返回 小节名 → 正文拼接。
+func _parse_markdown_sections(text: String) -> Dictionary:
+	var sections: Dictionary = {}
+	var current_title := ""
+	var current_lines: Array[String] = []
+	for raw in text.split("\n"):
+		var line := raw.strip_edges()
+		if line.begins_with("## "):
+			if current_title != "":
+				sections[current_title] = "\n".join(current_lines).strip_edges()
+			current_title = line.lstrip("#").strip_edges()
+			current_lines = []
+		elif line.begins_with("# "):
+			continue
+		elif line != "":
+			current_lines.append(line)
+	if current_title != "":
+		sections[current_title] = "\n".join(current_lines).strip_edges()
+	return sections
+
+
+## 章节节点行（story_system.chapter_nodes）；找不到返回空字典。
+func _node_row(chapter_id: String, node_id: String) -> Dictionary:
+	var ss: Variant = GameState.get("story_system")
+	if ss == null:
+		return {}
+	for row in ss.call("chapter_nodes", chapter_id):
+		if str(row.get("node_id", "")) == node_id:
+			return row
+	return {}
+
+
+## 按小节名后缀对齐节点标题（CSV title「村口醒来」↔ md「一、村口醒来」）；找不到返回空串。
+func _section_title_for_node(sections: Dictionary, node_row: Dictionary) -> String:
+	var node_title := str(node_row.get("title", ""))
+	if node_title == "":
+		return ""
+	for sec in sections.keys():
+		if str(sec).ends_with(node_title):
+			return str(sec)
+	return ""
+
+
+## 节点对应翻页卡片：n1 前置「题记」卡片；正文缺失或缺小节返回空数组（不播空片）。
+func _build_chapter_slides(chapter_id: String, node_id: String) -> Array:
+	var out: Array = []
+	var ss: Variant = GameState.get("story_system")
+	var text: String = ""
+	if ss != null:
+		text = str(ss.call("chapter_text", chapter_id))
+	if text.strip_edges() == "" or text.strip_edges() == "（正文缺失）":
+		return out
+	var sections := _parse_markdown_sections(text)
+	if sections.is_empty():
+		return out
+	if node_id == "ch01-n1" and sections.has("题记"):
+		out.append({"title": "题记", "text": sections["题记"]})
+	var node_row := _node_row(chapter_id, node_id)
+	if node_row.is_empty():
+		return out
+	var sec_title := _section_title_for_node(sections, node_row)
+	if sec_title != "":
+		out.append({"title": sec_title, "text": sections[sec_title]})
+	return out
+
+
+func _chapter_played_list() -> Array:
+	var v: Variant = GameState.flags.get(FLAG_CH1_PLAYED_NODES, [])
+	return v if v is Array else []
+
+
+func _is_chapter_played(node_id: String) -> bool:
+	return _chapter_played_list().has(node_id)
+
+
+func _mark_chapter_played(node_id: String) -> void:
+	var arr := _chapter_played_list()
+	if not arr.has(node_id):
+		arr.append(node_id)
+	GameState.flags[FLAG_CH1_PLAYED_NODES] = arr
+
+
+## 把节点位置对齐到目标节点：首节点就位后再推进，不跳首段；读档后 node_pos 随存档保留。
+func _advance_story_node_to(chapter_id: String, node_id: String) -> void:
+	var ss: Variant = GameState.get("story_system")
+	if ss == null:
+		return
+	var nodes: Array = ss.call("chapter_nodes", chapter_id)
+	if nodes.is_empty():
+		return
+	var target := -1
+	for i in range(nodes.size()):
+		if str(nodes[i].get("node_id", "")) == node_id:
+			target = i
+			break
+	if target < 0:
+		return
+	var pos := clampi(int(ss.node_pos.get(chapter_id, 0)), 0, nodes.size() - 1)
+	while pos < target:
+		var res: Dictionary = ss.call("advance_node", chapter_id)
+		if not bool(res.get("ok", false)):
+			break
+		pos = clampi(int(ss.node_pos.get(chapter_id, pos)), 0, nodes.size() - 1)
+
+
+## 请求播放章节节点；已播过的直接忽略。headless / 开关关闭时只记状态与节点推进，不切状态、不阻塞。
+func _request_chapter_node(chapter_id: String, node_id: String) -> void:
+	if chapter_id == "" or node_id == "":
+		return
+	if _is_chapter_played(node_id):
+		return
+	_mark_chapter_played(node_id)
+	_advance_story_node_to(chapter_id, node_id)
+	if not story_playback_enabled:
+		return
+	_story_queue.append({"chapter_id": chapter_id, "node_id": node_id})
+	# 延迟到当前帧信号分发结束后再开片，避免覆盖战斗收尾 / 世界状态回写
+	call_deferred("_play_next_story")
+
+
+## 队列空闲时播下一个节点；已有演出在播、overlay 未关或队列空则直接返回。
+func _play_next_story() -> void:
+	if _chapter_story_active or _story == null:
+		return
+	# 开场加载页 / 序章播片期间不抢播：队列留到 _finish_intro 后按顺序播（真机：n1 曾被压在加载页后面丢掉）
+	if _intro_active or (_loading_page != null and bool(_loading_page.call("is_open"))):
+		return
+	if bool(_story.call("is_open")):
+		return
+	if _story_queue.is_empty():
+		return
+	var entry: Dictionary = _story_queue.pop_front()
+	var slides := _build_chapter_slides(str(entry.get("chapter_id", "")), str(entry.get("node_id", "")))
+	if slides.is_empty():
+		_play_next_story()
+		return
+	_cancel_drink()
+	_chapter_story_active = true
+	_state = State.STORY
+	_world.call("set_world_active", false)
+	_fx.call("set_mode", "panel")
+	_story.call("open_prologue", slides)
+
+
+## 章节正文演出结束：恢复世界输入 / HUD / 氛围，再播队列里的下一段。
+func _finish_chapter_story() -> void:
+	_chapter_story_active = false
+	_story.call("close")
+	_world.call("set_world_active", true)
+	_state = State.WORLD
+	_fx.call("set_mode", "world")
+	_hud.call("set_intox_visible", true)
+	_hud.call("refresh")
+	_play_next_story()
+
+
+func _on_chapter_night_bell() -> void:
+	_request_chapter_node("ch01", "ch01-n3")
+
+
+func _on_chapter_completed(chapter_id: String) -> void:
+	if chapter_id == "ch01":
+		_request_chapter_node("ch01", "ch01-n5")
+
+
+func _is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"
 
 
 func _on_continue_requested() -> void:
@@ -322,8 +602,7 @@ func _on_shrine_used() -> void:
 		return
 	SaveManager.save_game(SaveManager.AUTO_SLOT)
 	YamiSystem.on_rest()
-	_hud.call("show_toast", SHRINE_HINT, 3.5)
-	_hud.call("show_system_line", SYSTEM_LINE_SHRINE, 3.0)
+	# FB-030：土地庙台词由 world_area 按上香次数递进播报（第 4 次起沉默），此处不再叠旧 toast / 静态字幕条
 	_hud.call("refresh")
 
 
@@ -377,6 +656,8 @@ func _on_drink_wine_requested(wine_id: String) -> void:
 
 	# 酒糟池的酒属“村里的东西”：饮用即触发 R1-03 判定，叠上报应暗记
 	_report_wine_violation()
+	# CH1-12：首次酒糟池饮酒 → 播 ch01-n4「池底前人酒」
+	_request_chapter_node("ch01", "ch01-n4")
 
 
 ## 两条饮酒路径（酒池信号 / 快捷栏槽位）统一收口：R1-03 村里的东西入账暗记。
@@ -436,7 +717,11 @@ func try_drink_slot(slot: int) -> void:
 func _process(delta: float) -> void:
 	if _state == State.WORLD:
 		YamiSystem.tick(delta)
-		YamiSystem.update_proximity(_current_player())
+		YamiSystem.update_chase(_current_player(), delta)
+	# 翻滚可打断饮酒（FB-029）：受击打断同口径，白喝不扣量，随后接翻滚
+	if _drink_active and Input.is_action_just_pressed("dodge"):
+		_interrupt_drink_by_dodge()
+		return
 	if not _drink_active:
 		return
 	# 暂停态兜底：进程树暂停时动作计时不走（进入暂停已在 _open_pause 取消动作）
@@ -505,6 +790,14 @@ func _interrupt_drink() -> void:
 	# 白喝：酒不生效、不扣数量，记一次（§8.4）
 	GameState.bump_wasted_drink()
 	_hud.call("show_toast", "酒被打断，白喝了（%s）" % _wine_name(_drink_wine_id), 2.5)
+
+
+## 翻滚打断饮酒（FB-029）：与受击打断同口径——白喝、不扣量、不生效；恢复输入后接翻滚。
+func _interrupt_drink_by_dodge() -> void:
+	var player: Node = _current_player()
+	_interrupt_drink()
+	if player != null and player.has_method("try_dodge"):
+		player.call("try_dodge", Vector2.ZERO)
 
 
 func _cancel_drink() -> void:
@@ -606,6 +899,25 @@ func _settle_slot_drink(wine_id: String, player: Node, slot: int, quality: Strin
 
 # ——————————————————————————————— 战斗 ———————————————————————————————
 
+## 胜利结算提示文案：经验 / 浮生钱 / 掉落逐项列出；为 0 的项不显示（FB-023）。
+func _victory_settlement_text(result: Dictionary) -> String:
+	var parts: Array[String] = []
+	var exp := DataTables.to_int(result.get("exp", 0), 0)
+	var money := DataTables.to_int(result.get("money", 0), 0)
+	if exp > 0:
+		parts.append("经验 +%d" % exp)
+	if money > 0:
+		parts.append("浮生钱 +%d" % money)
+	var drop_id := str(result.get("drop_item", ""))
+	if drop_id != "":
+		var drop_row := DataTables.get_row("loot", drop_id, "id")
+		var drop_name := str(drop_row.get("name", drop_id)) if not drop_row.is_empty() else drop_id
+		parts.append("掉落：%s" % drop_name)
+	if parts.is_empty():
+		return "战斗胜利"
+	return "战斗胜利（%s）" % "、".join(parts)
+
+
 func _on_battle_requested(config: Dictionary) -> void:
 	if _state != State.WORLD:
 		return
@@ -660,10 +972,7 @@ func _on_battle_finished(result: Dictionary) -> void:
 				should_seal = bool(result.get("sealed", false))
 			if should_seal:
 				_world.call("seal_current_boss")
-		_hud.call("show_toast", "战斗胜利：经验 +%d，浮生钱 +%d" % [
-			DataTables.to_int(result.get("exp", 0), 0),
-			DataTables.to_int(result.get("money", 0), 0),
-		], 3.5)
+		_hud.call("show_toast", _victory_settlement_text(result), 3.5)
 	else:
 		# 失败：回世界并把玩家放回出生点（生命剩三成由 BattleManager 写回）
 		var player: Node = _world.call("get_player")
@@ -778,6 +1087,8 @@ func _spawn_position() -> Vector2:
 
 func _on_quest_completed(quest_id: String) -> void:
 	var row: Dictionary = DataTables.get_row("quests", quest_id, "id")
+	if row.is_empty():
+		row = DataTables.get_row("sidequests", quest_id, "id")
 	var title: String = str(row.get("title", quest_id))
 	var reward: Dictionary = QuestManager.claim_reward(quest_id)
 	var reward_text: String = ""
@@ -858,6 +1169,16 @@ func _on_story_requested() -> void:
 
 
 func _on_story_closed() -> void:
+	# CH1-12：章节正文演出结束，恢复世界并续播队列
+	if _chapter_story_active:
+		_finish_chapter_story()
+		return
+	# 序章播片结束：回到可操作世界（FB-009）
+	# StoryOverlay._finish_prologue 先复位 _prologue_mode 再发 story_closed，真机翻完/跳过序章时 is_prologue() 已是 false，
+	# 所以同时判 _intro_active（真机回归：否则序章播完停在 _intro_active=true、世界不恢复操作）
+	if _intro_active or bool(_story.call("is_prologue")):
+		_finish_intro()
+		return
 	if _state != State.STORY:
 		return
 	_story.call("close")

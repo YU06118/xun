@@ -62,14 +62,16 @@ CONTRACT = {
         "atk_min", "atk_max", "def_min", "def_max", "exp_total", "break_to",
         "break_success", "break_mats"], 7),
     "monsters.csv": (NUM_DIR, ["id", "name", "region", "elite", "hp", "atk", "def",
-        "exp", "loot_id", "wine_tag", "burnable", "performable", "desc"], 41),
+        "exp", "loot_id", "wine_tag", "burnable", "performable", "desc",
+        "height_mode", "body_height", "behavior"], 41),
     "bosses.csv": (NUM_DIR, ["id", "name", "chapter", "region", "seat", "phase1_hp",
         "phase2_hp", "phase3_hp", "atk", "def", "exp", "loot_id", "wine_tag",
-        "rule_id", "desc"], 11),
+        "rule_id", "desc"], 12),
     "wines.csv": (NUM_DIR, ["id", "name", "category", "effect_type", "effect_value",
         "duration", "intox_gain", "price", "desc"], 10),
     "skills.csv": (NUM_DIR, ["id", "class", "name", "kind", "tier", "mult", "mp_cost",
-        "cooldown", "req_wine", "unlock_chapter", "effect", "effect_value", "desc"], None),
+        "cooldown", "req_wine", "unlock_chapter", "effect", "effect_value", "desc",
+        "height_tag", "air_cast"], None),
     "classes.csv": (NUM_DIR, ["id", "name", "type", "role", "core_loop", "mechanic",
         "mechanic_name", "unlock_chapter", "active_count", "ultimate_count",
         "recommend_talents", "desc"], 8),
@@ -81,6 +83,7 @@ CONTRACT = {
     "trial_bosses_mech.csv": (NUM_DIR, ["boss_id", "phase", "hp_from", "hp_to", "mechanic",
         "value", "unit", "desc"], None),
     "boss_b7_mech.csv": (NUM_DIR, ["boss_id", "phase", "mechanic", "value", "unit", "desc"], None),
+    "boss_b7h_mech.csv": (NUM_DIR, ["boss_id", "phase", "mechanic", "value", "unit", "desc"], None),
     "boss_special_mech.csv": (NUM_DIR, ["boss_id", "phase", "mechanic", "value", "unit", "desc"], None),
     "loot.csv": (NUM_DIR, ["id", "name", "type", "rarity", "price", "desc"], None),
     "shop.csv": (NUM_DIR, ["id", "item_id", "price", "stock", "desc"], None),
@@ -113,11 +116,11 @@ CONTRACT = {
         "press_effect", "domain_anomaly", "true_anchor", "rule_id", "frenzy_threshold",
         "frenzy_behavior", "seal_flag", "boss_id", "relic_text"], 8),
     "quests.csv": (STORY_DIR, ["id", "chapter", "title", "giver", "objective", "steps",
-        "reward", "next_id", "desc"], 3),
+        "step_events", "reward", "next_id", "desc"], 3),
     "chapters.csv": (STORY_DIR, ["id", "order", "title", "area_id", "boss_id", "ghost_id",
         "wine_id", "tagline", "tag_source", "status", "unlock", "word_count", "truth_note"], 9),
     "story_nodes.csv": (STORY_DIR, ["node_id", "chapter_id", "order", "title", "scene",
-        "next_node", "text_ref"], 45),
+        "next_node", "text_ref"], 46),
     "endings.csv": (STORY_DIR, ["id", "name", "choice", "priority", "requires_ngplus", "origin",
         "need_clue_lover", "need_clue_waker", "affinity_min", "truthful_required",
         "achievement_id", "text_file", "summary"], 4),
@@ -127,10 +130,11 @@ CONTRACT = {
     "system_lines.csv": (STORY_DIR, ["line_id", "chapter", "scene", "affection", "condition",
         "text", "example_ref"], 30),
     "npc_lines.csv": (STORY_DIR, ["npc_id", "chapter", "kind", "speaker", "text"], 27),
+    "npc_state_lines.csv": (STORY_DIR, ["npc_id", "quest_id", "state", "step", "speaker", "lines"], None),
     "areas.csv": (NUM_DIR, ["area_id", "chapter", "name", "title", "color_bg", "color_ground",
         "color_accent", "spawn_x", "spawn_y", "map_width", "map_height", "boss_id", "ghost_id",
         "wine_id", "role_name", "role_class", "signature_wine", "tavern_line", "tavern_conflict",
-        "explore_points", "description"], 8),
+        "explore_points", "description"], 9),
     "npcs.csv": (STORY_DIR, ["npc_id", "area_id", "chapter", "name", "role", "x", "y",
         "dialogue_id", "quest_id", "description"], 33),
     "dialogues.csv": (STORY_DIR, ["dialogue_id", "speaker", "lines", "next_id"], 33),
@@ -138,9 +142,9 @@ CONTRACT = {
         "description"], 32),
     "sidequests.csv": (STORY_DIR, ["id", "chapter", "area_id", "giver_npc", "title", "objective",
         "steps", "step_events", "reward", "next_id", "cp_flag", "desc"], 24),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 346),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 349),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
-    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 45),
+    "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 46),
 }
 
 # 八坛残酿 id（ghosts.wine_id 引用，不在 wines.csv 十种战斗酒内）
@@ -160,6 +164,9 @@ TRUTH_DIST = {
 }
 
 PUNCT = "，。“”、；：！？·（）()「」『』《》—…- 　"
+
+# CH1-06：monsters.csv behavior 列合法取值
+MONSTER_BEHAVIORS = {"basic", "reuse_basic", "charge", "wide_sweep"}
 
 
 def strip_punct(s):
@@ -181,7 +188,8 @@ def main():
             ok(f"{fname} 行数 {len(body)}")
         # id 唯一（faces 以 enemy_id+face_id 为键、mech 以 boss_id+phase 为键，不做首列唯一）
         unique_skip = {"faces.csv", "trial_bosses_mech.csv", "breakthrough_mats.csv",
-            "ngplus.csv", "npc_lines.csv", "boss_b7_mech.csv", "boss_special_mech.csv"}
+            "ngplus.csv", "npc_lines.csv", "boss_b7_mech.csv", "boss_b7h_mech.csv", "boss_special_mech.csv",
+            "npc_state_lines.csv"}
         ids = [r[0] for r in body if r]
         if fname not in unique_skip and len(ids) != len(set(ids)):
             fail(f"{fname} 首列 id 存在重复")
@@ -215,6 +223,10 @@ def main():
             v = r[mh.index(flag)]
             if v not in ("0", "1"):
                 fail(f"monsters {r[0]} {flag} 应为 0/1，实际 {v}")
+        # CH1-06：攻击行为分派（basic / reuse_basic / charge / wide_sweep）
+        behavior = r[mh.index("behavior")].strip() if mh.index("behavior") < len(r) else ""
+        if behavior not in MONSTER_BEHAVIORS:
+            fail(f"monsters {r[0]} behavior 非法: {behavior}")
     for region in map(str, range(1, 9)):
         if region_count.get(region, 0) != 5:
             fail(f"monsters 第 {region} 区应为 5 行，实际 {region_count.get(region, 0)}")
@@ -482,10 +494,12 @@ def main():
 
     ah, ab = tables["areas.csv"]
     area_ids = [r[ah.index("area_id")] for r in ab]
-    if area_ids != ["area_%02d" % i for i in range(1, 9)]:
-        fail(f"areas 区域顺序不符：{area_ids}")
+    main_ids = [aid for aid in area_ids if aid.startswith("area_0") and len(aid) == 7]
+    expect_main = ["area_%02d" % i for i in range(1, 9)]
+    if main_ids != expect_main:
+        fail(f"areas 八区顺序不符：{main_ids}")
     else:
-        ok("areas 八区 area_01–area_08 齐全有序")
+        ok("areas 八区 area_01–area_08 齐全有序（隐藏子区 %s）" % [aid for aid in area_ids if aid not in expect_main])
     for r in ab:
         if r[ah.index("boss_id")] not in boss_ids:
             fail(f"areas {r[0]} boss_id 未命中 bosses.csv")
@@ -502,14 +516,49 @@ def main():
     dlg_ids = {r[dh.index("dialogue_id")] for r in db}
     qh, qb = tables["quests.csv"]
     quest_ids = {r[qh.index("id")] for r in qb}
+    sh0, sb0 = tables["sidequests.csv"]
+    sidequest_ids = {r[sh0.index("id")] for r in sb0}
+    # CH1-09：NPC 可接取 quests 主任务或 sidequests 支线，quest_id 取两表并集
+    quest_ref_ids = quest_ids | sidequest_ids
     for r in nb:
         did = r[nh.index("dialogue_id")]
         if did and did not in dlg_ids:
             fail(f"npcs {r[0]} dialogue_id 未命中 dialogues.csv: {did}")
         qid = r[nh.index("quest_id")]
-        if qid and qid not in quest_ids:
-            fail(f"npcs {r[0]} quest_id 未命中 quests.csv: {qid}")
+        if qid and qid not in quest_ref_ids:
+            fail(f"npcs {r[0]} quest_id 未命中 quests/sidequests.csv: {qid}")
     ok("npcs 对话/任务引用齐全")
+
+    # CH1-10：NPC 状态台词表（npc_state_lines）引用 / state / step / speaker / lines 口径
+    ns_h, ns_b = tables["npc_state_lines.csv"]
+    if len(ns_b) < 13:
+        fail(f"npc_state_lines 行数应 ≥13，实际 {len(ns_b)}")
+    else:
+        ok(f"npc_state_lines 行数 {len(ns_b)}（≥13）")
+    valid_states = {"unstarted", "active", "completed"}
+    for r in ns_b:
+        nid = r[ns_h.index("npc_id")]
+        qid = r[ns_h.index("quest_id")]
+        state = r[ns_h.index("state")]
+        step_raw = r[ns_h.index("step")].strip()
+        speaker = r[ns_h.index("speaker")].strip()
+        lines_raw = r[ns_h.index("lines")].strip()
+        if nid not in npc_ids:
+            fail(f"npc_state_lines {nid}/{qid} npc_id 未命中 npcs.csv")
+        if qid not in quest_ids:
+            fail(f"npc_state_lines {nid}/{qid} quest_id 未命中 quests.csv: {qid}")
+        if state not in valid_states:
+            fail(f"npc_state_lines {nid}/{qid} state 非法: {state}")
+        if not step_raw.lstrip("-").isdigit():
+            fail(f"npc_state_lines {nid}/{qid} step 非整数: {step_raw}")
+        elif int(step_raw) < -1:
+            fail(f"npc_state_lines {nid}/{qid} step 越界: {step_raw}")
+        if not speaker:
+            fail(f"npc_state_lines {nid}/{qid} speaker 为空")
+        parts = [p.strip() for p in lines_raw.split("|")]
+        if not lines_raw or not parts or any(p == "" for p in parts):
+            fail(f"npc_state_lines {nid}/{qid} lines 含空段")
+    ok("npc_state_lines NPC/任务引用、state/step/speaker/lines 口径正确")
 
     notes_h, notes_b = tables["notes.csv"]
     for r in notes_b:
@@ -518,7 +567,18 @@ def main():
     ok("notes 规则引用齐全（32 条基础规则）")
 
     sh, sb = tables["sidequests.csv"]
-    VALID_EVENTS = {"talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark"}
+    VALID_EVENTS = {
+        "talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark",
+        "laozhou_basket", "baiwu_find_wine",
+        "q1_visit_three", "q1_high_point",
+        "ashou_hide_1", "ashou_hide_2", "ashou_well",
+    }
+    # quests.csv 步骤事件同样走白名单校验（CH1-08 起不再用通用 explore_mark 推找酒步）
+    for r in qb:
+        events = [e for e in r[qh.index("step_events")].split(";") if e]
+        bad = [e for e in events if e not in VALID_EVENTS]
+        if bad:
+            fail(f"quests {r[0]} 事件非法: {bad}")
     for r in sb:
         if r[sh.index("giver_npc")] not in npc_ids:
             fail(f"sidequests {r[0]} giver_npc 未命中 npcs.csv: {r[sh.index('giver_npc')]}")
@@ -550,7 +610,7 @@ def main():
             fail(f"sidequests {r[0]} cp_flag 署名非法: {flag}")
     ok("sidequests 接取人/事件/步骤/奖励分档/署名口径正确（24 条）")
 
-    # v1.13 口径：第 7 章双 Boss 占位；第 8 章新 Boss / 守瞳人 / 掉落
+    # v1.14/v1.15：第 7 章章末终章 Boss 淮（b7h）定稿；第 8 章新 Boss / 守瞳人 / 掉落
     bh2, bb2 = tables["bosses.csv"]
     by_id = {r[bh2.index("id")]: r for r in bb2}
     b8 = by_id.get("b8")
@@ -558,12 +618,18 @@ def main():
         fail("b8 应为问天·天门一目")
     b7h = by_id.get("b7h")
     if not b7h:
-        fail("缺 b7h 淮占位行")
+        fail("缺 b7h 淮行")
     else:
-        if int(b7h[bh2.index("chapter")]) != 7 or b7h[bh2.index("seat")] != "sub":
-            fail("b7h 应为第 7 章 sub 占位 Boss")
-        if b7h[bh2.index("loot_id")] or b7h[bh2.index("wine_tag")] or b7h[bh2.index("rule_id")]:
-            fail("b7h 掉落/酒/规则锁必须留空")
+        if b7h[bh2.index("name")] != "淮":
+            fail("b7h 名称应为淮")
+        if int(b7h[bh2.index("chapter")]) != 7 or int(b7h[bh2.index("region")]) != 7 or b7h[bh2.index("seat")] != "sub":
+            fail("b7h 应为第 7 章 region=7 sub Boss")
+        if (int(b7h[bh2.index("phase1_hp")]), int(b7h[bh2.index("phase2_hp")]), int(b7h[bh2.index("phase3_hp")])) != (100, 66, 33):
+            fail("b7h 阶段阈值应为 100/66/33")
+        if b7h[bh2.index("wine_tag")] != "zuixianniang" or b7h[bh2.index("rule_id")] != "R7-04":
+            fail("b7h 酒类特攻应为 zuixianniang、规则锁应为 R7-04")
+        if b7h[bh2.index("loot_id")] or int(b7h[bh2.index("atk")]) != 0 or int(b7h[bh2.index("def")]) != 0 or int(b7h[bh2.index("exp")]) != 0:
+            fail("b7h atk/def/exp 与 loot_id 按定稿保持待填（0/空）")
     gh2, gb2 = tables["ghosts.csv"]
     g8 = next((r for r in gb2 if r[gh2.index("ghost_id")] == "G8"), [])
     if g8:

@@ -1,0 +1,464 @@
+{
+  "animations": {
+    "world.basket": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          64,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：竹篮"
+    },
+    "world.brew_station": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        128,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          192,
+          128,
+          96
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        64,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：酿酒台"
+    },
+    "world.clothesline": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        128,
+        64
+      ],
+      "frames": [
+        [
+          160,
+          128,
+          128,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        64,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：晾衣绳"
+    },
+    "world.fence": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        96,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          128,
+          96,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        48,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：篱笆段"
+    },
+    "world.firewood": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          64,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：柴垛"
+    },
+    "world.grindstone": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          192,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：石磨"
+    },
+    "world.hall": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        224,
+        160
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          224,
+          160
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        112,
+        160
+      ],
+      "flip": "none",
+      "note": "P1 占位：祠堂整张像素图，非 32 图块拼接"
+    },
+    "world.haystack": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          96,
+          128,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：草垛"
+    },
+    "world.house_a": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        160,
+        128
+      ],
+      "frames": [
+        [
+          0,
+          160,
+          160,
+          128
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        80,
+        128
+      ],
+      "flip": "none",
+      "note": "P1 占位：旧屋 A 整张像素图"
+    },
+    "world.house_b": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        160,
+        128
+      ],
+      "frames": [
+        [
+          160,
+          160,
+          160,
+          128
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        80,
+        128
+      ],
+      "flip": "none",
+      "note": "P1 占位：旧屋 B 整张像素图"
+    },
+    "world.house_c": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        160,
+        128
+      ],
+      "frames": [
+        [
+          0,
+          288,
+          160,
+          128
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        80,
+        128
+      ],
+      "flip": "none",
+      "note": "P1 占位：旧屋 C 整张像素图"
+    },
+    "world.house_d": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        160,
+        128
+      ],
+      "frames": [
+        [
+          160,
+          288,
+          160,
+          128
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        80,
+        128
+      ],
+      "flip": "none",
+      "note": "P1 占位：旧屋 D 整张像素图"
+    },
+    "world.jar": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：酒坛"
+    },
+    "world.shrine": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        96,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          416,
+          96,
+          96
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        48,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：土地庙整张像素图"
+    },
+    "world.stele": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        96
+      ],
+      "frames": [
+        [
+          192,
+          64,
+          64,
+          96
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        96
+      ],
+      "flip": "none",
+      "note": "P1 占位：石碑"
+    },
+    "world.stone": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          128,
+          64,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：石墩/乱石"
+    },
+    "world.stump": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          64,
+          64,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：树桩"
+    },
+    "world.tree": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        128,
+        192
+      ],
+      "frames": [
+        [
+          192,
+          416,
+          128,
+          192
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        64,
+        192
+      ],
+      "flip": "none",
+      "note": "P1 占位：老槐树整张像素图，前景树冠遮挡沿用旧逻辑"
+    },
+    "world.vat": {
+      "atlas": "res://assets/art/hd_pixel/props/world_props.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          128,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        32,
+        64
+      ],
+      "flip": "none",
+      "note": "P1 占位：水缸"
+    },
+    "world.well": {
+      "atlas": "res://assets/art/hd_pixel/props/world_buildings.png",
+      "frame_size": [
+        96,
+        128
+      ],
+      "frames": [
+        [
+          96,
+          416,
+          96,
+          128
+        ]
+      ],
+      "fps": 1,
+      "loop": false,
+      "anchor": [
+        48,
+        128
+      ],
+      "flip": "none",
+      "note": "P1 占位：老井整张像素图"
+    }
+  }
+}

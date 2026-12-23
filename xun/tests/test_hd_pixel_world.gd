@@ -1,0 +1,165 @@
+## 《醺》P1 第一章荒废古村 高清像素世界接入检查。
+## HD 开启时 area_01 走像素图集路径：图集存在、尺寸 32 倍数、帧在界内；
+## 世界宽高 / 出生点 / 交互点数量 / 平台数据不变；开关关闭回退旧 painter；
+## 其它区域 HD 开启但未出图时回退旧绘制，不空白、不报错。
+## 运行：$G --headless --path <xun> --script res://tests/test_hd_pixel_world.gd
+
+extends SceneTree
+
+const HdPixel := preload("res://scripts/systems/hd_pixel.gd")
+const HDW := preload("res://scripts/world/hd_pixel_world.gd")
+const S := preload("res://scripts/world/world_scene_painter.gd")
+
+var _pass: int = 0
+var _fail: int = 0
+var _main: Node = null
+var _world: Node = null
+var _gs: Node = null
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(label: String, cond: bool) -> void:
+	if cond:
+		_pass += 1
+		print("PASS ", label)
+	else:
+		_fail += 1
+		print("FAIL ", label)
+
+
+func _finish() -> void:
+	print("RESULT pass=%d fail=%d" % [_pass, _fail])
+	quit(_fail)
+
+
+func _load_animations() -> Dictionary:
+	var path := "res://data/art/pixel_animations.json"
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		return parsed.get("animations", {})
+	return {}
+
+
+func _atlas_size(res_path: String) -> Vector2i:
+	if not ResourceLoader.exists(res_path):
+		if FileAccess.file_exists(res_path):
+			var img := Image.new()
+			if img.load(ProjectSettings.globalize_path(res_path)) == OK:
+				return img.get_size()
+		return Vector2i(-1, -1)
+	var res: Resource = load(res_path)
+	if res is Texture2D:
+		return (res as Texture2D).get_size()
+	return Vector2i(-1, -1)
+
+
+func _run() -> void:
+	_gs = root.get_node_or_null("GameState")
+	_check("GameState 自动加载存在", _gs != null)
+	if _gs == null:
+		_finish()
+		return
+
+	_gs.call("set_hd_pixel_enabled", true)
+	_check("HD 开关开启时 HdPixel.is_enabled() 为真", HdPixel.is_enabled())
+
+	# —— 1. 图集存在 / 32 倍数 / 帧在界内 ——
+	var anims := _load_animations()
+	_check("pixel_animations.json 含 world.* 条目", anims.size() > 0)
+	var world_keys := anims.keys().filter(func(k): return str(k).begins_with("world."))
+	_check("world.* 动画条目数量 = 20", world_keys.size() == 20)
+
+	var atlas_cache := {}
+	var frames_ok := true
+	var atlas_ok := true
+	for key in world_keys:
+		var a: Dictionary = anims[key]
+		var atlas: String = str(a.get("atlas", ""))
+		if not atlas_cache.has(atlas):
+			atlas_cache[atlas] = _atlas_size(atlas)
+		var sz: Vector2i = atlas_cache[atlas]
+		if sz.x < 0 or sz.y < 0:
+			atlas_ok = false
+			print("FAIL 图集缺失: ", atlas)
+			continue
+		if sz.x % 32 != 0 or sz.y % 32 != 0:
+			frames_ok = false
+			print("FAIL 图集尺寸非 32 倍数: ", atlas, " ", sz)
+		var fs: Array = a.get("frame_size", [0, 0])
+		if int(fs[0]) % 32 != 0 or int(fs[1]) % 32 != 0:
+			frames_ok = false
+			print("FAIL frame_size 非 32 倍数: ", key, " ", fs)
+		for frame in a.get("frames", []):
+			var fr: Array = frame
+			var x: int = int(fr[0])
+			var y: int = int(fr[1])
+			var fw: int = int(fr[2])
+			var fh: int = int(fr[3])
+			if fw != int(fs[0]) or fh != int(fs[1]):
+				frames_ok = false
+				print("FAIL 帧尺寸与 frame_size 不符: ", key)
+			if x < 0 or y < 0 or x + fw > sz.x or y + fh > sz.y:
+				frames_ok = false
+				print("FAIL 帧越出图集: ", key, " ", fr, " atlas=", sz)
+	_check("全部 world.* 图集存在且尺寸为 32 倍数", atlas_ok)
+	_check("全部 world.* 帧落在图集界内且尺寸一致", frames_ok)
+
+	# 地块图集单独校验（不在动画清单内）
+	var tile_sz := _atlas_size("res://assets/art/hd_pixel/tiles/world_tiles.png")
+	_check("地块图集存在", tile_sz.x > 0)
+	_check("地块图集尺寸为 32 倍数", tile_sz.x > 0 and tile_sz.x % 32 == 0 and tile_sz.y % 32 == 0)
+
+	# —— 2. 实机大世界：坐标 / 交互点 / 平台不变 ——
+	var packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	_check("main.tscn 可加载", packed != null)
+	if packed == null:
+		_finish()
+		return
+	_main = packed.instantiate()
+	root.add_child(_main)
+	await create_timer(0.5).timeout
+	_main.call("_on_start_requested")
+	await create_timer(0.5).timeout
+	_world = _main.get_node_or_null("World")
+	_check("World 节点已构建", _world != null)
+	if _world == null:
+		_finish()
+		return
+
+	_check("当前区域为 area_01", _world.get_area_id() == "area_01")
+	_check("世界宽高 2600×1800 不变", int(_world.world_width) == 2600 and int(_world.world_height) == 1800)
+	var spawn: Vector2 = _world.get("_spawn_point")
+	_check("出生点 (700,1100) 不变", spawn.is_equal_approx(Vector2(700.0, 1100.0)))
+
+	var interactables: Array = _world.get_interactables()
+	_check("交互点数量 > 0（未被 HD 绘制清空）", interactables.size() > 0)
+	var platforms: Array = _world.get_platforms()
+	_check("平台数据接口保留（get_platforms 可调用）", platforms != null)
+
+	# 关键地标坐标与基线常量一致
+	_check("祠堂坐标不变", (_world.get("_hall_pos") as Vector2).is_equal_approx(Vector2(1350.0, 400.0)))
+	_check("土地庙坐标不变", (_world.get("_shrine_pos") as Vector2).is_equal_approx(Vector2(880.0, 880.0)))
+	_check("老井坐标不变", (_world.get("_well_pos") as Vector2).is_equal_approx(Vector2(1080.0, 620.0)))
+	_check("老槐树坐标不变", (_world.get("_tree_pos") as Vector2).is_equal_approx(Vector2(260.0, 1220.0)))
+
+	# —— 3. HD 路径转发与回退 ——
+	_check("HD 开启：area_01 走 HD 像素路径", HDW.handles("area_01"))
+	_check("HD 开启：area_02 未出图 → 回退旧绘制", not HDW.handles("area_02"))
+	var s_inst := S.new()
+	_check("旧场景 painter 静态入口仍可用（回退路径）", s_inst.has_method("paint_static"))
+
+	_gs.call("set_hd_pixel_enabled", false)
+	_check("HD 关闭：area_01 回退旧 painter", not HDW.handles("area_01"))
+	_check("HD 关闭：is_enabled() 为假", not HdPixel.is_enabled())
+	_gs.call("set_hd_pixel_enabled", true)
+	_check("HD 重新开启：area_01 回到 HD 路径", HDW.handles("area_01"))
+
+	_finish()

@@ -22,7 +22,7 @@ const RESIDUAL_WINES: Array = [
 
 const LOCKED_RULES: Array = ["R1-04", "R2-01", "R3-01", "R4-01", "R5-01", "R6-02", "R7-03", "R8-01"]
 
-const VALID_EVENTS: Array = ["talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark"]
+const VALID_EVENTS: Array = ["talk_npc", "read_note", "enemy_killed", "wine_drunk", "battle_won", "explore_mark", "laozhou_basket", "baiwu_find_wine"]
 
 ## 计划书 §4.1–4.8 NPC 姓名归属（npc_id → plan 姓名）。
 const PLAN_NPC_NAMES := {
@@ -79,26 +79,34 @@ func _run() -> void:
 
 # ---------------- 八区数据 ----------------
 
+func _is_main_area(aid: String) -> bool:
+	return aid.begins_with("area_0") and aid.length() == 7
+
+
 func _check_areas() -> void:
 	var areas: Array = _dt.get_table("areas")
-	_check("areas 共 8 行", areas.size() == 8)
+	var main_rows: Array = areas.filter(func(r): return _is_main_area(str(r.get("area_id", ""))))
 	var boss_ids: Array = _col(_dt.get_table("bosses"), "id")
 	var ghost_ids: Array = _col(_dt.get_table("ghosts"), "ghost_id")
 	var expect_ids: Array = []
 	for i in range(1, 9):
 		expect_ids.append("area_%02d" % i)
-	var got_ids: Array = _col(areas, "area_id")
-	_check("areas 顺序 area_01–area_08", got_ids == expect_ids)
+	var got_ids: Array = _col(main_rows, "area_id")
+	_check("areas 主八区 area_01–area_08 齐全有序", got_ids == expect_ids)
 
 	for i in range(areas.size()):
 		var row: Dictionary = areas[i]
 		var aid := str(row.get("area_id", ""))
-		_check("%s 章节为 %d" % [aid, i + 1], int(row.get("chapter", 0)) == i + 1)
+		if _is_main_area(aid):
+			_check("%s 章节为 %d" % [aid, i + 1], int(row.get("chapter", 0)) == i + 1)
+		else:
+			_check("%s 隐藏子区归属父章 1–8" % aid, int(row.get("chapter", 0)) in range(1, 9))
 		_check("%s boss_id 命中 bosses" % aid, boss_ids.has(str(row.get("boss_id", ""))))
 		_check("%s ghost_id 命中 ghosts" % aid, ghost_ids.has(str(row.get("ghost_id", ""))))
 		_check("%s wine_id 为残酿" % aid, RESIDUAL_WINES.has(str(row.get("wine_id", ""))))
 		_check("%s 探索点数 >0" % aid, _dt.to_int(row.get("explore_points", 0), 0) > 0)
-		_check("%s 夜话文案非空" % aid, str(row.get("tavern_line", "")).strip_edges() != "")
+		if _is_main_area(aid):
+			_check("%s 夜话文案非空" % aid, str(row.get("tavern_line", "")).strip_edges() != "")
 		_check("%s 区域名非空" % aid, str(row.get("name", "")).strip_edges() != "")
 
 
@@ -211,7 +219,8 @@ func _check_rules_and_ghosts() -> void:
 	var boss_ids: Array = _col(_dt.get_table("bosses"), "id")
 	var area_boss: Dictionary = {}
 	for a in _dt.get_table("areas"):
-		area_boss[str(a.get("ghost_id", ""))] = str(a.get("boss_id", ""))
+		if _is_main_area(str(a.get("area_id", ""))):
+			area_boss[str(a.get("ghost_id", ""))] = str(a.get("boss_id", ""))
 
 	for g in ghosts:
 		var gid := str(g.get("ghost_id", ""))
@@ -305,8 +314,8 @@ func _check_sidequest_flow() -> void:
 
 	_qm.report_event("talk_npc")
 	_check("talk_npc 推到第 2 步", _qm.get_step(qid) == 1)
-	_qm.report_event("explore_mark")
-	_check("explore_mark 推到第 3 步", _qm.get_step(qid) == 2)
+	_qm.report_event("laozhou_basket")
+	_check("laozhou_basket 推到第 3 步", _qm.get_step(qid) == 2)
 	_qm.report_event("talk_npc")
 	_check("talk_npc 完成支线", _qm.is_completed(qid))
 
@@ -405,17 +414,19 @@ func _check_v112_caliber() -> void:
 	var b8: Dictionary = _dt.find_row("bosses", "id", "b8")
 	_check("b8 Boss 为问天·天门一目", str(b8.get("name", "")) == "问天·天门一目")
 	var b7h: Dictionary = _dt.find_row("bosses", "id", "b7h")
-	_check("b7h 淮占位行存在", not b7h.is_empty())
+	_check("b7h 淮行存在", not b7h.is_empty())
 	if not b7h.is_empty():
-		_check("b7h 为第 7 章章末占位", int(b7h.get("chapter", 0)) == 7 and str(b7h.get("seat", "")) == "sub")
-		_check("b7h 掉落/酒/规则锁留空", str(b7h.get("loot_id", "")) == "" and str(b7h.get("wine_tag", "")) == "" and str(b7h.get("rule_id", "")) == "")
-		_check("b7h 名字标注占位", str(b7h.get("name", "")).contains("占位"))
+		_check("b7h 为第 7 章章末终章 Boss", int(b7h.get("chapter", 0)) == 7 and int(b7h.get("region", 0)) == 7 and str(b7h.get("seat", "")) == "sub")
+		_check("b7h 名称淮（非占位）", str(b7h.get("name", "")) == "淮" and not str(b7h.get("name", "")).contains("占位"))
+		_check("b7h 三阶段阈值 100/66/33", int(b7h.get("phase1_hp", 0)) == 100 and int(b7h.get("phase2_hp", 0)) == 66 and int(b7h.get("phase3_hp", 0)) == 33)
+		_check("b7h 酒类特攻醉仙酿/规则锁 R7-04", str(b7h.get("wine_tag", "")) == "zuixianniang" and str(b7h.get("rule_id", "")) == "R7-04")
+		_check("b7h 掉落按文档待填留空", str(b7h.get("loot_id", "")) == "")
+		_check("b7h 描述接定稿口径且标待补", str(b7h.get("desc", "")).contains("显形") and str(b7h.get("desc", "")).contains("待补") and not str(b7h.get("desc", "")).contains("全部设定占位"))
 
 	var g8: Dictionary = _dt.find_row("ghosts", "ghost_id", "G8")
 	_check("G8 行当为守瞳人", str(g8.get("role", "")) == "守瞳人")
 	_check("G8 忌讳为闭眼对天门许愿", str(g8.get("taboo", "")) == "闭眼对天门许愿")
 	_check("G8 压祟句为只答所问，不答所求", str(g8.get("press_line", "")) == "只答所问，不答所求。")
-	_check("b7h 淮占位注明待设定集", str(b7h.get("name", "")).contains("淮") and str(b7h.get("desc", "")).contains("设定集"))
 
 	var loot_ids: Array = _col(_dt.get_table("loot"), "id")
 	_check("掉落问天眼核在 loot 表", loot_ids.has("wentian_yanhe"))

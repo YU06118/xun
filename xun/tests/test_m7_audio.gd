@@ -174,12 +174,12 @@ func _run() -> void:
 	_am.set_muted(false)
 	_am.set_ambient_volume(0.7)
 
-	# ---------- 暂停菜单音量/画质控件接线（静态断言） ----------
-	var pause_src := FileAccess.get_file_as_string("res://scripts/ui/pause_menu.gd")
-	_check("暂停菜单挂主音量接口", pause_src.contains("set_master_volume"))
-	_check("暂停菜单挂静音接口", pause_src.contains("set_muted"))
-	_check("暂停菜单挂环境音量接口", pause_src.contains("set_ambient_volume"))
-	_check("暂停菜单挂画质档接口", pause_src.contains("set_quality_tier"))
+	# ---------- 设置面板音量/画质控件接线（静态断言；设置逻辑在共享 SettingsPanel） ----------
+	var settings_src := FileAccess.get_file_as_string("res://scripts/ui/settings_panel.gd")
+	_check("设置面板挂主音量接口", settings_src.contains("set_master_volume"))
+	_check("设置面板挂静音接口", settings_src.contains("set_muted"))
+	_check("设置面板挂环境音量接口", settings_src.contains("set_ambient_volume"))
+	_check("设置面板挂画质档接口", settings_src.contains("set_quality_tier"))
 
 	# ---------- 画质三档（M7） ----------
 	_check("默认画质档 medium", _gs.get_quality_tier() == "medium")

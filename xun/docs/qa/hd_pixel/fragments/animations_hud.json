@@ -1,0 +1,303 @@
+{
+  "animations": {
+    "hud.bar_fill": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_bar_fill.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "状态条填充平铺（P1 占位）"
+    },
+    "hud.bar_frame": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_bar_frame.png",
+      "frame_size": [
+        64,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "状态条框（P1 占位）"
+    },
+    "hud.icon_block": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_block.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_hp": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_hp.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_intox": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_intox.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_mp": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_mp.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_skill": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_skill.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_slot": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_slot.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_stamina": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_stamina.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.icon_wine": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_icon_wine.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          32,
+          32
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "HUD 像素图标（P1 占位）"
+    },
+    "hud.panel": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_panel.png",
+      "frame_size": [
+        96,
+        96
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          96,
+          96
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "核心 HUD 面板九宫格（P1 占位）"
+    },
+    "hud.slot": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_slot.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "技能/快捷槽位九宫格（P1 占位）"
+    },
+    "hud.slot_selected": {
+      "atlas": "res://assets/art/hd_pixel/ui/hud_slot_selected.png",
+      "frame_size": [
+        64,
+        64
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          64,
+          64
+        ]
+      ],
+      "fps": 0,
+      "loop": false,
+      "anchor": [
+        0,
+        0
+      ],
+      "flip": "none",
+      "note": "槽位选中态（P1 占位）"
+    }
+  }
+}

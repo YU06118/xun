@@ -99,7 +99,14 @@ func refresh() -> void:
 		dt.t("ui.explore.tier.3", "尽览"),
 	]
 	for row in dt.get_table("areas"):
+		if not _is_main_area(str(row.get("area_id", ""))):
+			continue
 		_add_card(dt, rm, gs, row, tier_names)
+
+
+## 主章节区域 id 形如 area_01；隐藏子区（如 area_05_xin）不在总览提前展示。
+func _is_main_area(aid: String) -> bool:
+	return aid.begins_with("area_0") and aid.length() == 7
 
 
 func _add_card(dt: Node, rm: Node, gs: Node, row: Dictionary, tier_names: Array) -> void:

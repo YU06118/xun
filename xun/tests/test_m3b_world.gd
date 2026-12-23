@@ -28,20 +28,25 @@ func _run() -> void:
 	_main = packed.instantiate()
 	root.add_child(_main)
 	await create_timer(0.6).timeout
-	# 固定性：关闭 v1.11 雅咪彩蛋随机刷新（新档开场必遇一次会弹层，遮住 F 交互）
+	# 固定性：关闭 v1.11 雅咪彩蛋刷新（_on_start_requested 会 reset 新档 flag 触发必遇猫，须在开局后再收猫）
+	_main.call("_on_start_requested")
+	await create_timer(0.6).timeout
 	if root.has_node("YamiSystem"):
 		var ys: Node = root.get_node("YamiSystem")
 		ys.set("forced_roll", 0.99)
-		root.get_node("GameState").call("ya_mimi_node")["ya_mimi_start_met"] = true
-	_main.call("_on_start_requested")
-	await create_timer(0.6).timeout
+		ys.call("_despawn_cat")
 
 	_world = _main.get_node_or_null("World")
+	if _world != null:
+		_world.call("set_world_active", true)
 	_check("World 节点已构建", _world != null)
 	_check("GhostManager 已就绪", _gm != null)
 	if _world == null or _gm == null:
 		_finish()
 		return
+	# CH1-13：白盒调试占位点默认隐藏；本测试直接覆盖这些点，显式打开开关后重建
+	_world.debug_interactables = true
+	_world.call("_rebuild_interactables")
 	_player = _world.get_player()
 	_check("玩家节点已生成", _player != null)
 

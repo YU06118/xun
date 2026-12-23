@@ -2,8 +2,8 @@ npc_id,area_id,chapter,name,role,x,y,dialogue_id,quest_id,description
 npc_01_chen,area_01,1,陈老栓,老村长,780,960,dlg_01_chen,q1_main,老村长，托你寻找走丢的孙子；孙子最后出现在祠堂附近。
 npc_01_ashou,area_01,1,阿寿,诡异小孩,2060,1040,dlg_01_ashou,q2_side,总在玩捉迷藏的小孩，第三次会把玩家引到枯井边。
 npc_01_baiwu,area_01,1,白五,外来人,1600,1220,dlg_01_baiwu,q3_side,在找一坛没被酒糟泡过的酒，知道一些村里的底细。
-npc_01_laozhou,area_01,1,老周,货郎,560,1260,dlg_01_laozhou,,走村串巷的货郎，卖自酿的浊酒、青梅酿、高粱烧。
-npc_01_qingyang,area_01,1,青阳子,游方道人,1060,1380,dlg_01_qingyang,,云游到此的道人，教人辨认墙上纸条。
+npc_01_laozhou,area_01,1,老周,货郎,560,1260,dlg_01_laozhou,sq1_01,走村串巷的货郎，卖自酿的浊酒、青梅酿、高粱烧。
+npc_01_qingyang,area_01,1,青阳子,游方道人,1060,1380,dlg_01_qingyang,sq1_02,云游到此的道人，教人辨认墙上纸条。
 npc_02_linpo,area_02,2,竹婆,看林人,820,1080,dlg_02_linpo,,林口看林老妪，教“不回头”的规矩；支线修好三处引路布条。
 npc_02_kanchai,area_02,2,瘸腿老吴,猎户,1180,1260,dlg_02_kanchai,,瘸腿猎户，清掉三处竹妖，给一张酒方残页。
 npc_02_caoyao,area_02,2,阿萝,采药女,1520,1000,dlg_02_caoyao,,采药女，找丢失的药篮，篮里藏着一张旧地图碎片。

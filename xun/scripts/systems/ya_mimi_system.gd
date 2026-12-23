@@ -24,8 +24,30 @@ const POOP_ITEM := "item_ya_mimi_poop"
 const ACH_HELLO := "ACH_YA_MIMI_HELLO"
 const ACH_IGNORE := "ACH_YA_MIMI_IGNORE"
 
-## 靠近触发对话的半径（世界坐标）。
-const TRIGGER_RADIUS := 110.0
+## 主动跟随：接触半径（主角 14 + 猫 8 + 2 容差）、分段速度、出生缓冲、顶撞前摇、瞬移与卡住兜底。
+const CONTACT_RADIUS := 24.0
+const CHASE_SPEED_FAR := 260.0
+const CHASE_SPEED_MID := 180.0
+const CHASE_SPEED_NEAR := 90.0
+## 距离 > 160 用远距速度；48–160 用中距速度；< 48 用近距速度减速靠上。
+const CHASE_FAR_DIST := 160.0
+const CHASE_NEAR_DIST := 48.0
+const SPAWN_BUFFER := 0.35
+const BUMP_DURATION := 0.15
+const TELEPORT_DISTANCE := 420.0
+const TELEPORT_BEHIND_OFFSET := 36.0
+const TELEPORT_COOLDOWN := 3.0
+const STUCK_TIME := 1.2
+const STUCK_MIN_MOVE := 8.0
+## 状态机：SPAWN（显形）→ CHASE（追主角）→ BUMP（顶撞）→ DIALOGUE（原对话）→ LINGER / DESPAWN。
+const CHASE_STATE_IDLE := "idle"
+const CHASE_STATE_SPAWN := "spawn"
+const CHASE_STATE_CHASE := "chase"
+const CHASE_STATE_BUMP := "bump"
+const CHASE_STATE_DIALOGUE := "dialogue"
+const CHASE_STATE_LINGER := "linger"
+const CHASE_STATE_IGNORE := "ignore"
+const CHASE_STATE_DESPAWN := "despawn"
 ## 哈喽结算后雅咪停留时长（秒）。
 const LINGER_AFTER_HELLO := 2.0
 
@@ -55,6 +77,17 @@ var _last_coat: String = ""
 var _revenge_armed: bool = false
 var _linger_timer: float = 0.0
 var _dialogue_open: bool = false
+# ---- 追逐状态机运行态（每次刷新重置）----
+var _chase_state: String = CHASE_STATE_IDLE
+var _spawn_buffer_timer: float = 0.0
+var _bump_timer: float = 0.0
+var _teleport_cooldown_timer: float = 0.0
+var _stuck_timer: float = 0.0
+var _stuck_anchor: Vector2 = Vector2.ZERO
+var _contact_done: bool = false
+var _ignore_flow: bool = false
+## 猫刷新时所在区域；update_chase 发现区域已切换则按原「切区消失」口径收起，避免跨区追逐。
+var _spawn_area_id: String = ""
 ## 测试/探针强制开关：true 时下次检查必刷新（不写保底配置字段）。
 var force_spawn: bool = false
 ## 测试注入掷点：>=0 时替代 RNG 掷点（成功路径传 0.0，失败路径传 0.99）。
@@ -250,14 +283,43 @@ func _spawn_cat(forced_first: bool) -> void:
 	_cat.position = point
 	_cat.set("coat", coat)
 	_cat.set("expression", "idle")
+	_reset_chase_state(point)
 	_cat.visible = true
 	cat_spawned.emit(point, coat)
 
 
+func _reset_chase_state(point: Vector2) -> void:
+	_chase_state = CHASE_STATE_SPAWN
+	_spawn_buffer_timer = SPAWN_BUFFER
+	_bump_timer = 0.0
+	_teleport_cooldown_timer = 0.0
+	_stuck_timer = 0.0
+	_stuck_anchor = point
+	_contact_done = false
+	_ignore_flow = false
+	_linger_timer = 0.0
+	_spawn_area_id = _current_world_area_id()
+	if _cat != null:
+		_cat.call("set_motion", Vector2.ZERO)
+		_cat.call("set_bump_progress", -1.0)
+		_cat.set("facing", 1)
+		_cat.position = point
+
+
 func _despawn_cat() -> void:
-	if _cat != null and _cat.visible:
-		_cat.visible = false
-		cat_despawned.emit()
+	if _cat != null:
+		_cat.call("set_motion", Vector2.ZERO)
+		_cat.call("set_bump_progress", -1.0)
+		if _cat.visible:
+			_cat.visible = false
+			cat_despawned.emit()
+	_chase_state = CHASE_STATE_DESPAWN
+	_spawn_buffer_timer = 0.0
+	_bump_timer = 0.0
+	_teleport_cooldown_timer = 0.0
+	_stuck_timer = 0.0
+	_contact_done = false
+	_ignore_flow = false
 	if _dialogue != null and _dialogue_open:
 		_close_dialogue()
 
@@ -278,6 +340,10 @@ func open_dialogue() -> void:
 	if _dialogue == null or _world == null:
 		return
 	_dialogue_open = true
+	_chase_state = CHASE_STATE_DIALOGUE
+	if _cat != null:
+		_cat.call("set_motion", Vector2.ZERO)
+		_cat.call("set_bump_progress", -1.0)
 	_world.call("set_world_active", false)
 	_dialogue.set("coat", _cat.get("coat") if _cat != null else "tortoiseshell")
 	_dialogue.set("expression", "idle")
@@ -291,18 +357,172 @@ func _close_dialogue() -> void:
 		_dialogue.call("close")
 	if _world != null:
 		_world.call("set_world_active", true)
+	if _ignore_flow:
+		_chase_state = CHASE_STATE_IGNORE
+	elif _cat != null and _cat.visible:
+		_chase_state = CHASE_STATE_LINGER
+	else:
+		_chase_state = CHASE_STATE_IDLE
 	dialogue_closed.emit()
 
 
-## 靠近检测（由 Main 每帧转发）。
-func update_proximity(player: Node) -> void:
-	if player == null or _cat == null or not _cat.visible or _dialogue_open:
+## ---- 主动跟随：SPAWN → CHASE → BUMP → DIALOGUE → LINGER / DESPAWN ----
+## 由 Main 每帧转发。只在世界激活、猫可见、对话未打开、未进入无视流程时追逐。
+func update_chase(player: Node, delta: float) -> void:
+	if player == null or _cat == null or not _cat.visible:
+		return
+	# 切区兜底：Main 未单独转发 on_area_changed 时，按刷新区域差收起猫，避免跨区追人/弹对话。
+	var current_area: String = _current_world_area_id()
+	if current_area != "" and _spawn_area_id != "" and current_area != _spawn_area_id:
+		_despawn_cat()
+		return
+	if _dialogue_open or _ignore_flow:
+		_stop_cat_motion()
 		return
 	if _world == null or not bool(_world.get("_world_active")):
+		_stop_cat_motion()
 		return
+	if _teleport_cooldown_timer > 0.0:
+		_teleport_cooldown_timer = maxf(0.0, _teleport_cooldown_timer - delta)
+	match _chase_state:
+		CHASE_STATE_SPAWN:
+			_stop_cat_motion()
+			_spawn_buffer_timer -= delta
+			if _spawn_buffer_timer <= 0.0:
+				_spawn_buffer_timer = 0.0
+				_chase_state = CHASE_STATE_CHASE
+				_stuck_timer = 0.0
+				_stuck_anchor = _cat.position
+		CHASE_STATE_BUMP:
+			_update_bump(player, delta)
+		CHASE_STATE_CHASE:
+			if _contact_done:
+				_stop_cat_motion()
+				return
+			_update_chase_move(player, delta)
+		_:
+			_stop_cat_motion()
+
+
+func _current_world_area_id() -> String:
+	if _world != null and _world.has_method("get_area_id"):
+		return str(_world.call("get_area_id"))
+	return ""
+
+
+func _stop_cat_motion() -> void:
+	if _cat != null:
+		_cat.call("set_motion", Vector2.ZERO)
+
+
+func _update_chase_move(player: Node, delta: float) -> void:
 	var p: Vector2 = player.global_position
-	if p.distance_to(_cat.position) <= TRIGGER_RADIUS:
+	var to_player: Vector2 = p - _cat.position
+	var dist: float = to_player.length()
+
+	# 距离超过 420 px：瞬移到主角身后 36 px（冷却 3 秒）；带一小团墨雾。
+	if dist > TELEPORT_DISTANCE and _teleport_cooldown_timer <= 0.0:
+		_teleport_behind_player(player)
+		return
+
+	# 到 24 px 接触圈：停步、面向主角，进入 0.15 秒顶撞前摇。
+	if dist <= CONTACT_RADIUS:
+		_begin_bump(p)
+		return
+
+	# 远 / 中 / 近三段速度：260 / 180 / 90 px/s。
+	var speed := CHASE_SPEED_FAR
+	if dist < CHASE_NEAR_DIST:
+		speed = CHASE_SPEED_NEAR
+	elif dist <= CHASE_FAR_DIST:
+		speed = CHASE_SPEED_MID
+
+	var dir: Vector2 = to_player / dist
+	var step: float = minf(speed * delta, maxf(0.0, dist - CONTACT_RADIUS))
+	if step > 0.0:
+		_cat.position += dir * step
+		_cat.call("set_motion", dir * speed)
+		if absf(dir.x) > 0.01:
+			_cat.set("facing", 1 if dir.x > 0.0 else -1)
+	else:
+		_stop_cat_motion()
+
+	# 卡住判定：1.2 秒内位移不足 8 px 触发同上瞬移；瞬移冷却 3 秒。
+	_stuck_timer += delta
+	if _cat.position.distance_to(_stuck_anchor) >= STUCK_MIN_MOVE:
+		_stuck_anchor = _cat.position
+		_stuck_timer = 0.0
+	elif _stuck_timer >= STUCK_TIME and _teleport_cooldown_timer <= 0.0:
+		_teleport_behind_player(player)
+		return
+
+	if _cat.position.distance_to(p) <= CONTACT_RADIUS:
+		_begin_bump(p)
+
+
+func _begin_bump(p: Vector2) -> void:
+	_contact_done = true
+	_chase_state = CHASE_STATE_BUMP
+	_bump_timer = BUMP_DURATION
+	_cat.call("set_motion", Vector2.ZERO)
+	if absf(p.x - _cat.position.x) > 0.5:
+		_cat.set("facing", 1 if p.x > _cat.position.x else -1)
+	_cat.call("set_bump_progress", 0.0)
+
+
+func _update_bump(player: Node, delta: float) -> void:
+	_cat.call("set_motion", Vector2.ZERO)
+	if player != null:
+		var p: Vector2 = player.global_position
+		if absf(p.x - _cat.position.x) > 0.5:
+			_cat.set("facing", 1 if p.x > _cat.position.x else -1)
+	_bump_timer -= delta
+	var progress: float = 1.0 - clampf(_bump_timer / BUMP_DURATION, 0.0, 1.0)
+	_cat.call("set_bump_progress", progress)
+	if _bump_timer <= 0.0:
+		_bump_timer = 0.0
+		_cat.call("set_bump_progress", -1.0)
+		_chase_state = CHASE_STATE_DIALOGUE
 		open_dialogue()
+
+
+func _teleport_behind_player(player: Node) -> void:
+	var p: Vector2 = player.global_position
+	var facing := Vector2.DOWN
+	var raw: Variant = player.get("_facing")
+	if raw is Vector2 and (raw as Vector2).length() > 0.01:
+		facing = raw as Vector2
+	var behind: Vector2 = p - facing.normalized() * TELEPORT_BEHIND_OFFSET
+	_cat.position = behind
+	_stuck_anchor = behind
+	_stuck_timer = 0.0
+	_teleport_cooldown_timer = TELEPORT_COOLDOWN
+	_cat.call("set_motion", Vector2.ZERO)
+	if _cat.has_method("play_teleport_puff"):
+		_cat.call("play_teleport_puff")
+
+
+func get_chase_state() -> String:
+	return _chase_state
+
+
+## 追逐参数只读快照（测试/探针核对用；不参与业务）。
+func chase_config() -> Dictionary:
+	return {
+		"contact_radius": CONTACT_RADIUS,
+		"speed_far": CHASE_SPEED_FAR,
+		"speed_mid": CHASE_SPEED_MID,
+		"speed_near": CHASE_SPEED_NEAR,
+		"far_dist": CHASE_FAR_DIST,
+		"near_dist": CHASE_NEAR_DIST,
+		"spawn_buffer": SPAWN_BUFFER,
+		"bump_duration": BUMP_DURATION,
+		"teleport_distance": TELEPORT_DISTANCE,
+		"teleport_behind_offset": TELEPORT_BEHIND_OFFSET,
+		"teleport_cooldown": TELEPORT_COOLDOWN,
+		"stuck_time": STUCK_TIME,
+		"stuck_min_move": STUCK_MIN_MOVE,
+	}
 
 
 ## ---- 选择结算 ----
@@ -336,8 +556,10 @@ func _on_choice(hello: bool) -> void:
 			if GameState.unlock_achievement(ACH_IGNORE):
 				achievement_unlocked.emit(ACH_IGNORE)
 		# 翻脸特写 → 黑屏配文 → 传送回初始复活点；由 Main 按演出回调收尾
+		_ignore_flow = true
 		if _cat != null:
 			_cat.set("expression", "angry")
+			_cat.call("set_motion", Vector2.ZERO)
 		_close_dialogue()
 		ignore_resolved.emit()
 

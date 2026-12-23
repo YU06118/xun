@@ -31,3 +31,5 @@ shrine,bgm_shrine,amb_temple_echo,祠堂/庙宇
 forest,bgm_forest,amb_wind_forest,山林区域
 road_travel,bgm_road_travel,,大地图赶路
 chase,bgm_chase,amb_wind_forest,追逐/逃离
+area_05_xin,bgm_area05_cellar,amb_wind_forest,amb_hearth,无月天井·地底庙环境音占位（纸扇转动/烛花/竹叶待补，现复用风林与火塘底噪）
+boss_area_05_xin,bgm_boss_area05,,无月天井隐藏 Boss 战（复用第五区 Boss 战 BGM，专属战曲待补）

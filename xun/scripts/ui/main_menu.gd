@@ -6,6 +6,7 @@ extends CanvasLayer
 ## 流水、萤光、墨点、芦苇）。标题用系统行楷；不依赖外部素材或场景。
 
 const UiTheme := preload("res://scripts/ui/ui_theme.gd")
+const SettingsPanel := preload("res://scripts/ui/settings_panel.gd")
 const KEYART_PATH := "res://assets/art/keyart/menu_ink.png"
 
 signal start_requested
@@ -19,7 +20,11 @@ var _bg: MenuBackdrop
 var _continue_btn: Button
 var _start_btn: Button
 var _quit_btn: Button
+var _settings_btn: Button
 var _lang_btn: OptionButton
+var _settings_overlay: PanelContainer
+var _settings: SettingsPanel
+var _settings_back: Button
 var _hint_label: Label
 var _anim_time: float = 0.0
 
@@ -588,6 +593,14 @@ func _ensure_built() -> void:
 	btn_box.add_child(_continue_btn)
 	_decorate_button(_continue_btn, false)
 
+	# 设置入口（FB-002）：复用共享 SettingsPanel，与暂停菜单同一套逻辑
+	_settings_btn = UiTheme.make_button(DataTables.t("settings.title", "设置"), 26)
+	_settings_btn.name = "SettingsButton"
+	_settings_btn.custom_minimum_size = Vector2(430, 62)
+	_settings_btn.pressed.connect(_on_settings_pressed)
+	btn_box.add_child(_settings_btn)
+	_decorate_button(_settings_btn, false)
+
 	_quit_btn = UiTheme.make_button("退出", 26)
 	_quit_btn.name = "QuitButton"
 	_quit_btn.custom_minimum_size = Vector2(430, 60)
@@ -611,6 +624,42 @@ func _ensure_built() -> void:
 	_lang_btn.select(_locale_index(GameState.get_language()))
 	_lang_btn.item_selected.connect(_on_language_selected)
 	lang_row.add_child(_lang_btn)
+	UiTheme.style_option_button(_lang_btn)
+
+	# 设置弹层：遮罩 + 共享设置面板 + 返回
+	_settings_overlay = PanelContainer.new()
+	_settings_overlay.name = "SettingsOverlay"
+	_settings_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_settings_overlay)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.02, 0.022, 0.62)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_settings_overlay.add_child(dim)
+	var settings_center := CenterContainer.new()
+	settings_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	settings_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_settings_overlay.add_child(settings_center)
+	var settings_panel: PanelContainer = UiTheme.make_decor_panel_container(Color(0.060, 0.056, 0.052, 0.96), Color(UiTheme.GOLD, 0.86), 38, 28)
+	settings_panel.name = "SettingsPanelBox"
+	settings_panel.custom_minimum_size = Vector2(560, 0)
+	settings_center.add_child(settings_panel)
+	var settings_v := VBoxContainer.new()
+	settings_v.add_theme_constant_override("separation", 14)
+	settings_panel.add_child(settings_v)
+	var settings_title := UiTheme.make_title_label(DataTables.t("settings.title", "设置"), 38, UiTheme.GOLD_BRIGHT)
+	settings_title.name = "SettingsTitle"
+	settings_v.add_child(settings_title)
+	_settings = SettingsPanel.new()
+	_settings.name = "SharedSettings"
+	settings_v.add_child(_settings)
+	_settings_back = UiTheme.make_button(DataTables.t("common.back", "返回"), 24)
+	_settings_back.name = "SettingsBack"
+	_settings_back.custom_minimum_size = Vector2(430, 52)
+	_settings_back.pressed.connect(_on_settings_back)
+	settings_v.add_child(_settings_back)
+	_settings_overlay.visible = false
 
 	# 底部提示
 	_hint_label = UiTheme.make_label("WASD 移动　·　空格 翻滚　·　左键 普攻　·　F 交互　·　Tab 系统面板　·　Esc 暂停", 16, Color(UiTheme.MIST, 0.78))
@@ -642,6 +691,10 @@ func _ensure_built() -> void:
 	_root.add_child(version)
 
 	_ignore_mouse_except_buttons(_root)
+	# 设置弹层与遮罩需要拦截点击，避免穿透到主菜单按钮
+	_settings_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	if _settings_overlay.get_child_count() > 0:
+		_settings_overlay.get_child(0).mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 ## 给按钮叠一圈卷轴/漆器装饰笔触（自绘在 Button 的 draw 信号上，不拦截鼠标）。
@@ -691,7 +744,7 @@ func _connect_signals() -> void:
 	if _signals_connected:
 		return
 	_signals_connected = true
-	for b in [_start_btn, _continue_btn, _quit_btn]:
+	for b in [_start_btn, _continue_btn, _settings_btn, _quit_btn]:
 		if b != null:
 			b.pressed.connect(_on_any_button_clicked)
 
@@ -712,6 +765,18 @@ func _on_continue_pressed() -> void:
 
 func _on_quit_pressed() -> void:
 	quit_requested.emit()
+
+
+func _on_settings_pressed() -> void:
+	_settings.refresh()
+	_settings.restore_slider_input()
+	if _settings_overlay != null:
+		_settings_overlay.visible = true
+
+
+func _on_settings_back() -> void:
+	if _settings_overlay != null:
+		_settings_overlay.visible = false
 
 
 func _locale_label(lang: String) -> String:

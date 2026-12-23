@@ -20,6 +20,8 @@ signal realm_changed(realm: String)
 ## M4-2：属性点 / 属性变化信号，供属性境界页与 HUD 刷新
 signal attr_points_changed(points: int)
 signal attrs_changed()
+signal stamina_changed(current: float, max_value: float)
+signal stamina_denied
 ## from_dict 读档完成后发出；RuleManager/GhostManager/QuestManager 监听后从 flags 还原内存状态
 signal state_restored()
 
@@ -36,6 +38,9 @@ var speed: float = 220.0
 var crit_rate: float = 0.05
 var crit_dmg: float = 2.5
 var dodge_rate: float = 0.0
+var stamina: float = 100.0
+var max_stamina: float = 100.0
+var stamina_emitted: float = -1.0
 
 # ---- 酒与醉意（M3a 补全）----
 var wines: Dictionary = {}
@@ -68,7 +73,7 @@ var ghost_states: Dictionary = {}
 var current_chapter: int = 1
 ## 祟醒保护：祟醒期间生命不低于 1（GhostManager 置位/复位）
 var frenzy_protect: bool = false
-var settings: Dictionary = {"intox_filter_scale": 1.0}
+var settings: Dictionary = {"intox_filter_scale": 1.0, "art_style_hd_pixel": true}
 
 ## 已确认可用的语言清单（M7 四语切换；简体/繁体/英文/日文）
 const LOCALES: Array = ["zh_CN", "zh_TW", "en_US", "ja_JP"]
@@ -201,6 +206,20 @@ func get_intox_filter_scale() -> float:
 
 func set_intox_filter_scale(scale: float) -> void:
 	settings["intox_filter_scale"] = clampf(scale, 0.0, 1.0)
+	state_changed.emit()
+
+
+## 高清像素画风开关（方案 B，P0）：默认开启；旧档缺字段或非布尔值回落开启。
+## 关闭时回退旧绘制与旧镜头 zoom，保证任意阶段可回退。
+func is_hd_pixel_enabled() -> bool:
+	var v: Variant = settings.get("art_style_hd_pixel", true)
+	if v is bool:
+		return v
+	return true
+
+
+func set_hd_pixel_enabled(enabled: bool) -> void:
+	settings["art_style_hd_pixel"] = enabled
 	state_changed.emit()
 
 
@@ -1048,6 +1067,9 @@ func reset() -> void:
 	intox = 0.0
 	poison_stacks = 0
 	in_battle = false
+	stamina = 100.0
+	max_stamina = 100.0
+	stamina_emitted = -1.0
 	_slot_cooldowns.clear()
 	flags = {}
 	# M3c 酿酒状态复位：新游戏不带在酿/材料余料/上品计数/试错记录；材料按起始库存表重新装载
@@ -1235,5 +1257,8 @@ func bump_wasted_drink() -> void:
 	flags["wasted_drinks"] = int(flags.get("wasted_drinks", 0)) + 1
 
 
-func is_hidden_visible(_obj: Variant, _tier_id: String = "") -> bool:
-	return can_see_hidden(intox_tier())
+func is_hidden_visible(obj: Variant, _tier_id: String = "") -> bool:
+	var level := 1
+	if obj is Dictionary:
+		level = int(obj.get("reveal_level", 1))
+	return can_see_hidden(level)

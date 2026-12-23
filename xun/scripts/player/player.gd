@@ -14,10 +14,15 @@ extends CharacterBody2D
 
 signal health_changed(hp: int, max_hp: int)
 signal mana_changed(mp: int, max_mp: int)
+signal stamina_changed(current: float, max_value: float)
+signal stamina_denied
 signal died
 signal attack_requested(origin: Vector2, direction: Vector2, damage: int, reach: float)
 
 const HeroPainter = preload("res://scripts/player/hero_painter.gd")
+const HdPixel = preload("res://scripts/systems/hd_pixel.gd")
+const HdHeroPainter = preload("res://scripts/player/hd_hero_painter.gd")
+const HdBattleScene = preload("res://scripts/battle/hd_pixel_battle_scene.gd")
 
 # —— 手感数值（契约 4.1 / 计划书 7.3）——
 const DODGE_DURATION := 0.22
@@ -53,6 +58,16 @@ const BLOCK_DECAY_DELAY := 4.0      # 停止格挡后开始衰减的延迟（秒
 const BLOCK_DECAY_INTERVAL := 1.0   # 格挡值衰减间隔（秒）
 const BLOCK_DECAY_AMOUNT := 1       # 每个间隔扣除的格数
 const SUPER_ARMOR_DAMAGE_TAKEN := 0.70  # 霸体默认受伤系数：减伤 30%（受伤 70%）
+
+const STAMINA_MAX := 100.0
+const STAMINA_REGEN_DELAY := 0.8
+const STAMINA_REGEN_COMBAT := 18.0
+const STAMINA_REGEN_IDLE := 30.0
+const STAMINA_COST_DODGE := 20.0
+const STAMINA_COST_AIR_DODGE := 25.0
+const STAMINA_COST_JUMP := 10.0
+const STAMINA_COST_DOUBLE_JUMP := 15.0
+const STAMINA_COST_MULT_EASY := 0.8
 # 难度无敌帧（7.7 表）：简单 0.40 / 普通 0.30 / 困难 0.22 / 地狱 0.16
 const DIFFICULTY_IFRAMES := {"easy": 0.40, "normal": 0.30, "hard": 0.22, "hell": 0.16}
 # —— 醉意派生 / 霸体（M3-3，计划书 §8.4）——
@@ -78,6 +93,9 @@ var mp: int = 120
 var max_mp: int = 120
 var attack_power: int = 120
 var move_speed: float = DEFAULT_SPEED
+var stamina: float = STAMINA_MAX
+var max_stamina: float = STAMINA_MAX
+var _stamina_regen_delay_left: float = 0.0
 
 # —— 内部状态 ——
 var _rm: Node = null
@@ -111,6 +129,12 @@ var vz: float = 0.0                 # 垂直速度（上升为正）
 var is_airborne: bool = false
 var double_jump_unlocked: bool = false
 var _jumps_used: int = 0
+# —— B 方案 2.5D 高度分层（§3.2）——
+var support_height: float = 0.0     # 当前脚下支撑面高度（px）
+var _current_platform_id: String = ""
+var body_height: float = 76.0       # 身体高度，与 SPRITE_TARGET_HEIGHT 对齐
+var _platforms: Array = []          # 本区平台表（标准化字典数组）
+var height_system_enabled: bool = true
 # —— v1.13 空中翻滚 ——
 var _air_dodge_used: bool = false  # 本轮离地是否已用过空中翻滚
 var _air_dodge_timer: float = 0.0
@@ -127,6 +151,8 @@ var _block_gain_windows: Dictionary = {}  # 招式 move_id -> 同招多段去重
 var _block_stop_timer: float = 0.0       # 停止格挡累计时长
 var _block_decay_accum: float = 0.0      # 衰减间隔累计
 var _guard_break_fx_timer: float = 0.0   # 喘气碎裂表现时长
+var _land_dust_timer: float = 0.0        # 落地尘土表现时长（成图 2.18）
+var face_swap_timer: float = 0.0         # CH1-05：千面假人「贴假脸」后方向反转剩余秒数
 # —— 祟醒失控（M3b）——
 var _frenzy: bool = false
 var _frenzy_origin: Vector2 = Vector2.ZERO
@@ -200,6 +226,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
+	_tick_stamina(delta)
 	if _dead:
 		velocity = Vector2.ZERO
 		_moving = false
@@ -224,6 +251,9 @@ func _physics_process(delta: float) -> void:
 			try_attack()
 		if Input.is_action_just_pressed("jump"):
 			try_jump()
+		if face_swap_timer > 0.0:
+			# CH1-05：被贴假脸后左右方向反转（1.5 秒）
+			input_dir.x = -input_dir.x
 		# 格挡：按住 block 进入姿态；松开收招（仅地面可格挡）
 		_update_block_state(Input.is_action_pressed("block"))
 		if _dodge_cooldown <= 0.0 and _dodge_timer <= 0.0 and Input.is_action_just_pressed("dodge"):
@@ -248,13 +278,13 @@ func _physics_process(delta: float) -> void:
 		velocity = _air_dodge_dir * (AIR_DODGE_DISTANCE / AIR_DODGE_DURATION)
 		_moving = false
 		if _trail.is_empty() or global_position.distance_to(_trail[_trail.size() - 1]["pos"]) > 7.0:
-			_trail.append({"pos": global_position, "life": AIR_DODGE_AFTERIMAGE, "facing": _get_facing4(), "dir": _air_dodge_dir})
+			_trail.append({"pos": global_position, "life": AIR_DODGE_AFTERIMAGE, "facing": _get_facing4(), "dir": _air_dodge_dir, "h": z_height})
 	elif _dodge_timer > 0.0:
 		velocity = _dodge_dir * DODGE_SPEED
 		_moving = false
 		# 记录拖影（携带朝向，供残影剪影/贴图使用）
 		if _trail.is_empty() or global_position.distance_to(_trail[_trail.size() - 1]["pos"]) > 7.0:
-			_trail.append({"pos": global_position, "life": DODGE_DURATION, "facing": _get_facing4(), "dir": _dodge_dir})
+			_trail.append({"pos": global_position, "life": DODGE_DURATION, "facing": _get_facing4(), "dir": _dodge_dir, "h": z_height})
 		# 脚下扬尘
 		_dust_spawn_timer -= delta
 		if _dust_spawn_timer <= 0.0:
@@ -282,11 +312,15 @@ func _physics_process(delta: float) -> void:
 	_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, KNOCKBACK_SPEED * 5.0 * delta)
 	move_and_slide()
 
-	# 非攻击挥砍时，朝向跟随鼠标（俯视角 360° 瞄准，绘制用四向）
-	if input_enabled and _attack_swing <= 0.0 and _hit_stun <= 0.0:
-		var mouse_dir: Vector2 = get_global_mouse_position() - global_position
-		if mouse_dir.length() > 4.0:
-			_facing = mouse_dir
+	# —— B 方案：走出平台边缘：支撑面下降超过容差时转入下落，保留当前 z_height ——
+	if height_system_enabled and not _platforms.is_empty() and not is_airborne:
+		var new_support: float = HeightRules.support_height_at(_platforms, global_position, z_height)
+		if new_support < z_height - 8.0:
+			is_airborne = true
+			vz = 0.0
+		support_height = new_support
+
+	# 朝向已由 WASD 移动方向 / 攻击方向设定；不再跟随鼠标指针
 	queue_redraw()
 
 
@@ -314,6 +348,10 @@ func _tick_timers(delta: float) -> void:
 				_block_gain_windows[key] = remain
 	if _guard_break_fx_timer > 0.0:
 		_guard_break_fx_timer = maxf(0.0, _guard_break_fx_timer - delta)
+	if _land_dust_timer > 0.0:
+		_land_dust_timer = maxf(0.0, _land_dust_timer - delta)
+	if face_swap_timer > 0.0:
+		face_swap_timer = maxf(0.0, face_swap_timer - delta)
 	if guard_break_timer > 0.0:
 		guard_break_timer = maxf(0.0, guard_break_timer - delta)
 		if guard_break_timer <= 0.0:
@@ -442,6 +480,19 @@ func set_input_enabled(enabled: bool) -> void:
 		_moving = false
 
 
+## 注入本区平台表（标准化字典数组）；由大世界 / 战斗管理器在生成玩家后调用。
+## 未离地时把支撑面同步为当前脚下最高平台。
+func set_platforms(platforms: Array) -> void:
+	_platforms = platforms.duplicate()
+	if not is_airborne:
+		support_height = HeightRules.support_height_at(_platforms, global_position, z_height)
+
+
+## 读回当前平台表（调试 / 外部查询用）。
+func get_platforms() -> Array:
+	return _platforms
+
+
 func is_dead() -> bool:
 	return _dead
 
@@ -475,6 +526,9 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	_jumps_used = 0
 	_air_dodge_used = false
 	_air_dodge_timer = 0.0
+	# B 方案：支撑面 / 平台记录复位；平台表不清空（沿用本区或由外部重新注入）
+	support_height = 0.0
+	_current_platform_id = ""
 	is_blocking = false
 	_block_hitstop_timer = 0.0
 	_block_ring_timer = 0.0
@@ -486,12 +540,14 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	_block_stop_timer = 0.0
 	_block_decay_accum = 0.0
 	_guard_break_fx_timer = 0.0
+	_land_dust_timer = 0.0
 	super_armor_timer = 0.0
 	_armor_dr_taken = 1.0
 	last_attack_variant = ""
 	_dodge_combo_window = 0.0
 	_prev_tier_id = ""
 	_was_dodging = false
+	reset_stamina()
 	_trail.clear()
 	_dust.clear()
 	_dust_spawn_timer = 0.0
@@ -511,6 +567,90 @@ func reset_state(pos: Vector2, preserve_vitals: bool = false) -> void:
 	queue_redraw()
 
 
+func _spend_stamina(amount: float) -> bool:
+	if _dead:
+		return false
+	var cost: float = amount * _stamina_cost_mult()
+	if stamina < cost:
+		stamina_denied.emit()
+		_push_stamina_denied()
+		return false
+	stamina = maxf(0.0, stamina - cost)
+	_stamina_regen_delay_left = STAMINA_REGEN_DELAY
+	stamina_changed.emit(stamina, max_stamina)
+	_push_stamina_state()
+	return true
+
+
+func _tick_stamina(delta: float) -> void:
+	if _dead:
+		return
+	if _stamina_regen_delay_left > 0.0:
+		_stamina_regen_delay_left = maxf(0.0, _stamina_regen_delay_left - delta)
+		return
+	if stamina >= max_stamina:
+		_push_stamina_state()
+		return
+	var rate: float = STAMINA_REGEN_COMBAT if GameState.in_battle else STAMINA_REGEN_IDLE
+	var before: float = stamina
+	stamina = minf(max_stamina, stamina + rate * delta)
+	if not is_equal_approx(before, stamina):
+		stamina_changed.emit(stamina, max_stamina)
+		_push_stamina_state()
+
+
+func get_stamina_ratio() -> float:
+	return clampf(stamina / maxf(max_stamina, 1.0), 0.0, 1.0)
+
+
+func reset_stamina() -> void:
+	stamina = max_stamina
+	_stamina_regen_delay_left = 0.0
+	stamina_changed.emit(stamina, max_stamina)
+	_push_stamina_state()
+
+
+func _stamina_cost_mult() -> float:
+	return STAMINA_COST_MULT_EASY if difficulty == "easy" else 1.0
+
+
+func _is_battle_player() -> bool:
+	var node: Node = get_parent()
+	while node != null:
+		if node.name == "Battle":
+			return true
+		node = node.get_parent()
+	return false
+
+
+func _stamina_authoritative() -> bool:
+	return GameState.in_battle == _is_battle_player()
+
+
+func _push_stamina_state() -> void:
+	if not _stamina_authoritative():
+		return
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	if not is_equal_approx(float(gs.get("stamina")), stamina):
+		gs.set("stamina", stamina)
+	if not is_equal_approx(float(gs.get("max_stamina")), max_stamina):
+		gs.set("max_stamina", max_stamina)
+	var emitted: float = float(gs.get("stamina_emitted"))
+	if gs.has_signal("stamina_changed") and not is_equal_approx(round(emitted), round(stamina)):
+		gs.set("stamina_emitted", stamina)
+		gs.stamina_changed.emit(stamina, max_stamina)
+
+
+func _push_stamina_denied() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	if gs.has_signal("stamina_denied"):
+		gs.stamina_denied.emit()
+
+
 func get_attack_damage() -> int:
 	# 攻击加成 = 醉意档位攻击倍率 + 高粱烧攻击 buff（只在这一层乘一次，战斗管理器不重复叠加）
 	var mult: float = GameState.intox_atk_mult()
@@ -528,7 +668,7 @@ func get_crit_chance() -> float:
 	return clampf(crit, 0.0, 100.0)
 
 
-## 普攻：朝鼠标方向发 attack_requested(origin, direction, damage, reach)。
+## 普攻：朝当前 WASD 输入方向（无输入时沿当前朝向）发 attack_requested(origin, direction, damage, reach)。
 ## 返回是否成功出手（冷却中 / 死亡返回 false）。
 ## 半醉及以上、翻滚结束窗口内出手走「醉步追斩」派生：倍率/范围更高，其余结算流程一致。
 func try_attack() -> bool:
@@ -543,8 +683,11 @@ func try_attack() -> bool:
 		reach *= COMBO_REACH_MULT
 		last_attack_variant = "drunk_step"
 		_dodge_combo_window = 0.0
-	var dir: Vector2 = get_global_mouse_position() - global_position
-	if dir.length() < 1.0:
+	var dir: Vector2 = Vector2(
+		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
+		Input.get_action_strength("move_down") - Input.get_action_strength("move_up")
+	)
+	if dir.length() < 0.01:
 		dir = _facing
 	if dir.length() < 0.001:
 		dir = Vector2.DOWN
@@ -571,6 +714,8 @@ func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 		dir = _facing
 	if dir.length() < 0.01:
 		dir = Vector2.DOWN
+	if not _spend_stamina(STAMINA_COST_DODGE):
+		return false
 	_dodge_dir = dir.normalized()
 	# v13 竹叶青为闪避率 buff，不改翻滚时长/冷却（旧 duration/cooldown 倍率口径已移除）
 	var dodge_duration: float = DODGE_DURATION
@@ -580,7 +725,7 @@ func try_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 	_facing = _dodge_dir
 	_hit_stun = 0.0
 	_knockback_velocity = Vector2.ZERO
-	_trail.append({"pos": global_position, "life": DODGE_DURATION, "facing": _get_facing4(), "dir": _dodge_dir})
+	_trail.append({"pos": global_position, "life": DODGE_DURATION, "facing": _get_facing4(), "dir": _dodge_dir, "h": z_height})
 	_spawn_dodge_dust(4)
 	return true
 
@@ -596,9 +741,9 @@ func get_dodge_iframe() -> float:
 	return float(DIFFICULTY_IFRAMES.get(difficulty, DIFFICULTY_IFRAMES["normal"]))
 
 
-## 是否离地（空中）。
+## 是否离地（空中）。站在平台上时 z_height 等于支撑面，不算在空中。
 func is_in_air() -> bool:
-	return is_airborne or z_height > 0.0
+	return is_airborne or z_height > support_height + 0.5
 
 
 ## 设置二段跳是否解锁（7.3：拿糟魂酿后二段跳；工程暂无获取途径，钩子预留）。
@@ -613,6 +758,9 @@ func try_jump() -> bool:
 	var max_jumps: int = MAX_JUMPS_DOUBLE if double_jump_unlocked else MAX_JUMPS_BASE
 	if _jumps_used >= max_jumps:
 		return false
+	var jump_cost: float = STAMINA_COST_JUMP if _jumps_used <= 0 else STAMINA_COST_DOUBLE_JUMP
+	if not _spend_stamina(jump_cost):
+		return false
 	vz = JUMP_VELOCITY
 	z_height = maxf(z_height, 0.0)
 	is_airborne = true
@@ -620,8 +768,24 @@ func try_jump() -> bool:
 	return true
 
 
-## 垂直高度积分：重力下落，触地落地并重置空中计数。
+## 垂直高度积分：有平台表时走 HeightRules 单向平台落地；否则保持旧版重力落 0 层。
 func _integrate_vertical(delta: float) -> void:
+	if height_system_enabled and not _platforms.is_empty():
+		# 静置站在平台上：不每帧积分下落
+		if not is_airborne and is_zero_approx(vz) and z_height <= support_height + 0.5:
+			return
+		var result: Dictionary = HeightRules.resolve_vertical(
+			global_position, z_height, vz, delta, _platforms, GRAVITY)
+		if bool(result["landed"]):
+			_land(float(result["support"]))
+			_current_platform_id = str(result["platform_id"])
+			z_height = float(result["z_height"])
+		else:
+			z_height = float(result["z_height"])
+			vz = float(result["vz"])
+			support_height = float(result["support"])
+		return
+	# 旧逻辑：高度系统关闭或无平台表，固定按 0 层落地
 	if not is_airborne and z_height <= 0.0 and is_zero_approx(vz):
 		return
 	vz -= GRAVITY * delta
@@ -631,18 +795,24 @@ func _integrate_vertical(delta: float) -> void:
 
 
 ## 落地：重置跳跃次数与空中翻滚次数（落地 / 抓边 / 站上平台共用此入口）。
-func _land() -> void:
-	z_height = 0.0
+## ground_h 为落地支撑面高度；无参调用等价 0 层，兼容旧测试。
+func _land(ground_h: float = 0.0) -> void:
+	var was_airborne: bool = is_airborne
+	z_height = ground_h
 	vz = 0.0
 	is_airborne = false
+	support_height = ground_h
 	_jumps_used = 0
 	_air_dodge_used = false
 	_air_dodge_timer = 0.0
+	_current_platform_id = ""
+	if was_airborne:
+		_land_dust_timer = 0.36
 
 
 ## 外部钩子：抓边 / 站上平台 / 落地平台时调用，重置空中翻滚与跳跃计数。
-func notify_grounded() -> void:
-	_land()
+func notify_grounded(ground_h: float = 0.0) -> void:
+	_land(ground_h)
 
 
 # ——————————————————————————————— v1.13 空中翻滚 ———————————————————————————————
@@ -674,6 +844,8 @@ func try_air_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 		return false
 	if _is_control_locked():
 		return false
+	if not _spend_stamina(STAMINA_COST_AIR_DODGE):
+		return false
 	var dir: Vector2 = direction
 	if dir.length() < 0.01:
 		dir = _facing
@@ -689,7 +861,7 @@ func try_air_dodge(direction: Vector2 = Vector2.ZERO) -> bool:
 	_facing = _air_dodge_dir
 	# 空中翻滚无敌帧与地面闪避同难度档
 	_invincible_timer = get_dodge_iframe()
-	_trail.append({"pos": global_position, "life": AIR_DODGE_AFTERIMAGE, "facing": _get_facing4(), "dir": _air_dodge_dir})
+	_trail.append({"pos": global_position, "life": AIR_DODGE_AFTERIMAGE, "facing": _get_facing4(), "dir": _air_dodge_dir, "h": z_height})
 	_play_air_dodge_fx()
 	return true
 
@@ -769,6 +941,12 @@ func can_use_quick_slot() -> bool:
 
 ## 下发霸体：duration 秒；damage_taken 为受伤系数（减伤 30% → 0.70，减伤 80% → 0.20）。
 ## 多来源叠加时取受伤系数最小值（即减伤最高者），不叠乘。
+## CH1-05：千面假人「贴假脸」标记——duration 秒内左右移动输入反转。
+func apply_face_swap(duration: float = 1.5) -> void:
+	face_swap_timer = maxf(face_swap_timer, duration)
+	queue_redraw()
+
+
 func apply_super_armor(duration: float, damage_taken: float) -> void:
 	if duration <= 0.0:
 		return
@@ -817,6 +995,10 @@ func _face_nearest_enemy() -> void:
 		if not (child.has_method("is_dead") or child.get("body_radius") != null or child.is_in_group("enemy")):
 			continue
 		if child.get("dead") == true or child.get("active") == false:
+			continue
+		# B 方案：高度差超过 120px 的敌人不参与面向（高台不自动面向低层目标）
+		var enemy_z: Variant = child.get("z_height")
+		if enemy_z != null and absf(float(enemy_z) - z_height) > 120.0:
 			continue
 		var d: float = global_position.distance_to((child as Node2D).global_position)
 		if d < best_dist:
@@ -917,12 +1099,29 @@ func get_dodge_combo_window() -> float:
 	return _dodge_combo_window
 
 
+## 无敌帧/翻滚帧是否生效（b7h 淮防反计数用：躲过只认无敌帧）。
+func is_iframe_active() -> bool:
+	return _dodge_timer > 0.0 or _air_dodge_timer > 0.0 or _invincible_timer > 0.0
+
+
+## 最近一次 take_damage 的结果回执（b7h 淮防反计数用：格挡 / 无敌帧吃伤害）。
+var last_hit_blocked: bool = false
+var last_hit_iframed: bool = false
+
+
 ## 受击：翻滚/受击保护中免疫；扣血、写回 GameState.hp、击退、闪白；死亡发 died。
 ## 受伤倍率由 RuleManager 提供；v1.3 基线恒为 1.0（失魂受伤倍率归后续 GhostManager 模块），世界与战斗两条路径都经此结算，只乘一次。
 func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dictionary = {}) -> void:
+	last_hit_blocked = false
+	last_hit_iframed = false
 	if _dead or amount <= 0:
 		return
-	if _dodge_timer > 0.0 or _air_dodge_timer > 0.0 or _invincible_timer > 0.0:
+	# B 方案：高度带不通过直接放行，不扣血、不触发格挡 / 格挡值 / 受击硬直
+	if not bool(source.get("height_ok", true)):
+		return
+	# b7h 魂火独立 DoT 等不可规避伤害可带 bypass_iframe，无视无敌帧照常结算
+	if not bool(source.get("bypass_iframe", false)) and (_dodge_timer > 0.0 or _air_dodge_timer > 0.0 or _invincible_timer > 0.0):
+		last_hit_iframed = true
 		if _dodge_timer > 0.0 or _air_dodge_timer > 0.0:
 			_play_dodge_chime()
 		return
@@ -938,6 +1137,7 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dic
 	if is_blocking and _is_blockable_source(source) and _is_frontal(from_position):
 		applied = int(round(float(applied) * BLOCK_DAMAGE_TAKEN))
 		blocked = true
+		last_hit_blocked = true
 		_register_block_stack(str(source.get("move_id", "")))
 		_block_ring_timer = BLOCK_HITSTOP
 		_block_hitstop_timer = BLOCK_HITSTOP
@@ -964,12 +1164,12 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, source: Dic
 		return
 	# 格挡成功：不触发受击硬直，只扣伤害与顿帧（7.3）
 	# 破防喘气期间受击不刷新硬直（7.6 破防喘气）
-	if not blocked and guard_break_timer <= 0.0:
+	if not blocked and guard_break_timer <= 0.0 and not bool(source.get("no_hit_stun", false)):
 		# 受击保护（受击后无敌帧）只在简单难度出现（7.7）；其他难度不给无敌帧
 		if difficulty == "easy":
 			_invincible_timer = HIT_INVINCIBLE_TIME
 		_hit_flash = HIT_FLASH_TIME
-		_hit_stun = HIT_STUN_TIME
+		_hit_stun = maxf(0.0, float(source.get("hit_stun_time", HIT_STUN_TIME)))
 		_attack_swing = 0.0
 		self_modulate = Color(1.85, 1.7, 1.6)
 		var push: Vector2 = global_position - from_position
@@ -1182,15 +1382,22 @@ func _draw_sprite(tex: Texture2D, cells: Dictionary, frame: int, foot: Vector2, 
 
 
 func _draw_shadow(foot: Vector2) -> void:
-	# 多层柔和阴影：外圈淡、内圈实，贴合脚底
+	# 多层柔和阴影：外圈淡、内圈实，贴合支撑面；离支撑面越高越小越淡
+	var vis_z: float = z_height if height_system_enabled else 0.0
+	var vis_support: float = support_height if height_system_enabled else 0.0
+	var scale: float = HeightRules.shadow_scale(vis_z, vis_support)
+	var alpha: float = clampf(scale, 0.45, 1.0)
 	var base := foot + Vector2(0.0, 13.0)
-	HeroPainter.ellipse(self, base, 22.0, 8.2, Color(0.0, 0.0, 0.0, 0.13), 24)
-	HeroPainter.ellipse(self, base, 17.0, 6.4, Color(0.0, 0.0, 0.0, 0.20), 22)
-	HeroPainter.ellipse(self, base + Vector2(0.0, 0.6), 12.5, 4.6, Color(0.0, 0.0, 0.0, 0.34), 20)
-	HeroPainter.ellipse(self, base + Vector2(0.0, 1.2), 7.0, 2.4, Color(0.0, 0.0, 0.0, 0.42), 16)
+	HeroPainter.ellipse(self, base, 22.0 * scale, 8.2 * scale, Color(0.0, 0.0, 0.0, 0.13 * alpha), 24)
+	HeroPainter.ellipse(self, base, 17.0 * scale, 6.4 * scale, Color(0.0, 0.0, 0.0, 0.20 * alpha), 22)
+	HeroPainter.ellipse(self, base + Vector2(0.0, 0.6), 12.5 * scale, 4.6 * scale, Color(0.0, 0.0, 0.0, 0.34 * alpha), 20)
+	HeroPainter.ellipse(self, base + Vector2(0.0, 1.2), 7.0 * scale, 2.4 * scale, Color(0.0, 0.0, 0.0, 0.42 * alpha), 16)
 
 
 func _draw() -> void:
+	# HD 像素（P0）：把整体绘制平移到最近整数美术像素（只动渲染，global_position 逻辑坐标不变）
+	if HdPixel.is_enabled():
+		draw_set_transform(HdPixel.render_snap_offset(global_position), 0.0, Vector2.ONE)
 	var facing4: int = _get_facing4()
 	var mov_phase: float = _anim_time * 9.0
 
@@ -1200,31 +1407,42 @@ func _draw() -> void:
 		var ratio: float = float(d["age"]) / maxf(0.001, float(d["life"]))
 		HeroPainter.draw_dust(self, lp, float(d["radius"]), ratio, d["tint"] as Color)
 
-	# 1) 闪避拖影（旧袍残影 / 贴图半透明）
+	# 1) 闪避拖影（旧袍残影 / 贴图半透明）；残影按记录时的高度一并上移
 	for t in _trail:
 		var life: float = clampf(float(t["life"]) / DODGE_DURATION, 0.0, 1.0)
-		var ghost_pos: Vector2 = to_local(t["pos"] as Vector2)
+		var gh: float = float(t.get("h", 0.0))
+		var ghost_pos: Vector2 = to_local(t["pos"] as Vector2) - Vector2(0.0, gh)
 		var tf4: int = int(t.get("facing", facing4))
-		if _sprite_loaded and tf4 < _hero_tex.size() and _hero_tex[tf4] != null:
+		if HdPixel.is_enabled() and HdBattleScene.is_active():
+			# P1 成图 2.15：翻滚残影 64×96 ×3 帧，逐级降透明
+			var tf: int = clampi(int(roundf((1.0 - life) * 2.0)), 0, 2)
+			HdBattleScene.draw_anim(self, "vfx.dodge_afterimage", ghost_pos + Vector2(0.0, -40.0), tf,
+				Vector2.ONE, false, clampf(0.25 + life * 0.75, 0.0, 1.0))
+		elif _sprite_loaded and tf4 < _hero_tex.size() and _hero_tex[tf4] != null:
 			var ca: Color = Color(0.72, 0.86, 0.92, 0.44 * life * life)
 			_draw_sprite(_hero_tex[tf4], _hero_cells[tf4], 0, ghost_pos + Vector2(0.0, 14.0), ca, 0.0)
 		else:
 			HeroPainter.draw_hero(self, tf4, mov_phase, false, 0.0, Vector2.DOWN, 0.0, _anim_time, Color(0.34, 0.42, 0.46, 0.42 * life * life))
 
-	# 2) 脚底阴影
-	_draw_shadow(Vector2.ZERO)
+	# 2) 脚底阴影（留在支撑面，随高度差缩放变淡）
+	var vis_support: float = support_height if height_system_enabled else 0.0
+	_draw_shadow(Vector2(0.0, -vis_support))
 
-	# 3) 人物本体（行走上下轻摆 + 待机呼吸）
+	# 3) 人物本体（行走上下轻摆 + 待机呼吸；脚底按 -z_height 上移）
 	var bob := 0.0
 	if _moving and _dodge_timer <= 0.0:
 		bob = absf(sin(mov_phase)) * 2.2
 	elif not _dead:
 		bob = (0.5 + 0.5 * sin(_anim_time * 2.2)) * 0.5
-	var foot := Vector2(0.0, -bob)
-	# v1.14 破防喘气：半跪姿态，身体下沉、膝盖压低
+	var vis_z: float = z_height if height_system_enabled else 0.0
+	var foot := Vector2(0.0, -vis_z - bob)
+	# v1.14 破防喘气：半跪姿态不再下移脚点（原 foot.y += 14.0 会把整个人往地底下压，只露半截身子）
 	if guard_break_timer > 0.0:
-		foot.y += 14.0
-	if _sprite_loaded and _hero_tex[facing4] != null:
+		pass
+	# HD 像素分支（P1）：开关开启且资产齐备时画像素帧；关闭时沿用下面旧精灵/HeroPainter 表现
+	if HdPixel.is_enabled() and HdHeroPainter.has_assets():
+		HdHeroPainter.draw_body(self, Vector2(0.0, -vis_z))
+	elif _sprite_loaded and _hero_tex[facing4] != null:
 		var tex: Texture2D = _hero_tex[facing4]
 		var cells: Dictionary = _hero_cells[facing4]
 		var frame: int = 0
@@ -1292,6 +1510,12 @@ func _draw() -> void:
 	# 5.6) v1.14 破防喘气：酒气环碎裂表现（断环弧段 + 裂纹），随喘气时长淡出
 	if guard_break_timer > 0.0 and not _dead:
 		var brk_k: float = clampf(_guard_break_fx_timer / GUARD_BREAK_DURATION, 0.0, 1.0)
+		var brk_elapsed: float = GUARD_BREAK_DURATION - _guard_break_fx_timer
+		if HdPixel.is_enabled() and HdBattleScene.is_active() and brk_elapsed < 0.6:
+			# P1 成图 2.14：格挡破防 64×96 ×5 帧，破防瞬间 0.6 秒内播完
+			var gb_f: int = clampi(int(brk_elapsed / 0.6 * 5.0), 0, 4)
+			HdBattleScene.draw_anim(self, "vfx.guard_break", Vector2(0.0, -36.0), gb_f, Vector2.ONE, false,
+				clampf(1.0 - brk_elapsed / 0.6, 0.2, 1.0))
 		var brk_a: float = 0.55 * brk_k
 		var brk_center := Vector2(0.0, -28.0)
 		# 四段断环（留出缺口表现碎裂）
@@ -1313,6 +1537,12 @@ func _draw() -> void:
 		var breath: float = 0.5 + 0.5 * sin(_anim_time * 10.0)
 		HeroPainter.ellipse(self, brk_center + Vector2(0.0, -6.0), 7.0 + breath * 1.5, 9.0,
 			Color(0.72, 0.66, 0.62, 0.10 * brk_k), 16)
+
+	# 5.7) P1 成图 2.18：跳跃落地尘土（HD 下用 48×48 ×4 帧图集，落地点脚底）
+	if _land_dust_timer > 0.0 and not _dead and HdPixel.is_enabled() and HdBattleScene.is_active():
+		var ld_elapsed: float = 0.36 - _land_dust_timer
+		HdBattleScene.draw_landing_dust(self, Vector2(0.0, -support_height + 10.0), clampf(ld_elapsed / 0.36, 0.0, 1.0),
+			clampf(1.0 - ld_elapsed / 0.36 * 0.35, 0.0, 1.0))
 
 	# 6) 翻滚时脚下小尘圈 + 速度线
 	if _dodge_timer > 0.0:

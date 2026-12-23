@@ -8,6 +8,7 @@ extends Node2D
 signal died(enemy)
 signal attack_landed(enemy)
 signal phase_changed(enemy, phase)
+signal special_move_requested(enemy, move_id)
 
 const EnemyPainter = preload("res://scripts/battle/battle_enemy_painter.gd")
 
@@ -43,10 +44,36 @@ var foe: Variant = null         # E5/E6：GuestFoe 克制职业模板（首版�
 var burn_stacks: int = 0       # 灼烧层数（烧刀子 DoT）
 var burn_time: float = 0.0     # 灼烧剩余秒数，再次命中刷新
 
+# —— B 方案高度分层（M2）：垂直字段；默认全 0 / legacy_all，与旧行为一致 ——
+var z_height: float = 0.0          # 脚底离基准地面高度（px）
+var vz: float = 0.0                 # 垂直速度（上升为正）
+var is_airborne: bool = false
+var support_height: float = 0.0     # 当前支撑面高度（平台顶面或 0）
+var body_height: float = 64.0       # 身体高度，供高度带重叠判定
+var movement_mode: String = "ground" # ground / flyer / boss_jumper
+var hover_height: float = 0.0       # flyer 悬浮目标高度
+var attack_height_tag: String = HeightRules.TAG_LEGACY_ALL
+var current_move_id: String = ""
+var height_system_enabled: bool = true
+var _default_move_id: String = ""
+var _attack_move_profile: Dictionary = {}
+var _platforms: Array = []
+
 var target: Node2D = null
 var bounds: Rect2 = Rect2(0, 0, 1600, 900)
 var active: bool = true
 var dead: bool = false
+
+# —— CH1-05/06：招式池与行为差异 ——
+var move_pool: Array = []            # 非空时按队列选招（b1：swipe/spin_swipe/slam）
+var behavior: String = "basic"       # basic / reuse_basic / wide_sweep / charge
+var is_summon: bool = false          # 召唤物标记（b1 二阶段献脸假人等）
+var cast_lock: float = 0.0           # 施法锁定（砸地预警期间停步停攻）
+var face_index: int = 0              # b1 五张脸轮换序号（受击轮换表现用）
+var _move_cursor: int = 0
+var _windup_total: float = 0.28
+var _charge_timer: float = 0.0
+var _charge_dir: Vector2 = Vector2.ZERO
 
 var _hp_bar_timer: float = 0.0
 var _hit_flash: float = 0.0
@@ -98,6 +125,42 @@ func configure(data: Dictionary) -> void:
 	trial = data.get("trial", null)
 	burn_stacks = 0
 	burn_time = 0.0
+	# 高度模式 / 体型高度（空值回退 kind 默认；Boss 默认 110）
+	movement_mode = str(data.get("height_mode", "ground")).strip_edges()
+	if movement_mode == "":
+		movement_mode = "ground"
+	var raw_body: Variant = data.get("body_height", "")
+	if raw_body == null or str(raw_body).strip_edges() == "":
+		body_height = HeightRules.body_height_for_kind(kind)
+	else:
+		body_height = HeightRules._to_float(raw_body, HeightRules.body_height_for_kind(kind))
+	hover_height = HeightRules._to_float(data.get("hover_height", 0.0), 0.0)
+	_default_move_id = str(data.get("move_id", "")).strip_edges()
+	behavior = str(data.get("behavior", "basic")).strip_edges()
+	if behavior == "":
+		behavior = "basic"
+	is_summon = bool(data.get("is_summon", false))
+	_move_cursor = 0
+	_charge_timer = 0.0
+	_charge_dir = Vector2.ZERO
+	cast_lock = 0.0
+	face_index = 0
+	if data.get("move_pool", null) is Array:
+		move_pool = (data.get("move_pool", []) as Array).duplicate()
+	else:
+		move_pool = []
+	# 垂直状态重置；spawn_h 由管理器随后按需覆盖
+	z_height = 0.0
+	vz = 0.0
+	is_airborne = false
+	support_height = 0.0
+	current_move_id = ""
+	attack_height_tag = HeightRules.TAG_LEGACY_ALL
+	_attack_move_profile = {}
+	var spawn_h: float = HeightRules._to_float(data.get("spawn_h", 0.0), 0.0)
+	if spawn_h > 0.0:
+		z_height = spawn_h
+		support_height = spawn_h
 	if is_boss:
 		body_radius = 44.0
 		# 阶段阈值（百分比，例如 66 / 33）
@@ -244,6 +307,12 @@ func _process(delta: float) -> void:
 		position += _knockback * delta
 		_knockback = _knockback.move_toward(Vector2.ZERO, 1200.0 * delta)
 		_clamp_to_bounds()
+	_integrate_vertical(delta)
+	# CH1-05：施法锁定（砸地预警期间停步停攻）
+	if cast_lock > 0.0:
+		cast_lock = maxf(0.0, cast_lock - delta)
+		queue_redraw()
+		return
 	# 攻击前摇（Boss 与小怪都有短暂的挥击预警）
 	if _windup_timer >= 0.0:
 		_windup_timer -= delta
@@ -260,19 +329,72 @@ func _process(delta: float) -> void:
 	var dist: float = to_target.length()
 	if absf(to_target.x) > 4.0:
 		_facing = signf(to_target.x)
+	# CH1-06：丧家犬类扑咬——中距离蓄力突进
+	if _charge_timer > 0.0:
+		_charge_timer -= delta
+		position += _charge_dir * speed * 3.0 * delta
+		_clamp_to_bounds()
+		_walk_phase += delta * 14.0
+		_walking = true
+		if dist <= attack_range * 0.9 or _charge_timer <= 0.0:
+			_charge_timer = 0.0
+			_windup_total = 0.18
+			_windup_timer = 0.18
+			_attack_anim = 0.45
+			_setup_attack_profile("")
+		queue_redraw()
+		return
+	if behavior == "charge" and _attack_timer <= 0.0 and dist > attack_range * 1.3 and dist <= 360.0:
+		_charge_timer = 0.32
+		_charge_dir = to_target / maxf(dist, 0.001)
+		_attack_timer = attack_cooldown * 0.8
+		queue_redraw()
+		return
 	if dist > attack_range * 0.72:
 		var dir: Vector2 = to_target / maxf(dist, 0.001)
-		position += dir * speed * delta
-		_walk_phase += delta * 8.0
-		_walking = true
+		var step: Vector2 = dir * speed * delta
+		# ground 敌人不主动跨上高于自身 z_height + 8 的平台：玩家在高层时停在边缘等待
+		if movement_mode == "ground" and not _platforms.is_empty():
+			var candidate: Vector2 = position + step
+			var sup: float = HeightRules.support_height_at(_platforms, candidate, z_height)
+			if sup > z_height + HeightRules.STEP_TOLERANCE:
+				step = Vector2.ZERO
+		position += step
+		if step != Vector2.ZERO:
+			_walk_phase += delta * 8.0
+			_walking = true
 		_clamp_to_bounds()
 		to_target = target.global_position - global_position
 		dist = to_target.length()
-	# 进入攻击距离且冷却完毕：起手（停步 0.28 秒后判定命中）
+	# 进入攻击距离且冷却完毕：起手（停步后判定命中；b1 按阶段招式池选招）
 	if dist <= attack_range and _attack_timer <= 0.0:
-		_windup_timer = 0.28
+		var chosen: String = _pick_move_id()
+		if chosen == "slam":
+			# 砸地：交给 BattleManager 起预警圈，0.6 秒后结算
+			current_move_id = "b1_slam"
+			_attack_anim = 0.45
+			_attack_timer = attack_cooldown
+			special_move_requested.emit(self, "slam")
+			queue_redraw()
+			return
+		_setup_attack_profile(chosen)
+		_windup_total = 0.28
+		if chosen == "spin_swipe":
+			_windup_total = 0.55
+		elif behavior == "wide_sweep":
+			_windup_total = 0.50
+		_windup_timer = _windup_total
 		_attack_anim = 0.4
 	queue_redraw()
+
+
+## CH1-05：从招式池取下一招；池空回退默认招式。
+func _pick_move_id() -> String:
+	if move_pool.is_empty():
+		return ""
+	var picked: String = str(move_pool[_move_cursor % move_pool.size()]).strip_edges()
+	_move_cursor += 1
+	return picked
 
 
 func _target_alive() -> bool:
@@ -291,6 +413,66 @@ func _clamp_to_bounds() -> void:
 	position.y = clampf(position.y, bounds.position.y + body_radius, bounds.end.y - body_radius)
 
 
+## 注入场地平台表（由 BattleManager 在 configure 后调用）；空表等价旧行为。
+func set_platforms(platforms: Array) -> void:
+	_platforms = platforms if platforms is Array else []
+
+
+## boss_jumper 起跳辅助：由 Boss 机制/测试设置垂直速度；落地走同一套 resolve_vertical。
+func start_jump(jump_vz: float) -> void:
+	vz = jump_vz
+	is_airborne = true
+
+
+## 读取本次起手招式的高度带（current_move_id 查表，查不到回退 attack_height_tag）。
+func resolve_attack_profile() -> Dictionary:
+	if current_move_id != "":
+		var by_move: Dictionary = HeightRules.move_profile(current_move_id)
+		if str(by_move.get("height_tag", HeightRules.TAG_LEGACY_ALL)) != HeightRules.TAG_LEGACY_ALL:
+			return by_move
+	var tag: String = attack_height_tag.strip_edges()
+	if tag == "":
+		tag = HeightRules.TAG_LEGACY_ALL
+	return HeightRules.resolve_profile(tag)
+
+
+## 垂直积分：flyer 平滑悬浮；ground / boss_jumper 走 HeightRules.resolve_vertical 同一套单向平台模型。
+func _integrate_vertical(delta: float) -> void:
+	if not height_system_enabled:
+		return
+	if movement_mode == "flyer":
+		z_height = move_toward(z_height, hover_height, 160.0 * delta)
+		support_height = HeightRules.support_height_at(_platforms, global_position, z_height)
+		return
+	if not is_airborne and z_height <= support_height + HeightRules.STEP_TOLERANCE:
+		support_height = HeightRules.support_height_at(_platforms, global_position, z_height)
+		return
+	var res: Dictionary = HeightRules.resolve_vertical(global_position, z_height, vz, delta, _platforms, HeightRules.DEFAULT_GRAVITY)
+	z_height = float(res["z_height"])
+	vz = float(res["vz"])
+	support_height = float(res["support"])
+	if bool(res["landed"]):
+		z_height = support_height
+		vz = 0.0
+		is_airborne = false
+
+
+func _setup_attack_profile(move_id: String = "") -> void:
+	var mid: String = move_id if move_id != "" else _default_move_id
+	if mid != "":
+		current_move_id = mid
+		if mid == "swipe" or mid == "spin_swipe" or mid == "slam":
+			_attack_move_profile = HeightRules.resolve_profile(HeightRules.TAG_LEGACY_ALL)
+			attack_height_tag = HeightRules.TAG_LEGACY_ALL
+		else:
+			_attack_move_profile = HeightRules.move_profile(mid)
+			attack_height_tag = str(_attack_move_profile.get("height_tag", HeightRules.TAG_LEGACY_ALL))
+	else:
+		current_move_id = ""
+		_attack_move_profile = {}
+		attack_height_tag = HeightRules.TAG_LEGACY_ALL
+
+
 ## 受到伤害；返回实际扣除的血量。暴击/减伤由 BattleManager 计算后传入最终值。
 func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, flash: bool = true) -> int:
 	if dead or not active:
@@ -303,6 +485,9 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, flash: bool
 	var dmg: int = maxi(1, int(round(float(maxi(1, amount)) * taken_mult)))
 	hp = maxi(0, hp - dmg)
 	_hp_bar_timer = 3.0
+	# CH1-05：千面假人受击轮换五张脸（表现序号，由管理器播提示）
+	if is_boss and enemy_id == "b1" and hp > 0:
+		face_index = (face_index + 1) % 5
 	if flash:
 		_hit_flash = 0.14
 		_hit_shake = 0.16
@@ -318,6 +503,15 @@ func take_damage(amount: int, from_position: Vector2 = Vector2.ZERO, flash: bool
 		active = false
 		died.emit(self)
 	return dmg
+
+
+## 治疗（b1 献脸假人击破后 Boss 回血）；不超过最大生命。
+func heal(amount: int) -> void:
+	if dead or not active or amount <= 0:
+		return
+	hp = mini(max_hp, hp + amount)
+	_hp_bar_timer = 3.0
+	queue_redraw()
 
 
 func _update_phase() -> void:
@@ -398,16 +592,21 @@ func _draw() -> void:
 		bob = absf(sin(_walk_phase)) * r * 0.08
 	if _windup_timer >= 0.0:
 		bob -= sin(clampf(1.0 - _windup_timer / 0.28, 0.0, 1.0) * PI) * r * 0.06
-	draw_set_transform(shake, 0.0, Vector2.ONE)
+	# 人物随 z_height 上移；影子留在支撑面，按高度差缩小变淡
+	var body_off: Vector2 = shake + Vector2(0.0, -z_height)
+	var shadow_scale_k: float = HeightRules.shadow_scale(z_height, support_height)
+	var shadow_center: Vector2 = Vector2(0.0, r * 0.9 - support_height)
+	var shadow_col: Color = Color(0.0, 0.0, 0.0, 0.28 * shadow_scale_k)
+	EnemyPainter.ellipse(self, shadow_center, r * 1.15 * shadow_scale_k, r * 0.38 * shadow_scale_k, shadow_col, 22)
+	draw_set_transform(body_off, 0.0, Vector2.ONE)
 
 	if _sprite_tex != null and not _sprite_cells.is_empty():
-		# 贴图模式：脚底多层影 + 精灵 + 通用前摇预警
-		EnemyPainter.ellipse(self, Vector2(0.0, r * 0.9), r * 1.15, r * 0.38, Color(0.0, 0.0, 0.0, 0.28), 22)
+		# 贴图模式：精灵 + 通用前摇预警（影子已在支撑面补画）
 		_draw_sprite(Vector2.ZERO, flash_k, bob)
 		if _windup_timer >= 0.0:
 			EnemyPainter._windup_arc(self, r, _windup_timer, _time, Color(0.93, 0.72, 0.30) if not is_boss else Color(0.95, 0.55, 0.38))
 	else:
-		EnemyPainter.draw_enemy(self, _art_key, r, is_boss, kind, phase, _walk_phase, _windup_timer, flash_k, _time, _facing)
+		EnemyPainter.draw_enemy(self, _art_key, r, is_boss, kind, phase, _walk_phase, _windup_timer, flash_k, _time, _facing, enemy_id, _attack_anim, _hit_flash)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 前摇：地面警示圈（贴图模式由上面补，程序化模式 painter 已画；此处再补一圈集中的"攻击范围"弧光）
@@ -447,7 +646,7 @@ func _visual_top(r: float) -> float:
 ## 共用同一份位置计算，避免高分辨率文字与血条错位。
 func get_plate_layout() -> Dictionary:
 	var r: float = body_radius
-	var top_y: float = _visual_top(r)
+	var top_y: float = _visual_top(r) - z_height
 	var title: String = display_name
 	if is_boss:
 		title += " · %s" % ["一阶段", "二阶段", "三阶段"][clampi(phase - 1, 0, 2)]

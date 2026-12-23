@@ -12,6 +12,10 @@ signal tracker_changed()
 
 const FLAG_KEY: String = "quests"
 
+## CH1-09：重复支线别名（sq1_03 与 q3_side 同一件事；不物理删行，接取时重定向到规范 id）。
+## 规范 id 始终用 q3_side；外部传别名走 _canonical 归一。
+const QUEST_ALIAS: Dictionary = {"sq1_03": "q3_side"}
+
 var _quests: Dictionary = {}   # id -> {status: active/completed/claimed, step: int, reward_claimed: bool}
 
 
@@ -29,51 +33,58 @@ func _on_state_restored() -> void:
 
 ## 接取任务；重复接取或表内无此任务返回 false
 func start_quest(id: String) -> bool:
-	if id == "" or _quests.has(id):
+	if id == "":
 		return false
-	if _row(id).is_empty():
+	var c := _canonical(id)
+	if _quests.has(c):
 		return false
-	_quests[id] = {"status": "active", "step": 0, "reward_claimed": false}
-	quest_started.emit(id)
+	if _row(c).is_empty():
+		return false
+	_quests[c] = {"status": "active", "step": 0, "reward_claimed": false}
+	quest_started.emit(c)
 	tracker_changed.emit()
 	_sync()
 	return true
 
 
 func is_active(id: String) -> bool:
-	return _quests.has(id) and str(_quests[id].get("status", "")) == "active"
+	var c := _canonical(id)
+	return _quests.has(c) and str(_quests[c].get("status", "")) == "active"
 
 
 ## 当前步进度（未接取返回 0）
 func get_step(id: String) -> int:
-	if not _quests.has(id):
+	var c := _canonical(id)
+	if not _quests.has(c):
 		return 0
-	return int(_quests[id].get("step", 0))
+	return int(_quests[c].get("step", 0))
 
 
 func is_completed(id: String) -> bool:
-	if not _quests.has(id):
+	var c := _canonical(id)
+	if not _quests.has(c):
 		return false
-	return str(_quests[id].get("status", "")) in ["completed", "claimed"]
+	return str(_quests[c].get("status", "")) in ["completed", "claimed"]
 
 
 ## 按顺序推进一步；跳步 / 越界 / 未接取均返回 {ok:false, reason}
 func complete_step(quest_id: String, step_index: int) -> Dictionary:
-	if not _quests.has(quest_id):
+	var c := _canonical(quest_id)
+	if not _quests.has(c):
 		return {"ok": false, "reason": "not_started"}
-	var state: Dictionary = _quests[quest_id]
+	var state: Dictionary = _quests[c]
 	if str(state.get("status", "")) != "active":
 		return {"ok": false, "reason": "not_active"}
-	var steps := _steps(quest_id)
+	var steps := _steps(c)
 	if step_index < 0 or step_index >= steps.size():
 		return {"ok": false, "reason": "out_of_range"}
 	if step_index != int(state.get("step", 0)):
 		return {"ok": false, "reason": "skip_step"}
 	state["step"] = step_index + 1
-	step_done.emit(quest_id, step_index)
+	step_done.emit(c, step_index)
 	if int(state["step"]) >= steps.size():
 		state["status"] = "completed"
-		quest_completed.emit(quest_id)
+		quest_completed.emit(c)
 	tracker_changed.emit()
 	_sync()
 	return {"ok": true, "step": state["step"], "completed": state["status"] == "completed"}
@@ -112,14 +123,15 @@ func get_tracker_text() -> String:
 
 ## 领奖：完成且未领；解析奖励入账（浮生钱入 flags["money"]，经验入 GameState.exp）
 func claim_reward(id: String) -> Dictionary:
-	if not _quests.has(id):
+	var c := _canonical(id)
+	if not _quests.has(c):
 		return {"ok": false, "reason": "not_started"}
-	var state: Dictionary = _quests[id]
+	var state: Dictionary = _quests[c]
 	if str(state.get("status", "")) != "completed":
 		return {"ok": false, "reason": "not_completed"}
 	if bool(state.get("reward_claimed", false)):
 		return {"ok": false, "reason": "claimed"}
-	var row := _row(id)
+	var row := _row(c)
 	var parsed := _parse_reward(str(row.get("reward", "")))
 	var gs := _game_state()
 	if gs != null:
@@ -161,6 +173,11 @@ func from_dict(d: Dictionary) -> void:
 
 
 # ---- 内部 ----
+
+## 别名归一：sq1_03 → q3_side；非别名原样返回。
+func _canonical(id: String) -> String:
+	return str(QUEST_ALIAS.get(id, id))
+
 
 func _row(id: String) -> Dictionary:
 	var dt := _data_tables()

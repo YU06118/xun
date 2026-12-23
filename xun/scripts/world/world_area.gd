@@ -24,14 +24,23 @@ signal dummy_exp_granted(amount: int, result: Dictionary)
 signal brew_requested()
 ## M5-S5：副玩法交互请求（kind: fishing / farming / dice；Main 收到后打开副玩法面板）
 signal minigame_requested(kind: String)
+## CH1-12：第一章到点翻夜（夜幕铃响）；Main 收到后播 ch01-n3 正文
+signal chapter_night_bell
 
 @export var area_id: String = "area_01"
+## CH1-13：白盒调试交互点开关。默认 false：正式游玩隐藏行当/三件事/忌讳/残酿技/压祟句等调试占位点；
+## 测试或调试时置 true 并调用 _rebuild_interactables() 重建即可。封印入口属正式玩法，不受此开关影响。
+@export var debug_interactables: bool = false
 
 # —— 绘制辅助与渲染分层 ——
 const U := preload("res://scripts/world/world_paint_util.gd")
+const HdPixel := preload("res://scripts/systems/hd_pixel.gd")
 const S := preload("res://scripts/world/world_scene_painter.gd")
+const HDW := preload("res://scripts/world/hd_pixel_world.gd")
 const WORLD_LABEL_OVERLAY := preload("res://scripts/ui/world_label_overlay.gd")
 const POOL_WATER_SHADER := preload("res://assets/shaders/pool_water.gdshader")
+const PLATFORM_CANVAS := preload("res://scripts/world/platform_canvas.gd")
+const XIN_COURTYARD := preload("res://scripts/world/world_xin_courtyard.gd")
 const FONT_CANDIDATES: Array = [
 	"C:/Windows/Fonts/STKAITI.TTF",
 	"C:/Windows/Fonts/simkai.ttf",
@@ -136,17 +145,33 @@ const TREE_DEFAULT := Vector2(260.0, 1220.0)
 const HALL_DEFAULT := Vector2(1350.0, 400.0)
 ## M3c 酿酒台默认位置（出生点西侧空地）
 const BREW_STATION_DEFAULT := Vector2(500.0, 1060.0)
-## M5-S5 副玩法占位点（M6 场景落地前为占位排布，待真实点位替换）
-const FISHING_SPOT_DEFAULT := Vector2(2180.0, 1080.0)
-const FARMING_SPOT_DEFAULT := Vector2(1580.0, 1320.0)
-const DICE_SPOT_DEFAULT := Vector2(1180.0, 760.0)
+## M5-S5 副玩法点位（CH1-13 对齐第一章可视地标；M6 场景落地后再按真实点位替换）
+## 钓鱼：酒糟池南岸；种田：自留地田块东埂；酒令骰：酒坊屋前空场
+const FISHING_SPOT_DEFAULT := Vector2(1980.0, 915.0)
+const FARMING_SPOT_DEFAULT := Vector2(780.0, 1420.0)
+const DICE_SPOT_DEFAULT := Vector2(1560.0, 600.0)
 const ENCOUNTER_SPOTS: Array = [Vector2(420.0, 1460.0), Vector2(2260.0, 1330.0), Vector2(330.0, 720.0)]
 ## M4-1：历练木桩位置（出生点南侧，靠近土地庙；白盒训练交互点，F 发放本级经验）
 const DUMMY_POS: Vector2 = Vector2(860.0, 1180.0)
+## CH1-09：老周酒篓拾取点（晒谷场东南缘，避开既有交互点与静态道具）
+const LAOZHOU_BASKET_POS: Vector2 = Vector2(1230.0, 1190.0)
+## FB-008：老槐树旁树桩（相对树干偏移）
+const TREE_STUMP_OFFSET := Vector2(92.0, 12.0)
+## FB-016：荒村石碑位置（与 _props_static 中 stele 占位一致）
+const VILLAGE_STELE_POS := Vector2(896.0, 1524.0)
+## FB-030：土地庙上香过场遮罩时长（秒）
+const SHRINE_ANIM_DURATION := 0.8
+## FB-019：主祟封印开放门槛：本章规则收录数 / 探索点位数下限；主线任务须已接取
+const SEAL_MIN_RULES := 2
+const SEAL_MIN_EXPLORE := 3
+## FB-030：土地庙递进台词（第 1 / 2 / 3 次；第 4 次起沉默）
+const SHRINE_LINES: Array = [
+	"香火钱老子替你欠着。身上那点晦气，消了。",
+	"又来了？拜一拜就走吧，别在庙里磨蹭。",
+	"你到底要拜几回？香都快被你烧完了。",
+]
 const BOUNDARY_THICKNESS := 60.0
 const EDGE_MARGIN := 32.0
-## M3b：本区主祟/行当对应章节（第一区对应 ghosts.csv chapter 1）
-const GM_CHAPTER := 1
 
 # —— 世界配置 ——
 var world_width: float = DEFAULT_WIDTH
@@ -162,6 +187,9 @@ var _notes: Array = []         # {note_id,rule_id,title,text,description,pos}
 var _read_notes: Dictionary = {}   # note_id -> true
 var _encounters: Array = []    # {id,pos,enemies,defeated,ready_at}
 var _hidden: Array = []        # {hidden_id,name,kind,reveal_level,pos}（M3-3 隐藏物）
+# CH1-08 真机回归：醉意档变化（饮酒/消退）后重建隐藏物交互点；_redraw_seq 记录请求重绘次数供测试断言
+var _last_intox_tier: int = -1
+var _redraw_seq: int = 0
 var _shrine_pos: Vector2 = SHRINE_DEFAULT
 var _pool_center: Vector2 = POOL_CENTER_DEFAULT
 var _pool_radii: Vector2 = POOL_RADIUS
@@ -193,6 +221,8 @@ var _lamp_posts: Array = []    # {pos,phase}
 var _ribbons: Array = []       # {pos,len,phase}
 var _glow_spots: Array = []    # {pos,phase,r,speed,drift}
 var _sun_shafts: Array = []    # {pos,len,w,alpha,phase}
+var _mist_bands: Array = []     # {pos,phase,drift,rx,ry,alpha} 世界固定薄雾带（不跟随玩家）
+var _foot_ripples: Array = []  # {pos,age,life} 池内踩踏生成的运行时涟漪
 var _water_radii: Vector2 = Vector2(180.0, 130.0)
 
 # —— 渲染分层 ——
@@ -202,6 +232,11 @@ var _layer_dynamic: Node2D = null  # 动态环境层（水面/香火/灯笼/树�
 var _layer_entities: Node2D = null # 动态物件层（排序后的 NPC/纸条/假人/高亮环，位于玩家之上）
 var _layer_front: Node2D = null    # 前景氛围层（浮尘/光柱/薄雾/树影/暗角）
 var _pool_water: Node2D = null     # 酒糟池水面（ShaderMaterial 节点，静态层之上、动态层之下）
+var _platforms: Array = []          # 当前区域 world 场景平台表（HeightRules 标准化字典）
+var _platform_canvas: Node2D = null # 平台白盒画布（静态层之上、实体层之下）
+## 无月天井专属院子画布（仅 area_05_xin 可见）；普通区域为隐藏空节点。
+var _xin_courtyard: Node2D = null
+var height_system_enabled: bool = true  # B 方案高度系统开关；关闭时不加载平台、支撑高度恒为 0
 var _pool_water_radii_cache: Vector2 = Vector2.ZERO  # 上次同步给池面矩形的半径，变化时补 queue_redraw
 var _screen_label_layer: CanvasLayer = null  # 屏幕空间高清文字层（CanvasLayer 3）
 var _screen_labels_ready: bool = false
@@ -221,12 +256,41 @@ var _pending_encounter_id: String = ""
 var _font: Font = null
 var _redraw_accum: float = 0.0
 var _warned_missing_player: bool = false
+# FB-030：土地庙递进台词计数（持久化进 GameState.flags）与过场遮罩状态
+var _shrine_anim_t: float = -1.0
+var _shrine_layer: CanvasLayer = null
+var _shrine_veil: ColorRect = null
+# FB-016：石碑放大查看遮罩开合状态
+var _stele_open: bool = false
+var _stele_layer: CanvasLayer = null
+var _stele_backdrop: ColorRect = null
+# CH1-01/02：夜幕铃响与主线第 3/4 步最小流程
+const NIGHT_BELL_TIME := 40.0        # 进村计时到点天黑响铃（秒）
+const HIGH_ZONE_H := 40.0            # 「高处」判定：脚底高度达到一层平台（56px）即可
+const Q1_VISITED_NPCS_MAX := 3       # 走访三户去重口径
+var _night: bool = false
+var _moon_at: float = -1.0
+var _moon_announced: bool = false
+
+# CH1-07/11：阿寿捉迷藏支线（q2_side）躲藏点；第三点「枯井边」复用老井交互点。
+const ASHOU_QUEST_ID := "q2_side"
+const ASHOU_HIDE_SPOTS: Array = [
+	{"key": "ashou_hide_1", "label": "晒谷场", "pos": Vector2(2140.0, 1400.0), "event": "ashou_hide_1"},
+	{"key": "ashou_hide_2", "label": "祠堂后", "pos": Vector2(1350.0, 250.0), "event": "ashou_hide_2"},
+]
+## 两次找到阿寿时的台词（下标与 ASHOU_HIDE_SPOTS 对齐）
+const ASHOU_FOUND_LINES: Array = [
+	["（阿寿从晒谷的草垛后探出脑袋）找到我啦！下一次可没这么容易被你逮着。"],
+	["咦，你怎么又找来了……走吧，我带你去枯井那边。"],
+]
 
 
 func _ready() -> void:
+	HdPixel.apply_nearest_filter(self)
 	_ensure_input_actions()
 	area_id = _start_area_id()
 	_load_area_config()
+	_load_platforms()
 	_load_npcs()
 	_load_notes()
 	_load_encounters()
@@ -237,6 +301,7 @@ func _ready() -> void:
 	_spawn_player()
 	_setup_camera()
 	_rebuild_interactables()
+	_last_intox_tier = GameState.intox_tier() if has_node("/root/GameState") else -1
 	_font = _load_font()
 	_build_screen_labels()
 	_update_hint()
@@ -247,8 +312,16 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _world_active:
 		return
+	_update_shrine_anim(delta)
 	_clock += delta
 	_anim_time += delta
+	_update_chapter1_clock()
+	# CH1-08 真机回归：醉意档变化（饮酒/消退）时重建交互点，隐藏物才按档位注册/撤下并重绘补贴图
+	if has_node("/root/GameState"):
+		var tier: int = GameState.intox_tier()
+		if tier != _last_intox_tier:
+			_last_intox_tier = tier
+			_rebuild_interactables()
 	_keep_player_in_bounds()
 	if _player == null:
 		_set_hint("")
@@ -263,6 +336,7 @@ func _process(delta: float) -> void:
 			_update_hint()
 	# 动态层与前景层按约 30Hz 重绘；静态层不重绘。
 	_sync_pool_water()
+	_update_foot_ripples(delta)
 	_redraw_accum += delta
 	if _redraw_accum >= 0.033:
 		_redraw_accum = 0.0
@@ -270,6 +344,9 @@ func _process(delta: float) -> void:
 			_layer_dynamic.queue_redraw()
 		if _layer_front != null:
 			_layer_front.queue_redraw()
+	# HD 像素（P0）：相机位置吸附整数美术像素（只动渲染，不改玩家逻辑坐标）
+	if _player != null:
+		HdPixel.snap_camera(_player.get_node_or_null("Camera") as Camera2D)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -281,6 +358,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not key_event.pressed or key_event.echo:
 		return
 	var pressed := false
+	if _stele_open and (key_event.physical_keycode == KEY_ESCAPE or key_event.keycode == KEY_ESCAPE):
+		_close_stele()
+		get_viewport().set_input_as_handled()
+		return
 	if InputMap.has_action("interact") and key_event.is_action_pressed("interact"):
 		pressed = true
 	elif key_event.physical_keycode == KEY_F or key_event.keycode == KEY_F:
@@ -324,6 +405,18 @@ func get_area_data() -> Dictionary:
 	return DataTables.get_row("areas", area_id, "area_id")
 
 
+## 当前区域平台表副本（白盒测试 / 玩家查询用）。
+func get_platforms() -> Array:
+	return _platforms.duplicate(true)
+
+
+## pos 处当前支撑高度；高度系统关闭或无平台时返回 0。
+func get_support_height(pos: Vector2, current_h: float = 0.0) -> float:
+	if not height_system_enabled or _platforms.is_empty():
+		return 0.0
+	return HeightRules.support_height_at(_platforms, pos, current_h)
+
+
 ## 探索度进度：{visited, total, ratio, tier, marks}；tier 0 未访 / 1 粗探 / 2 深访 / 3 尽览。
 func explore_progress() -> Dictionary:
 	var visited: Array = GameState.explore_visited(area_id) if has_node("/root/GameState") else []
@@ -331,7 +424,7 @@ func explore_progress() -> Dictionary:
 	var row := get_area_data()
 	if not row.is_empty():
 		total = DataTables.to_int(row.get("explore_points", 8), 8)
-	var n := visited.size()
+	var n := mini(visited.size(), total)
 	var tier := GameState.explore_tier(n, total)
 	return {
 		"visited": n,
@@ -342,6 +435,106 @@ func explore_progress() -> Dictionary:
 	}
 
 
+## CH1-01：登记探索点（按 key 去重）并上报 explore_mark 事件；返回是否首次计入。
+func _mark_explore_once(mark: String) -> bool:
+	if mark == "" or not has_node("/root/GameState"):
+		return false
+	var visited: Array = GameState.explore_visited(area_id)
+	if visited.has(mark):
+		return false
+	GameState.mark_explore(area_id, mark)
+	if has_node("/root/QuestManager"):
+		QuestManager.report_event("explore_mark")
+	return true
+
+
+## CH1-01：旧档兼容——探索点为空的存档按已收录规则折算补齐，避免 Boss 门槛被锁死。
+func _backfill_explore_from_rules() -> void:
+	if not has_node("/root/GameState") or not has_node("/root/RuleManager"):
+		return
+	if not GameState.explore_visited(area_id).is_empty():
+		return
+	for r in RuleManager.collected_rules(-1):
+		if not (r is Dictionary):
+			continue
+		var rid: String = str(r.get("rule_id", "")).strip_edges()
+		if rid != "":
+			GameState.mark_explore(area_id, "rule:" + rid)
+
+
+## CH1-02：主线走访三户去重计数（按 npc_id 记入存档 flags）。
+func _register_npc_visit(npc_id: String) -> void:
+	if npc_id == "" or not has_node("/root/GameState"):
+		return
+	var arr: Array = []
+	var raw: Variant = GameState.flags.get("q1_visited_npcs", [])
+	if raw is Array:
+		arr = (raw as Array).duplicate()
+	if not arr.has(npc_id):
+		arr.append(npc_id)
+		GameState.flags["q1_visited_npcs"] = arr
+	if has_node("/root/QuestManager") and QuestManager.is_active("q1_main"):
+		# 第 2 步「走访三户」用专用事件 q1_visit_three，避免任意一次 talk_npc 就跳步
+		if int(QuestManager.get_step("q1_main")) == 1 and arr.size() >= Q1_VISITED_NPCS_MAX:
+			QuestManager.report_event("q1_visit_three")
+
+
+## CH1-02：最小可玩的第 3、4 步——天黑响铃 → 躲进屋檐 → 第二个月亮升起 → 上高处。
+func _update_chapter1_clock() -> void:
+	if area_id != "area_01" or not has_node("/root/QuestManager"):
+		return
+	if not QuestManager.is_active("q1_main"):
+		return
+	var step: int = int(QuestManager.get_step("q1_main"))
+	if not _night and _clock >= NIGHT_BELL_TIME:
+		_night = true
+		chapter_night_bell.emit()
+		if step <= 2:
+			_system_line("天黑了，村口响起一阵铃声——有人在喊你的名字，别应。快躲进屋里！", 4.0)
+			_toast("天黑响铃：躲进任意屋檐下", 3.0)
+		_queue_all_redraw()
+	if step < 2 or _player == null or not is_instance_valid(_player):
+		return
+	var ppos: Vector2 = _player.global_position
+	if step == 2:
+		if _night and _near_house_front(ppos):
+			var res: Dictionary = QuestManager.complete_step("q1_main", 2)
+			if bool(res.get("ok", false)):
+				_moon_at = _clock + 3.0
+				_toast("你躲进屋里，铃声渐渐远了……", 2.6)
+		return
+	if step == 3:
+		if _moon_at < 0.0:
+			_moon_at = _clock + 3.0
+		if _clock >= _moon_at and not _moon_announced:
+			_moon_announced = true
+			_system_line("第二个月亮升起来了。往高处跑！", 3.5)
+			_toast("第二个月亮升起：前往祠堂旁白盒高台", 3.0)
+		if _moon_announced and _player_on_high_ground():
+			if _mark_explore_once("high_point"):
+				QuestManager.report_event("q1_high_point")
+				_toast("你爬上了高处，月光慢了下来。", 2.8)
+
+
+## 屋前门廊判定：屋基（pos）正下方一条横带算「躲进屋檐下」。
+func _near_house_front(pos: Vector2) -> bool:
+	for h in _houses:
+		var base: Vector2 = h.get("pos", Vector2.ZERO)
+		var w: float = float(h.get("w", 184.0))
+		if absf(pos.x - base.x) <= w * 0.5 + 24.0 and pos.y >= base.y - 12.0 and pos.y <= base.y + 96.0:
+			return true
+	return false
+
+
+## 高处判定：玩家脚底离地（z_height）或所在支撑面达到一层平台高度。
+func _player_on_high_ground() -> bool:
+	if _player == null:
+		return false
+	var ph: float = float(_player.get("z_height"))
+	var sup: float = float(_player.get("support_height"))
+	return maxf(ph, sup) >= HIGH_ZONE_H
+
+
 ## 封当前区域主祟（Boss 胜利后调用；重复封坛幂等）。
 func seal_current_boss() -> void:
 	if not has_node("/root/GameState"):
@@ -350,6 +543,10 @@ func seal_current_boss() -> void:
 	var gid := str(row.get("ghost_id", ""))
 	if gid != "":
 		GameState.set_sealed(gid)
+		# CH1-03：主祟封坛胜利即完成当前章节（chapters.csv 的 unlock=chapter_done:chXX 与区域解锁同步）
+		_report_chapter_sealed()
+		# 第七章双 Boss 顺序：主祟封坛后重建交互点，望月台裂隙才出现淮的入口
+		_rebuild_interactables()
 
 
 ## 当前区域章节（读 areas.csv，缺行回落 1）。
@@ -357,6 +554,112 @@ func _current_chapter() -> int:
 	var row := get_area_data()
 	var ch := int(row.get("chapter", 1))
 	return ch if ch > 0 else 1
+
+
+# ---- CH1-14：已读纸条 / 已击败遭遇点持久化（存 GameState.flags，随存档往返）----
+## 键按 area_id 命名空间，避免不同区域的纸条/遭遇 id 撞串；条目格式 "area_id:id"。
+const FLAG_READ_NOTES := "read_notes"
+const FLAG_DEFEATED_ENCOUNTERS := "defeated_encounters"
+
+
+func _persist_read_notes() -> void:
+	var ids: Array = []
+	for nid in _read_notes.keys():
+		ids.append(nid)
+	_persist_keyed(FLAG_READ_NOTES, ids)
+
+
+func _persist_defeated_encounters() -> void:
+	var ids: Array = []
+	for enc in _encounters:
+		if bool(enc.get("defeated", false)):
+			ids.append(enc.get("id", ""))
+	_persist_keyed(FLAG_DEFEATED_ENCOUNTERS, ids)
+
+
+## 合并式持久化：保留 flags 旧数组里所有非当前 area_id 前缀的条目，再追加当前区域条目并去重，
+## 避免从 area_01 切到 area_02 后本区一次写入把其他区域的已读/已击败记录覆盖掉。
+func _persist_keyed(flag_key: String, local_ids: Array) -> void:
+	if not has_node("/root/GameState"):
+		return
+	var kept: Array = []
+	var raw: Variant = GameState.flags.get(flag_key, [])
+	if raw is Array:
+		for entry in raw:
+			var s := str(entry)
+			var colon := s.find(":")
+			var prefix := s if colon < 0 else s.substr(0, colon)
+			if prefix != area_id:
+				kept.append(s)
+	for local_id in local_ids:
+		var entry := "%s:%s" % [area_id, str(local_id)]
+		if not kept.has(entry):
+			kept.append(entry)
+	GameState.flags[flag_key] = kept
+
+
+## 从 flags 还原当前区域已读纸条；坏类型/空串丢弃。
+func _restore_read_notes() -> void:
+	if not has_node("/root/GameState"):
+		return
+	var raw: Variant = GameState.flags.get(FLAG_READ_NOTES, [])
+	if not (raw is Array):
+		return
+	for entry in raw:
+		var parts := str(entry).split(":", true, 1)
+		if parts.size() == 2 and parts[0] == area_id and parts[1] != "":
+			_read_notes[parts[1]] = true
+
+
+## 从 flags 还原当前区域已击败遭遇点；defeated=true 后触发/交互/自动遭遇三路都跳过，ready_at 置 0 不影响。
+func _restore_defeated_encounters() -> void:
+	if not has_node("/root/GameState"):
+		return
+	var raw: Variant = GameState.flags.get(FLAG_DEFEATED_ENCOUNTERS, [])
+	if not (raw is Array):
+		return
+	var ids: Array = []
+	for entry in raw:
+		var parts := str(entry).split(":", true, 1)
+		if parts.size() == 2 and parts[0] == area_id and parts[1] != "":
+			ids.append(parts[1])
+	for enc in _encounters:
+		if ids.has(str(enc.get("id", ""))):
+			enc["defeated"] = true
+			enc["ready_at"] = 0.0
+
+
+## CH1-14：本章主线任务 id。按 quests 表 chapter 匹配当前章节；类型判定优先读行内
+## type/category/quest_type/kind 字段，缺省回落 QuestManager.quest_type；同时排除 sidequests 表支线。
+## 查不到返回空串——对应章节未配置主线时闸门不再卡「主线任务尚未接取」。
+func _chapter_main_quest_id() -> String:
+	var ch := _current_chapter()
+	if not has_node("/root/DataTables"):
+		return ""
+	var side_ids: Dictionary = {}
+	for row in DataTables.get_table("sidequests"):
+		side_ids[str(row.get("id", ""))] = true
+	var qm := get_node_or_null("/root/QuestManager")
+	for row in DataTables.get_table("quests"):
+		if int(row.get("chapter", 0)) != ch:
+			continue
+		var id := str(row.get("id", ""))
+		if id == "" or side_ids.has(id):
+			continue
+		if _row_is_main(row, id, qm):
+			return id
+	return ""
+
+
+func _row_is_main(row: Dictionary, id: String, qm: Node) -> bool:
+	for field in ["type", "category", "quest_type", "kind"]:
+		if row.has(field):
+			var v := str(row.get(field, "")).strip_edges().to_lower()
+			if v != "":
+				return v in ["main", "主线", "story", "primary"]
+	if qm != null:
+		return str(qm.call("quest_type", id)) == "main"
+	return id.contains("main")
 
 
 ## 前一章主祟 ghost_id（章节-1 对应区）；查不到返回空串。
@@ -397,15 +700,64 @@ func switch_area(target: String) -> bool:
 	if has_node("/root/GameState"):
 		GameState.set_current_area(target)
 	_load_area_config()
+	_load_platforms()
 	_load_npcs()
 	_load_notes()
 	if _player != null and _player.has_method("reset_state"):
 		_player.call("reset_state", _spawn_point, false)
+	_inject_platforms_to_player()
 	_rebuild_interactables()
+	_refresh_xin_courtyard()
 	_update_hint()
 	_queue_all_redraw()
 	queue_redraw()
 	return true
+
+
+## 隐藏子区（无月天井）入口：不走章节封坛闸门，由旧门钥匙校验后进入。
+func enter_hidden_area(target: String) -> bool:
+	if target == "" or target == area_id:
+		return false
+	var row: Dictionary = {}
+	if has_node("/root/DataTables"):
+		row = DataTables.get_row("areas", target, "area_id")
+	if row.is_empty():
+		return false
+	area_id = target
+	if has_node("/root/GameState"):
+		GameState.set_current_area(target)
+	_load_area_config()
+	_load_platforms()
+	_load_npcs()
+	_load_notes()
+	if _player != null and _player.has_method("reset_state"):
+		_player.call("reset_state", _spawn_point, false)
+	_inject_platforms_to_player()
+	_rebuild_interactables()
+	_refresh_xin_courtyard()
+	_update_hint()
+	_queue_all_redraw()
+	queue_redraw()
+	return true
+
+
+## 「窖主钥匙」持有标记（第九窖奖励流程实装前以等价 flags 标记兜底）。
+func has_jiaozhu_key() -> bool:
+	if not has_node("/root/GameState"):
+		return false
+	return bool(GameState.flags.get("jiaozhu_key", false))
+
+
+## 仅在无月天井区域显示院子画布；其余区域隐藏。
+func _refresh_xin_courtyard() -> void:
+	if _xin_courtyard == null:
+		return
+	var visible: bool = area_id == "area_05_xin"
+	_xin_courtyard.visible = visible
+	if visible:
+		_xin_courtyard.call("setup", self)
+	else:
+		_xin_courtyard.queue_redraw()
 
 
 ## Main 切换状态时调用：禁用/恢复玩家输入并暂停/恢复世界逻辑（动画、遭遇检测、提示刷新）。
@@ -434,6 +786,7 @@ func on_battle_finished(result: Dictionary) -> void:
 		if not enc.is_empty():
 			enc["defeated"] = true
 			enc["ready_at"] = _clock + ENCOUNTER_COOLDOWN
+			_persist_defeated_encounters()
 		if has_node("/root/QuestManager"):
 			QuestManager.report_event("battle_won")
 		enemy_killed_in_world.emit()
@@ -448,23 +801,31 @@ func on_battle_finished(result: Dictionary) -> void:
 	queue_redraw()
 
 
-## 新游戏/读档重开时重置世界到初始：清除已读纸条、已击败遭遇点，玩家回出生点并恢复生命。
+## 新游戏/读档重开时重置世界到初始：玩家回出生点并恢复生命；已读纸条 / 已击败遭遇点从 flags 恢复。
 ## preserve_vitals=true 用于读档恢复：保留存档里的 HP/MP，不回满（QA-02）。
 ## 新游戏时 GameState.reset() 已给满血，默认也无需回满。
 func reset_world(preserve_vitals: bool = true) -> void:
-	_read_notes.clear()
 	# M5：按存档当前区域重载配置 / NPC / 纸条（读档恢复旧档缺字段时回落 area_01）。
 	area_id = _start_area_id()
 	_load_area_config()
+	_load_platforms()
 	_load_npcs()
 	_load_notes()
 	for i in range(_encounters.size()):
 		var enc: Dictionary = _encounters[i]
 		enc["defeated"] = false
 		enc["ready_at"] = 0.0
+	# CH1-14：读档从 flags 恢复已读纸条 / 已击败遭遇；新游戏 flags 为空，全部回到初始。
+	_restore_defeated_encounters()
 	_pending_encounter_id = ""
 	_clock = 0.0
 	_anim_time = 0.0
+	_night = false
+	_moon_at = -1.0
+	_moon_announced = false
+	# CH1-01：读档恢复旧档时按已收录规则折算补齐探索点，避免存档探索度为 0 被 Boss 门槛锁死
+	if preserve_vitals:
+		_backfill_explore_from_rules()
 	_nearest = {}
 	_set_hint("")
 	if has_node("/root/GameState") and not preserve_vitals:
@@ -479,9 +840,11 @@ func reset_world(preserve_vitals: bool = true) -> void:
 			_player.call("refill")
 		if _player.has_method("set_input_enabled"):
 			_player.call("set_input_enabled", _world_active)
+	_inject_platforms_to_player()
 	if has_node("/root/GameState"):
 		GameState.state_changed.emit()
 	_rebuild_interactables()
+	_refresh_xin_courtyard()
 	_update_hint()
 	_queue_all_redraw()
 	queue_redraw()
@@ -497,6 +860,10 @@ func interact() -> bool:
 		return false
 	if _player.has_method("is_dead") and bool(_player.call("is_dead")):
 		return false
+	# FB-016：石碑放大视图开合期间，F 优先关闭视图
+	if _stele_open:
+		_close_stele()
+		return true
 	var target: Dictionary = _find_nearest()
 	if target.is_empty():
 		return false
@@ -506,10 +873,22 @@ func interact() -> bool:
 			_interact_note(target)
 		"npc":
 			_interact_npc(target)
+		"hidden":
+			_interact_hidden(target)
+		"pickup":
+			_interact_pickup(target)
+		"ashou_hide":
+			_interact_ashou_hide(target)
 		"shrine":
 			_interact_shrine()
 		"wine":
 			_interact_wine()
+		"stump":
+			_interact_stump()
+		"well":
+			_interact_well()
+		"stele":
+			_interact_stele()
 		"brew":
 			_interact_brew()
 		"minigame":
@@ -534,6 +913,8 @@ func interact() -> bool:
 			_interact_boss_seal(target)
 		"boss_seal_sealed":
 			pass
+		"xin_door":
+			_interact_xin_door()
 		_:
 			return false
 	return true
@@ -575,6 +956,19 @@ func _load_area_config() -> void:
 	_fishing_pos = _clamp_point(FISHING_SPOT_DEFAULT, 70.0)
 	_farming_pos = _clamp_point(FARMING_SPOT_DEFAULT, 70.0)
 	_dice_pos = _clamp_point(DICE_SPOT_DEFAULT, 70.0)
+
+
+## 把当前区域平台表注入玩家；玩家尚未合入 set_platforms 时跳过（has_method 守卫）。
+func _inject_platforms_to_player() -> void:
+	if _player != null and _player.has_method("set_platforms"):
+		_player.call("set_platforms", _platforms)
+
+
+## 加载当前区域 world 场景平台表，并同步到平台白盒画布；开关关闭时清空。
+func _load_platforms() -> void:
+	_platforms = HeightRules.load_area_platforms(area_id, "world") if height_system_enabled else []
+	if _platform_canvas != null and is_instance_valid(_platform_canvas):
+		_platform_canvas.call("set_platforms", _platforms)
 
 
 func _resolve_wine_id(signature_wine: String) -> void:
@@ -637,6 +1031,7 @@ func _load_npcs() -> void:
 func _load_notes() -> void:
 	_notes.clear()
 	_read_notes.clear()
+	_restore_read_notes()
 	var rows: Array = []
 	if has_node("/root/DataTables"):
 		rows = DataTables.get_table("notes")
@@ -833,6 +1228,63 @@ func _resolve_dialogue(dialogue_id: String, fallback_speaker: String, npc_id: St
 		lines = _fallback_lines_for(npc_id, npc_name)
 	if speaker.strip_edges() == "":
 		speaker = "村民"
+	return {"speaker": speaker, "lines": lines}
+
+
+## CH1-10：按任务状态解析 NPC 台词（表 npc_state_lines）。
+## 状态优先级：is_completed → completed；is_active → active，先精确 step 行，再回落 step=-1 通配行；否则 unstarted。
+## 无任务 / 无 QuestManager / 缺表 / 缺行 / 台词为空时回落原 npc.speaker/lines。
+func _resolve_npc_lines(npc: Dictionary) -> Dictionary:
+	var fallback_speaker: String = str(npc.get("speaker", npc.get("name", "村民")))
+	if fallback_speaker.strip_edges() == "":
+		fallback_speaker = str(npc.get("name", "村民"))
+	var fallback_lines: Array = (npc.get("lines", []) as Array).duplicate()
+	var quest_id: String = str(npc.get("quest_id", "")).strip_edges()
+	if quest_id == "" or not has_node("/root/DataTables"):
+		return {"speaker": fallback_speaker, "lines": fallback_lines}
+	var qm := get_node_or_null("/root/QuestManager")
+	if qm == null:
+		return {"speaker": fallback_speaker, "lines": fallback_lines}
+	var rows: Array = DataTables.get_table("npc_state_lines")
+	if rows.is_empty():
+		return {"speaker": fallback_speaker, "lines": fallback_lines}
+	var state: String = "unstarted"
+	if bool(qm.is_completed(quest_id)):
+		state = "completed"
+	elif bool(qm.is_active(quest_id)):
+		state = "active"
+	var step: int = int(qm.get_step(quest_id))
+	var npc_id: String = str(npc.get("npc_id", "")).strip_edges()
+	var wildcard_row: Dictionary = {}
+	for row in rows:
+		if str(row.get("npc_id", "")).strip_edges() != npc_id:
+			continue
+		if str(row.get("quest_id", "")).strip_edges() != quest_id:
+			continue
+		if str(row.get("state", "")).strip_edges() != state:
+			continue
+		var row_step: int = int(row.get("step", -1))
+		if state == "active" and row_step == step:
+			return _parse_state_row(row, fallback_speaker, fallback_lines)
+		if row_step == -1 and wildcard_row.is_empty():
+			wildcard_row = row
+	if not wildcard_row.is_empty():
+		return _parse_state_row(wildcard_row, fallback_speaker, fallback_lines)
+	return {"speaker": fallback_speaker, "lines": fallback_lines}
+
+
+## 解析状态台词行；speaker 缺省回落原名，lines 按 | 拆分并 strip 丢弃空段，空行回落原台词。
+func _parse_state_row(row: Dictionary, fallback_speaker: String, fallback_lines: Array) -> Dictionary:
+	var speaker: String = str(row.get("speaker", "")).strip_edges()
+	if speaker == "":
+		speaker = fallback_speaker
+	var lines: Array = []
+	for part in str(row.get("lines", "")).split("|", false):
+		var text: String = str(part).strip_edges()
+		if text != "":
+			lines.append(text)
+	if lines.is_empty():
+		lines = fallback_lines
 	return {"speaker": speaker, "lines": lines}
 
 
@@ -1097,6 +1549,31 @@ func _build_props() -> void:
 	_props_static.append({"kind": "stone", "pos": Vector2(600.0, 1024.0), "s": 0.9, "seed": 26})
 	# M3c 酿酒台：灶釜 + 酒坛 + 晾架（程序化绘制见 world_scene_painter）
 	_props_static.append({"kind": "brew_station", "pos": _brew_pos, "s": 1.0, "seed": 27})
+	# FB-008：老槐树旁树桩（与 stump 交互物同位）
+	_props_static.append({"kind": "stump", "pos": _tree_stump_pos(), "s": 0.95, "seed": 28})
+	# FB-011：空旷田边补装饰（酒坛 / 竹篮 / 水缸 / 柴垛 / 石头 / 草垛），避让道路与已有交互点
+	# 西南田
+	_props_static.append({"kind": "jar", "pos": Vector2(250.0, 1440.0), "s": 0.86, "seed": 29})
+	_props_static.append({"kind": "firewood", "pos": Vector2(620.0, 1410.0), "s": 0.92, "seed": 30})
+	_props_static.append({"kind": "stone", "pos": Vector2(250.0, 1520.0), "s": 0.9, "seed": 31})
+	_props_static.append({"kind": "basket", "pos": Vector2(300.0, 1560.0), "s": 0.82, "seed": 32})
+	# 东南田
+	_props_static.append({"kind": "vat", "pos": Vector2(2030.0, 1270.0), "s": 0.86, "seed": 33})
+	_props_static.append({"kind": "jar", "pos": Vector2(2210.0, 1210.0), "s": 0.84, "seed": 34})
+	_props_static.append({"kind": "basket", "pos": Vector2(2120.0, 1380.0), "s": 0.82, "seed": 35})
+	_props_static.append({"kind": "firewood", "pos": Vector2(2400.0, 1400.0), "s": 0.9, "seed": 36})
+	# 东北田
+	_props_static.append({"kind": "stone", "pos": Vector2(2170.0, 170.0), "s": 0.95, "seed": 37})
+	_props_static.append({"kind": "haystack", "pos": Vector2(2360.0, 200.0), "s": 0.86, "seed": 38})
+	_props_static.append({"kind": "jar", "pos": Vector2(2250.0, 130.0), "s": 0.8, "seed": 39})
+	# 西北田
+	_props_static.append({"kind": "jar", "pos": Vector2(240.0, 430.0), "s": 0.84, "seed": 40})
+	_props_static.append({"kind": "basket", "pos": Vector2(310.0, 500.0), "s": 0.8, "seed": 41})
+	_props_static.append({"kind": "vat", "pos": Vector2(160.0, 500.0), "s": 0.82, "seed": 42})
+	# 村中空地
+	_props_static.append({"kind": "stone", "pos": Vector2(1000.0, 760.0), "s": 0.88, "seed": 43})
+	_props_static.append({"kind": "basket", "pos": Vector2(960.0, 820.0), "s": 0.8, "seed": 44})
+	_props_static.append({"kind": "firewood", "pos": Vector2(1160.0, 680.0), "s": 0.9, "seed": 45})
 
 
 ## 动态光源/氛围数据：灯柱、祈愿红布条、萤光点、斜射光柱。
@@ -1134,6 +1611,20 @@ func _build_lights() -> void:
 	_sun_shafts.append({"pos": Vector2(1340.0, 340.0), "len": 200.0, "w": 20.0, "alpha": 0.06, "phase": 3.4})
 	_sun_shafts.append({"pos": Vector2(170.0, 1180.0), "len": 200.0, "w": 20.0, "alpha": 0.06, "phase": 4.2})
 	_sun_shafts.append({"pos": Vector2(1100.0, 700.0), "len": 170.0, "w": 16.0, "alpha": 0.05, "phase": 5.3})
+	# 薄雾带：固定在世界各处，只做缓慢漂移，不再以玩家坐标为锚点（FB-003）
+	_mist_bands.clear()
+	var mist_anchors: Array = [
+		[Vector2(620.0, 560.0), 420.0, 38.0, 0.050],
+		[Vector2(1500.0, 760.0), 460.0, 44.0, 0.046],
+		[Vector2(900.0, 1240.0), 400.0, 38.0, 0.050],
+		[Vector2(2050.0, 1180.0), 380.0, 36.0, 0.044],
+	]
+	for i in range(mist_anchors.size()):
+		var mb: Array = mist_anchors[i]
+		_mist_bands.append({
+			"pos": mb[0], "phase": rng.randf_range(0.0, TAU), "drift": rng.randf_range(18.0, 30.0),
+			"rx": float(mb[1]), "ry": float(mb[2]), "alpha": float(mb[3]),
+		})
 	_water_radii = _pool_radii
 
 
@@ -1194,6 +1685,22 @@ func _build_layers() -> void:
 	_pool_water = pool_water
 	_sync_pool_water()
 
+	# 平台白盒画布：静态层之上、实体层之下；平台先于实体绘制，实体仍按地面 y 排序。
+	var platform_canvas := PLATFORM_CANVAS.new()
+	platform_canvas.name = "PlatformCanvas"
+	platform_canvas.z_index = -1
+	add_child(platform_canvas)
+	_platform_canvas = platform_canvas
+	platform_canvas.call("set_platforms", _platforms)
+
+	# 无月天井院子（天坑 / 竹林 / 枯坟坑棺 / 地底庙 / 四角符位）；非该区域隐藏。
+	var xin_courtyard := XIN_COURTYARD.new()
+	xin_courtyard.name = "XinCourtyard"
+	xin_courtyard.z_index = -1
+	add_child(xin_courtyard)
+	_xin_courtyard = xin_courtyard
+	_refresh_xin_courtyard()
+
 	var env_layer := WorldCanvas.new()
 	env_layer.name = "LayerDynamic"
 	env_layer.world = self
@@ -1217,6 +1724,37 @@ func _build_layers() -> void:
 	front_layer.z_index = 3
 	add_child(front_layer)
 	_layer_front = front_layer
+
+	# FB-030：土地庙上香过场遮罩（半透明底 + 居中香案字样），默认隐藏，交互时淡入淡出。
+	_shrine_layer = CanvasLayer.new()
+	_shrine_layer.name = "ShrineVeil"
+	_shrine_layer.layer = 11
+	_shrine_layer.visible = false
+	add_child(_shrine_layer)
+	_shrine_veil = ColorRect.new()
+	_shrine_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shrine_veil.color = Color(0.05, 0.06, 0.07, 0.0)
+	_shrine_layer.add_child(_shrine_veil)
+	var veil_label := Label.new()
+	veil_label.text = "香 火 上 供"
+	veil_label.add_theme_font_size_override("font_size", 20)
+	veil_label.set_anchors_preset(Control.PRESET_CENTER)
+	veil_label.position = Vector2(-60.0, -12.0)
+	_shrine_layer.add_child(veil_label)
+
+	# FB-016：石碑放大查看遮罩（暗色底 + 居中碑文面板），默认隐藏。
+	_stele_layer = CanvasLayer.new()
+	_stele_layer.name = "SteleZoom"
+	_stele_layer.layer = 12
+	_stele_layer.visible = false
+	add_child(_stele_layer)
+	_stele_backdrop = ColorRect.new()
+	_stele_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stele_backdrop.color = Color(0.04, 0.05, 0.06, 0.82)
+	_stele_layer.add_child(_stele_backdrop)
+	_stele_backdrop.gui_input.connect(_on_stele_backdrop_input)
+	_build_stele_panel()
+
 	rebake_static.call_deferred()
 	static_layer.queue_redraw()
 	env_layer.queue_redraw()
@@ -1274,6 +1812,7 @@ func rebake_static() -> void:
 
 
 func _queue_all_redraw(include_static: bool = false) -> void:
+	_redraw_seq += 1
 	if include_static and _layer_static != null:
 		_layer_static.queue_redraw()
 	for child in get_children():
@@ -1304,10 +1843,50 @@ func get_pool_water() -> Node2D:
 	return _pool_water
 
 
+## 测试/外部读取：池内踩踏涟漪副本（FB-015）。
+func get_foot_ripples() -> Array:
+	return _foot_ripples.duplicate(true)
+
+
+## 点是否落在酒糟池椭圆内。
+func _point_in_pool(p: Vector2) -> bool:
+	var q: Vector2 = (p - _pool_center) / _water_radii
+	return q.length() <= 1.0
+
+
+
+## 池内移动才生成脚下涟漪；静止/出池只衰减旧涟漪；数量封顶，过期丢弃（FB-015）。
+func _update_foot_ripples(delta: float) -> void:
+	for i in range(_foot_ripples.size() - 1, -1, -1):
+		var rip: Dictionary = _foot_ripples[i]
+		rip["age"] = float(rip["age"]) + delta
+		if float(rip["age"]) >= float(rip["life"]):
+			_foot_ripples.remove_at(i)
+	if _player == null:
+		return
+	var pos: Vector2 = _player.global_position
+	if not _point_in_pool(pos):
+		return
+	var vel_v: Variant = _player.get("velocity")
+	var vel: Vector2 = vel_v if vel_v is Vector2 else Vector2.ZERO
+	if vel.length() <= 12.0:
+		return
+	var last: Dictionary = _foot_ripples[-1] if not _foot_ripples.is_empty() else {}
+	if not last.is_empty() and last["pos"].distance_to(pos) < 18.0:
+		return
+	if _foot_ripples.size() >= 8:
+		_foot_ripples.pop_front()
+	_foot_ripples.append({"pos": pos, "age": 0.0, "life": 1.6})
+
+
 func _paint_static_layer(ci: CanvasItem) -> void:
 	if _font == null:
 		_font = _load_font()
-	S.paint_static(ci, self)
+	# HD 像素开启且第一章：静态层走像素图集；其余区域 / 开关关闭回退旧绘制。
+	if HDW.handles(area_id):
+		HDW.paint_static(ci, self)
+	else:
+		S.paint_static(ci, self)
 
 
 func _paint_dynamic_layer(ci: CanvasItem) -> void:
@@ -1320,6 +1899,37 @@ func _paint_entities_layer(ci: CanvasItem) -> void:
 	if _font == null:
 		_font = _load_font()
 	S.paint_entities(ci, self)
+	_paint_pickup_hidden(ci)
+
+
+## CH1-08/09：已注册的隐藏物 / 酒篓拾取点在实体层补可见表现（复用现有贴图；缺失走程序化剪影）。
+## 测试/外部读取：实体层重绘请求计数（CH1-08/09 补贴图刷新断言用）。
+func get_redraw_seq() -> int:
+	return _redraw_seq
+
+
+func _paint_pickup_hidden(ci: CanvasItem) -> void:
+	for item in _interactables:
+		var kind: String = str(item.get("kind", ""))
+		var pos: Vector2 = item["pos"]
+		if kind == "pickup":
+			var tex: Texture2D = _textures.get("basket", null)
+			if tex != null:
+				var size := tex.get_size() * 0.9
+				ci.draw_texture_rect(tex, Rect2(pos - size * Vector2(0.5, 58.0 / 64.0), size), false)
+			else:
+				U.shadow_ellipse(ci, pos + Vector2(1.0, 3.0), 26.0, 9.0, 0.42)
+		elif kind == "hidden":
+			var h: Dictionary = item.get("hidden", {})
+			var hkind: String = str(h.get("kind", "offering"))
+			var key: String = "jar_wine" if hkind == "wine_point" else "basket"
+			var tex: Texture2D = _textures.get(key, null)
+			if tex != null:
+				var size := tex.get_size() * 0.8
+				var anchor: Vector2 = Vector2(0.5, 88.0 / 96.0) if hkind == "wine_point" else Vector2(0.5, 58.0 / 64.0)
+				ci.draw_texture_rect(tex, Rect2(pos - size * anchor, size), false)
+			else:
+				U.shadow_ellipse(ci, pos + Vector2(1.0, 3.0), 22.0, 8.0, 0.4)
 
 
 func _paint_front_layer(ci: CanvasItem) -> void:
@@ -1356,6 +1966,39 @@ func _build_boundary() -> void:
 		col.shape = shape
 		col.position = info["pos"]
 		_boundary.add_child(col)
+	_build_house_collisions()
+
+
+## FB-010：旧屋与祠堂按脚点加矩形碰撞（StaticBody2D，layer 1 / mask 0，与边界墙一致）。
+## 矩形略小于墙体，留出门前绕行空间；不压出生点与必经道路。
+func _build_house_collisions() -> void:
+	var body := StaticBody2D.new()
+	body.name = "HouseCollisions"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	add_child(body)
+	for i in range(_houses.size()):
+		var h: Dictionary = _houses[i]
+		var pos: Vector2 = h["pos"]
+		var hw: float = float(h["w"]) * 0.92
+		var hh: float = float(h["h"]) * 0.88
+		var shape := RectangleShape2D.new()
+		shape.size = Vector2(hw, hh)
+		var col := CollisionShape2D.new()
+		col.name = "House%d" % i
+		col.shape = shape
+		col.position = Vector2(pos.x, pos.y - hh * 0.5)
+		body.add_child(col)
+	# 祠堂（大屋）：宽扁矩形覆盖墙体主体
+	var hall_w := 380.0
+	var hall_h := 200.0
+	var hall_shape := RectangleShape2D.new()
+	hall_shape.size = Vector2(hall_w, hall_h)
+	var hall_col := CollisionShape2D.new()
+	hall_col.name = "Hall"
+	hall_col.shape = hall_shape
+	hall_col.position = Vector2(_hall_pos.x, _hall_pos.y - hall_h * 0.5)
+	body.add_child(hall_col)
 
 
 func _spawn_player() -> void:
@@ -1375,6 +2018,7 @@ func _spawn_player() -> void:
 		_player = inst as Node2D
 		add_child(_player)
 		_player.global_position = _spawn_point
+		_inject_platforms_to_player()
 	else:
 		inst.queue_free()
 
@@ -1386,6 +2030,9 @@ func _setup_camera() -> void:
 	if cam == null:
 		push_warning("[WorldArea] 玩家节点缺少 Camera 子节点，无法设置相机限位")
 		return
+	# HD 像素（P0）：大世界相机 zoom 统一 2.0；关闭开关回退 3.0。整数像素吸附由 round 相机位置完成
+	cam.zoom = HdPixel.world_camera_zoom()
+	cam.position_smoothing_enabled = not HdPixel.is_enabled()
 	cam.limit_left = 0
 	cam.limit_top = 0
 	cam.limit_right = int(ceil(world_width))
@@ -1453,6 +2100,15 @@ func get_screen_labels() -> Array:
 			"size": 24,
 			"color": Color(0.60, 0.63, 0.63, 0.90) if read else Color(0.93, 0.90, 0.82, 1.0),
 		})
+	# CH1-07：阿寿当前躲藏点名牌（仅任务进行中、轮到该点时显示）
+	var ashou_spot: Dictionary = _ashou_current_spot()
+	if not ashou_spot.is_empty():
+		out.append({
+			"text": "阿寿",
+			"world_pos": ashou_spot["pos"] + Vector2(0.0, -94.0),
+			"size": 28,
+			"color": Color(0.93, 0.90, 0.82, 1.0),
+		})
 	for k in range(_encounters.size()):
 		var enc: Dictionary = _encounters[k]
 		var epos: Vector2 = enc["pos"]
@@ -1471,8 +2127,10 @@ func get_screen_labels() -> Array:
 			"size": 26,
 			"color": Color(0.60, 0.63, 0.61, 0.90) if cooling else Color(0.94, 0.64, 0.52, 1.0),
 		})
-	# 隐藏物：按醉意档可见（大醉部分、醉生全部），名称提示用暗金小字
+	# 隐藏物：按醉意档可见（大醉部分、醉生全部），名称提示用暗金小字；已领取不再名牌
 	for m in _hidden:
+		if _hidden_is_claimed(str(m.get("hidden_id", ""))):
+			continue
 		if not GameState.is_hidden_visible(m):
 			continue
 		out.append({
@@ -1501,11 +2159,19 @@ func _rebuild_interactables() -> void:
 	for i in range(_npcs.size()):
 		var npc: Dictionary = _npcs[i]
 		_interactables.append({"kind": "npc", "pos": npc["pos"], "npc": npc, "key": "npc:" + str(npc["npc_id"])})
+	# CH1-07：阿寿捉迷藏当前躲藏点（仅任务进行中、轮到该点时注册，其余时候不出现、不可交互）
+	var ashou_spot: Dictionary = _ashou_current_spot()
+	if not ashou_spot.is_empty():
+		_interactables.append({"kind": "ashou_hide", "pos": ashou_spot["pos"], "spot": ashou_spot, "key": str(ashou_spot["key"])})
 	_interactables.append({"kind": "shrine", "pos": _shrine_pos, "key": "shrine"})
 	_interactables.append({"kind": "wine", "pos": _wine_pos, "key": "wine"})
+	# FB-008 老槐树旁树桩 / FB-013 老井 / FB-016 荒村石碑（纯查看类交互）
+	_interactables.append({"kind": "stump", "pos": _tree_stump_pos(), "key": "stump:tree"})
+	_interactables.append({"kind": "well", "pos": _well_pos, "key": "well"})
+	_interactables.append({"kind": "stele", "pos": VILLAGE_STELE_POS, "key": "stele:village"})
 	# M3c 酿酒台
 	_interactables.append({"kind": "brew", "pos": _brew_pos, "key": "brew"})
-	# M5-S5 副玩法占位点（钓鱼 / 种田 / 酒令骰）
+	# M5-S5 副玩法正式入口（钓鱼 / 种田 / 酒令骰；CH1-13 对齐可视地标）
 	_interactables.append({"kind": "minigame", "mg_kind": "fishing", "pos": _fishing_pos, "key": "mg:fishing"})
 	_interactables.append({"kind": "minigame", "mg_kind": "farming", "pos": _farming_pos, "key": "mg:farming"})
 	_interactables.append({"kind": "minigame", "mg_kind": "dice", "pos": _dice_pos, "key": "mg:dice"})
@@ -1513,14 +2179,37 @@ func _rebuild_interactables() -> void:
 		var enc: Dictionary = _encounters[i]
 		_interactables.append({"kind": "encounter", "pos": enc["pos"], "enc": enc, "key": "enc:" + str(enc["id"])})
 	_interactables.append({"kind": "dummy", "pos": DUMMY_POS, "key": "dummy"})
-	# M3b：行当 / 忌讳 / 残酿技 / 压祟句白盒占位交互点（位置为占位排布，待 M5 场景落地替换）
+	# CH1-08：醉意档可见且未领取的隐藏物注册为可交互点；未达标不可交互
+	for h in _hidden:
+		if _hidden_is_claimed(str(h.get("hidden_id", ""))):
+			continue
+		if not GameState.is_hidden_visible(h):
+			continue
+		_interactables.append({"kind": "hidden", "pos": h["pos"], "hidden": h, "key": "hidden:" + str(h["hidden_id"])})
+	# CH1-09：老周酒篓仅在 sq1_01 进行中且未拾取时出现
+	if has_node("/root/QuestManager") and QuestManager.is_active("sq1_01") and not _pickup_is_claimed("laozhou_basket"):
+		_interactables.append({
+			"kind": "pickup", "pos": LAOZHOU_BASKET_POS,
+			"pickup": {"pickup_id": "laozhou_basket", "name": "老周的酒篓"},
+			"key": "pickup:laozhou_basket",
+		})
+	# M3b：行当 / 忌讳 / 残酿技 / 压祟句白盒调试占位点（仅 debug_interactables=true 时注册）
 	_build_m3b_interactables()
 	# M5：本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）
 	_build_boss_seal()
+	# 第五章隐藏支线入口：第九窖最深处被酒坛封死的旧门（仅 area_05 出现）
+	if area_id == "area_05":
+		_interactables.append({"kind": "xin_door", "pos": Vector2(2340.0, 300.0), "key": "xin_door"})
+	# CH1-08/09 真机回归：酒篓/隐藏物补贴图在实体层按 _interactables 绘制；重建后必须请求重绘，
+	# 否则接取任务/醉意变化后只有名牌和 F 提示、看不到贴图。
+	_queue_all_redraw()
 
 
-## M3b 白盒占位点：领行当、三件事、忌讳物、残酿技调试、压祟句调试；文案/动作 ID 读 ghosts.csv。
+## M3b 白盒调试占位点：领行当、三件事、忌讳物、残酿技调试、压祟句调试；文案/动作 ID 读 ghosts.csv。
+## CH1-13：仅 debug_interactables=true 时注册；坐标对齐祠堂前广场 / 酒糟池沿可视地标。
 func _build_m3b_interactables() -> void:
+	if not debug_interactables:
+		return
 	var ghost: Dictionary = {}
 	var gm := _gm()
 	if gm != null:
@@ -1530,16 +2219,15 @@ func _build_m3b_interactables() -> void:
 		str(ghost.get("action_2", "add_oil")),
 		str(ghost.get("action_3", "fix_paper")),
 	]
-	var action_pos := [Vector2(1270, 440), Vector2(1430, 440), Vector2(1350, 520)]
-	_interactables.append({"kind": "role_claim", "pos": Vector2(1350, 470), "key": "role_claim"})
+	var action_pos := [Vector2(1230.0, 455.0), Vector2(1470.0, 455.0), Vector2(1290.0, 520.0)]
+	_interactables.append({"kind": "role_claim", "pos": Vector2(1350.0, 470.0), "key": "role_claim"})
 	for i in range(3):
 		if actions[i] != "":
 			_interactables.append({"kind": "action", "pos": action_pos[i], "action_id": actions[i], "key": "action:" + actions[i]})
-	_interactables.append({"kind": "taboo", "pos": Vector2(1210, 380), "key": "taboo"})
-	_interactables.append({"kind": "mechanic", "pos": Vector2(1900, 700), "key": "mechanic"})
-	_interactables.append({"kind": "press_line", "pos": Vector2(2060, 830), "key": "press_line"})
-	# M6 封坛处：Boss 击败后在此完成章节（章节 id 由 GM_CHAPTER 推导）
-	_interactables.append({"kind": "seal", "pos": Vector2(1350, 560), "key": "seal"})
+	_interactables.append({"kind": "taboo", "pos": Vector2(1170.0, 490.0), "key": "taboo"})
+	_interactables.append({"kind": "mechanic", "pos": Vector2(1790.0, 690.0), "key": "mechanic"})
+	_interactables.append({"kind": "press_line", "pos": Vector2(2060.0, 905.0), "key": "press_line"})
+	# CH1-03：旧封坛点已停用（任何遭遇点胜利都能提前完成章节）；章节完成统一走主祟 Boss 胜利 → seal_current_boss()
 
 
 ## 本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）；未封坛可 F 开战，已封坛显示占位。
@@ -1550,9 +2238,10 @@ func _build_boss_seal() -> void:
 		return
 	var ghost_id := str(row.get("ghost_id", "")).strip_edges()
 	var sealed := false
-	if has_node("/root/GameState") and ghost_id != "":
+	# 鑫为隐藏可选 Boss，封印节点不挂章节主祟封坛状态（复用 G5 仅作区域归属）。
+	if has_node("/root/GameState") and ghost_id != "" and boss_id != "xin":
 		sealed = bool(GameState.is_sealed(ghost_id))
-	var pos := Vector2(world_width - 320.0, 460.0)
+	var pos := _boss_seal_pos()
 	var boss_row: Dictionary = {}
 	if DataTables.has_table("bosses"):
 		boss_row = DataTables.get_row("bosses", boss_id, "id")
@@ -1563,6 +2252,28 @@ func _build_boss_seal() -> void:
 	else:
 		_interactables.append({"kind": "boss_seal", "pos": pos, "boss_id": boss_id,
 			"boss_name": boss_name, "ghost_id": ghost_id, "key": "boss_seal:" + boss_id})
+	# 第七章双 Boss 顺序：梦外大将封坛后，望月台裂隙才出现终章 Boss 淮的入口；战后去向待定。
+	if boss_id == "b7" and sealed:
+		var b7h_sealed: bool = bool(GameState.flags.get("b7h_sealed", false))
+		var b7h_row: Dictionary = {}
+		if DataTables.has_table("bosses"):
+			b7h_row = DataTables.get_row("bosses", "b7h", "id")
+		var b7h_name: String = str(b7h_row.get("name", "淮"))
+		var b7h_pos := pos + Vector2(0.0, 100.0)
+		if b7h_sealed:
+			_interactables.append({"kind": "boss_seal_sealed", "pos": b7h_pos, "boss_id": "b7h",
+				"ghost_id": ghost_id, "key": "boss_seal_sealed:b7h"})
+		else:
+			_interactables.append({"kind": "boss_seal", "pos": b7h_pos, "boss_id": "b7h",
+				"boss_name": b7h_name, "ghost_id": ghost_id, "key": "boss_seal:b7h"})
+
+
+## CH1-13：本区主祟封印点坐标。第一章绑定祠堂前广场（祠堂正门前方可站立空地，不压祠堂碰撞体）；
+## 其余章节暂无逐区地标配置，沿用世界右侧通用公式。
+func _boss_seal_pos() -> Vector2:
+	if area_id == "area_01":
+		return _hall_pos + Vector2(0.0, 100.0)
+	return Vector2(world_width - 320.0, 460.0)
 
 
 ## F 触发本区主祟 Boss 战（普通遭遇点之外的封印入口）。
@@ -1570,7 +2281,43 @@ func _interact_boss_seal(target: Dictionary) -> void:
 	var boss_id := str(target.get("boss_id", ""))
 	if boss_id == "" or _pending_encounter_id != "":
 		return
+	# FB-019：章节流程门槛——主线已接取、本章规则收录达标、探索点达到下限后才开放入口
+	var gate := _boss_seal_gate()
+	if not bool(gate.get("ok", false)):
+		_toast("主祟封印未开放：%s" % "、".join(gate.get("missing", [])), 3.0)
+		return
 	battle_requested.emit({"enemies": [], "boss": boss_id, "area_id": area_id})
+
+
+## FB-019：主祟封印开放门槛检查。返回 {ok, missing:[未达标项]}；任一未达标即不开放。
+## CH1-14：主线按当前章节从 quests 表查询；本章未配置主线时不卡主线项。
+func _boss_seal_gate() -> Dictionary:
+	var missing: Array = []
+	var main_id := _chapter_main_quest_id()
+	var quest_ok := true
+	if main_id != "":
+		quest_ok = false
+		if has_node("/root/QuestManager"):
+			quest_ok = QuestManager.is_active(main_id) or QuestManager.is_completed(main_id)
+	if not quest_ok:
+		missing.append("主线任务尚未接取")
+	var rules_ok := false
+	if has_node("/root/RuleManager"):
+		rules_ok = RuleManager.collected_rules(-1).size() >= SEAL_MIN_RULES
+	if not rules_ok:
+		missing.append("规则收录不足（至少读懂两张纸条）")
+	var explore_ok: bool = int(explore_progress().get("visited", 0)) >= SEAL_MIN_EXPLORE
+	if not explore_ok:
+		missing.append("探索度不足（先在村里走走看看）")
+	return {"ok": quest_ok and rules_ok and explore_ok, "missing": missing}
+
+
+## 旧门交互：无钥匙给明确提示且不能进入；有钥匙进入无月天井。
+func _interact_xin_door() -> void:
+	if not has_jiaozhu_key():
+		_set_hint("旧门被酒坛封死，门上刻着窖主的记号——需要窖主钥匙")
+		return
+	enter_hidden_area("area_05_xin")
 
 
 ## 祟醒走位目标（本区忌讳物占位点）；无忌讳点时回退祠堂前广场。
@@ -1612,10 +2359,30 @@ func _find_nearest() -> Dictionary:
 		"npc":
 			var npc: Dictionary = best["npc"]
 			hint = "F 与 %s 交谈" % str(npc["name"])
+		"hidden":
+			var h: Dictionary = best["hidden"]
+			hint = "F 查看「%s」" % str(h.get("name", "隐藏之物"))
+		"pickup":
+			var pk: Dictionary = best["pickup"]
+			hint = "F 拾取「%s」" % str(pk.get("name", "遗失之物"))
+		"ashou_hide":
+			var spot: Dictionary = best["spot"]
+			hint = "F 找阿寿（%s）" % str(spot.get("label", ""))
 		"shrine":
 			hint = "F 土地庙·上香（回满/消账/供酒 −1 复苏）"
 		"wine":
 			hint = "F 酒糟池·饮一瓢浊酒"
+		"stump":
+			hint = "F 查看树桩"
+		"well":
+			if has_node("/root/QuestManager") and QuestManager.is_active(ASHOU_QUEST_ID) and int(QuestManager.get_step(ASHOU_QUEST_ID)) == 3:
+				hint = "F 枯井边·跟随阿寿"
+			elif has_node("/root/QuestManager") and QuestManager.is_completed(ASHOU_QUEST_ID):
+				hint = "F 查看枯井（隐藏洞府入口）"
+			else:
+				hint = "F 查看老井"
+		"stele":
+			hint = "F 查看石碑"
 		"brew":
 			hint = "F 酿酒台·开坛酿酒"
 		"minigame":
@@ -1638,9 +2405,15 @@ func _find_nearest() -> Dictionary:
 		"press_line":
 			hint = "F 压祟句（+1 复苏）"
 		"boss_seal":
-			hint = "%s「%s」" % [DataTables.t("world.boss_seal.hint", "F 挑战主祟"), str(best.get("boss_name", ""))]
+			var gate := _boss_seal_gate()
+			if gate["ok"]:
+				hint = "%s「%s」" % [DataTables.t("world.boss_seal.hint", "F 挑战主祟"), str(best.get("boss_name", ""))]
+			else:
+				hint = "主祟封印未开放（%s）" % "、".join(gate["missing"])
 		"boss_seal_sealed":
 			hint = DataTables.t("world.boss_seal.sealed", "主祟已封坛")
+		"xin_door":
+			hint = "F 推开旧门（无月天井）" if has_jiaozhu_key() else "旧门被酒坛封死，门上刻着窖主的记号——需要窖主钥匙"
 	best["hint"] = hint
 	return best
 
@@ -1679,8 +2452,10 @@ func _interact_note(target: Dictionary) -> void:
 	var desc: String = str(note.get("description", ""))
 	var source: String = title if title != "" else note_id
 	_read_notes[note_id] = true
+	_persist_read_notes()
 	if has_node("/root/RuleManager") and rule_id != "":
 		RuleManager.collect_rule(rule_id, source)
+	_mark_explore_once("note:" + note_id)
 	if has_node("/root/QuestManager"):
 		QuestManager.report_event("read_note")
 	var lines: Array = [text]
@@ -1693,23 +2468,193 @@ func _interact_note(target: Dictionary) -> void:
 	queue_redraw()
 
 
+# ————————————————————————————— CH1-08 隐藏物领取 —————————————————————————————
+
+func _hidden_claimed_dict() -> Dictionary:
+	if not has_node("/root/GameState"):
+		return {}
+	var raw: Variant = GameState.flags.get("hidden_claimed", {})
+	return raw if raw is Dictionary else {}
+
+
+func _hidden_is_claimed(hid: String) -> bool:
+	if hid == "":
+		return false
+	return bool(_hidden_claimed_dict().get(hid, false))
+
+
+func _mark_hidden_claimed(hid: String) -> void:
+	if hid == "" or not has_node("/root/GameState"):
+		return
+	var dict: Dictionary = _hidden_claimed_dict()
+	dict[hid] = true
+	GameState.flags["hidden_claimed"] = dict
+
+
+## CH1-08：领取隐藏物。醉意档未达标或已领取不可重复拿；hidden_wine_01 发专用事件推进 q3_side 第 2 步。
+func _interact_hidden(target: Dictionary) -> void:
+	var h: Dictionary = target.get("hidden", {})
+	var hid: String = str(h.get("hidden_id", ""))
+	if hid == "" or _hidden_is_claimed(hid):
+		return
+	if not GameState.is_hidden_visible(h):
+		return
+	_mark_hidden_claimed(hid)
+	var kind: String = str(h.get("kind", "offering"))
+	var name: String = str(h.get("name", "隐藏之物"))
+	if kind == "wine_point" and hid == "hidden_wine_01":
+		if has_node("/root/QuestManager"):
+			QuestManager.report_event("baiwu_find_wine")
+		dialogue_requested.emit(name, [
+			"井边乱石后头压着一坛酒，泥封还完好，没被酒糟泡过。",
+			"就是这坛——白五要找的酒。",
+		])
+		_toast("找到未被糟过的酒", 2.6)
+	else:
+		var line: String = "供果早干瘪了，表面一层灰白的霉，捡不到什么能用的。" if kind == "offering" else "墙根一圈暗褐色酒渍，渗进土里，闻着发酸。"
+		dialogue_requested.emit(name, [line])
+	_rebuild_interactables()
+	_queue_all_redraw()
+	queue_redraw()
+
+
+# ————————————————————————————— CH1-09 支线拾取物（酒篓）—————————————————————————————
+
+func _pickup_claimed_dict() -> Dictionary:
+	if not has_node("/root/GameState"):
+		return {}
+	var raw: Variant = GameState.flags.get("pickup_claimed", {})
+	return raw if raw is Dictionary else {}
+
+
+func _pickup_is_claimed(pid: String) -> bool:
+	if pid == "":
+		return false
+	return bool(_pickup_claimed_dict().get(pid, false))
+
+
+func _mark_pickup_claimed(pid: String) -> void:
+	if pid == "" or not has_node("/root/GameState"):
+		return
+	var dict: Dictionary = _pickup_claimed_dict()
+	dict[pid] = true
+	GameState.flags["pickup_claimed"] = dict
+
+
+## CH1-09：拾取老周酒篓。仅 sq1_01 进行中且未拾取；领取发专用事件 laozhou_basket 推进第 2 步。
+func _interact_pickup(target: Dictionary) -> void:
+	var p: Dictionary = target.get("pickup", {})
+	var pid: String = str(p.get("pickup_id", ""))
+	if pid == "" or _pickup_is_claimed(pid):
+		return
+	if has_node("/root/QuestManager") and not QuestManager.is_active("sq1_01"):
+		return
+	_mark_pickup_claimed(pid)
+	if has_node("/root/QuestManager"):
+		QuestManager.report_event("laozhou_basket")
+	dialogue_requested.emit(str(p.get("name", "遗失之物")), [
+		"晒谷场的草窠里翻出老周那只酒篓，篓底还剩半坛自酿浊酒。",
+	])
+	_rebuild_interactables()
+	_queue_all_redraw()
+	queue_redraw()
+
+
 func _interact_npc(target: Dictionary) -> void:
 	var npc: Dictionary = target["npc"]
-	var speaker: String = str(npc.get("speaker", npc.get("name", "村民")))
+	var resolved: Dictionary = _resolve_npc_lines(npc)
+	var speaker: String = str(resolved.get("speaker", npc.get("name", "村民")))
 	if speaker == "":
 		speaker = str(npc.get("name", "村民"))
-	var lines: Array = (npc.get("lines", []) as Array).duplicate()
+	var lines: Array = (resolved.get("lines", []) as Array).duplicate()
 	dialogue_requested.emit(speaker, lines)
 	if has_node("/root/QuestManager"):
-		QuestManager.report_event("talk_npc")
 		var quest_id: String = str(npc.get("quest_id", ""))
-		if quest_id != "":
+		# 未接取且未完成才接取；进行中/已完成不再重复 accept
+		if quest_id != "" and not QuestManager.is_active(quest_id) and not QuestManager.is_completed(quest_id):
 			QuestManager.accept(quest_id)
+		# 接取后再上报 talk_npc：本次对话即完成「对话」第一步
+		QuestManager.report_event("talk_npc")
+	# CH1-01/02：NPC 对话记探索点；「走访三户」按 npc_id 去重计数
+	var npc_id: String = str(npc.get("npc_id", ""))
+	_register_npc_visit(npc_id)
+	_mark_explore_once("npc:" + npc_id)
+	# CH1-08/09：接取/推进后刷新条件性交互点（酒篓等）
+	_rebuild_interactables()
+	# CH1-07：阿寿捉迷藏支线钩子（新逻辑全部在 _ashou_handle_talk 内）
+	_ashou_handle_talk(npc_id)
+
+
+func _ashou_find_npc(npc_id: String) -> Dictionary:
+	for n in _npcs:
+		if str(n.get("npc_id", "")) == npc_id:
+			return n
+	return {}
+
+
+## CH1-07：阿寿对话钩子。仅认领 quest_id=q2_side 的 NPC；接取后推进第 0 步并提示第一个躲藏点。
+func _ashou_handle_talk(npc_id: String) -> void:
+	if npc_id == "" or not has_node("/root/QuestManager"):
+		return
+	var npc: Dictionary = _ashou_find_npc(npc_id)
+	if str(npc.get("quest_id", "")) != ASHOU_QUEST_ID:
+		return
+	if has_node("/root/GameState") and not GameState.flags.has("ashou_hide_count"):
+		GameState.set_flag("ashou_hide_count", 0)
+	# 兜底：最终契约为 accept 后再 report_event("talk_npc")；若此时仍停在第 0 步，补发一次完成「答应捉迷藏」
+	if QuestManager.is_active(ASHOU_QUEST_ID) and int(QuestManager.get_step(ASHOU_QUEST_ID)) == 0:
+		QuestManager.report_event("talk_npc")
+	if QuestManager.is_active(ASHOU_QUEST_ID) and int(QuestManager.get_step(ASHOU_QUEST_ID)) == 1:
+		_toast("阿寿躲起来了，先去晒谷场找找他", 2.6)
+	_rebuild_interactables()
+	_update_hint()
+
+
+## CH1-07：q2_side 当前应出现的躲藏点；任务未接 / 已到第三步（井边）/ 已完成时返回空。
+func _ashou_current_spot() -> Dictionary:
+	if not has_node("/root/QuestManager"):
+		return {}
+	if not QuestManager.is_active(ASHOU_QUEST_ID):
+		return {}
+	var step: int = int(QuestManager.get_step(ASHOU_QUEST_ID))
+	if step < 1 or step > ASHOU_HIDE_SPOTS.size():
+		return {}
+	return ASHOU_HIDE_SPOTS[step - 1]
+
+
+## CH1-07：找到阿寿（前两次躲藏点）。校验任务步与点位一致后上报专用事件；错误步 / 重复交互不推进。
+func _interact_ashou_hide(target: Dictionary) -> void:
+	var spot: Dictionary = target.get("spot", {})
+	if spot.is_empty() or not has_node("/root/QuestManager"):
+		return
+	if not QuestManager.is_active(ASHOU_QUEST_ID):
+		return
+	var step: int = int(QuestManager.get_step(ASHOU_QUEST_ID))
+	var spot_idx: int = ASHOU_HIDE_SPOTS.find(spot)
+	if spot_idx < 0 or step != spot_idx + 1:
+		return
+	dialogue_requested.emit("阿寿", ASHOU_FOUND_LINES[spot_idx].duplicate())
+	QuestManager.report_event(str(spot["event"]))
+	# 进度计数持久化进 GameState.flags（读档后可继续）
+	if has_node("/root/GameState"):
+		var count: int = int(GameState.flags.get("ashou_hide_count", 0))
+		GameState.set_flag("ashou_hide_count", count + 1)
+	if step == 1:
+		_toast("去祠堂后面找找阿寿", 2.6)
+	else:
+		_toast("阿寿往枯井边去了，到井边找他", 2.6)
+	_rebuild_interactables()
+	_update_hint()
 
 
 func _interact_shrine() -> void:
-	if has_node("/root/GameState"):
-		GameState.set_flag("shrine_pos", _shrine_pos)
+	var gs := GameState if has_node("/root/GameState") else null
+	# FB-030：上香次数持久化（跨存档），台词按次数递进
+	var count := 0
+	if gs != null:
+		count = int(gs.flags.get("shrine_used_count", 0))
+		gs.set_flag("shrine_used_count", count + 1)
+		gs.set_flag("shrine_pos", _shrine_pos)
 	if has_node("/root/RuleManager"):
 		RuleManager.clear_marks_at_shrine()
 	# M3b：土地庙供一碗酒，复苏度 −1（§3.5.9 行 282 / §8.3.3 行 1000）
@@ -1718,13 +2663,145 @@ func _interact_shrine() -> void:
 		gm.shrine_offering()
 	if _player != null and _player.has_method("refill"):
 		_player.call("refill")
-	if has_node("/root/GameState"):
+	if gs != null:
 		GameState.heal(GameState.max_hp)
 		GameState.restore_mp(GameState.max_mp)
 		GameState.state_changed.emit()
+	# FB-030：第 4 次起沉默不语；过场遮罩只做视觉过渡，不冻结输入
+	if count < SHRINE_LINES.size():
+		_system_line(SHRINE_LINES[count], 3.0)
+	_start_shrine_anim()
 	shrine_used.emit()
+	_mark_explore_once("shrine")
 	_queue_all_redraw()
 	queue_redraw()
+
+
+## FB-030：土地庙过场遮罩淡入淡出（定时器驱动，无 await 链，不会卡死）。
+func _start_shrine_anim() -> void:
+	if _shrine_layer == null:
+		return
+	_shrine_anim_t = SHRINE_ANIM_DURATION
+	_shrine_layer.visible = true
+
+
+func _update_shrine_anim(delta: float) -> void:
+	if _shrine_anim_t < 0.0:
+		return
+	_shrine_anim_t -= delta
+	var progress := clampf(1.0 - maxf(0.0, _shrine_anim_t) / SHRINE_ANIM_DURATION, 0.0, 1.0)
+	var alpha: float
+	if progress < 0.3:
+		alpha = progress / 0.3
+	elif progress > 0.7:
+		alpha = (1.0 - progress) / 0.3
+	else:
+		alpha = 1.0
+	if _shrine_veil != null:
+		_shrine_veil.color.a = alpha * 0.55
+	if _shrine_anim_t <= 0.0:
+		_shrine_anim_t = -1.0
+		if _shrine_layer != null:
+			_shrine_layer.visible = false
+
+
+## FB-008：老槐树旁树桩（查看类）。
+func _interact_stump() -> void:
+	dialogue_requested.emit("老槐树", ["只是个快糟朽的树桩。木纹一捏就掉渣，底下还长了几片潮蘑。"])
+
+
+## FB-013 / CH1-11：老井即枯井，作为 q2_side 第三步触发点；台词随任务前 / 进行中 / 第三次 / 完成后变化。
+func _interact_well() -> void:
+	var qm := QuestManager if has_node("/root/QuestManager") else null
+	var active: bool = qm != null and qm.is_active(ASHOU_QUEST_ID)
+	var step: int = int(qm.get_step(ASHOU_QUEST_ID)) if active else -1
+	var lines: Array
+	var entrance_shown: bool = false
+	if active and step == 3:
+		# 第三次：阿寿带路到枯井边，提示隐藏洞府入口
+		lines = [
+			"阿寿把你领到枯井边，踮脚指着井壁。",
+			"井壁上有道暗缝，拨开枯藤就是一处洞府入口——村里人都不知道。",
+		]
+		qm.report_event("ashou_well")
+		entrance_shown = true
+	elif active:
+		lines = ["井绳垂在黑沉沉的水里。阿寿说过，第三回在枯井边等你。"]
+	elif qm != null and qm.is_completed(ASHOU_QUEST_ID):
+		lines = ["井壁暗缝还开着，里头是一处藏了多年的洞府。"]
+	else:
+		lines = [
+			"井绳磨得发亮，垂到黑沉沉的水里。",
+			"俯身听了听，井底像有人隔着土壁应了一声，又什么都没有。",
+		]
+	dialogue_requested.emit("老井", lines)
+	if entrance_shown:
+		if has_node("/root/GameState"):
+			GameState.set_flag("ashou_well_entrance_shown", true)
+		_system_line("隐藏洞府入口：村东枯井边，井壁上的暗缝。", 3.5)
+	_mark_explore_once("well")
+	_rebuild_interactables()
+	_update_hint()
+
+
+## FB-008：老槐树旁树桩坐标。
+func _tree_stump_pos() -> Vector2:
+	return _tree_pos + TREE_STUMP_OFFSET
+
+
+## FB-016：荒村石碑放大查看；开合由 interact() 分流，关闭后恢复 HUD / 输入。
+func _interact_stele() -> void:
+	_open_stele()
+
+
+func _open_stele() -> void:
+	_stele_open = true
+	if _stele_layer != null:
+		_stele_layer.visible = true
+	if _player != null and _player.has_method("set_input_enabled"):
+		_player.call("set_input_enabled", false)
+
+
+func _close_stele() -> void:
+	_stele_open = false
+	if _stele_layer != null:
+		_stele_layer.visible = false
+	if _player != null and _player.has_method("set_input_enabled"):
+		_player.call("set_input_enabled", _world_active)
+
+
+func _on_stele_backdrop_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		_close_stele()
+
+
+## FB-016：石碑放大面板（标题 / 放大碑面 / 碑文细节 / 关闭提示）。
+func _build_stele_panel() -> void:
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.custom_minimum_size = Vector2(520.0, 340.0)
+	panel.position = Vector2(-260.0, -170.0)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	panel.add_child(vbox)
+	var title := Label.new()
+	title.text = "荒村石碑"
+	title.add_theme_font_size_override("font_size", 22)
+	vbox.add_child(title)
+	var visual := Label.new()
+	visual.text = "荒　村"
+	visual.add_theme_font_size_override("font_size", 30)
+	visual.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(visual)
+	var body := Label.new()
+	body.text = "碑上刻着两行字：入夜莫应声，见月便上山。\n碑角新磕了一道裂纹，苔痕压住下半截字。"
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(body)
+	var hint := Label.new()
+	hint.text = "按 F 或点击遮罩关闭"
+	hint.add_theme_font_size_override("font_size", 14)
+	vbox.add_child(hint)
+	_stele_layer.add_child(panel)
 
 
 # ---- M3b 行当 / 忌讳 / 残酿技 / 压祟句 ----
@@ -1790,24 +2867,9 @@ func _interact_press_line() -> void:
 		_toast("压祟句本场已经用过", 1.6)
 
 
-## M6 封坛处交互：Boss 击败后在此完成当前章节；未击败则提示先过 Boss。
+## CH1-03：旧封坛点已停用——章节完成统一由主祟 Boss 战胜后 seal_current_boss() 触发。
 func _interact_seal() -> void:
-	var any_defeated := false
-	for enc in _encounters:
-		if bool(enc.get("defeated", false)):
-			any_defeated = true
-			break
-	if not any_defeated:
-		_toast("祟未封，先过 Boss 再来封坛", 2.2)
-		return
-	var res := _report_chapter_sealed()
-	if bool(res.get("ok", false)):
-		if str(res.get("reason", "")) == "already":
-			_toast("本章已封坛", 1.6)
-		else:
-			_toast("封坛完成：%s" % str(res.get("chapter_id", "")), 3.0)
-	else:
-		_toast("封坛处暂无章节可封", 1.6)
+	_toast("旧封坛点已停用：去挑战本区主祟，封印后再来封坛", 2.4)
 
 
 ## M6 章节完成钩子：Boss 封坛后调 StorySystem.complete_chapter；幂等，重复调用不报错。
@@ -1817,7 +2879,7 @@ func _report_chapter_sealed() -> Dictionary:
 	var gs := GameState
 	if gs.get("story_system") == null:
 		return {"ok": false, "reason": "no_story_system"}
-	var chapter_id := "ch%02d" % GM_CHAPTER
+	var chapter_id := "ch%02d" % _current_chapter()
 	return gs.story_system.complete_chapter(chapter_id)
 
 
@@ -1837,6 +2899,13 @@ func _toast(text: String, duration: float = 2.5) -> void:
 	var hud := _hud()
 	if hud != null:
 		hud.call("show_toast", text, duration)
+
+
+## FB-030：菸劇字幕条（底部居中，定时自动消失）。
+func _system_line(text: String, duration: float = 3.0) -> void:
+	var hud := _hud()
+	if hud != null:
+		hud.call("show_system_line", text, duration)
 
 
 func _interact_wine() -> void:
@@ -1912,10 +2981,15 @@ func _interact_dummy() -> void:
 	if not has_node("/root/GameState"):
 		return
 	var gs := GameState
+	# FB-021：木桩经验一次性发放（跨存档持久化）；重复交互只给提示，不再给经验
+	if bool(gs.flags.get("dummy_exp_claimed", false)):
+		_toast("已经领过了，木桩不会再长出经验", 2.0)
+		return
 	var row: Dictionary = gs.realm_system.realm_row(str(gs.realm))
 	var per_level: float = gs.realm_system.exp_per_level(row)
 	var amount: int = maxi(0, int(round(per_level)))
 	var result: Dictionary = gs.add_exp(amount)
+	gs.set_flag("dummy_exp_claimed", true)
 	dummy_exp_granted.emit(amount, result)
 	_update_hint()
 

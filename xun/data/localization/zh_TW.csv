@@ -30,6 +30,7 @@ ghost.mechanic,殘釀技
 ghost.hidden,隱秘之物
 ghost.retort_l1,瞧你這樣，穩得很，什麼事都不會出。
 ghost.frenzy_line,燈滅了，可別順著聲回頭。
+ghost.frenzy_warning,祟醒失控：意識被牽著手往忌諱處去，撐住。
 ghost.hidden_found,像是有什麼東西藏在這兒。
 quest.track,追蹤
 common.confirm,確認
@@ -54,6 +55,8 @@ brew.close,封罈離開
 brew.ferment_progress,發酵進度
 brew.materials,材料
 brew.heat_segment,火候段
+brew.heat_hit,正中火候！
+brew.heat_miss,火候偏了……
 brew.quality_premium,上品
 brew.quality_common,普通
 brew.result_added,一罈已入庫存

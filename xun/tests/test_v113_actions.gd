@@ -131,10 +131,12 @@ func _run() -> void:
 	# 二段跳：未解锁时第二次起跳失败；解锁后成功（钩子预留，糟魂酿获取途径未接入）
 	_p.notify_grounded()
 	_p.double_jump_unlocked = false
+	_p.reset_stamina()
 	_p.try_jump()
 	_check("未解锁二段跳：空中不可第二次起跳", not _p.try_jump())
 	_p.notify_grounded()
 	_p.set_double_jump_unlocked(true)
+	_p.reset_stamina()
 	_p.try_jump()
 	_check("解锁二段跳：空中可第二次起跳", _p.try_jump())
 	_p.notify_grounded()
@@ -144,6 +146,7 @@ func _run() -> void:
 	_check("地面不触发空中翻滚", not _p.try_air_dodge(Vector2.RIGHT))
 
 	# 进入空中
+	_p.reset_stamina()
 	_p.try_jump()
 	var vz_before: float = _p.vz
 	var air_ok: bool = _p.try_air_dodge(Vector2.RIGHT)
@@ -157,18 +160,23 @@ func _run() -> void:
 	# 无输入方向沿面朝方向
 	_p.notify_grounded()
 	_p._facing = Vector2.UP
+	_p.reset_stamina()
 	_p.try_jump()
+	_p.reset_stamina()
 	_p.try_air_dodge(Vector2.ZERO)
 	_check("无输入时沿面朝方向翻滚", is_equal_approx(_p._air_dodge_dir.y, -1.0))
 	_p.notify_grounded()
 
 	# 每轮离地仅 1 次
+	_p.reset_stamina()
 	_p.try_jump()
+	_p.reset_stamina()
 	_p.try_air_dodge(Vector2.RIGHT)
 	_check("同一轮离地不可第二次空中翻滚", not _p.try_air_dodge(Vector2.RIGHT))
 
 	# 二段跳不刷新空中翻滚次数
 	_p.set_double_jump_unlocked(true)
+	_p.reset_stamina()
 	_p.try_jump()
 	_check("二段跳不刷新空中翻滚次数", _p.air_dodge_used())
 
@@ -178,7 +186,9 @@ func _run() -> void:
 
 	# 位移约一个身位（72px，容差 ±14px）
 	_p.global_position = Vector2(300, 300)
+	_p.reset_stamina()
 	_p.try_jump()
+	_p.reset_stamina()
 	_p.try_air_dodge(Vector2.RIGHT)
 	await _wait_physics(0.26)
 	var dx: float = _p.global_position.x - 300.0
@@ -186,23 +196,28 @@ func _run() -> void:
 	_p.notify_grounded()
 
 	# 取消空中普攻后摇
+	_p.reset_stamina()
 	_p.try_jump()
 	_p._attack_swing = 0.18
+	_p.reset_stamina()
 	_p.try_air_dodge(Vector2.RIGHT)
 	_check("空中翻滚取消普攻后摇", is_equal_approx(_p._attack_swing, 0.0))
 	_p.notify_grounded()
 
 	# 硬直 / 眩晕 / 失魂拒绝
+	_p.reset_stamina()
 	_p.try_jump()
 	_p._hit_stun = 0.20
 	_check("受击硬直中不可空中翻滚", not _p.try_air_dodge(Vector2.RIGHT))
 	_p._hit_stun = 0.0
 	_p.notify_grounded()
+	_p.reset_stamina()
 	_p.try_jump()
 	root.get_node("GameState").flags["stunned"] = true
 	_check("眩晕中不可空中翻滚", not _p.try_air_dodge(Vector2.RIGHT))
 	root.get_node("GameState").flags["stunned"] = false
 	_p.notify_grounded()
+	_p.reset_stamina()
 	_p.try_jump()
 	root.get_node("GameState").flags["soul_loss"] = true
 	_check("失魂中不可空中翻滚", not _p.try_air_dodge(Vector2.RIGHT))
@@ -268,6 +283,7 @@ func _run() -> void:
 	_check("松开格挡键收招", not _p.is_block_active())
 
 	# 空中 / 跳跃中不可格挡
+	_p.reset_stamina()
 	_p.try_jump()
 	_p._update_block_state(true)
 	_check("空中不可格挡", not _p.is_block_active())
@@ -292,6 +308,35 @@ func _run() -> void:
 	_p._update_block_state(false)
 	root.remove_child(dummy)
 	dummy.queue_free()
+
+	# ———————————————— 5) v1.15 朝向跟随 WASD 方向（不再跟随鼠标指针） ————————————————
+	_p.input_enabled = true
+	_p._facing = Vector2.DOWN
+	_p._hit_stun = 0.0
+	_p._attack_swing = 0.0
+	_p._attack_cooldown = 0.0
+	_p.is_blocking = false
+	Input.action_press("move_left")
+	await _wait_physics(0.1)
+	_check("按住 A（move_left）时朝向为左", _p._facing.x < -0.9)
+	Input.action_release("move_left")
+	Input.action_press("move_up")
+	await _wait_physics(0.1)
+	_check("按住 W（move_up）时朝向为上", _p._facing.y < -0.9)
+	Input.action_release("move_up")
+	await _wait_physics(0.1)
+	_check("松开方向键后保持最后朝向（不回到鼠标）", _p._facing.y < -0.9)
+	# 普攻方向跟随 WASD 输入
+	var captured_dirs: Array = []
+	var capture_cb := func(_origin: Vector2, direction: Vector2, _damage: int, _reach: float) -> void:
+		captured_dirs.append(direction)
+	_p.attack_requested.connect(capture_cb)
+	Input.action_press("move_right")
+	_p._attack_cooldown = 0.0
+	var attacked: bool = _p.try_attack()
+	Input.action_release("move_right")
+	_p.attack_requested.disconnect(capture_cb)
+	_check("普攻方向跟随 WASD（右）", attacked and captured_dirs.size() == 1 and (captured_dirs[0] as Vector2).x > 0.9)
 
 	root.remove_child(_p)
 	_p.queue_free()

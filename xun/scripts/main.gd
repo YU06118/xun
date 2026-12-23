@@ -750,6 +750,8 @@ func _process(delta: float) -> void:
 	if _state == State.WORLD:
 		YamiSystem.tick(delta)
 		YamiSystem.update_chase(_current_player(), delta)
+		RuleManager.tick(delta)
+		RuleManager.trigger_due()
 	# 翻滚可打断饮酒（FB-029）：受击打断同口径，白喝不扣量，随后接翻滚
 	if _drink_active and Input.is_action_just_pressed("dodge"):
 		_interrupt_drink_by_dodge()

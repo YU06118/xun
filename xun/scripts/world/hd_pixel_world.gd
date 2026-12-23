@@ -310,14 +310,20 @@ static func _paint_buildings(ci: CanvasItem, w) -> void:
 
 
 static func _paint_props(ci: CanvasItem, w) -> void:
-	if _tex_props == null:
-		return
+	# 图集内的道具走贴图；祠堂三件事 / 封坛台等新造型走程序化 P 绘制。
+	var programmatic: Dictionary = {
+		"altar_table": P.altar_table,
+		"oil_lamp": P.oil_lamp,
+		"paper_figure": P.paper_figure,
+		"seal_altar": P.seal_altar,
+	}
 	for i in range(w._props_static.size()):
 		var prop: Dictionary = w._props_static[i]
 		var kind: String = str(prop.get("kind", ""))
-		if not PROP_RECT.has(kind):
-			continue
-		_draw_sprite_at(ci, _tex_props, PROP_RECT[kind], prop["pos"])
+		if PROP_RECT.has(kind) and _tex_props != null:
+			_draw_sprite_at(ci, _tex_props, PROP_RECT[kind], prop["pos"])
+		elif programmatic.has(kind):
+			programmatic[kind].call(ci, prop["pos"], float(prop.get("s", 1.0)))
 
 
 static func _paint_details(ci: CanvasItem, w) -> void:

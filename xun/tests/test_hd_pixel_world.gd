@@ -155,6 +155,14 @@ func _run() -> void:
 	var kinds: Array = interactables.map(func(it): return str(it.get("kind", "")))
 	_check("存在枯井交互点（既有 well 分支）", kinds.has("well"))
 	_check("存在老井交互点（old_well 纯氛围）", kinds.has("old_well"))
+	# 祠堂三件事默认可视交互点；行当/忌讳/残酿技/压祟句仍属调试占位
+	var action_items: Array = interactables.filter(func(it): return str(it.get("kind", "")) == "action")
+	_check("默认注册祠堂三件事 action 交互点（3 个）", action_items.size() == 3)
+	_check("默认隐藏行当/忌讳/残酿技/压祟句调试点",
+		not kinds.has("role_claim") and not kinds.has("taboo") and not kinds.has("mechanic") and not kinds.has("press_line"))
+	var prop_kinds: Array = (_world.get("_props_static") as Array).map(func(p): return str(p.get("kind", "")))
+	for pk in ["altar_table", "oil_lamp", "paper_figure", "seal_altar"]:
+		_check("可视地标已接入：" + pk, prop_kinds.has(pk))
 
 	# —— 2.5 HD 地形几何：田地边缘必须严格裁切，道路需覆盖连续宽度 ——
 	var clipped: Rect2 = HDW._clip_tile_rect(Rect2(96.0, 1344.0, 32.0, 32.0), Rect2(110.0, 1370.0, 640.0, 360.0))

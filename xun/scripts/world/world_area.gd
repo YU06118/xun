@@ -1575,6 +1575,12 @@ func _build_props() -> void:
 	_props_static.append({"kind": "brew_station", "pos": _brew_pos, "s": 1.0, "seed": 27})
 	# FB-008：老槐树旁树桩（与 stump 交互物同位）
 	_props_static.append({"kind": "stump", "pos": _tree_stump_pos(), "s": 0.95, "seed": 28})
+	# 祠堂三件事可视物：供桌 / 长明灯 / 红纸人（与 action 交互点同位）
+	_props_static.append({"kind": "altar_table", "pos": SHRINE_ACTION_POS[0], "s": 1.0, "seed": 37})
+	_props_static.append({"kind": "oil_lamp", "pos": SHRINE_ACTION_POS[1], "s": 1.0, "seed": 38})
+	_props_static.append({"kind": "paper_figure", "pos": SHRINE_ACTION_POS[2], "s": 1.0, "seed": 39})
+	# 酒糟池封坛台可视地标（独立于主祟 Boss 封印节点）
+	_props_static.append({"kind": "seal_altar", "pos": Vector2(1820.0, 870.0), "s": 1.0, "seed": 40})
 	# FB-011：空旷田边补装饰（酒坛 / 竹篮 / 水缸 / 柴垛 / 石头 / 草垛），避让道路与已有交互点
 	# 西南田
 	_props_static.append({"kind": "jar", "pos": Vector2(250.0, 1440.0), "s": 0.86, "seed": 29})
@@ -2253,8 +2259,9 @@ func _rebuild_interactables() -> void:
 			"pickup": {"pickup_id": "laozhou_basket", "name": "老周的酒篓"},
 			"key": "pickup:laozhou_basket",
 		})
-	# M3b：行当 / 忌讳 / 残酿技 / 压祟句白盒调试占位点（仅 debug_interactables=true 时注册）
-	_build_m3b_interactables()
+	# 祠堂三件事可视交互点（默认注册）；行当/忌讳/残酿技/压祟句仅调试开关开启时注册
+	_build_shrine_actions()
+	_build_m3b_debug_interactables()
 	# M5：本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）
 	_build_boss_seal()
 	# 第五章隐藏支线入口：第九窖最深处被酒坛封死的旧门（仅 area_05 出现）
@@ -2265,11 +2272,11 @@ func _rebuild_interactables() -> void:
 	_queue_all_redraw()
 
 
-## M3b 白盒调试占位点：领行当、三件事、忌讳物、残酿技调试、压祟句调试；文案/动作 ID 读 ghosts.csv。
-## CH1-13：仅 debug_interactables=true 时注册；坐标对齐祠堂前广场 / 酒糟池沿可视地标。
-func _build_m3b_interactables() -> void:
-	if not debug_interactables:
-		return
+## 祠堂三件事可视交互点：供桌 / 长明灯 / 红纸人，默认注册；复用 action 分发，
+## 动作 ID 读 ghosts.csv（默认 sweep_altar / add_oil / fix_paper），不改任务规则原文。
+const SHRINE_ACTION_POS: Array = [Vector2(1230.0, 455.0), Vector2(1470.0, 455.0), Vector2(1290.0, 520.0)]
+
+func _build_shrine_actions() -> void:
 	var ghost: Dictionary = {}
 	var gm := _gm()
 	if gm != null:
@@ -2279,15 +2286,19 @@ func _build_m3b_interactables() -> void:
 		str(ghost.get("action_2", "add_oil")),
 		str(ghost.get("action_3", "fix_paper")),
 	]
-	var action_pos := [Vector2(1230.0, 455.0), Vector2(1470.0, 455.0), Vector2(1290.0, 520.0)]
-	_interactables.append({"kind": "role_claim", "pos": Vector2(1350.0, 470.0), "key": "role_claim"})
 	for i in range(3):
 		if actions[i] != "":
-			_interactables.append({"kind": "action", "pos": action_pos[i], "action_id": actions[i], "key": "action:" + actions[i]})
+			_interactables.append({"kind": "action", "pos": SHRINE_ACTION_POS[i], "action_id": actions[i], "key": "action:" + actions[i]})
+
+
+## M3b 白盒调试占位点：领行当、忌讳物、残酿技调试、压祟句调试；仅 debug_interactables=true 时注册。
+func _build_m3b_debug_interactables() -> void:
+	if not debug_interactables:
+		return
+	_interactables.append({"kind": "role_claim", "pos": Vector2(1350.0, 470.0), "key": "role_claim"})
 	_interactables.append({"kind": "taboo", "pos": Vector2(1170.0, 490.0), "key": "taboo"})
 	_interactables.append({"kind": "mechanic", "pos": Vector2(1790.0, 690.0), "key": "mechanic"})
 	_interactables.append({"kind": "press_line", "pos": Vector2(2060.0, 905.0), "key": "press_line"})
-	# CH1-03：旧封坛点已停用（任何遭遇点胜利都能提前完成章节）；章节完成统一走主祟 Boss 胜利 → seal_current_boss()
 
 
 ## 本区主祟 Boss 封印节点（areas.csv boss_id → bosses.csv）；未封坛可 F 开战，已封坛显示占位。

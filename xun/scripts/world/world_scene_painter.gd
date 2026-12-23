@@ -623,6 +623,14 @@ static func _prop_static(ci: CanvasItem, w, prop: Dictionary) -> void:
 			_fence(ci, pos, s)
 		"well_bucket":
 			P.basket(ci, pos, s)
+		"altar_table":
+			P.altar_table(ci, pos, s)
+		"oil_lamp":
+			P.oil_lamp(ci, pos, s)
+		"paper_figure":
+			P.paper_figure(ci, pos, s)
+		"seal_altar":
+			P.seal_altar(ci, pos, s)
 
 
 static func _stone_cluster(ci: CanvasItem, pos: Vector2, s: float, seed_id: int) -> void:

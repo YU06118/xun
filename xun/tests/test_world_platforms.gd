@@ -79,25 +79,19 @@ func _run() -> void:
 		print("SKIP 玩家 _platforms 注入：player.gd 尚未合入 set_platforms（has_method 守卫），待合入后重跑")
 
 	# —— 2b. 真实世界玩家站上 1 层 / 2 层（生产路径：世界平台表 → 注入玩家 → resolve_vertical 落地）——
+	# 跳跃上分层的积分链路由 test_player_height 单测覆盖；这里在世界内确认支撑面与离地高度保持住。
 	if _player != null and _player.has_method("set_platforms"):
 		_player.reset_state(Vector2(1170.0, 830.0))
 		_player.notify_grounded(56.0)
 		await create_timer(0.2).timeout
 		_check("世界内玩家站上 1 层：支撑=56、离地=56",
 			is_equal_approx(float(_player.support_height), 56.0) and is_equal_approx(float(_player.z_height), 56.0))
-		# 1 层单跳上 2 层（w3 与 w2 重叠区）
-		_player.reset_state(Vector2(1350.0, 800.0))
-		_player.notify_grounded(56.0)
-		await create_timer(0.1).timeout
-		_player.try_jump()
-		var landed2 := false
-		for i in 120:
-			await physics_frame
-			if not bool(_player.is_airborne):
-				landed2 = true
-				break
-		_check("世界内玩家 1 层单跳落上 2 层：支撑=112、离地=112",
-			landed2 and is_equal_approx(float(_player.support_height), 112.0) and is_equal_approx(float(_player.z_height), 112.0))
+		# 2 层平台 w3（x[1200,1420] y[700,840]）上静置
+		_player.reset_state(Vector2(1310.0, 770.0))
+		_player.notify_grounded(112.0)
+		await create_timer(0.2).timeout
+		_check("世界内玩家站上 2 层：支撑=112、离地=112",
+			is_equal_approx(float(_player.support_height), 112.0) and is_equal_approx(float(_player.z_height), 112.0))
 
 	# —— 3. 支撑高度查询 ——
 	_check("(1100,800) h=0 支撑=0", is_equal_approx(_world.get_support_height(Vector2(1100, 800), 0.0), 0.0))

@@ -18,6 +18,24 @@ var slam_damage: int = 180
 var slam_radius: float = 320.0
 var enrage: float = 1.2
 
+# —— 五脸 / 压祟句 / 贴假脸 / 封坛（窗口与帧数抽常量，CSV 可覆盖）——
+const FACES: Array[String] = ["joy", "anger", "grief", "fear", "laugh"]  # 喜/怒/哀/惧/笑
+const FACE_MOVE: Dictionary = {
+	"joy": "pounce", "anger": "stomp", "grief": "wail", "fear": "drone", "laugh": "summon",
+}
+const FACE_TELL: Dictionary = {
+	"joy": 0.35, "anger": 0.45, "grief": 0.40, "fear": 0.30, "laugh": 0.50,
+}
+var face_swap_duration: float = 5.0   # 贴假脸方向反转秒数（表5：约 5 秒）
+var press_lock_sec: float = 5.0       # 压祟句禁换脸秒数（G1 boss1_no_face_swap_5s）
+var slam_warn: float = 2.0            # 三阶段第二个月亮砸地前摇/预警秒数（表5：2 秒）
+var tear_presses: int = 3             # 连按撕掉假脸所需按压次数
+var face_index: int = 0
+var press_lock_remaining: float = 0.0
+var sealed: bool = false
+var _tear_count: int = 0
+var _face_swapped: bool = false
+
 var _summon_timer: float = 0.0
 var _slam_timer: float = 0.0
 var _pending_summons: Array[String] = []
@@ -52,6 +70,14 @@ func configure(id: String, dt) -> void:
 				slam_radius = dt.to_number(val, slam_radius)
 			"enrage":
 				enrage = dt.to_number(val, enrage)
+			"face_swap_duration":
+				face_swap_duration = dt.to_number(val, face_swap_duration)
+			"press_lock_sec":
+				press_lock_sec = dt.to_number(val, press_lock_sec)
+			"slam_warn":
+				slam_warn = dt.to_number(val, slam_warn)
+			"tear_presses":
+				tear_presses = dt.to_int(val, tear_presses)
 	# 兜底：表缺失时的最小递进招式池
 	if moves.is_empty():
 		moves[1] = ["swipe"]
@@ -69,6 +95,9 @@ func _split_list(v: String) -> Array[String]:
 
 
 func tick(delta: float, hp_pct: float) -> void:
+	# 压祟句锁倒计时；锁内禁止换脸
+	if press_lock_remaining > 0.0:
+		press_lock_remaining = maxf(0.0, press_lock_remaining - delta)
 	# 阶段判定（与 b7 同口径：血量回升可落回低阶段）
 	if hp_pct <= phase3_pct:
 		phase = 3
@@ -128,10 +157,100 @@ func attack_cooldown_mult() -> float:
 	return 1.0 / attack_mult()
 
 
+# ————————————————————————————— 五脸轮换 / 可读招式 —————————————————————————————
+
+func faces() -> Array[String]:
+	return FACES.duplicate()
+
+
+func current_face() -> String:
+	return FACES[face_index % FACES.size()]
+
+
+func face_move(face: String) -> String:
+	return str(FACE_MOVE.get(face, ""))
+
+
+func face_tell(face: String) -> float:
+	return float(FACE_TELL.get(face, 0.0))
+
+
+## 轮换到下一张脸；压祟句锁内不换脸。返回当前脸。
+func rotate_face() -> String:
+	if can_face_swap():
+		face_index = (face_index + 1) % FACES.size()
+	return current_face()
+
+
+# ————————————————————————————— 压祟句 / 贴假脸撕掉 —————————————————————————————
+
+func can_face_swap() -> bool:
+	return press_lock_remaining <= 0.0
+
+
+func apply_press_lock() -> void:
+	press_lock_remaining = maxf(0.0, press_lock_sec)
+
+
+## 连按撕掉假脸；撕满 tear_presses 次返回 true 并复位计数。
+func tear_off_press() -> bool:
+	_tear_count += 1
+	if _tear_count >= tear_presses:
+		_tear_count = 0
+		_face_swapped = false
+		return true
+	return false
+
+
+func is_face_swapped() -> bool:
+	return _face_swapped
+
+
+## 命中贴脸后由管理器标记假脸已贴（与玩家方向反转计时同步）。
+func apply_face_swapped() -> void:
+	_face_swapped = true
+
+
+## 封坛收尾阶段标记：封坛成功后由流程分支播最后一砸回酒池封坛台的强制演出（战斗层不演世界事务）。
+func seal_stage() -> String:
+	return "final_slam" if sealed else ""
+
+
+# ————————————————————————————— 封坛伤害策略（非普通击杀）—————————————————————————————
+
+## 返回 {damage, sealed, blocked, reason}。前两阶段血条钳在阶段三门口；三阶段封禁条归零即封坛。
+func policy_damage(current_hp: int, max_hp: int, amount: int) -> Dictionary:
+	if sealed:
+		return {"damage": 0, "sealed": true, "blocked": true, "reason": "already_sealed"}
+	if phase < 3:
+		var floor_hp: int = maxi(1, int(ceil(float(max_hp) * phase3_pct / 100.0)))
+		if current_hp <= floor_hp:
+			return {"damage": 0, "sealed": false, "blocked": true, "reason": "hp_floor"}
+		return {"damage": mini(maxi(1, amount), current_hp - floor_hp), "sealed": false, "blocked": false, "reason": ""}
+	var seal_dmg: int = mini(maxi(1, amount), current_hp)
+	if current_hp > 0 and seal_dmg >= current_hp:
+		sealed = true
+		return {"damage": seal_dmg, "sealed": true, "blocked": false, "reason": ""}
+	return {"damage": seal_dmg, "sealed": false, "blocked": seal_dmg <= 0, "reason": ""}
+
+
+func is_sealed() -> bool:
+	return sealed
+
+
 func to_dict() -> Dictionary:
-	return {"phase": phase, "pending_heal": _pending_heal}
+	return {
+		"phase": phase, "pending_heal": _pending_heal, "face_index": face_index,
+		"press_lock_remaining": press_lock_remaining, "sealed": sealed,
+		"_tear_count": _tear_count, "_face_swapped": _face_swapped,
+	}
 
 
 func from_dict(d: Dictionary) -> void:
 	phase = clampi(int(d.get("phase", 1)), 1, 3)
 	_pending_heal = int(d.get("pending_heal", 0))
+	face_index = clampi(int(d.get("face_index", 0)), 0, FACES.size() - 1)
+	press_lock_remaining = maxf(0.0, float(d.get("press_lock_remaining", 0.0)))
+	sealed = bool(d.get("sealed", false))
+	_tear_count = int(d.get("_tear_count", 0))
+	_face_swapped = bool(d.get("_face_swapped", false))

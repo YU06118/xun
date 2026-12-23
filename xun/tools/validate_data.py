@@ -113,7 +113,7 @@ CONTRACT = {
     "rules.csv": (RULE_DIR, ["rule_id", "chapter", "text", "truth_type", "source",
         "trigger_event", "trigger_cond", "delay_sec", "penalty_id", "break_hint",
         "hidden_clause", "boss_rule_lock", "probe_scene", "narrative_role",
-        "enforceable"], 41),
+        "enforceable", "cross_check"], 41),
     "ghosts.csv": (RULE_DIR, ["ghost_id", "chapter", "name", "wine_id", "role", "taboo",
         "taboo_event", "taboo_cond", "action_1", "action_2", "action_3", "press_line",
         "press_effect", "domain_anomaly", "true_anchor", "rule_id", "frenzy_threshold",
@@ -145,7 +145,7 @@ CONTRACT = {
         "description"], 32),
     "sidequests.csv": (STORY_DIR, ["id", "chapter", "area_id", "giver_npc", "title", "objective",
         "steps", "step_events", "reward", "next_id", "cp_flag", "desc"], 24),
-"zh_CN.csv": (LOC_DIR, ["key", "text"], 349),
+"zh_CN.csv": (LOC_DIR, ["key", "text"], 372),
     "skill_levels.csv": (NUM_DIR, ["level", "mult_ratio", "label"], 5),
     "achievements.csv": (LEGACY_DIR, ["achievement_id", "name", "category", "condition", "description", "hidden"], 46),
 }
@@ -548,8 +548,8 @@ def main():
         lines_raw = r[ns_h.index("lines")].strip()
         if nid not in npc_ids:
             fail(f"npc_state_lines {nid}/{qid} npc_id 未命中 npcs.csv")
-        if qid not in quest_ids:
-            fail(f"npc_state_lines {nid}/{qid} quest_id 未命中 quests.csv: {qid}")
+        if qid not in quest_ids and qid not in sidequest_ids:
+            fail(f"npc_state_lines {nid}/{qid} quest_id 未命中 quests.csv/sidequests.csv: {qid}")
         if state not in valid_states:
             fail(f"npc_state_lines {nid}/{qid} state 非法: {state}")
         if not step_raw.lstrip("-").isdigit():
@@ -708,13 +708,13 @@ def main():
     else:
         ok("隐藏条文 8 条")
 
-    # enforceable 口径：仅 G.4-H 为 true，其余隐藏条文与 G.5-F 为 false；
-    # R7-04 虽为假规则，但仍是可判罚的基础规则，enforceable=true。
+    # enforceable 口径：G.4-H 与 v1.1 方案 1 的 G.1-H（别应池底的声音，明确应声才判罚）为 true，
+    # 其余隐藏条文与 G.5-F 为 false；R7-04 虽为假规则，但仍是可判罚的基础规则，enforceable=true。
     for r in hidden + fake:
         rid = r[rh.index("rule_id")]
-        if rid == "G.4-H":
+        if rid in ("G.4-H", "G.1-H"):
             if r[rh.index("enforceable")] != "true":
-                fail("G.4-H 应为 enforceable=true")
+                fail(f"{rid} 应为 enforceable=true")
         elif r[rh.index("enforceable")] != "false":
             fail(f"{rid} 应为 enforceable=false")
     ok("隐藏条文/伪造规则 enforceable 口径正确")

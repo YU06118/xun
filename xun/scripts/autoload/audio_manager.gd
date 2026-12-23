@@ -45,27 +45,6 @@ func _ready() -> void:
 	_apply_volume()
 
 
-## 退出清理：停止播放并释放 stream，避免强制退出时 AudioStreamPlayback 仍持有 BGM 资源。
-func _exit_tree() -> void:
-	if _bgm_tween != null and _bgm_tween.is_valid():
-		_bgm_tween.kill()
-	for entry in _ambient.values():
-		var ap: AudioStreamPlayer = entry.get("player") if entry is Dictionary else null
-		if ap != null:
-			ap.stop()
-			ap.stream = null
-		var tw: Tween = entry.get("tween") if entry is Dictionary else null
-		if tw != null and tw.is_valid():
-			tw.kill()
-	for p in _sfx_pool:
-		if p != null:
-			p.stop()
-			p.stream = null
-	if _bgm_player != null:
-		_bgm_player.stop()
-		_bgm_player.stream = null
-
-
 # ============================================================ 表读取
 
 func _table_rows(table: String) -> Array:

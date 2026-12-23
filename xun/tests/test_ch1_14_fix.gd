@@ -167,6 +167,12 @@ func _test_save_restore_state() -> void:
 	var data: Dictionary = gs.to_dict()
 	gs.from_dict(data)
 	_world.call("reset_world", true)
+	# 读档不卡碰撞/不锁输入：玩家回到出生点、输入启用、未阵亡，碰撞区随 reset_world 重建
+	if _player != null:
+		_check("CH1-14 读档后玩家输入未被锁", bool(_player.get("input_enabled")))
+		var spawn: Vector2 = _world.get("_spawn_point")
+		_check("CH1-14 读档后玩家回到出生点", _player.global_position.distance_to(spawn) < 32.0)
+		_check("CH1-14 读档后玩家未阵亡", not bool(_player.call("is_dead")))
 	_check("CH1-14 读档重置后其他区域条目仍在", gs.flags["read_notes"].has("area_02:note_2_01") and gs.flags["defeated_encounters"].has("area_02:enc_01"))
 	# 已读纸条保留
 	var read_notes: Dictionary = _world.get("_read_notes")
@@ -216,6 +222,10 @@ func _test_hud_tracking() -> void:
 	qm.start_quest("q3_side")
 	hud.call("refresh")
 	await process_frame
+
+	# 压祟句本场可用/已用状态位进入客座状态行
+	var guest: Label = hud.get("_guest_label")
+	_check("HUD 压祟句本场状态位可见", guest != null and guest.text.contains("压祟句"))
 
 	var title: Label = hud.get("_quest_title")
 	var meta: Label = hud.get("_quest_meta")

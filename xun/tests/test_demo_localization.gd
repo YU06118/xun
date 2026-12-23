@@ -71,6 +71,19 @@ func _run() -> void:
 			_check("退出按钮英文生效", "退出" != quit_btn.text.strip_edges())
 		menu.queue_free()
 
+	# 4) 英文切换不丢状态：locale 只影响译文，不清任务 / 探索 / flag / 封坛位。
+	var gs := root.get_node_or_null("GameState")
+	var qm := root.get_node_or_null("QuestManager")
+	if gs != null and qm != null:
+		qm.accept("q1_main")
+		gs.mark_explore("area_01", "npc:npc_01_chen")
+		gs.set_flag("demo_probe", 42)
+		gs.set_sealed("G1")
+		_check("英文态：主线任务仍接取", qm.is_active("q1_main"))
+		_check("英文态：探索记录保留", gs.explore_visited("area_01").has("npc:npc_01_chen"))
+		_check("英文态：flag 保留", int(gs.flags.get("demo_probe", 0)) == 42)
+		_check("英文态：封坛位保留", gs.is_sealed("G1"))
+
 	# 3) 切回中文：新键回落中文正确。
 	dt.set_locale("zh_CN")
 	for pair in NEW_KEYS:
@@ -78,6 +91,11 @@ func _run() -> void:
 		var cn := str(pair[1])
 		var zh: String = dt.t(key, cn)
 		_check("zh 译文回落: " + key, zh.strip_edges() == cn.strip_edges())
+	if gs != null and qm != null:
+		_check("中文态：主线任务仍接取", qm.is_active("q1_main"))
+		_check("中文态：探索记录保留", gs.explore_visited("area_01").has("npc:npc_01_chen"))
+		_check("中文态：flag 保留", int(gs.flags.get("demo_probe", 0)) == 42)
+		_check("中文态：封坛位保留", gs.is_sealed("G1"))
 
 	_finish()
 

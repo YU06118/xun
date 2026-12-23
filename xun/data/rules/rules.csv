@@ -1,9 +1,9 @@
-rule_id,chapter,text,truth_type,source,trigger_event,trigger_cond,delay_sec,penalty_id,break_hint,hidden_clause,boss_rule_lock,probe_scene,narrative_role,enforceable
-R1-01,1,白天别信活人，晚上别信假人。,true,村口纸条；菸劇提醒,follow_stranger,"{""zone"": ""ch1_village"", ""follow_gt"": 5}",180,P1_hunpo,不接陌生人递来的东西，不跟村民走；找青阳子或白五不受判定。,,,白天跟随村民走出 5 米会被引到假人堆。,白天活人丢了记性，晚上假人却记得“你”；“信”是把方向交给别人。,true
-R1-02,1,天黑别出门，听到有人叫你名字也别应。,true,村口纸条；菸劇提醒,night_outside_or_answer_name,"{""night"": true, ""out_roof_gt"": 3}",180,P1_hunpo,躲屋檐下等天亮；不应答；土地庙消暗记。,,,夜里离开屋檐范围 3 步，或应答唤名。,名字第一次成为可被夺走的东西，为第 5、8 章的名字规则埋线。,true
-R1-03,1,别喝别吃村里的东西。,true,祠堂供桌旁纸条,consume_village_food,"{""item"": ""village_food""}",180,P1_hunpo,不碰即可；主线装瓶取样不算喝；想拿隐藏记忆可喝一次再去土地庙。,,,对酒糟池水、供果或村民递来的食物按喝/吃。,村里的食物都被酒糟泡过，喝下去能看见假人换脸；风险和真相绑定，不白送。,true
-R1-04,1,一进村看到第二个月亮，就往上跑。,true,菸劇提醒；村口告示,moon_rises,"{""elapsed_gt"": 15, ""require"": ""not_high_ground""}",180,P1_hunpo,提前记住 3 处高点；异象一起就上；后期二段跳上祠堂屋顶。,,boss1_p3,第二个月亮刚出现时先不上高点，15 秒内会触发。,第二个月亮是仙人眼皮在梦里的倒影；往上跑是上一世留下的肌肉记忆，Boss 三阶段复用。,true
-G.1-H,1,别下池底。,true,祠堂供桌下，被香灰盖住,pool_bottom,"{""zone"": ""ch1_pool""}",180,,主线必须下酒糟池底捞糟魂酿，等于主动违抗这句警告。,别下池底。,,供桌下被香灰盖住的字条。,第一次让玩家意识到“规矩也在拦你求真”。,false
+rule_id,chapter,text,truth_type,source,trigger_event,trigger_cond,delay_sec,penalty_id,break_hint,hidden_clause,boss_rule_lock,probe_scene,narrative_role,enforceable,cross_check
+R1-01,1,白天别信活人，晚上别信假人。,true,村口告示（实体）；陈老栓/菸劇口传,follow_stranger,"{""zone"": ""ch1_village"", ""follow_gt"": 5}",180,P1_hunpo,不接陌生人递来的东西，不跟村民走；找青阳子或白五不受判定。,,,白天跟随村民走出 5 米会被引到假人堆。,白天活人丢了记性，晚上假人却记得“你”；“信”是把方向交给别人。,true,村口告示；村民失忆表现；夜里假人
+R1-02,1,天黑别出门，听到有人叫你名字也别应。,true,祠堂门板/酒坛红纸（实体）；白五口传,night_outside_or_answer_name,"{""night"": true, ""out_roof_gt"": 3}",180,P1_hunpo,躲屋檐下等天亮；不应答；土地庙消暗记。,,,夜里离开屋檐范围 3 步，或应答唤名。,名字第一次成为可被夺走的东西，为第 5、8 章的名字规则埋线。,true,祠堂门板/酒坛红纸；铃响；夜里应名声
+R1-03,1,别喝别吃村里的东西。,true,菸劇提醒；老周/青阳子口传；酒糟池边木牌旁证,consume_village_food,"{""item"": ""village_food""}",180,P1_hunpo,不碰即可；主线装瓶取样不算喝；想拿隐藏记忆可喝一次再去土地庙。,,,对酒糟池水、供果或村民递来的食物按喝/吃。,村里的食物都被酒糟泡过，喝下去能看见假人换脸；风险和真相绑定，不白送。,true,酒糟池水；供品；池底换魂
+R1-04,1,一进村看到第二个月亮，就往上跑。,true,菸劇天黑提醒；祠堂/高处线索；后山红布条旁证,moon_rises,"{""elapsed_gt"": 15, ""require"": ""not_high_ground""}",180,P1_hunpo,提前记住 3 处高点；异象一起就上；后期二段跳上祠堂屋顶。,,boss1_p3,第二个月亮刚出现时先不上高点，15 秒内会触发。,第二个月亮是仙人眼皮在梦里的倒影；往上跑是上一世留下的肌肉记忆，Boss 三阶段复用。,true,第二个月亮；屋顶阁楼；Boss三阶段
+G.1-H,1,别应池底的声音。,true,祠堂供桌下被香灰盖住的旧纸；池底坛腹/水面低语,pool_voice_reply,"{""answered"": true}",180,P1_hunpo,不应答池底声音即可；下池捞糟魂酿不违规；土地庙消账。,别应池底的声音。,,池底声音叫你回头/叫你名字：不回应不判罚；按确认交互应答才叠失魂暗记。,规矩也在拦你求真；下池自由，应声才付代价。,true,
 R2-01,2,别回头，别人叫你名字也别应。,true,林口路牌；竹婆叮嘱,fog_call_turn,"{""fog"": true, ""walk_backward_gt"": 1.5}",150,P2_mixiang,听到叫声原地停 3 秒，或继续向前走。,,boss2_p3,起雾唤名后朝来路走 1.5 秒，或按互动应答。,林子在用“名字”钓鱼，叫声会学阿蘿、阿禾、阿麦甚至菸劇的嗓音。,true
 R2-02,2,同一棵树别歇两次。,true,营地笔记纸条,rest_at_tree,"{""same_tree"": ""second_in_fog_cycle""}",150,P2_mixiang,每棵树只歇一次；双生树同根算同一棵；酒气感知可看树根连着的酒气。,,,同一雾周期内在同一棵树休息第二次。,树是雾的血管，歇两次等于给树喂两次活人气；解释了双生树为什么也是“同一棵”。,true
 R2-03,2,遇到双生树就换路。,half,营地纸片,twin_tree_fork,"{""stay_gt"": 3, ""or"": ""red_rope_side""}",150,P2_mixiang,换没有红绳、雾更薄的一侧；营地纸片写“换路”，酒气感知看见那边酒气是断的。,,,进入双生树岔口 3 秒内留在原地，或选红绳一侧。,双生树是梦的镜像门；红绳是饵，也是前人留的错路标。,true

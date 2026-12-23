@@ -1,7 +1,9 @@
 ## RuleManager 自动加载（M2 实装）
 ## 规则簿收录、标注、祟域判定、暗记计时、报应爆发、土地庙消账、Boss 规则锁高亮。
 ## 规则原文、延迟、判定条件全部来自 data/rules/rules.csv，脚本不写死。
-## 存档口径：收录/标注/暗记状态同步进 GameState.flags["rules"]，随 SaveManager 统一序列化；
+## G-3：提供 main/world 可调用的事件入账 API、剩余秒数与报应状态接口；暗记到期爆发为失魂态，
+## 土地庙消账同时清暗记与失魂态；失魂效果参数按文档表5（画面变灰、醉意+15、受伤+20%，持续到消账）。
+## 存档口径：收录/标注/暗记/失魂态同步进 GameState.flags["rules"]，随 SaveManager 统一序列化；
 ## 另提供 to_dict/from_dict 供测试往返与容错读取。
 
 extends Node
@@ -10,14 +12,23 @@ signal rule_collected(rule_id: String)
 signal mark_added(rule_id: String, due_sec: float)
 signal penalty_burst(rule_id: String, penalty_id: String)
 signal marks_cleared
+## 暗记到期爆发为失魂态时发出（土地庙消账解除不发此信号）
+signal soul_loss_started(rule_id: String, penalty_id: String)
 
 ## 标注合法值：未验证 / 存疑 / 照做 / 已划掉
 const NOTE_VALID: Array[String] = ["unverified", "doubt", "follow", "crossed"]
 
 const FLAG_KEY: String = "rules"
 
+## 失魂（报应 P1_hunpo）效果参数：文档表5 R1-03 口径——画面变灰、醉意 +15、受伤 +20%，持续到消账。
+## 表现层（player/fx）按旧 v13 口径仍读 legacy 倍率 1.0；这里只暴露参数，供 main/world 与后续模块接线。
+const SOUL_LOSS_INTOX_GAIN: int = 15
+const SOUL_LOSS_DAMAGE_MULT: float = 1.20
+const SOUL_LOSS_GRAYSCALE: bool = true
+
 var _collected: Dictionary = {}   # rule_id -> {note: String, chapter: int, violations: Array}
 var _marks: Array = []            # {rule_id, penalty_id, due, chapter, event}
+var _active_soul_losses: Array = []  # 已爆发未消账的失魂态 {rule_id, penalty_id, chapter, event}
 var _unresolved: Array = []       # 无法解释的条件记录 {rule_id, trigger_cond}
 
 
@@ -121,13 +132,73 @@ func get_marks() -> Array:
 	return _marks.duplicate(true)
 
 
+## 剩余暗记秒数：rule_id 为空取全部暗记的最大剩余；无暗记返回 0
+func get_remaining_sec(rule_id: String = "") -> float:
+	var best := 0.0
+	for mark in _marks:
+		if rule_id != "" and str(mark.get("rule_id", "")) != rule_id:
+			continue
+		best = max(best, float(mark.get("due", 0.0)))
+	return best
+
+
+## 是否处于失魂态（暗记已爆发、尚未土地庙消账）
+func is_soul_loss_active() -> bool:
+	return not _active_soul_losses.is_empty()
+
+
+## 当前失魂态条目（副本）
+func get_active_soul_losses() -> Array:
+	return _active_soul_losses.duplicate(true)
+
+
+## 失魂效果参数（文档表5）：醉意增量、受伤倍率、是否画面变灰
+func get_soul_loss_params() -> Dictionary:
+	return {
+		"intox_gain": SOUL_LOSS_INTOX_GAIN,
+		"damage_mult": SOUL_LOSS_DAMAGE_MULT,
+		"grayscale": SOUL_LOSS_GRAYSCALE,
+	}
+
+
+## 报应状态快照（main/world 可调用）：暗记/失魂态、剩余秒数、关联规则与报应条目
+func get_penalty_state() -> Dictionary:
+	var rule_ids: Array = []
+	var penalty_ids: Array = []
+	for mark in _marks:
+		var rid := str(mark.get("rule_id", ""))
+		if rid != "" and not rule_ids.has(rid):
+			rule_ids.append(rid)
+		var pid := str(mark.get("penalty_id", ""))
+		if pid != "" and not penalty_ids.has(pid):
+			penalty_ids.append(pid)
+	var active_rule_ids: Array = []
+	var active_penalty_ids: Array = []
+	for entry in _active_soul_losses:
+		var rid := str(entry.get("rule_id", ""))
+		if rid != "" and not active_rule_ids.has(rid):
+			active_rule_ids.append(rid)
+		var pid := str(entry.get("penalty_id", ""))
+		if pid != "" and not active_penalty_ids.has(pid):
+			active_penalty_ids.append(pid)
+	return {
+		"has_mark": not _marks.is_empty(),
+		"has_active_soul_loss": not _active_soul_losses.is_empty(),
+		"remaining_sec": get_remaining_sec(),
+		"rule_ids": rule_ids,
+		"penalty_ids": penalty_ids,
+		"active_rule_ids": active_rule_ids,
+		"active_penalty_ids": active_penalty_ids,
+	}
+
+
 ## 暗记倒计时；第 2 格复苏度时延迟已在叠记时减半，这里只做递减
 func tick(delta: float) -> void:
 	for mark in _marks:
 		mark["due"] = float(mark.get("due", 0.0)) - delta
 
 
-## 结算到期暗记，返回触发的报应条目，并发出 penalty_burst
+## 结算到期暗记，返回触发的报应条目，并发出 penalty_burst；爆发条目转入失魂态，待土地庙消账
 func trigger_due() -> Array:
 	var due: Array = []
 	var rest: Array = []
@@ -139,13 +210,15 @@ func trigger_due() -> Array:
 	_marks = rest
 	for mark in due:
 		var rule_id := str(mark.get("rule_id", ""))
-		penalty_burst.emit(rule_id, str(mark.get("penalty_id", "")))
+		var penalty_id := str(mark.get("penalty_id", ""))
+		penalty_burst.emit(rule_id, penalty_id)
 		_record_violation(rule_id, str(mark.get("event", "")))
+		_activate_soul_loss(rule_id, penalty_id, int(mark.get("chapter", 0)), str(mark.get("event", "")))
 	_sync()
 	return due
 
 
-## 土地庙消账：只清指定区未爆暗记；chapter<0 取当前章节（§3.5.7 本区消账）
+## 土地庙消账：清指定区未爆暗记与已爆发的失魂态；chapter<0 取当前章节（§3.5.7 本区消账）
 func clear_marks_at_shrine(chapter: int = -1) -> void:
 	var target := chapter
 	if target < 0:
@@ -155,6 +228,11 @@ func clear_marks_at_shrine(chapter: int = -1) -> void:
 		if int(mark.get("chapter", 0)) != target:
 			rest.append(mark)
 	_marks = rest
+	var active_rest: Array = []
+	for entry in _active_soul_losses:
+		if int(entry.get("chapter", 0)) != target:
+			active_rest.append(entry)
+	_active_soul_losses = active_rest
 	marks_cleared.emit()
 	_sync()
 
@@ -180,6 +258,7 @@ func to_dict() -> Dictionary:
 	return {
 		"collected": _collected.duplicate(true),
 		"marks": _marks.duplicate(true),
+		"active_soul_losses": _active_soul_losses.duplicate(true),
 		"unresolved": _unresolved.duplicate(true),
 	}
 
@@ -191,6 +270,8 @@ func from_dict(d: Dictionary) -> void:
 		_collected = (d["collected"] as Dictionary).duplicate(true)
 	if d.has("marks") and d["marks"] is Array:
 		_marks = (d["marks"] as Array).duplicate(true)
+	if d.has("active_soul_losses") and d["active_soul_losses"] is Array:
+		_active_soul_losses = (d["active_soul_losses"] as Array).duplicate(true)
 	if d.has("unresolved") and d["unresolved"] is Array:
 		_unresolved = (d["unresolved"] as Array).duplicate(true)
 
@@ -240,6 +321,21 @@ func _mark_index(rule_id: String) -> int:
 		if str(_marks[i].get("rule_id", "")) == rule_id:
 			return i
 	return -1
+
+
+## 暗记爆发转入失魂态；同一规则重复爆发替换旧条目
+func _activate_soul_loss(rule_id: String, penalty_id: String, chapter: int, event: String) -> void:
+	var entry := {"rule_id": rule_id, "penalty_id": penalty_id, "chapter": chapter, "event": event}
+	var idx := -1
+	for i in _active_soul_losses.size():
+		if str(_active_soul_losses[i].get("rule_id", "")) == rule_id:
+			idx = i
+			break
+	if idx >= 0:
+		_active_soul_losses[idx] = entry
+	else:
+		_active_soul_losses.append(entry)
+	soul_loss_started.emit(rule_id, penalty_id)
 
 
 func _record_violation(rule_id: String, event_name: String) -> void:
@@ -380,6 +476,7 @@ func _sync() -> void:
 func reset() -> void:
 	_collected.clear()
 	_marks.clear()
+	_active_soul_losses.clear()
 	_unresolved.clear()
 
 

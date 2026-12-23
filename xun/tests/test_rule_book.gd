@@ -40,7 +40,7 @@ func _run() -> void:
 		return
 
 	var R_VIOLATE := "R1-03"          # consume_village_food / cond item=village_food / enforceable true
-	var R_HIDDEN := "G.1-H"           # pool_bottom / enforceable false
+	var R_HIDDEN := "G.2-H"           # hidden_clue / enforceable false
 	var R_COND := "R1-01"             # follow_stranger / cond follow_gt=5（未知键场景）
 
 	# ---- 收录 ----
@@ -77,7 +77,7 @@ func _run() -> void:
 
 	# ---- 不可执行规则跳过 ----
 	_check("收录隐藏线索规则", bool(_rm.collect_rule(R_HIDDEN)))
-	_rm.on_event("pool_bottom", {"zone": "ch1_pool"})
+	_rm.on_event("hidden_clue", {"clue": "twin_root"})
 	_check("enforceable=false 不叠暗记", _rm.get_marks().size() == 1)
 
 	# ---- 祟醒中不判违规 ----

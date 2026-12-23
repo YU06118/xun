@@ -2946,7 +2946,11 @@ func _gm() -> Node:
 func _hud() -> Node:
 	if not is_inside_tree():
 		return null
-	return get_tree().root.get_node_or_null("Hud")
+	# Hud 挂在 Main 节点下（非 root 直接子级），与 main.gd 取 HUD 口径一致。
+	var main := get_tree().root.get_node_or_null("Main")
+	if main == null:
+		return null
+	return main.get_node_or_null("Hud")
 
 
 func _toast(text: String, duration: float = 2.5) -> void:

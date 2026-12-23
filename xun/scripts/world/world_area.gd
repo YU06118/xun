@@ -3012,12 +3012,14 @@ func _system_line(text: String, duration: float = 3.0) -> void:
 func _interact_wine() -> void:
 	if _wine_id == "":
 		return
+	_mark_explore_once("pool_edge")
 	wine_available.emit(_wine_id)
 	drink_wine_requested.emit(_wine_id)
 
 
 ## M3c：酿酒台交互 → 发信号交 Main 打开酿酒面板
 func _interact_brew() -> void:
+	_mark_explore_once("brew")
 	brew_requested.emit()
 
 
@@ -3026,6 +3028,7 @@ func _interact_minigame(target: Dictionary) -> void:
 	var kind := str(target.get("mg_kind", "fishing"))
 	if kind not in ["fishing", "farming", "dice"]:
 		kind = "fishing"
+	_mark_explore_once(str(target.get("key", "mg:" + kind)))
 	minigame_requested.emit(kind)
 
 
@@ -3073,6 +3076,7 @@ func _interact_encounter(target: Dictionary) -> void:
 		return
 	if _pending_encounter_id != "":
 		return
+	_mark_explore_once(str(target.get("key", "enc:" + str(enc.get("id", "")))))
 	_trigger_encounter(enc)
 
 

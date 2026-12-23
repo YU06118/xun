@@ -1,0 +1,32 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS World 节点已构建
+PASS 玩家节点已生成
+PASS CH1-14 第一章主线查得 q1_main
+PASS CH1-14 已接主线时闸门不报「主线任务尚未接取」
+PASS CH1-14 未接主线时闸门报「主线任务尚未接取」
+PASS CH1-14 未配置主线的章节不被主线项锁死
+PASS CH1-14 找到纸条交互点
+PASS CH1-14 读纸条写入 _read_notes
+PASS CH1-14 纸条记入探索点 note:<id>
+PASS CH1-14 读纸条 persist 保留其他区域已读条目
+PASS CH1-14 存在遭遇点
+PASS CH1-14 遭遇点击败标记写入
+PASS CH1-14 遭遇 persist 保留其他区域已击败条目
+PASS CH1-14 读档重置后其他区域条目仍在
+PASS CH1-14 读档后已读纸条仍在
+PASS CH1-14 读档后遭遇点仍为已击败
+PASS CH1-14 已击败遭遇点不再自动触发
+PASS CH1-14 已击败遭遇点不进入交互候选
+PASS CH1-14 重复读同一张纸条不重复计探索点
+PASS CH1-14 HUD 追踪标题为主线
+PASS CH1-14 支线折叠计数可见
+PASS CH1-14 支线标题列出
+PASS CH1-14 步骤行无重复 step/total
+PASS CH1-14 meta 百分比与当前 step 一致
+PASS CH1-14 主线步骤行加支线折叠行共 5 行
+RESULT pass=25 fail=0
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 2 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

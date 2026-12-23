@@ -1,0 +1,43 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS GameState 已就绪
+PASS QuestManager 已就绪
+PASS DataTables 已就绪
+PASS G-1 quests 表存在 q1_main
+PASS G-1 q1_main 保持 4 步
+PASS G-1 第1步事件为 talk_npc（走访去重）
+PASS G-1 第2步事件为 read_note|explore_mark（纸条/异常备选）
+PASS G-1 第3步事件为 night_ring_enter_house
+PASS G-1 第4步事件为 explore_mark
+PASS G-1 q2_side 事件为 talk_npc;ashou_hide_1;ashou_hide_2;ashou_well
+PASS G-1 q3_side 事件为 talk_npc;baiwu_find_wine;talk_npc
+PASS G-1 sq1_03 别名重定向到 q3_side
+PASS G-1 别名接取后 q3_side 进行中
+PASS G-1 别名不另开 sq1_03 条目
+PASS G-1 接取后停在第 0 步
+PASS G-1 未到末步前 boss_ready 为否
+PASS G-1 重复同一 npc_id 不重复计数
+PASS G-1 走访未满不同 npc_id 数时不推进
+PASS G-1 不同 npc_id 凑齐后推进到第 2 步（走访完成）
+PASS G-1 错误事件不推进
+PASS G-1 读纸条推进到第 3 步（备夜完成）
+PASS G-1 躲屋事件推进到第 4 步
+PASS G-1 explore_mark 后主线完成
+PASS G-1 末步完成后 boss_ready 为是
+PASS G-1 boss_ready 信号触发一次
+PASS G-1 boss_ready 记入 legacy 事件
+PASS G-1 boss_ready 重复上报幂等不报错
+PASS G-1 q3_side 接取后第 0 步
+PASS G-1 通用 explore_mark/read_note 不误推 q3_side
+PASS G-1 talk_npc 完成 q3_side 第 0 步
+PASS G-1 baiwu_find_wine 推进 q3_side 到第 2 步
+PASS G-1 回报 talk_npc 完成 q3_side
+PASS G-1 explore_mark 不误推 q2_side
+PASS G-1 talk_npc 完成 q2_side 第 0 步
+PASS G-1 ashou_hide_1 推进 q2_side 到第 2 步
+PASS G-1 ashou_hide_2 推进 q2_side 到第 3 步
+PASS G-1 ashou_well 完成 q2_side
+PASS G-1 读档后 q1_main 仍在进行中
+PASS G-1 走访 npc_id 计数随存档保留
+PASS G-1 读档后 boss_ready 标记保留
+RESULT pass=40 fail=0

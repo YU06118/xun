@@ -28,6 +28,9 @@ LOC_DIR = os.path.join(ROOT, "data", "localization")
 LEGACY_DIR = os.path.join(ROOT, "data", "legacy")
 EVENT_DIR = os.path.join(ROOT, "data", "events")
 
+# G-1：step_events 单元格内备选事件分隔符（与 quest_manager.gd EVENT_ALT_SEP 对齐）。
+EVENT_ALT_SEP = "|"
+
 ERRORS = []
 PASSES = 0
 
@@ -572,17 +575,26 @@ def main():
         "laozhou_basket", "baiwu_find_wine",
         "q1_visit_three", "q1_high_point",
         "ashou_hide_1", "ashou_hide_2", "ashou_well",
+        # G-1 主线契约事件：入夜躲屋 / Boss 入口就绪
+        "night_ring_enter_house", "boss_ready",
     }
+    # 单元格内 `|` 为备选事件分隔（任一命中即推进）；拆平后再走白名单校验。
+    def _alt_events(cell: str) -> list:
+        return [a.strip() for a in cell.split(EVENT_ALT_SEP) if a.strip()]
     # quests.csv 步骤事件同样走白名单校验（CH1-08 起不再用通用 explore_mark 推找酒步）
     for r in qb:
-        events = [e for e in r[qh.index("step_events")].split(";") if e]
+        events = []
+        for cell in r[qh.index("step_events")].split(";"):
+            events += _alt_events(cell)
         bad = [e for e in events if e not in VALID_EVENTS]
         if bad:
             fail(f"quests {r[0]} 事件非法: {bad}")
     for r in sb:
         if r[sh.index("giver_npc")] not in npc_ids:
             fail(f"sidequests {r[0]} giver_npc 未命中 npcs.csv: {r[sh.index('giver_npc')]}")
-        events = [e for e in r[sh.index("step_events")].split(";") if e]
+        events = []
+        for cell in r[sh.index("step_events")].split(";"):
+            events += _alt_events(cell)
         bad = [e for e in events if e not in VALID_EVENTS]
         if bad:
             fail(f"sidequests {r[0]} 事件非法: {bad}")

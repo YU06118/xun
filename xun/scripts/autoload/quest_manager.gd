@@ -9,12 +9,17 @@ signal quest_started(quest_id: String)
 signal step_done(quest_id: String, step_index: int)
 signal quest_completed(quest_id: String)
 signal tracker_changed()
+## G-1：主线末步完成、Boss 入口就绪时发出（闸门/UI 监听）。
+signal boss_ready(quest_id: String)
 
 const FLAG_KEY: String = "quests"
 
 ## CH1-09：重复支线别名（sq1_03 与 q3_side 同一件事；不物理删行，接取时重定向到规范 id）。
 ## 规范 id 始终用 q3_side；外部传别名走 _canonical 归一。
 const QUEST_ALIAS: Dictionary = {"sq1_03": "q3_side"}
+
+## G-1：单步多事件备选分隔符；单元格内 `read_note|explore_mark` 表示任一命中即推进。
+const EVENT_ALT_SEP: String = "|"
 
 var _quests: Dictionary = {}   # id -> {status: active/completed/claimed, step: int, reward_claimed: bool}
 
@@ -40,7 +45,8 @@ func start_quest(id: String) -> bool:
 		return false
 	if _row(c).is_empty():
 		return false
-	_quests[c] = {"status": "active", "step": 0, "reward_claimed": false}
+	_quests[c] = {"status": "active", "step": 0, "reward_claimed": false, "visited": [], "boss_ready": false}
+	# visited 记录已上报的实体 id（如 npc_id），供走访去重查询；推进口径仍按步事件命中。
 	quest_started.emit(c)
 	tracker_changed.emit()
 	_sync()
@@ -197,6 +203,19 @@ func _step_events(id: String) -> Array:
 	return str(row.get("step_events", "")).split(";")
 
 
+## G-1：取某一步的备选事件集合；单元格按 EVENT_ALT_SEP 拆分（如 `read_note|explore_mark`）。
+func _step_event_alts(id: String, step: int) -> Array:
+	var evs := _step_events(id)
+	if step < 0 or step >= evs.size():
+		return []
+	var out: Array = []
+	for alt in str(evs[step]).split(EVENT_ALT_SEP):
+		var a := alt.strip_edges()
+		if a != "" and not out.has(a):
+			out.append(a)
+	return out
+
+
 func _steps(id: String) -> Array:
 	var row := _row(id)
 	if row.is_empty():
@@ -277,9 +296,11 @@ func accept(id: String) -> bool:
 	return start_quest(id)
 
 
-## 事件入账：legacy 事件计数保留；M5 起进行中支线当前步绑定事件命中即推进一步。
-## 事件集合：talk_npc / read_note / enemy_killed / wine_drunk / battle_won / explore_mark。
-func report_event(event_name: String, amount: int = 1) -> void:
+## 事件入账：legacy 事件计数保留；进行中任务当前步绑定事件命中即推进一步。
+## 事件集合：talk_npc / read_note / enemy_killed / wine_drunk / battle_won / explore_mark /
+## night_ring_enter_house / boss_ready 等 CSV step_events 声明的事件。
+## entity_id 用于走访去重登记（如 npc_id）；不传则只按事件名匹配。
+func report_event(event_name: String, amount: int = 1, entity_id: String = "") -> void:
 	if event_name == "":
 		return
 	var legacy: Dictionary = flags_legacy_events()
@@ -288,10 +309,28 @@ func report_event(event_name: String, amount: int = 1) -> void:
 		var state: Dictionary = _quests[id]
 		if str(state.get("status", "")) != "active":
 			continue
-		var evs := _step_events(id)
 		var step := int(state.get("step", 0))
-		if step < evs.size() and str(evs[step]).strip_edges() == event_name:
-			complete_step(id, step)
+		if entity_id != "":
+			var visited: Array = state.get("visited", [])
+			if not visited.has(entity_id):
+				visited.append(entity_id)
+				state["visited"] = visited
+		var alts := _step_event_alts(id, step)
+		if alts.is_empty() or not alts.has(event_name):
+			continue
+		complete_step(id, step)
+		# G-1：主线末步完成即 Boss 入口就绪，置位并发 boss_ready 信号。
+		if step == _steps(id).size() - 1:
+			state["boss_ready"] = true
+			boss_ready.emit(id)
+
+
+## G-1：任务 Boss 入口是否就绪（主线走到末步并完成后为真）。
+func is_boss_ready(id: String) -> bool:
+	var c := _canonical(id)
+	if not _quests.has(c):
+		return false
+	return bool(_quests[c].get("boss_ready", false))
 
 
 func flags_legacy_events() -> Dictionary:

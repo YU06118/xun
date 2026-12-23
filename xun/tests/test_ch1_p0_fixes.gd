@@ -31,6 +31,11 @@ func _run() -> void:
 		root.get_node("YamiSystem").set("forced_roll", 0.99)
 	_main.call("_on_start_requested")
 	await create_timer(0.6).timeout
+	# 开局后收雅咪猫：新档必遇首猫会随机刷点追人弹层，关闭 _world_active 干扰交互断言
+	if root.has_node("YamiSystem"):
+		var ys: Node = root.get_node("YamiSystem")
+		ys.set("forced_roll", 0.99)
+		ys.call("_despawn_cat")
 	_world = _main.get_node_or_null("World")
 	_check("World 节点已构建", _world != null)
 	if _world == null:

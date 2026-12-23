@@ -61,6 +61,7 @@ static func _label(ci: CanvasItem, w, text: String, center: Vector2, font_size: 
 
 static func paint_static(ci: CanvasItem, w) -> void:
 	_ground(ci, w)
+	_environment_detail_pass(ci, w)
 	_roads(ci, w)
 	_fields(ci, w)
 	_yard(ci, w)
@@ -72,6 +73,91 @@ static func paint_static(ci: CanvasItem, w) -> void:
 	_tree_static(ci, w)
 	_scatter_static(ci, w)
 	_static_border(ci, w)
+
+
+## V1 环境重构：以“可读的地表分区 + 路径边缘 + 局部生活痕迹”打破大面积重复地面。
+## 只绘制静态装饰，不修改碰撞、交互点、NPC/任务数据或地图尺寸。
+static func _environment_detail_pass(ci: CanvasItem, w) -> void:
+	var W: float = w.world_width
+	var H: float = w.world_height
+
+	# 村外边缘的疏密植被带：边缘更密、村道与活动空间更干净。
+	var bands: Array = [
+		[90.0, 190.0, 560.0, 0.72], [W - 90.0, 190.0, 560.0, 0.72],
+		[100.0, H - 150.0, 620.0, 0.68], [W - 110.0, H - 150.0, 620.0, 0.68],
+		[W * 0.50, 95.0, 760.0, 0.48], [W * 0.50, H - 80.0, 820.0, 0.58],
+	]
+	for bi in range(bands.size()):
+		var band: Array = bands[bi]
+		var center := Vector2(float(band[0]), float(band[1]))
+		var spread: float = float(band[2])
+		var density: float = float(band[3])
+		for i in range(34):
+			var seed_id: int = 7100 + bi * 101 + i
+			if U.h01(seed_id, 1) > density:
+				continue
+			var p := center + Vector2(
+				U.hs(seed_id, 2) * spread,
+				U.hs(seed_id, 3) * 88.0
+			)
+			if p.x < 28.0 or p.x > W - 28.0 or p.y < 28.0 or p.y > H - 28.0:
+				continue
+			var scale_f: float = 0.72 + U.h01(seed_id, 4) * 0.72
+			U.soft_ellipse(ci, p + Vector2(0.0, 4.0), 12.0 * scale_f, 5.0 * scale_f, Color(0.018, 0.035, 0.03, 0.34), 2)
+			U.draw_grass_tuft(ci, p, 8.0 + 8.0 * scale_f, U.h01(seed_id, 5) > 0.48, seed_id, 0.0)
+			if U.h01(seed_id, 6) > 0.66:
+				U.fill_ellipse(ci, p + Vector2(7.0, 2.0), 3.8, 2.2, Color(0.24, 0.29, 0.25, 0.72), 8)
+
+	# 路边脚印/碎石：沿现有道路采样，强调“有人走过”的生活痕迹。
+	for ri in range(w._roads.size()):
+		var road: Array = w._roads[ri]
+		if road.size() < 2:
+			continue
+		var samples: Array = U.walk_polyline(road, 76.0, 29.0)
+		for si in range(samples.size()):
+			var sample: Dictionary = samples[si]
+			var pos: Vector2 = sample["pos"]
+			var dir: Vector2 = sample["dir"]
+			var normal := Vector2(-dir.y, dir.x)
+			var seed_id: int = 8200 + ri * 173 + si
+			if U.h01(seed_id, 1) > 0.58:
+				continue
+			var side: float = -1.0 if U.h01(seed_id, 2) > 0.5 else 1.0
+			var p: Vector2 = pos + normal * side * (51.0 + U.h01(seed_id, 3) * 17.0)
+			var radius: float = 2.0 + U.h01(seed_id, 4) * 3.0
+			U.fill_ellipse(ci, p + Vector2(1.0, 2.0), radius * 1.5, radius * 0.72, Color(0.018, 0.024, 0.022, 0.30), 8)
+			U.fill_ellipse(ci, p, radius * 1.25, radius * 0.68, Color(0.34, 0.36, 0.32, 0.64), 8)
+			ci.draw_line(p + Vector2(-radius, -1.0), p + Vector2(radius * 0.5, -1.0), Color(0.62, 0.62, 0.53, 0.28), 1.0, true)
+
+	# 低洼积水与冷色反光，分布在道路转折和池塘以外的空地。
+	var puddles: Array = [
+		[620.0, 1000.0, 36.0, 11.0], [980.0, 1000.0, 29.0, 9.0],
+		[1450.0, 890.0, 42.0, 12.0], [1690.0, 960.0, 31.0, 10.0],
+		[1180.0, 760.0, 26.0, 8.0], [760.0, 1460.0, 34.0, 10.0],
+	]
+	for i in range(puddles.size()):
+		var item: Array = puddles[i]
+		var c := Vector2(float(item[0]), float(item[1]))
+		var rx: float = float(item[2])
+		var ry: float = float(item[3])
+		U.soft_ellipse(ci, c + Vector2(0.0, 3.0), rx + 5.0, ry + 3.0, Color(0.012, 0.025, 0.028, 0.42), 2)
+		U.fill_ellipse(ci, c, rx, ry, Color(0.10, 0.17, 0.18, 0.34), 16)
+		ci.draw_arc(c, rx * 0.72, PI * 1.08, PI * 1.86, 18, Color(0.68, 0.75, 0.70, 0.30), 1.4, true)
+		ci.draw_line(c + Vector2(-rx * 0.36, -1.0), c + Vector2(rx * 0.22, -1.0), Color(0.78, 0.79, 0.69, 0.26), 1.0, true)
+
+	# 建筑/树木落地阴影加强：让大物件与地面产生接触关系，而非像贴纸一样浮在地表。
+	var anchors: Array = []
+	for house in w._houses:
+		anchors.append([house["pos"], float(house["w"]) * 0.58, 13.0])
+	anchors.append([w._hall_pos, 250.0, 26.0])
+	anchors.append([w._tree_pos, 142.0, 24.0])
+	anchors.append([w._shrine_pos, 62.0, 13.0])
+	anchors.append([w._well_pos, 48.0, 10.0])
+	for anchor in anchors:
+		var p: Vector2 = anchor[0]
+		var rx: float = float(anchor[1])
+		var ry: float = float(anchor[2])
+		U.soft_ellipse(ci, p + Vector2(0.0, 5.0), rx, ry, Color(0.012, 0.018, 0.018, 0.34), 3)
 
 
 static func _ground(ci: CanvasItem, w) -> void:

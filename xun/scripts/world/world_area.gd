@@ -200,7 +200,6 @@ var _pool_radii: Vector2 = POOL_RADIUS
 var _wine_pos: Vector2 = WINE_POINT_DEFAULT
 var _wine_id: String = ""
 var _well_pos: Vector2 = WELL_DEFAULT
-var _well_pos: Vector2 = WELL_DEFAULT
 var _old_well_pos: Vector2 = OLD_WELL_DEFAULT
 var _tree_pos: Vector2 = TREE_DEFAULT
 var _hall_pos: Vector2 = HALL_DEFAULT

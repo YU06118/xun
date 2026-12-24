@@ -1,5 +1,5 @@
-## VSlice-7.1 救援切片总控：在 VSlice-7 基础上修「封坛台预演场与酒池视觉分区」和「千面假人施法霸体」；不扩全量系统
-## 叙事顺序：老槐树出生 → 陈老栓 → 告示 → 田埂假人 → 酒糟池 → 陈老栓 → 天黑响铃 → 祠堂门口/屋檐 → 祠堂内三线索 → 回酒糟池打捞糟魂酿 → 二段跳上高台 → 酒糟池封坛台预演 → VSlice-7 结束
+## VSlice-8 救援切片总控：在 VSlice-7.2 基础上把村口封坛台改为场景入口，进入独立战斗场景 arena_b1（同祠堂式单屏房间）完成千面假人一阶段预演；不扩全量系统
+## 叙事顺序：老槐树出生 → 陈老栓 → 告示 → 田埂假人 → 酒糟池 → 陈老栓 → 天黑响铃 → 祠堂门口/屋檐 → 祠堂内三线索 → 回酒糟池打捞糟魂酿 → 二段跳上高台 → 封坛台按 F 进入独立预演场 → 千面假人一阶段 → VSlice-8 结束
 ## 只有本文件知道各模块在哪里；player.gd / dummy.gd / mask_dummy.gd / boss_mask.gd / ui_simple.gd 互不引用。
 extends Node2D
 
@@ -27,17 +27,28 @@ const PLAYER_FOOT_LOCAL_Y := 16.0
 # 木台可视顶面 = 此矩形向上平移 PLAYER_FOOT_LOCAL_Y - HIGH_PLATFORM_HEIGHT；落地/站台/台壁均读同一矩形，脚踩到哪都在木台顶面内。
 const PLATFORM_FOOTPRINT := Rect2(1648.0, 790.0, 204.0, 48.0)
 const PLATFORM_NEAR_RADIUS := 132.0
-# —— VSlice-7.1 封坛台/千面假人预演（只做最小一阶段，不做二/三阶段与召唤物）——
-const SEAL_ALTAR_POS := Vector2(1360.0, 592.0)
+# —— VSlice-7.1/7.2 封坛台/千面假人预演（只做最小一阶段，不做二/三阶段与召唤物）——
+# V7.2：封坛台、祭台、交互圈、Boss 出生点与场地整体向左上平移 (-120, -72)，旧坐标见行尾注释
+const SEAL_ALTAR_POS := Vector2(1240.0, 520.0)  # 原 (1360, 592)
 const SEAL_ALTAR_RADIUS := 88.0
-const SEAL_ALTAR_FRONT_POS := Vector2(1322.0, 624.0)
-const BOSS_SPAWN_POS := Vector2(1520.0, 568.0)
+const SEAL_ALTAR_FRONT_POS := Vector2(1202.0, 552.0)  # 原 (1322, 624)
 const BOSS_SLAM_SAFE_JUMP_HEIGHT := 44.0
-# 预演场：池北沿扩出的木台（梯形，上窄下宽），底边压住池沿、池心仍露出；仅视觉分区，不加碰撞/转场
-const SEAL_ARENA_LEFT := 1238.0
-const SEAL_ARENA_RIGHT := 1652.0
-const SEAL_ARENA_TOP := 508.0
-const SEAL_ARENA_BOTTOM := 652.0
+# —— VSlice-8 独立战斗场景 arena_b1（同祠堂模式：单屏 1280×720、锁镜头、边界限制；只做一阶段三招）——
+const ARENA_B1_ROOM := Rect2(160.0, 180.0, 1280.0, 720.0)
+const ARENA_B1_WALK_BOUNDS := Rect2(250.0, 450.0, 1100.0, 330.0)
+const ARENA_B1_BOSS_BOUNDS := Rect2(285.0, 475.0, 1030.0, 290.0)
+const ARENA_B1_ENTRY_POS := Vector2(760.0, 650.0)
+const ARENA_B1_BOSS_SPAWN := Vector2(1000.0, 540.0)
+const ARENA_B1_ALTAR_POS := Vector2(800.0, 372.0)
+const ARENA_B1_RING_CENTER := Vector2(800.0, 610.0)
+const ARENA_FADE_OUT_TIME := 0.22
+const ARENA_FADE_HOLD_TIME := 0.08
+const ARENA_FADE_IN_TIME := 0.28
+# 预演场：池西北岸的梯形木台（上窄下宽）；V7.2 底边停在酒糟池北岸外，与池沿/高台/祠堂门口留出间隔
+const SEAL_ARENA_LEFT := 1118.0  # 原 1238
+const SEAL_ARENA_RIGHT := 1532.0  # 原 1652
+const SEAL_ARENA_TOP := 436.0  # 原 508
+const SEAL_ARENA_BOTTOM := 580.0  # 原 652
 # 酒糟池标签移到池左下外侧，避免压在预演场木台上
 const POOL_LABEL_POS := Vector2(1208.0, 850.0)
 const AFTER_HALL_NIGHT_SCALE := 0.72
@@ -140,23 +151,23 @@ const GOAL_LEAVE_HALL := "走出祠堂门口"
 const GOAL_RETURN_POOL := "回酒糟池底打捞"
 const GOAL_TEST_PLATFORM := "用二段跳上高台"
 const GOAL_PLATFORM_DONE := "已用二段跳上高台"
-const GOAL_SEAL_ALTAR := "去酒糟池封坛台（预演）"
+const GOAL_SEAL_ALTAR := "去封坛台进入预演场"
 const GOAL_BOSS_FIGHT := "击退千面假人（预演）"
 const GOAL_BOSS_DONE := "封坛预演完成"
 const SEAL_LABEL := "封坛台"
-const SEAL_HINT := "按 F 触发预演"
+const SEAL_HINT := "按 F 进入封坛预演场"
 const BOSS_INTRO_LINE := "脸多，别看花。它扑你就闪，它砸你就跑。"
-const BOSS_ARENA_NOTE := "菸劇：先在这池边试个手，真家伙回头在祠堂上头等你。"
+const BOSS_ARENA_NOTE := "菸劇：先在这封坛台试个手，真家伙回头在祠堂上头等你。"
 const BOSS_ARENA_NOTE_SECONDS := 4.5
 const BOSS_WIN_LINE := "行了，脸散了。真家伙回头再跟你算。"
 const BOSS_FAIL_TITLE := "预演失败，按 R 重试"
-const BOSS_FAIL_SUB := "已回到封坛台前 · 按 F 可再次触发"
+const BOSS_FAIL_SUB := "已回到预演场入口 · 按 R 重新开始预演"
 const TIP_COMBAT_DONE := "田埂清静了，去酒糟池边看看。"
 const TIP_POOL_EARLY := "田埂上的假人还没打退。"
 const TIP_SECONDS := 3.0
-const END_TITLE := "VSlice-7 结束"
-const END_CHECKLIST := "✓ 老槐树开场与托付\n✓ 村口告示与田埂假人\n✓ 酒糟池反馈\n✓ 回访陈老栓\n✓ 天黑响铃\n✓ 祠堂门口查看\n✓ 夜间借皮客\n✓ 祠堂屋檐躲藏\n✓ 祠堂内部线索（供桌·长明灯·红纸人）\n✓ 回酒糟池\n✓ 打捞糟魂酿\n✓ 解锁二段跳\n✓ 二段跳上高台\n✓ 封坛台预演\n✓ 千面假人一阶段\n✓ 封坛预演完成"
-const END_NEXT := "下一步：完整三阶段与二段跳屋顶暂未开放"
+const END_TITLE := "VSlice-8 结束"
+const END_CHECKLIST := "✓ 老槐树开场与托付\n✓ 村口告示与田埂假人\n✓ 酒糟池反馈\n✓ 回访陈老栓\n✓ 天黑响铃\n✓ 祠堂门口查看\n✓ 夜间借皮客\n✓ 祠堂屋檐躲藏\n✓ 祠堂内部线索（供桌·长明灯·红纸人）\n✓ 回酒糟池\n✓ 打捞糟魂酿\n✓ 解锁二段跳\n✓ 二段跳上高台\n✓ 封坛台入口与独立预演场\n✓ 千面假人一阶段\n✓ 封坛预演完成"
+const END_NEXT := "下一步：完整三阶段暂未开放"
 const END_HINT := "按 R 重玩 · Esc 退出"
 const SUSPENDED_HINT := "按 F 继续对话"
 const DIALOGUE_CLOSE_INPUT_COOLDOWN := 0.12
@@ -166,6 +177,9 @@ const FAIL_SUBTITLE := "VSlice-6 · 田埂"
 # —— 战斗反馈 ——
 const HITSTOP_MS := 60
 const HITSTOP_SCALE := 0.05
+# 千面假人霸体期间不触发顿帧；仅非施法期给更短、更轻的 Boss 受击顿帧
+const BOSS_HITSTOP_MS := 30
+const BOSS_HITSTOP_SCALE := 0.55
 
 # —— 音效参数（降低尖锐度：音量下调、音高降低、铃声低通柔化；后续微调改这里）——
 const bell_pitch := 0.88
@@ -201,7 +215,7 @@ var _dialogue_suspended := false  # Esc 只藏起对话 UI 时的挂起标记：
 var _input_cooldown := 0.0  # 关闭对话后的短暂输入冷却，防同帧 F/交互再次触发
 var _hint_text := ""
 var _key_help_visible := true
-var _goal_stage := 0  # 0 开场陈老栓（按 F） | 1 看告示 | 2 打退假人 | 3 去酒糟池 | 4 回村口找陈老栓 | 5 天黑去祠堂 | 6 已躲檐 | 7 进祠堂 | 8 祠堂内线索 | 9 出祠堂过渡 | 10 回酒糟池打捞 | 11 用二段跳上高台 | 12 已上高台 | 13 去封坛台预演 | 14 预演完成
+var _goal_stage := 0  # 0 开场陈老栓（按 F） | 1 看告示 | 2 打退假人 | 3 去酒糟池 | 4 回村口找陈老栓 | 5 天黑去祠堂 | 6 已躲檐 | 7 进祠堂 | 8 祠堂内线索 | 9 出祠堂过渡 | 10 回酒糟池打捞 | 11 用二段跳上高台 | 12 已上高台 | 13 去封坛台入口 | 14 击退千面假人（预演） | 15 封坛预演完成
 var _highlight := "chen"  # notice | pool | chen | hall | platform | seal
 var _chen_intro_done := false
 var _hall_examine_done := false
@@ -218,6 +232,12 @@ var _boss_preview_failed := false
 var _dredge_t := 0.0
 var _leave_goal_set := false
 var _in_hall := false
+var _in_arena_b1 := false
+var _transition_active := false
+var _transition_phase := ""  # out | hold | in
+var _transition_t := 0.0
+var _fade_layer: CanvasLayer
+var _fade_rect: ColorRect
 var _lamp_glow_t := 0.0
 var _tip_text := ""
 var _tip_t := 0.0
@@ -247,6 +267,7 @@ func _ready() -> void:
 	_seed_scatter()
 	_setup_camera()
 	_setup_night_overlay()
+	_setup_scene_fade()
 	_build_sfx()
 	_build_bell_sfx()
 	_player.attack_active.connect(_on_player_attack)
@@ -398,6 +419,21 @@ func _setup_night_overlay() -> void:
 	_night_layer.add_child(_night_rect)
 
 
+## VSlice-8 场景切换黑屏层：在 UI 之上，进入封坛预演场时短暂淡出/黑屏/淡入；不依赖 Tween 或 autoload。
+func _setup_scene_fade() -> void:
+	_fade_layer = CanvasLayer.new()
+	_fade_layer.name = "SceneFade"
+	_fade_layer.layer = 30
+	add_child(_fade_layer)
+	_fade_rect = ColorRect.new()
+	_fade_rect.name = "FadeBlack"
+	_fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade_rect.color = Color(0.010, 0.012, 0.018, 0.0)
+	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade_rect.visible = false
+	_fade_layer.add_child(_fade_rect)
+
+
 ## 运行时合成一声柔化远处闷铃：低基频 + 低通 + 缓起音 + 软限幅，不使用高频合成尖音。
 func _make_bell_stream() -> AudioStreamWAV:
 	var soft := clampf(bell_softness, 0.0, 1.0)
@@ -452,9 +488,9 @@ func _exit_tree() -> void:
 	_hitstop_until_ms = 0
 
 
-func _apply_hitstop() -> void:
-	_hitstop_until_ms = maxi(_hitstop_until_ms, Time.get_ticks_msec() + HITSTOP_MS)
-	Engine.time_scale = HITSTOP_SCALE
+func _apply_hitstop(ms: int = HITSTOP_MS, scale: float = HITSTOP_SCALE) -> void:
+	_hitstop_until_ms = maxi(_hitstop_until_ms, Time.get_ticks_msec() + ms)
+	Engine.time_scale = scale
 
 
 func _physics_process(delta: float) -> void:
@@ -462,10 +498,16 @@ func _physics_process(delta: float) -> void:
 		_input_cooldown = maxf(0.0, _input_cooldown - delta)
 	if _mode == "pause":
 		return
+	if _transition_active:
+		_update_scene_transition(delta)
+		return
 	_update_dust(delta)
 	if _in_hall:
 		_fx_t += delta
 		_lamp_glow_t = move_toward(_lamp_glow_t, 1.0 if lamp_lit else 0.0, delta * 1.6)
+		queue_redraw()
+	elif _in_arena_b1:
+		_fx_t += delta
 		queue_redraw()
 	elif _pool_awake or _highlight == "platform" or _highlight == "seal" or (_night_active and _highlight == "hall"):
 		_fx_t += delta
@@ -573,7 +615,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _mode == "play" and _boss_preview_failed and k.keycode == KEY_R:
 		get_viewport().set_input_as_handled()
-		_restart()
+		_retry_boss_preview()
 		return
 	if _mode == "play" and _dialogue_suspended:
 		# 挂起对话只能按 F/Enter 继续确认；冷却期内吞掉交互键，防同帧误触发
@@ -596,6 +638,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if k.keycode in [KEY_F, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 			get_viewport().set_input_as_handled()
 			confirm_dialogue()
+		return
+	if _mode != "play":
 		return
 	if _is_interact_key(k.keycode):
 		if _input_cooldown > 0.0:
@@ -641,7 +685,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_interact_paper()
 		elif kind == "seal_altar":
 			get_viewport().set_input_as_handled()
-			_trigger_boss_preview()
+			_begin_arena_entry()
 
 
 func _is_interact_key(keycode: int) -> bool:
@@ -856,18 +900,21 @@ func _trigger_shelter() -> void:
 
 ## 按本地布尔与是否在室内/阶段统一刷新两个假人的处理状态；祠堂线索齐后（阶段≥9）假人退场。
 func _refresh_actor_process_modes() -> void:
-	var outdoor_active := not _in_hall and _goal_stage < 9 and not _dialogue_suspended and _mode == "play"
+	var outdoor_active := not _in_hall and not _in_arena_b1 and _goal_stage < 9 and not _dialogue_suspended and _mode == "play"
 	_dummy.process_mode = Node.PROCESS_MODE_INHERIT if outdoor_active and not _dummy_dead else Node.PROCESS_MODE_DISABLED
 	_mask.process_mode = Node.PROCESS_MODE_INHERIT if outdoor_active and not _mask_dead else Node.PROCESS_MODE_DISABLED
 	_refresh_boss_process_mode()
 
 
-## 千面假人只在场上有预演时运行：intro 演出与死亡淡出在台词期间继续；暂停/线索页/停用则冻结。
+## 千面假人只在独立预演场 arena_b1 内运行：intro 演出与死亡淡出在台词期间继续；暂停/线索页/场外则冻结。
 func _refresh_boss_process_mode() -> void:
 	if _boss == null:
 		return
+	if not _in_arena_b1:
+		_boss.process_mode = Node.PROCESS_MODE_DISABLED
+		return
 	var should_run: bool = _boss.is_intro_animating() or _boss.is_fading()
-	if _boss_active and _mode == "play" and not _dialogue_suspended and not _notes_open and not _in_hall:
+	if _boss_active and _mode == "play" and not _dialogue_suspended and not _notes_open:
 		should_run = true
 	_boss.process_mode = Node.PROCESS_MODE_INHERIT if should_run else Node.PROCESS_MODE_DISABLED
 
@@ -1110,27 +1157,112 @@ func _complete_double_jump_test() -> void:
 	queue_redraw()
 
 
-## 封坛台按 F 才进入：先短暂现身演出 + 菸劇一句短台词 + 显示 Boss 血条，台词确认后再起手，防连按自动开战。
-func _trigger_boss_preview() -> void:
-	if _mode != "play" or _goal_stage != 13 or _boss_active or _boss_preview_done or _in_hall:
+## VSlice-8：村口封坛台按 F 进入独立预演场（先短淡出/黑屏，不原地开战；模式锁防连按）。
+func _begin_arena_entry() -> void:
+	if _mode != "play" or _goal_stage != 13 or _in_hall or _in_arena_b1 or _boss_active or _boss_preview_done or _transition_active:
+		return
+	Engine.time_scale = 1.0
+	_hitstop_until_ms = 0
+	_transition_active = true
+	_transition_phase = "out"
+	_transition_t = 0.0
+	_mode = "transition"
+	_hint_text = ""
+	_ui.set_hint("")
+	_ui.hide_unlock_notice()
+	_player.input_enabled = false
+	_dummy.process_mode = Node.PROCESS_MODE_DISABLED
+	_mask.process_mode = Node.PROCESS_MODE_DISABLED
+	_boss.process_mode = Node.PROCESS_MODE_DISABLED
+	_fade_rect.color = Color(0.010, 0.012, 0.018, 0.0)
+	_fade_rect.visible = true
+	_play_sfx(_ui_player)
+
+
+## 场景切换黑屏三段：淡出 → 短暂全黑（黑屏时切到 arena_b1）→ 淡入；淡入完成后才现身/台词/Boss 血条。
+func _update_scene_transition(delta: float) -> void:
+	_transition_t += delta
+	if _transition_phase == "out":
+		var k := clampf(_transition_t / ARENA_FADE_OUT_TIME, 0.0, 1.0)
+		_fade_rect.color.a = k
+		if k >= 1.0:
+			_enter_arena_b1()
+			_transition_phase = "hold"
+			_transition_t = 0.0
+	elif _transition_phase == "hold":
+		_fade_rect.color.a = 1.0
+		if _transition_t >= ARENA_FADE_HOLD_TIME:
+			_transition_phase = "in"
+			_transition_t = 0.0
+	elif _transition_phase == "in":
+		var k := clampf(_transition_t / ARENA_FADE_IN_TIME, 0.0, 1.0)
+		_fade_rect.color.a = 1.0 - k
+		if k >= 1.0:
+			_fade_rect.visible = false
+			_fade_rect.color.a = 0.0
+			_transition_active = false
+			_transition_phase = ""
+			_mode = "play"
+			_player.input_enabled = true
+			_begin_arena_boss_intro()
+
+
+## 黑屏时切到独立战斗场景 arena_b1：锁 1280×720 单屏镜头、限制玩家/Boss 边界、隐藏室外假人。
+func _enter_arena_b1() -> void:
+	_in_arena_b1 = true
+	_in_hall = false
+	_goal_stage = 13
+	_highlight = ""
+	_tip_t = 0.0
+	_tip_text = ""
+	_hint_text = ""
+	_ui.set_hint("")
+	_dust.clear()
+	_player.global_position = ARENA_B1_ENTRY_POS
+	_player.facing = Vector2(0.0, -1.0)
+	_player.reset_jump_state()
+	_player.set_bounds_override(ARENA_B1_WALK_BOUNDS)
+	_camera.limit_left = int(ARENA_B1_ROOM.position.x)
+	_camera.limit_top = int(ARENA_B1_ROOM.position.y)
+	_camera.limit_right = int(ARENA_B1_ROOM.end.x)
+	_camera.limit_bottom = int(ARENA_B1_ROOM.end.y)
+	_camera.reset_smoothing()
+	_dummy.visible = false
+	_mask.visible = false
+	_boss.reset_preview()
+	_boss.set_arena_bounds(ARENA_B1_BOSS_BOUNDS)
+	_ui.set_boss_bar_visible(false)
+	_ui.set_boss_face("", Color(0.84, 0.76, 0.58))
+	_refresh_actor_process_modes()
+	_update_night_overlay()
+	queue_redraw()
+
+
+## 淡入后：菸劇短台词 + 千面假人现身 + Boss 血条；确认台词后按 F 才开战（不自动进战）。
+func _begin_arena_boss_intro() -> void:
+	if not _in_arena_b1 or _boss_active or _boss_preview_done or _mode != "play":
 		return
 	_boss_preview_failed = false
 	_highlight = ""
 	_ui.hide_unlock_notice()
-	_boss.begin_intro(BOSS_SPAWN_POS)
+	_boss.reset_preview()
+	_boss.set_arena_bounds(ARENA_B1_BOSS_BOUNDS)
+	_boss.begin_intro(ARENA_B1_BOSS_SPAWN)
 	_ui.set_boss_hp(_boss.hp, _boss.MAX_HP)
 	_ui.set_boss_face("", Color(0.84, 0.76, 0.58))
 	_ui.set_boss_bar_visible(true)
+	_ui.set_goal(GOAL_BOSS_FIGHT)
 	_enter_line(NIGHT_SPEAKER, BOSS_INTRO_LINE, "resume", 0.0, "boss_intro")
 	queue_redraw()
 
 
 func _start_boss_fight() -> void:
-	if _goal_stage != 13 or _boss_preview_done:
+	if not _in_arena_b1 or _goal_stage != 13 or _boss_preview_done:
 		return
 	_boss_active = true
 	_boss_preview_failed = false
 	_highlight = ""
+	_goal_stage = 14
 	_ui.set_goal(GOAL_BOSS_FIGHT)
 	_boss.start_fight()
 	_refresh_actor_process_modes()
@@ -1139,19 +1271,21 @@ func _start_boss_fight() -> void:
 
 
 func _on_boss_face_changed(_face_id: String, face_label: String, face_color: Color) -> void:
+	if not _in_arena_b1:
+		return
 	_ui.set_boss_face(face_label, face_color)
 	_play_sfx(_ui_player)
 
 
 func _on_boss_dash_hit(origin: Vector2, damage: float) -> void:
-	if not _boss_active:
+	if not _boss_active or not _in_arena_b1:
 		return
 	if _player.take_damage(damage, origin):
 		_play_sfx(_hit_player)
 
 
 func _on_boss_slam(center: Vector2, radius: float, damage: float) -> void:
-	if not _boss_active:
+	if not _boss_active or not _in_arena_b1:
 		return
 	_spawn_dust(center + Vector2(0.0, 8.0))
 	# 预警圈砸地：走出范围或跳到安全高度（二段跳更稳）都能躲开
@@ -1160,25 +1294,26 @@ func _on_boss_slam(center: Vector2, radius: float, damage: float) -> void:
 			_play_sfx(_hit_player)
 
 
-## Boss 血条归零：停掉预演判定、HUD 收起，菸劇一句短台词确认后进 VSlice-7 结束卡。
+## Boss 血条归零：假人停止、泥皮裂开淡出、预警圈/计时/受击判定停用；菸劇一句短台词确认后进 VSlice-8 结束卡。
 func _on_boss_died() -> void:
-	if not _boss_active:
+	if not _boss_active or not _in_arena_b1:
 		return
 	_boss_active = false
 	_boss_preview_done = true
 	_boss_preview_failed = false
-	_goal_stage = 14
+	_goal_stage = 15
 	_highlight = ""
 	_ui.set_boss_bar_visible(false)
 	_ui.set_boss_face("", Color(0.84, 0.76, 0.58))
 	_ui.set_goal(GOAL_BOSS_DONE)
 	_spawn_dust(_boss.global_position)
 	_play_sfx(_sfx_player)
+	_refresh_boss_process_mode()
 	_enter_line(NIGHT_SPEAKER, BOSS_WIN_LINE, "end", 0.0, "boss_win")
 	queue_redraw()
 
 
-## 预演失败：不黑屏、不弹结束卡；停掉 Boss 全部判定，满血复位到封坛台前，提示按 R 重试/按 F 再触发。
+## 预演失败：不黑屏、不弹结束卡；清掉 Boss 预警/计时/受击判定，满血复位到独立场景入口，目标条持续提示按 R 重试。
 func _handle_boss_preview_loss() -> void:
 	Engine.time_scale = 1.0
 	_hitstop_until_ms = 0
@@ -1202,19 +1337,50 @@ func _handle_boss_preview_loss() -> void:
 	_ui.set_boss_bar_visible(false)
 	_ui.set_boss_face("", Color(0.84, 0.76, 0.58))
 	_player.restore_full_hp()
-	_player.global_position = SEAL_ALTAR_FRONT_POS
 	_player.input_enabled = true
-	_goal_stage = 13
-	_highlight = "seal"
-	_ui.set_goal(GOAL_SEAL_ALTAR)
+	if _in_arena_b1:
+		_player.global_position = ARENA_B1_ENTRY_POS
+		_player.facing = Vector2(0.0, -1.0)
+		_player.reset_jump_state()
+		_camera.reset_smoothing()
+		_goal_stage = 13
+		_highlight = ""
+		_ui.set_goal(BOSS_FAIL_TITLE)
+	else:
+		_player.global_position = SEAL_ALTAR_FRONT_POS
+		_goal_stage = 13
+		_highlight = "seal"
+		_ui.set_goal(GOAL_SEAL_ALTAR)
 	_ui.show_unlock_notice(BOSS_FAIL_TITLE, BOSS_FAIL_SUB)
 	_refresh_actor_process_modes()
 	queue_redraw()
 
 
+## 预演失败后按 R：留在独立预演场入口重新走现身/台词/开战；不黑屏、不重载整场。
+func _retry_boss_preview() -> void:
+	if _mode != "play" or not _boss_preview_failed:
+		return
+	if _in_arena_b1:
+		_boss_preview_failed = false
+		_goal_stage = 13
+		_player.restore_full_hp()
+		_player.input_enabled = true
+		_player.global_position = ARENA_B1_ENTRY_POS
+		_player.facing = Vector2(0.0, -1.0)
+		_player.reset_jump_state()
+		_camera.reset_smoothing()
+		_ui.hide_unlock_notice()
+		_begin_arena_boss_intro()
+	else:
+		_restart()
+
+
 ## 天黑叠层：室外是冷蓝压暗，出祠堂后略退；室内未点灯偏暗，添油后略变暖变亮（只改颜色与亮度）。
 func _update_night_overlay() -> void:
 	if _night_rect == null:
+		return
+	if _in_arena_b1:
+		_night_rect.visible = false
 		return
 	if _in_hall:
 		_night_rect.visible = true
@@ -1247,6 +1413,8 @@ func _inspect_hall() -> void:
 ## 汇总当前位置可触发的交互（含距离），交给 _pick_nearest_interaction 只选最近的一个。
 func _nearest_interaction(pos: Vector2) -> Dictionary:
 	var candidates: Array = []
+	if _in_arena_b1:
+		return {}
 	if _in_hall:
 		if _goal_stage == 8:
 			if not clue_altar:
@@ -1382,9 +1550,15 @@ func _on_player_attack(origin: Vector2, dir: Vector2, reach: float, half_arc_deg
 		# 对话挂起期间假人冻结，挥击只播动作不结算伤害
 		return
 	if _boss_active:
+		# V7.2：霸体招式（喜脸前摇/冲刺、怒脸前摇/砸地）不触发任何全局顿帧，招式计时/预警圈不被拖慢；
+		# 非施法期只给更短更轻的 Boss 顿帧，且 Boss 自身用真实时间步长计时，不受 time_scale 影响。
+		var boss_armored: bool = _boss.is_super_armored()
 		if _boss.receive_attack(origin, dir, reach, half_arc_deg, damage):
-			_apply_hitstop()
+			if not boss_armored and _boss_active:
+				_apply_hitstop(BOSS_HITSTOP_MS, BOSS_HITSTOP_SCALE)
 			_play_sfx(_hit_player)
+		return
+	if _in_hall or _in_arena_b1:
 		return
 	var hit := false
 	if _dummy.receive_attack(origin, dir, reach, half_arc_deg, damage):
@@ -1453,6 +1627,9 @@ func _seed_scatter() -> void:
 
 
 func _draw() -> void:
+	if _in_arena_b1:
+		_draw_arena_b1()
+		return
 	if _in_hall:
 		_draw_hall_interior()
 		return
@@ -1617,8 +1794,8 @@ func _draw_dredge_fx() -> void:
 		_label_centered("糟魂酿", jar + Vector2(0.0, -38.0), 18, Color(0.96, 0.86, 0.62, 0.95 * ta))
 
 
-## VSlice-7.1 封坛台预演场：池北沿扩出的木台 + 石砖边界 + 临池矮栏 + 红布条，让战斗区和酒糟池在视觉上分开。
-## 只做绘制，不加碰撞体、不加转场、不改玩家/Boss 移动规则。
+## VSlice-7.1/7.2 封坛台预演场：池西北岸的梯形木台 + 石砖边界 + 临池矮栏 + 红布条，让战斗区和酒糟池在视觉上分开。
+## V7.2 全部内部分缝/圆环/栏杆位置从 SEAL_ARENA_* 常量派生，不再写死旧坐标；只做绘制，不加碰撞体、不加转场。
 func _seal_arena_edge_x(y: float, left_edge: bool) -> float:
 	var top_y := SEAL_ARENA_TOP + 2.0
 	var bottom_y := SEAL_ARENA_BOTTOM - 2.0
@@ -1638,7 +1815,7 @@ func _draw_seal_arena() -> void:
 	var wood_post := Color(0.24, 0.17, 0.11)
 	var wood_cap := Color(0.43, 0.32, 0.20)
 	var wood_rail := Color(0.38, 0.27, 0.16)
-	# 台底阴影：压在池沿上沿，明确木台是架在池边的独立平台
+	# 台底阴影：停在池岸外侧，与酒糟池留出清晰间隔
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(SEAL_ARENA_LEFT - 22.0, SEAL_ARENA_BOTTOM + 6.0),
 		Vector2(SEAL_ARENA_RIGHT + 22.0, SEAL_ARENA_BOTTOM + 6.0),
@@ -1663,7 +1840,15 @@ func _draw_seal_arena() -> void:
 		Vector2(_seal_arena_edge_x(inner_bottom, false), inner_bottom),
 		Vector2(_seal_arena_edge_x(inner_bottom, true), inner_bottom)])
 	draw_colored_polygon(inner, deck)
-	var row_ys := [inner_top, 530.0, 552.0, 575.0, 598.0, 622.0, inner_bottom]
+	var row_step := inner_bottom - inner_top
+	var row_ys := [
+		inner_top,
+		inner_top + row_step * (20.0 / 140.0),
+		inner_top + row_step * (42.0 / 140.0),
+		inner_top + row_step * (65.0 / 140.0),
+		inner_top + row_step * (88.0 / 140.0),
+		inner_top + row_step * (112.0 / 140.0),
+		inner_bottom]
 	for i in range(row_ys.size() - 1):
 		var ya: float = row_ys[i]
 		var yb: float = row_ys[i + 1]
@@ -1696,13 +1881,14 @@ func _draw_seal_arena() -> void:
 		var outer_r := lerpf(SEAL_ARENA_RIGHT - 22.0, SEAL_ARENA_RIGHT + 8.0, k)
 		draw_line(Vector2(outer_l, y), Vector2(_seal_arena_edge_x(y, true), y), stone_dark, 1.5)
 		draw_line(Vector2(_seal_arena_edge_x(y, false), y), Vector2(outer_r, y), stone_dark, 1.5)
-	# 木台中央浅色圆环：提示预演场范围，不参与任何判定
-	var ring := _ellipse_points(Vector2(1488.0, 590.0), Vector2(104.0, 28.0), 36)
+	# 木台中央浅色圆环：提示预演场范围，不参与任何判定；位置随场地整体平移
+	var ring_center := Vector2((SEAL_ARENA_LEFT + SEAL_ARENA_RIGHT) * 0.5 + 43.0, SEAL_ARENA_TOP + 82.0)
+	var ring := _ellipse_points(ring_center, Vector2(104.0, 28.0), 36)
 	ring.append(ring[0])
 	draw_polyline(ring, Color(0.82, 0.66, 0.40, 0.18), 2.0)
 	# 临池矮栏：只围战斗区南侧（池沿），左前方留出祭台入口；红布条标记临时预演场
 	var rail_y := SEAL_ARENA_BOTTOM - 4.0
-	var post_xs := [1398.0, 1474.0, 1550.0, 1624.0]
+	var post_xs := [SEAL_ARENA_LEFT + 160.0, SEAL_ARENA_LEFT + 236.0, SEAL_ARENA_LEFT + 312.0, SEAL_ARENA_RIGHT - 28.0]
 	draw_line(Vector2(post_xs[0], rail_y + 3.0), Vector2(post_xs[post_xs.size() - 1], rail_y + 3.0), Color(0.0, 0.0, 0.0, 0.28), 7.0)
 	draw_line(Vector2(post_xs[0], rail_y - 24.0), Vector2(post_xs[post_xs.size() - 1], rail_y - 24.0), wood_rail, 4.0)
 	draw_line(Vector2(post_xs[0], rail_y - 13.0), Vector2(post_xs[post_xs.size() - 1], rail_y - 13.0), deck_dark, 3.0)
@@ -1735,7 +1921,12 @@ func _draw_seal_altar_highlight() -> void:
 
 
 func _draw_seal_altar() -> void:
-	var p := SEAL_ALTAR_POS
+	var label_col := Color(0.98, 0.86, 0.56, 0.98) if _highlight == "seal" else Color(0.84, 0.76, 0.58, 0.92)
+	_draw_seal_altar_at(SEAL_ALTAR_POS, label_col)
+
+
+## 封坛台祭台/酒坛/红布封口/供碗绘制；村口入口与 arena_b1 固定坛位共用，show_label=false 时不画头顶文字。
+func _draw_seal_altar_at(p: Vector2, label_col: Color, show_label: bool = true) -> void:
 	var wood := Color(0.23, 0.16, 0.10)
 	var wood_light := Color(0.40, 0.29, 0.17)
 	var wood_dark := Color(0.14, 0.10, 0.07)
@@ -1766,8 +1957,8 @@ func _draw_seal_altar() -> void:
 	# 两侧小供碗
 	draw_rect(Rect2(p.x - 42.0, p.y - 18.0, 16.0, 7.0), Color(0.44, 0.37, 0.24))
 	draw_rect(Rect2(p.x + 26.0, p.y - 18.0, 16.0, 7.0), Color(0.44, 0.37, 0.24))
-	var label_col := Color(0.98, 0.86, 0.56, 0.98) if _highlight == "seal" else Color(0.84, 0.76, 0.58, 0.92)
-	_label_centered(SEAL_LABEL, Vector2(p.x, p.y - 94.0), 20, label_col)
+	if show_label:
+		_label_centered(SEAL_LABEL, Vector2(p.x, p.y - 94.0), 20, label_col)
 
 
 ## VSlice-6.3 高台：池东侧木架高台，高 118px；高亮与顶面都读 _platform_deck_rect()，与落地投影严格对齐。
@@ -1817,6 +2008,91 @@ func _draw_high_platform() -> void:
 		var f := (float(i) + 0.7) / 4.4
 		draw_line(ladder_bottom_a.lerp(ladder_top_a, f), ladder_bottom_b.lerp(ladder_top_b, f), wood, 3.0)
 	_label_centered("高台", Vector2(p.x, deck_top - 36.0), 20, Color(0.95, 0.82, 0.58, 0.95))
+
+
+## VSlice-8 独立战斗场景 arena_b1：1280×720 单屏暗色封坛厅，含后墙、封坛台、石砖地面、边界矮栏、火把与尘土层。
+## 只做绘制；玩家边界由 ARENA_B1_WALK_BOUNDS 限制，Boss 边界由 ARENA_B1_BOSS_BOUNDS 限制（同祠堂式场景切换）。
+func _draw_arena_b1() -> void:
+	var room := ARENA_B1_ROOM
+	var wall_bottom := 420.0
+	# 暗色底/后墙/顶部压边
+	draw_rect(room, Color(0.038, 0.040, 0.050))
+	draw_rect(Rect2(room.position.x, room.position.y, room.size.x, wall_bottom - room.position.y), Color(0.070, 0.064, 0.072))
+	draw_rect(Rect2(room.position.x, room.position.y, room.size.x, 22.0), Color(0.026, 0.028, 0.036))
+	# 后墙砖缝
+	for i in range(5):
+		var ly := room.position.y + 54.0 + float(i) * 40.0
+		draw_line(Vector2(room.position.x, ly), Vector2(room.end.x, ly), Color(0.045, 0.042, 0.050, 0.75), 2.0)
+	for i in range(16):
+		var lx := room.position.x + float(i) * 84.0 + (0.0 if i % 2 == 0 else 42.0)
+		draw_line(Vector2(lx, room.position.y + 22.0), Vector2(lx, wall_bottom - 42.0), Color(0.046, 0.042, 0.049, 0.55), 1.5)
+	# 两侧立柱与横梁
+	for px in [room.position.x + 36.0, room.end.x - 36.0]:
+		draw_rect(Rect2(px - 15.0, room.position.y + 22.0, 30.0, wall_bottom - room.position.y - 22.0), Color(0.058, 0.050, 0.048))
+		draw_rect(Rect2(px - 15.0, room.position.y + 22.0, 30.0, wall_bottom - room.position.y - 22.0), Color(0.17, 0.13, 0.10), false, 2.0)
+		draw_rect(Rect2(px - 22.0, wall_bottom - 34.0, 44.0, 14.0), Color(0.085, 0.070, 0.058))
+	draw_line(Vector2(room.position.x, wall_bottom - 26.0), Vector2(room.end.x, wall_bottom - 26.0), Color(0.18, 0.13, 0.09), 5.0)
+	draw_line(Vector2(room.position.x, wall_bottom - 22.0), Vector2(room.end.x, wall_bottom - 22.0), Color(0.085, 0.068, 0.056), 3.0)
+	# 匾额：封坛预演场（放在左墙，避开顶部 Boss 血条与结束卡标题）
+	draw_rect(Rect2(220.0, 295.0, 260.0, 44.0), Color(0.11, 0.085, 0.062))
+	draw_rect(Rect2(220.0, 295.0, 260.0, 44.0), Color(0.58, 0.44, 0.24), false, 2.0)
+	_label_centered("封坛预演场", Vector2(350.0, 325.0), 24, Color(0.93, 0.84, 0.62, 0.98))
+	# 墙上两支火把（暖光弱闪）
+	var flick := 0.88 + 0.12 * sin(_fx_t * 3.4)
+	for tx in [610.0, 990.0]:
+		draw_circle(Vector2(tx, 304.0), 86.0, Color(1.0, 0.60, 0.28, 0.040 * flick))
+		draw_circle(Vector2(tx, 304.0), 40.0, Color(1.0, 0.66, 0.32, 0.075 * flick))
+		draw_rect(Rect2(tx - 3.0, 304.0, 6.0, 28.0), Color(0.26, 0.18, 0.11))
+		draw_rect(Rect2(tx - 12.0, 300.0, 24.0, 7.0), Color(0.34, 0.25, 0.15))
+		draw_circle(Vector2(tx, 292.0), 8.0 * flick, Color(1.0, 0.72, 0.32, 0.92))
+		draw_circle(Vector2(tx, 295.0), 4.0, Color(1.0, 0.90, 0.64, 0.95))
+	# 地面（略抬亮度，保证暗场景下石砖分缝/边界/围栏可辨）
+	draw_rect(Rect2(room.position.x, wall_bottom, room.size.x, room.end.y - wall_bottom), Color(0.125, 0.106, 0.092))
+	# 地面透视与石砖分缝
+	for i in range(11):
+		var f := float(i) / 10.0
+		var top_x := lerpf(room.position.x, room.end.x, f)
+		var bot_x := 800.0 + (top_x - 800.0) * 1.42
+		draw_line(Vector2(top_x, wall_bottom + 6.0), Vector2(bot_x, room.end.y), Color(0.070, 0.060, 0.052, 0.85), 2.0)
+	for i in range(1, 7):
+		var ly2 := wall_bottom + float(i) * 68.0
+		draw_line(Vector2(room.position.x, ly2), Vector2(room.end.x, ly2), Color(0.070, 0.060, 0.052, 0.60), 2.0)
+	# 场地中心圆环
+	var ring := _ellipse_points(ARENA_B1_RING_CENTER, Vector2(400.0, 138.0), 48)
+	ring.append(ring[0])
+	draw_polyline(ring, Color(0.82, 0.66, 0.40, 0.30), 3.0)
+	var ring2 := _ellipse_points(ARENA_B1_RING_CENTER, Vector2(290.0, 98.0), 40)
+	ring2.append(ring2[0])
+	draw_polyline(ring2, Color(0.82, 0.66, 0.40, 0.16), 2.0)
+	# 场地边界：石框 + 三面矮栏（左/右/南），与玩家可行走边界留出视觉间隔
+	draw_rect(Rect2(230.0, 410.0, 1140.0, 404.0), Color(0.055, 0.050, 0.052))
+	draw_rect(Rect2(234.0, 414.0, 1132.0, 396.0), Color(0.17, 0.14, 0.11), false, 4.0)
+	_draw_arena_fence(Vector2(232.0, 438.0), Vector2(232.0, 806.0))
+	_draw_arena_fence(Vector2(1368.0, 438.0), Vector2(1368.0, 806.0))
+	_draw_arena_fence(Vector2(232.0, 812.0), Vector2(1368.0, 812.0))
+	# 后墙底部封坛台与酒坛位（arena 内不重复画“封坛台”文本，避免与顶部 Boss 血条/匾额拥挤）
+	_draw_seal_altar_at(ARENA_B1_ALTAR_POS, Color(0.94, 0.84, 0.60, 0.96), false)
+	_draw_dust()
+
+
+func _draw_arena_fence(a: Vector2, b: Vector2) -> void:
+	var wood := Color(0.25, 0.17, 0.10)
+	var wood_light := Color(0.40, 0.29, 0.17)
+	var wood_dark := Color(0.14, 0.10, 0.07)
+	draw_line(a + Vector2(2.0, 4.0), b + Vector2(2.0, 4.0), Color(0.0, 0.0, 0.0, 0.30), 8.0)
+	draw_line(a, b, wood, 6.0)
+	draw_line(a + Vector2(0.0, -3.0), b + Vector2(0.0, -3.0), wood_light, 2.0)
+	var seg_len := a.distance_to(b)
+	var posts := int(seg_len / 150.0) + 1
+	for i in range(posts + 1):
+		var k := float(i) / float(max(1, posts))
+		var p := a.lerp(b, k)
+		draw_rect(Rect2(p.x - 6.0, p.y - 34.0, 12.0, 40.0), wood)
+		draw_rect(Rect2(p.x - 6.0, p.y - 34.0, 4.0, 40.0), wood_light)
+		draw_rect(Rect2(p.x - 9.0, p.y - 40.0, 18.0, 7.0), wood_dark)
+		if i % 2 == 1:
+			draw_rect(Rect2(p.x - 7.0, p.y - 26.0, 14.0, 15.0), Color(0.62, 0.16, 0.13, 0.95))
+			draw_line(Vector2(p.x, p.y - 26.0), Vector2(p.x + 3.0, p.y - 14.0), Color(0.50, 0.12, 0.10, 0.95), 2.0)
 
 
 func _draw_notice_highlight() -> void:

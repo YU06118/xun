@@ -1,5 +1,6 @@
-## VSlice-7.1 千面假人（最小一阶段预演）：喜脸扑咬 / 怒脸砸地 / 哀脸停顿输出窗
+## VSlice-7.1/7.2 千面假人（最小一阶段预演）：喜脸扑咬 / 怒脸砸地 / 哀脸停顿输出窗
 ## V7.1：扑咬与怒脸砸地的前摇/出招全程霸体，命中只扣血+闪白，不进入硬直、不冻结/重置招式计时；哀脸停顿仍可受击反馈。
+## V7.2：招式计时/预警圈/砸地与移动使用真实时间步长，不随命中顿帧或时间缩放变慢；霸体命中只扣血+闪白，无位移/无硬直/无重置。
 ## 只做一阶段三招式轮换；不做二阶段献脸回血、三阶段屋顶月亮、召唤物、贴脸反转、压祟句或行当系统。
 ## 由 vslice0.gd 注入目标并监听信号；不引用任何 autoload 或其它脚本。
 extends Node2D
@@ -77,6 +78,7 @@ var _dash_dir := Vector2.LEFT
 var _dash_hit_done := false
 var _slam_center := Vector2.ZERO
 var _slam_telegraph := false
+var _arena_bounds := Rect2()  # VSlice-8：独立预演场内限制 Boss 移动与砸地落点，空 Rect2 时用旧世界默认范围
 
 
 func _ready() -> void:
@@ -88,6 +90,19 @@ func _ready() -> void:
 
 func set_target(node: Node2D) -> void:
 	_target = node
+
+
+func set_arena_bounds(rect: Rect2) -> void:
+	_arena_bounds = rect
+
+
+func _clamp_to_bounds() -> void:
+	if _arena_bounds.size.x > 0.0 and _arena_bounds.size.y > 0.0:
+		global_position.x = clampf(global_position.x, _arena_bounds.position.x, _arena_bounds.end.x)
+		global_position.y = clampf(global_position.y, _arena_bounds.position.y, _arena_bounds.end.y)
+	else:
+		global_position.x = clampf(global_position.x, 80.0, 1840.0)
+		global_position.y = clampf(global_position.y, 300.0, 720.0)
 
 
 func _target_pos() -> Vector2:
@@ -228,6 +243,8 @@ func take_damage(amount: float, _from_pos: Vector2 = Vector2.ZERO) -> bool:
 func _die() -> void:
 	hp = 0.0
 	_slam_telegraph = false
+	_slam_center = Vector2.ZERO
+	_dash_hit_done = true
 	_stagger_t = 0.0
 	state = State.DEAD
 	_dead_t = 0.0
@@ -259,8 +276,12 @@ func _begin_next_move() -> void:
 		_face_id = "angry"
 		_face_label = "怒脸 · 砸地"
 		_slam_center = _target_pos()
-		_slam_center.x = clampf(_slam_center.x, 60.0, 1860.0)
-		_slam_center.y = clampf(_slam_center.y, 320.0, 1000.0)
+		if _arena_bounds.size.x > 0.0 and _arena_bounds.size.y > 0.0:
+			_slam_center.x = clampf(_slam_center.x, _arena_bounds.position.x, _arena_bounds.end.x)
+			_slam_center.y = clampf(_slam_center.y, _arena_bounds.position.y, _arena_bounds.end.y)
+		else:
+			_slam_center.x = clampf(_slam_center.x, 60.0, 1860.0)
+			_slam_center.y = clampf(_slam_center.y, 320.0, 1000.0)
 		_slam_telegraph = true
 		_stagger_t = 0.0
 		state = State.ANGRY_WINDUP
@@ -274,58 +295,66 @@ func _begin_next_move() -> void:
 	queue_redraw()
 
 
+## 招式计时/预警圈/砸地/移动使用真实时间步长：即使引擎因别的命中顿帧降低 time_scale，
+## Boss 的前摇→预警圈→砸地→收招仍按真实时间一次走完，不被拖慢或暂停。
+func _timing_delta(delta: float) -> float:
+	var ts := Engine.time_scale
+	if ts > 0.001 and ts < 0.999:
+		return delta / ts
+	return delta
+
+
 func _physics_process(delta: float) -> void:
+	var dt := _timing_delta(delta)
 	queue_redraw()
 	if state == State.HIDDEN:
 		return
 	if state == State.DEAD:
-		_dead_t += delta
+		_dead_t += dt
 		if _dead_t >= DEATH_TIME and visible:
 			visible = false
 			set_physics_process(false)
 		return
 	if _flash_t > 0.0:
-		_flash_t = maxf(0.0, _flash_t - delta)
+		_flash_t = maxf(0.0, _flash_t - dt)
 	if _stagger_t > 0.0:
 		# 仅非霸体状态（哀脸停顿/收招/待机）会进入短暂受击硬直；霸体招式在 take_damage 里不写 _stagger_t
-		_stagger_t = maxf(0.0, _stagger_t - delta)
+		_stagger_t = maxf(0.0, _stagger_t - dt)
 		return
 	match state:
 		State.INTRO:
-			_state_t = maxf(0.0, _state_t - delta)
+			_state_t = maxf(0.0, _state_t - dt)
 		State.IDLE:
 			var to_target := _target_pos() - global_position
 			var dist := to_target.length()
 			if dist > 0.01:
 				_facing_dir = to_target / dist
 				if dist > PREFERRED_RANGE:
-					global_position += _facing_dir * CHASE_SPEED * delta
-					global_position.x = clampf(global_position.x, 80.0, 1840.0)
-					global_position.y = clampf(global_position.y, 300.0, 720.0)
-			_state_t -= delta
+					global_position += _facing_dir * CHASE_SPEED * dt
+					_clamp_to_bounds()
+			_state_t -= dt
 			if _state_t <= 0.0:
 				_begin_next_move()
 		State.PLEASED_WINDUP:
-			_state_t -= delta
+			_state_t -= dt
 			if _state_t <= 0.0:
 				state = State.PLEASED_DASH
 				_state_t = PLEASED_DASH_TIME
 				_dash_hit_done = false
 		State.PLEASED_DASH:
-			global_position += _dash_dir * PLEASED_DASH_SPEED * delta
-			global_position.x = clampf(global_position.x, 80.0, 1840.0)
-			global_position.y = clampf(global_position.y, 300.0, 720.0)
+			global_position += _dash_dir * PLEASED_DASH_SPEED * dt
+			_clamp_to_bounds()
 			if not _dash_hit_done:
 				if global_position.distance_to(_target_pos()) <= BODY_RADIUS + DASH_HIT_PADDING:
 					_dash_hit_done = true
 					dash_hit.emit(global_position, PLEASED_DASH_DAMAGE)
 					if state != State.PLEASED_DASH:
 						return
-			_state_t -= delta
+			_state_t -= dt
 			if _state_t <= 0.0:
 				_enter_recover(PLEASED_RECOVER_TIME)
 		State.ANGRY_WINDUP:
-			_state_t -= delta
+			_state_t -= dt
 			if _state_t <= 0.0:
 				_slam_telegraph = false
 				state = State.ANGRY_IMPACT
@@ -334,20 +363,20 @@ func _physics_process(delta: float) -> void:
 				if state != State.ANGRY_IMPACT:
 					return
 		State.ANGRY_IMPACT:
-			_state_t -= delta
+			_state_t -= dt
 			if _state_t <= 0.0:
 				_enter_recover(ANGRY_RECOVER_TIME)
 		State.SAD_WINDUP:
-			_state_t -= delta
+			_state_t -= dt
 			if _state_t <= 0.0:
 				state = State.SAD_WINDOW
 				_state_t = SAD_WINDOW_TIME
 		State.SAD_WINDOW:
-			_state_t -= delta
+			_state_t -= dt
 			if _state_t <= 0.0:
 				_enter_recover(SAD_RECOVER_TIME)
 		State.RECOVER:
-			_state_t -= delta
+			_state_t -= dt
 			if _state_t <= 0.0:
 				state = State.IDLE
 				_state_t = IDLE_TIME

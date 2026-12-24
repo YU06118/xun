@@ -1,6 +1,0 @@
-rank,label,color,affix_min,affix_max,base_mult,desc
-su,素,#FFFFFF,1,2,1.00,普通怪与商店出品，词条 1–2 条
-qing,青,#7FC97F,2,3,1.05,小怪与任务出品，词条 2–3 条
-zhan,湛,#6FA8DC,3,4,1.10,精英怪与支线出品，词条 3–4 条
-zi,紫,#B47DC9,4,5,1.18,Boss 与隐藏宝箱出品，词条 4–5 条
-jin,金,#E8C860,5,6,1.28,隐藏 Boss 与二周目出品，词条 5–6 条

@@ -1,6 +1,0 @@
-WARNING: [BattleManager] bosses 表缺少 Boss：m1_php，使用默认数值
-   at: push_warning (core/variant/variant_utility.cpp:1034)
-   GDScript backtrace (most recent call first):
-       [0] _spawn_enemies (res://scripts/battle/battle_manager.gd:429)
-       [1] start_battle (res://scripts/battle/battle_manager.gd:227)
-       [2] _real_player_smoke (res://tests/test_battle.gd:254)

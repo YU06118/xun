@@ -1,9 +1,0 @@
-Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
-
-[DBG] before F1: state=1 active=true hint=F 阅读《村口告示》
-[DBG] after F1: state=3 dlg=true input=false world_active=false
-[DBG] after TAB: state=3 panel=false dlg=true
-[DBG] dialogue closed steps=4 state=1 input=true world_active=true hint=
-[DBG] pre-F2: player pos=(841.4941, 1094.149) note pos=(940.0, 1150.0) nearest= world_active=true
-[DBG] after F2: state=1 dlg=false input=true world_active=true hint=
-[DBG] after ESC: state=5 pause=true paused=true input=false

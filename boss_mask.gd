@@ -1,0 +1,532 @@
+## VSlice-7.1 千面假人（最小一阶段预演）：喜脸扑咬 / 怒脸砸地 / 哀脸停顿输出窗
+## V7.1：扑咬与怒脸砸地的前摇/出招全程霸体，命中只扣血+闪白，不进入硬直、不冻结/重置招式计时；哀脸停顿仍可受击反馈。
+## 只做一阶段三招式轮换；不做二阶段献脸回血、三阶段屋顶月亮、召唤物、贴脸反转、压祟句或行当系统。
+## 由 vslice0.gd 注入目标并监听信号；不引用任何 autoload 或其它脚本。
+extends Node2D
+
+signal hp_changed(hp: float, max_hp: float)
+signal face_changed(face_id: String, face_label: String, face_color: Color)
+signal dash_hit(origin: Vector2, damage: float)
+signal slam_attack(center: Vector2, radius: float, damage: float)
+signal died
+
+const FONT_NAMES := ["Microsoft YaHei", "微软雅黑", "SimHei", "PingFang SC", "Noto Sans CJK SC", "WenQuanYi Zen Hei"]
+
+# —— 战斗数值 ——
+const MAX_HP := 288.0
+const BODY_RADIUS := 24.0
+const CHASE_SPEED := 78.0
+const PREFERRED_RANGE := 154.0
+const INTRO_TIME := 0.5
+const IDLE_TIME := 0.45
+
+# 喜脸扑咬：0.45s 前摇 + 0.28s 直线短冲，可闪避
+const PLEASED_WINDUP_TIME := 0.45
+const PLEASED_DASH_SPEED := 560.0
+const PLEASED_DASH_TIME := 0.28
+const PLEASED_RECOVER_TIME := 0.65
+const PLEASED_DASH_DAMAGE := 14.0
+const DASH_HIT_PADDING := 18.0
+
+# 怒脸砸地：0.82s 长前摇 + 地面预警圈，可走位或跳起躲避
+const ANGRY_WINDUP_TIME := 0.82
+const ANGRY_IMPACT_TIME := 0.16
+const ANGRY_RECOVER_TIME := 0.72
+const SLAM_RADIUS := 116.0
+const ANGRY_SLAM_DAMAGE := 22.0
+
+# 哀脸/惧脸停顿：0.32s 后缩后进入 1.45s 无伤输出窗
+const SAD_WINDUP_TIME := 0.32
+const SAD_WINDOW_TIME := 1.45
+const SAD_RECOVER_TIME := 0.35
+
+# 受击反馈与死亡淡出
+const HIT_FLASH_TIME := 0.12
+const HIT_STAGGER_TIME := 0.10
+const DEATH_TIME := 0.9
+
+enum State {
+	HIDDEN,
+	INTRO,
+	IDLE,
+	PLEASED_WINDUP,
+	PLEASED_DASH,
+	ANGRY_WINDUP,
+	ANGRY_IMPACT,
+	RECOVER,
+	SAD_WINDUP,
+	SAD_WINDOW,
+	DEAD,
+}
+
+var hp := MAX_HP
+var state := State.HIDDEN
+
+var _target: Node2D = null
+var _font: Font
+var _state_t := 0.0
+var _flash_t := 0.0
+var _stagger_t := 0.0
+var _dead_t := 0.0
+var _face_id := "intro"
+var _face_label := "千面假人"
+var _move_cursor := 0
+var _move_count := 0
+var _facing_dir := Vector2.LEFT
+var _dash_dir := Vector2.LEFT
+var _dash_hit_done := false
+var _slam_center := Vector2.ZERO
+var _slam_telegraph := false
+
+
+func _ready() -> void:
+	_font = SystemFont.new()
+	_font.font_names = PackedStringArray(FONT_NAMES)
+	visible = false
+	process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func set_target(node: Node2D) -> void:
+	_target = node
+
+
+func _target_pos() -> Vector2:
+	if _target != null and is_instance_valid(_target):
+		return _target.global_position
+	return global_position + Vector2(-140.0, 0.0)
+
+
+## 封坛台触发后的现身演出：只做现身与待机，等菸劇台词确认后由 start_fight() 起手。
+func begin_intro(pos: Vector2) -> void:
+	global_position = pos
+	hp = MAX_HP
+	state = State.INTRO
+	_state_t = INTRO_TIME
+	_flash_t = 0.0
+	_stagger_t = 0.0
+	_dead_t = 0.0
+	_face_id = "intro"
+	_face_label = "千面假人"
+	_move_cursor = 0
+	_move_count = 0
+	_dash_hit_done = false
+	_slam_telegraph = false
+	_slam_center = Vector2.ZERO
+	visible = true
+	process_mode = Node.PROCESS_MODE_INHERIT
+	set_physics_process(true)
+	hp_changed.emit(hp, MAX_HP)
+	queue_redraw()
+
+
+func start_fight() -> void:
+	if state != State.INTRO:
+		return
+	state = State.IDLE
+	_state_t = IDLE_TIME
+	_move_cursor = 0
+	_move_count = 0
+	queue_redraw()
+
+
+## 玩家败或退出预演：立即停掉所有计时/预警/伤害判定并隐藏，不留碰撞或残留提示。
+func reset_preview() -> void:
+	state = State.HIDDEN
+	hp = MAX_HP
+	visible = false
+	_state_t = 0.0
+	_flash_t = 0.0
+	_stagger_t = 0.0
+	_dead_t = 0.0
+	_dash_hit_done = false
+	_slam_telegraph = false
+	_slam_center = Vector2.ZERO
+	process_mode = Node.PROCESS_MODE_DISABLED
+	set_physics_process(false)
+	queue_redraw()
+
+
+func is_intro_animating() -> bool:
+	return state == State.INTRO
+
+
+func is_fading() -> bool:
+	return state == State.DEAD and visible
+
+
+func is_slam_telegraph_active() -> bool:
+	return _slam_telegraph
+
+
+func is_dashing() -> bool:
+	return state == State.PLEASED_DASH
+
+
+func is_output_window() -> bool:
+	return state == State.SAD_WINDOW
+
+
+## 施法霸体：扑咬（前摇+冲刺）与怒脸砸地（前摇+落锤）全程不受硬直；哀脸/停顿/收招/待机仍允许受击硬直。
+func is_super_armored() -> bool:
+	return state == State.PLEASED_WINDUP or state == State.PLEASED_DASH or state == State.ANGRY_WINDUP or state == State.ANGRY_IMPACT
+
+
+func get_face_id() -> String:
+	return _face_id
+
+
+func get_face_label() -> String:
+	return _face_label
+
+
+func get_move_count() -> int:
+	return _move_count
+
+
+func get_slam_center() -> Vector2:
+	return _slam_center
+
+
+func get_slam_radius() -> float:
+	return SLAM_RADIUS
+
+
+func get_state_name() -> String:
+	return String(State.keys()[state])
+
+
+func receive_attack(origin: Vector2, dir: Vector2, reach: float, half_arc_deg: float, damage: float) -> bool:
+	if state == State.HIDDEN or state == State.DEAD or state == State.INTRO:
+		return false
+	var to_self := global_position - origin
+	var dist := to_self.length()
+	if dist > reach + BODY_RADIUS:
+		return false
+	if dist > 0.01 and dir.length_squared() > 0.0001:
+		if dir.normalized().dot(to_self / dist) < cos(deg_to_rad(half_arc_deg)):
+			return false
+	return take_damage(damage, origin)
+
+
+func take_damage(amount: float, _from_pos: Vector2 = Vector2.ZERO) -> bool:
+	if state == State.HIDDEN or state == State.DEAD or state == State.INTRO:
+		return false
+	hp = maxf(0.0, hp - amount)
+	hp_changed.emit(hp, MAX_HP)
+	_flash_t = HIT_FLASH_TIME
+	if is_super_armored():
+		# 霸体只播闪白，不进入受击硬直、不暂停/重置招式计时、不取消当前招式
+		_stagger_t = 0.0
+	else:
+		_stagger_t = HIT_STAGGER_TIME
+	if hp <= 0.0:
+		_die()
+		return true
+	return true
+
+
+func _die() -> void:
+	hp = 0.0
+	_slam_telegraph = false
+	_stagger_t = 0.0
+	state = State.DEAD
+	_dead_t = 0.0
+	died.emit()
+	queue_redraw()
+
+
+func _enter_recover(seconds: float) -> void:
+	state = State.RECOVER
+	_state_t = seconds
+	_slam_telegraph = false
+
+
+func _begin_next_move() -> void:
+	var move_id := _move_cursor % 3
+	_move_cursor += 1
+	_move_count += 1
+	var to_target := _target_pos() - global_position
+	if to_target.length() > 0.01:
+		_facing_dir = to_target.normalized()
+	if move_id == 0:
+		_face_id = "pleased"
+		_face_label = "喜脸 · 扑咬"
+		_dash_dir = _facing_dir
+		_stagger_t = 0.0
+		state = State.PLEASED_WINDUP
+		_state_t = PLEASED_WINDUP_TIME
+	elif move_id == 1:
+		_face_id = "angry"
+		_face_label = "怒脸 · 砸地"
+		_slam_center = _target_pos()
+		_slam_center.x = clampf(_slam_center.x, 60.0, 1860.0)
+		_slam_center.y = clampf(_slam_center.y, 320.0, 1000.0)
+		_slam_telegraph = true
+		_stagger_t = 0.0
+		state = State.ANGRY_WINDUP
+		_state_t = ANGRY_WINDUP_TIME
+	else:
+		_face_id = "sad"
+		_face_label = "哀脸 · 停顿"
+		state = State.SAD_WINDUP
+		_state_t = SAD_WINDUP_TIME
+	face_changed.emit(_face_id, _face_label, _face_color())
+	queue_redraw()
+
+
+func _physics_process(delta: float) -> void:
+	queue_redraw()
+	if state == State.HIDDEN:
+		return
+	if state == State.DEAD:
+		_dead_t += delta
+		if _dead_t >= DEATH_TIME and visible:
+			visible = false
+			set_physics_process(false)
+		return
+	if _flash_t > 0.0:
+		_flash_t = maxf(0.0, _flash_t - delta)
+	if _stagger_t > 0.0:
+		# 仅非霸体状态（哀脸停顿/收招/待机）会进入短暂受击硬直；霸体招式在 take_damage 里不写 _stagger_t
+		_stagger_t = maxf(0.0, _stagger_t - delta)
+		return
+	match state:
+		State.INTRO:
+			_state_t = maxf(0.0, _state_t - delta)
+		State.IDLE:
+			var to_target := _target_pos() - global_position
+			var dist := to_target.length()
+			if dist > 0.01:
+				_facing_dir = to_target / dist
+				if dist > PREFERRED_RANGE:
+					global_position += _facing_dir * CHASE_SPEED * delta
+					global_position.x = clampf(global_position.x, 80.0, 1840.0)
+					global_position.y = clampf(global_position.y, 300.0, 720.0)
+			_state_t -= delta
+			if _state_t <= 0.0:
+				_begin_next_move()
+		State.PLEASED_WINDUP:
+			_state_t -= delta
+			if _state_t <= 0.0:
+				state = State.PLEASED_DASH
+				_state_t = PLEASED_DASH_TIME
+				_dash_hit_done = false
+		State.PLEASED_DASH:
+			global_position += _dash_dir * PLEASED_DASH_SPEED * delta
+			global_position.x = clampf(global_position.x, 80.0, 1840.0)
+			global_position.y = clampf(global_position.y, 300.0, 720.0)
+			if not _dash_hit_done:
+				if global_position.distance_to(_target_pos()) <= BODY_RADIUS + DASH_HIT_PADDING:
+					_dash_hit_done = true
+					dash_hit.emit(global_position, PLEASED_DASH_DAMAGE)
+					if state != State.PLEASED_DASH:
+						return
+			_state_t -= delta
+			if _state_t <= 0.0:
+				_enter_recover(PLEASED_RECOVER_TIME)
+		State.ANGRY_WINDUP:
+			_state_t -= delta
+			if _state_t <= 0.0:
+				_slam_telegraph = false
+				state = State.ANGRY_IMPACT
+				_state_t = ANGRY_IMPACT_TIME
+				slam_attack.emit(_slam_center, SLAM_RADIUS, ANGRY_SLAM_DAMAGE)
+				if state != State.ANGRY_IMPACT:
+					return
+		State.ANGRY_IMPACT:
+			_state_t -= delta
+			if _state_t <= 0.0:
+				_enter_recover(ANGRY_RECOVER_TIME)
+		State.SAD_WINDUP:
+			_state_t -= delta
+			if _state_t <= 0.0:
+				state = State.SAD_WINDOW
+				_state_t = SAD_WINDOW_TIME
+		State.SAD_WINDOW:
+			_state_t -= delta
+			if _state_t <= 0.0:
+				_enter_recover(SAD_RECOVER_TIME)
+		State.RECOVER:
+			_state_t -= delta
+			if _state_t <= 0.0:
+				state = State.IDLE
+				_state_t = IDLE_TIME
+
+
+func _face_color() -> Color:
+	match _face_id:
+		"pleased":
+			return Color(0.96, 0.76, 0.34)
+		"angry":
+			return Color(0.94, 0.36, 0.28)
+		"sad":
+			return Color(0.52, 0.72, 0.86)
+		_:
+			return Color(0.84, 0.76, 0.58)
+
+
+func _draw() -> void:
+	if state == State.HIDDEN:
+		return
+	var fade := 1.0
+	if state == State.DEAD:
+		fade = clampf(1.0 - _dead_t / DEATH_TIME, 0.0, 1.0)
+		if fade <= 0.0:
+			return
+	if state == State.ANGRY_WINDUP:
+		_draw_slam_warning(fade)
+	elif state == State.ANGRY_IMPACT:
+		_draw_slam_impact(fade)
+	if state == State.PLEASED_WINDUP:
+		_draw_dash_warning(fade)
+	if state == State.SAD_WINDOW:
+		_draw_sad_window(fade)
+	var rise := 0.0
+	var appear := 1.0
+	if state == State.INTRO:
+		var intro_k := 1.0 - clampf(_state_t / INTRO_TIME, 0.0, 1.0)
+		rise = (1.0 - intro_k) * 18.0
+		appear = 0.35 + 0.65 * intro_k
+	var body_fade := fade * appear
+	draw_circle(Vector2(0.0, 18.0 + rise), 22.0, Color(0.0, 0.0, 0.0, 0.32 * body_fade))
+	var shake := 0.0
+	if _stagger_t > 0.0:
+		shake = sin(float(Time.get_ticks_msec()) * 0.09) * 2.5
+	draw_set_transform(Vector2(shake, rise), 0.0, Vector2.ONE)
+	_draw_body(body_fade)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_face_label(body_fade, rise)
+
+
+func _draw_body(fade: float) -> void:
+	var flash := _flash_t > 0.0
+	var clay := Color(0.32, 0.27, 0.23, fade)
+	var clay_dark := Color(0.16, 0.13, 0.12, fade)
+	var mask_base := Color(0.88, 0.83, 0.72, fade).lerp(_face_color(), 0.32)
+	if flash:
+		clay = clay.lerp(Color(1.0, 0.97, 0.88, fade), 0.70)
+		mask_base = mask_base.lerp(Color(1.0, 0.98, 0.92, fade), 0.75)
+	# 泥身与底边
+	draw_rect(Rect2(-18.0, -18.0, 36.0, 36.0), clay)
+	draw_rect(Rect2(-18.0, 14.0, 36.0, 5.0), clay_dark)
+	draw_line(Vector2(-10.0, -10.0), Vector2(-5.0, 2.0), clay_dark, 2.0)
+	draw_line(Vector2(8.0, -4.0), Vector2(13.0, 10.0), clay_dark, 2.0)
+	# 肩侧小面具，提示“千面”
+	draw_circle(Vector2(-25.0, -8.0), 7.0, mask_base.darkened(0.22))
+	draw_circle(Vector2(25.0, -8.0), 7.0, mask_base.darkened(0.30))
+	draw_circle(Vector2(-25.0, -9.0), 1.4, clay_dark)
+	draw_circle(Vector2(-21.0, -9.0), 1.4, clay_dark)
+	draw_circle(Vector2(22.0, -9.0), 1.4, clay_dark)
+	draw_circle(Vector2(26.0, -9.0), 1.4, clay_dark)
+	# 主面具
+	var c := Vector2(0.0, -34.0)
+	draw_circle(c + Vector2(2.0, 2.0), 21.0, Color(0.0, 0.0, 0.0, 0.22 * fade))
+	draw_circle(c, 20.0, mask_base)
+	draw_arc(c, 20.0, 0.0, TAU, 28, Color(0.12, 0.10, 0.09, 0.90 * fade), 2.5)
+	_draw_face_features(c, fade)
+	if state == State.DEAD:
+		# 泥皮裂开：面具与躯干上的裂纹
+		var crack := Color(0.08, 0.06, 0.05, 0.95 * fade)
+		draw_polyline(PackedVector2Array([
+			c + Vector2(-13.0, -10.0), c + Vector2(-4.0, -2.0),
+			c + Vector2(-8.0, 6.0), c + Vector2(3.0, 15.0)]), crack, 2.5)
+		draw_polyline(PackedVector2Array([
+			c + Vector2(10.0, -15.0), c + Vector2(5.0, -5.0),
+			c + Vector2(12.0, 3.0)]), crack, 2.0)
+		draw_polyline(PackedVector2Array([
+			Vector2(-12.0, -12.0), Vector2(-4.0, -2.0), Vector2(-9.0, 10.0)]), crack, 2.2)
+		draw_polyline(PackedVector2Array([
+			Vector2(10.0, 4.0), Vector2(4.0, 10.0), Vector2(12.0, 16.0)]), crack, 2.0)
+
+
+func _draw_face_features(c: Vector2, fade: float) -> void:
+	var dark := Color(0.10, 0.08, 0.08, 0.95 * fade)
+	if _face_id == "pleased":
+		draw_arc(c + Vector2(-7.0, -3.0), 4.5, PI, TAU, 10, dark, 2.2)
+		draw_arc(c + Vector2(7.0, -3.0), 4.5, PI, TAU, 10, dark, 2.2)
+		draw_arc(c + Vector2(0.0, 3.0), 8.5, 0.0, PI, 14, dark, 2.6)
+		draw_circle(c + Vector2(-12.0, 4.0), 3.2, Color(0.92, 0.42, 0.30, 0.35 * fade))
+		draw_circle(c + Vector2(12.0, 4.0), 3.2, Color(0.92, 0.42, 0.30, 0.35 * fade))
+	elif _face_id == "angry":
+		draw_line(c + Vector2(-12.0, -8.0), c + Vector2(-3.0, -3.0), dark, 3.0)
+		draw_line(c + Vector2(12.0, -8.0), c + Vector2(3.0, -3.0), dark, 3.0)
+		draw_circle(c + Vector2(-7.0, -1.0), 2.4, dark)
+		draw_circle(c + Vector2(7.0, -1.0), 2.4, dark)
+		draw_arc(c + Vector2(0.0, 10.0), 8.0, PI, TAU, 12, dark, 3.0)
+	elif _face_id == "sad":
+		draw_line(c + Vector2(-12.0, -6.0), c + Vector2(-4.0, -8.0), dark, 2.0)
+		draw_line(c + Vector2(12.0, -6.0), c + Vector2(4.0, -8.0), dark, 2.0)
+		draw_circle(c + Vector2(-6.0, 0.0), 2.0, dark)
+		draw_circle(c + Vector2(6.0, 0.0), 2.0, dark)
+		draw_arc(c + Vector2(0.0, 9.0), 5.0, PI, TAU, 10, dark, 2.0)
+		draw_circle(c + Vector2(-7.0, 7.0), 2.6, Color(0.62, 0.82, 0.95, 0.80 * fade))
+		draw_circle(c + Vector2(7.0, 7.0), 2.6, Color(0.62, 0.82, 0.95, 0.80 * fade))
+	else:
+		draw_circle(c + Vector2(-6.0, -2.0), 2.0, dark)
+		draw_circle(c + Vector2(6.0, -2.0), 2.0, dark)
+		draw_line(c + Vector2(-4.0, 8.0), c + Vector2(4.0, 8.0), dark, 2.0)
+
+
+func _draw_dash_warning(fade: float) -> void:
+	var prog := 1.0 - clampf(_state_t / PLEASED_WINDUP_TIME, 0.0, 1.0)
+	var length := PLEASED_DASH_SPEED * PLEASED_DASH_TIME
+	var side := Vector2(-_dash_dir.y, _dash_dir.x) * 18.0
+	var p0 := _dash_dir * 20.0
+	var p1 := p0 + _dash_dir * length
+	draw_colored_polygon(PackedVector2Array([p0 - side, p1 - side, p1 + side, p0 + side]), Color(0.96, 0.66, 0.28, (0.10 + 0.08 * prog) * fade))
+	draw_polyline(PackedVector2Array([p0 - side, p1 - side, p1 + side, p0 + side]), Color(0.96, 0.68, 0.30, (0.42 + 0.34 * prog) * fade), 2.0)
+	for i in range(3):
+		var k := (float(i) + 0.5) / 3.0
+		var c := p0.lerp(p1, k)
+		var back := -_dash_dir * 10.0
+		draw_polyline(PackedVector2Array([c + back - side * 0.45, c, c + back + side * 0.45]), Color(0.98, 0.78, 0.42, (0.35 + 0.45 * prog) * fade), 2.5)
+	_label_outlined("扑咬", p0.lerp(p1, 0.55) + Vector2(0.0, -6.0), 15, Color(0.98, 0.82, 0.48, 0.95 * fade), fade)
+
+
+func _draw_slam_warning(fade: float) -> void:
+	var c := to_local(_slam_center)
+	var prog := 1.0 - clampf(_state_t / ANGRY_WINDUP_TIME, 0.0, 1.0)
+	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.02)
+	draw_circle(c, SLAM_RADIUS, Color(0.92, 0.28, 0.22, (0.08 + 0.06 * prog + 0.02 * pulse) * fade))
+	draw_arc(c, SLAM_RADIUS, 0.0, TAU, 56, Color(0.98, 0.42, 0.30, (0.55 + 0.35 * prog) * fade), 3.0)
+	var inner := SLAM_RADIUS * (0.25 + 0.75 * prog)
+	draw_arc(c, inner, 0.0, TAU, 42, Color(0.98, 0.60, 0.40, 0.45 * fade), 2.0)
+	draw_circle(c, 8.0 + 4.0 * pulse, Color(0.98, 0.45, 0.32, 0.25 * fade))
+	_label_outlined("砸地预警", c + Vector2(0.0, SLAM_RADIUS + 24.0), 16, Color(0.98, 0.58, 0.44, 0.95 * fade), fade)
+
+
+func _draw_slam_impact(fade: float) -> void:
+	var c := to_local(_slam_center)
+	var prog := 1.0 - clampf(_state_t / ANGRY_IMPACT_TIME, 0.0, 1.0)
+	draw_circle(c, SLAM_RADIUS, Color(0.96, 0.52, 0.28, (0.18 - 0.08 * prog) * fade))
+	draw_arc(c, SLAM_RADIUS * (0.75 + 0.25 * prog), 0.0, TAU, 56, Color(1.0, 0.78, 0.48, (0.75 - 0.35 * prog) * fade), 5.0)
+	draw_arc(c, SLAM_RADIUS * 0.55, 0.0, TAU, 40, Color(1.0, 0.88, 0.62, (0.45 - 0.20 * prog) * fade), 3.0)
+
+
+func _draw_sad_window(fade: float) -> void:
+	var t := 1.0 - clampf(_state_t / SAD_WINDOW_TIME, 0.0, 1.0)
+	for i in range(2):
+		var k := fposmod(float(i) * 0.5 + t, 1.0)
+		var rad := 24.0 + k * 38.0
+		draw_arc(Vector2(0.0, 4.0), rad, PI * 0.15, PI * 0.85, 18, Color(0.55, 0.78, 0.95, (1.0 - k) * 0.40 * fade), 2.0)
+		draw_arc(Vector2(0.0, 4.0), rad, PI * 1.15, PI * 1.85, 18, Color(0.55, 0.78, 0.95, (1.0 - k) * 0.40 * fade), 2.0)
+
+
+func _draw_face_label(fade: float, rise: float) -> void:
+	if state == State.DEAD:
+		return
+	var label_col := _face_color()
+	label_col.a = 0.95 * fade
+	_label_outlined(_face_label, Vector2(0.0, -70.0 + rise), 19, label_col, fade)
+	if state == State.SAD_WINDOW:
+		_label_outlined("输出窗口", Vector2(0.0, -94.0 + rise), 15, Color(0.72, 0.90, 1.0, 0.95 * fade), fade)
+
+
+func _label_outlined(text: String, pos: Vector2, font_size: int, color: Color, fade: float) -> void:
+	if _font == null:
+		return
+	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var base := Vector2(pos.x - w * 0.5, pos.y)
+	var shadow := Color(0.02, 0.02, 0.025, 0.90 * fade)
+	draw_string(_font, base + Vector2(1.0, 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, shadow)
+	draw_string(_font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

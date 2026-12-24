@@ -1,4 +1,0 @@
-Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
-
-[DBG3] 1s frames=61 intoxication_changed=61
-[DBG3] 1.2s panel billboard: mark button instances=5 missing_frames=0

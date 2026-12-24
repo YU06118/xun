@@ -1,8 +1,0 @@
-id,name,craft_material,craft_count,base_hp,base_mp,base_atk,base_def,base_speed,crit_add,dodge_add,max_level,has_spirit,spirit_name,spirit_atk,spirit_def,desc
-tingwu,听雾,wuzhu_xin,1,0,0,10,0,0,0,0,5,1,听雾灵,0.08,0,雾中巨物凝出的小法宝，听雾而动。
-niwan,泥丸,nitaixin,1,150,0,0,8,0,0,0,4,0,,0,0,成精神像剔出的泥丸，温润护心。
-yinlu_deng,引路灯,hedeng_xin,1,0,0,0,0,10,0.015,0,5,1,灯灵,0,0.02,河灯芯炼成的小灯，照暗引路。
-xingjiu_shi,醒酒石,jiushi_dan,1,200,0,0,0,0,0,0,4,0,,0,0,酒尸胆凝成的顽石，压酒醒神。
-duanqi,断旗,jiangjun_ling,1,0,0,14,6,0,0,0,5,1,旗灵,0.06,0.06,将军残魂所系的断旗，裂而不倒。
-tianwai_tie,天外铁,mengwai_suanpian,1,0,0,18,0,0,0,0,3,0,,0,0,梦外残片锻成的玄铁，沉寒逼人。
-tianmen_tong,天门瞳,wentian_yanhe,1,0,0,12,0,0,0,0,3,0,,0,0,天门一目凝出的半睁眼瞳，可望见规则簿被改写的一层。

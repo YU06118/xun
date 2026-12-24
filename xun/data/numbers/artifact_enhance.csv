@@ -1,5 +1,0 @@
-phase,level_min,level_max,success_rate,fail_result,desc
-e1,1,3,1.00,none,初段 +1 至 +3 必成
-e2,4,6,0.80,drop_one,中段 +4 至 +6 失败掉 1 级
-e3,7,9,0.55,drop_one,高段 +7 至 +9 失败掉 1 级
-e4,10,10,0.30,drop_one,满段 +10 失败掉 1 级

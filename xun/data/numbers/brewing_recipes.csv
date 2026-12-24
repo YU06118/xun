@@ -1,4 +1,0 @@
-wine_id,name,materials,ferment_days,initial_known,desc
-zhuojiu,浊酒,jiu_zao:2;dao_sui:1,2,1,自酿基础款，回复生命。
-qingmeiniang,青梅酿,zhu_xie:1;xiang_hui:1;he_sha:1,3,1,自酿基础款，回复灵力。
-gaoliangshao,高粱烧,jiu_zao:1;tie_xie:1;shan_mao:1,4,1,自酿基础款，短时攻击提升。

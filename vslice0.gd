@@ -50,10 +50,11 @@ const BOSS_PHASE2_LINE := "面具碎了——它会叫人献脸。清掉小假�
 const BOSS_PHASE2_LINE_SECONDS := 3.8
 const BOSS_FACE_MASK_SECONDS := 5.0
 const BOSS_SPIN_SAFE_JUMP_HEIGHT := 52.0
-const OFFERING_SPAWN_INTERVAL := 7.0
+const OFFERING_SPAWN_INTERVAL_MIN := 6.0
+const OFFERING_SPAWN_INTERVAL_MAX := 8.0
 const OFFERING_MAX_ALIVE := 2
 const OFFERING_MOVE_SPEED := 110.0
-const OFFERING_REACH_RADIUS := 34.0
+const OFFERING_REACH_RADIUS := 48.0
 const OFFERING_BODY_RADIUS := 16.0
 const OFFERING_HEAL_RATIO := 0.04
 const OFFERING_SPAWN_POINTS := [
@@ -308,6 +309,8 @@ func _ready() -> void:
 	_boss.dash_hit.connect(_on_boss_dash_hit)
 	_boss.slam_attack.connect(_on_boss_slam)
 	_boss.spin_attack.connect(_on_boss_spin)
+	_boss.face_grab_hit.connect(_on_boss_face_grab_hit)
+	_boss.face_grab_miss.connect(_on_boss_face_grab_miss)
 	_boss.phase_changed.connect(_on_boss_phase_changed)
 	_boss.died.connect(_on_boss_died)
 	_player.face_mask_changed.connect(_on_player_face_mask_changed)
@@ -626,6 +629,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var k := event as InputEventKey
 	if not k.pressed or k.echo:
+		return
+	if _mode == "play" and _player.is_face_masked() and (k.keycode == KEY_F or k.keycode == KEY_J):
 		return
 	if k.keycode == KEY_F11:
 		get_viewport().set_input_as_handled()
@@ -1309,9 +1314,8 @@ func _start_boss_fight() -> void:
 
 
 func _reset_boss_phase_state() -> void:
+	_clear_offering_minions()
 	_boss_phase_two = false
-	_offering_minions.clear()
-	_offering_spawn_t = 0.0
 	_offering_spawn_cursor = 0
 	_ui.set_boss_phase("", Color(0.84, 0.76, 0.58))
 	_ui.set_face_mask_prompt(false, 0)
@@ -1352,15 +1356,14 @@ func _on_boss_spin(center: Vector2, radius: float, damage: float) -> void:
 				_player.apply_face_mask(BOSS_FACE_MASK_SECONDS)
 
 
-## Boss 血量首次降到 66%：二阶段定则启动，阶段标记、场地红纹与菸劇短提示；随后每 7 秒召献脸小假人。
 func _on_boss_phase_changed(new_phase: int) -> void:
 	if new_phase != 2 or not _in_arena_b1 or not _boss_active or _boss_preview_done:
 		return
 	if _boss_phase_two:
 		return
 	_boss_phase_two = true
-	_offering_minions.clear()
-	_offering_spawn_t = OFFERING_SPAWN_INTERVAL
+	_clear_offering_minions()
+	_offering_spawn_t = randf_range(OFFERING_SPAWN_INTERVAL_MIN, OFFERING_SPAWN_INTERVAL_MAX)
 	_offering_spawn_cursor = 0
 	_ui.set_boss_phase(BOSS_PHASE2_MARK, Color(0.95, 0.44, 0.36))
 	_play_sfx(_ui_player)
@@ -1375,41 +1378,79 @@ func _spawn_offering_minion() -> void:
 	_offering_spawn_cursor += 1
 	p.x = clampf(p.x, ARENA_B1_WALK_BOUNDS.position.x, ARENA_B1_WALK_BOUNDS.end.x)
 	p.y = clampf(p.y, ARENA_B1_WALK_BOUNDS.position.y, ARENA_B1_WALK_BOUNDS.end.y)
-	_offering_minions.append({"pos": p, "bob": float(_offering_spawn_cursor) * 1.7})
+	var minion := OfferingMinion.new()
+	minion.setup(_boss, ARENA_B1_WALK_BOUNDS, OFFERING_MOVE_SPEED, OFFERING_REACH_RADIUS, float(_offering_spawn_cursor) * 1.7)
+	minion.arrived.connect(_on_offering_arrived)
+	minion.killed.connect(_on_offering_killed)
+	_offering_minions.append(minion)
+	add_child(minion)
+	minion.global_position = p
 	queue_redraw()
 
 
-## 二阶段召唤与献脸：每 7 秒最多召 1 只（同时最多 2 只）；走到 Boss 身边回 4% 血并消失，被玩家打掉则不掉血。
 func _update_offering_minions(delta: float) -> void:
 	if not _boss_active or not _in_arena_b1 or not _boss_phase_two:
-		_offering_minions.clear()
+		_clear_offering_minions()
+		return
+	if _offering_minions.size() >= OFFERING_MAX_ALIVE:
 		return
 	_offering_spawn_t -= delta
 	if _offering_spawn_t <= 0.0:
 		_spawn_offering_minion()
-		_offering_spawn_t = OFFERING_SPAWN_INTERVAL
-	if _offering_minions.is_empty():
+		_offering_spawn_t = randf_range(OFFERING_SPAWN_INTERVAL_MIN, OFFERING_SPAWN_INTERVAL_MAX)
+
+
+func _on_offering_arrived(minion: Node2D, at_pos: Vector2) -> void:
+	_remove_offering_minion(minion)
+	if not _boss_active or not _boss_phase_two or not is_instance_valid(_boss):
 		return
-	var boss_pos: Vector2 = _boss.global_position
-	for i in range(_offering_minions.size() - 1, -1, -1):
-		var m: Dictionary = _offering_minions[i]
-		var p: Vector2 = m["pos"]
-		var to_boss := boss_pos - p
-		var dist := to_boss.length()
-		var step := OFFERING_MOVE_SPEED * delta
-		if dist <= OFFERING_REACH_RADIUS or (dist > 0.01 and step >= dist - OFFERING_REACH_RADIUS):
-			# 走到 Boss 身边：回一小段血，小假人消失（大 delta 也不越过 Boss）
-			_boss.heal(_boss.get_max_hp() * OFFERING_HEAL_RATIO)
-			_spawn_dust(p)
-			_play_sfx(_ui_player)
-			_offering_minions.remove_at(i)
-			continue
-		if dist > 0.01:
-			p += to_boss / dist * step
-			p.x = clampf(p.x, ARENA_B1_WALK_BOUNDS.position.x, ARENA_B1_WALK_BOUNDS.end.x)
-			p.y = clampf(p.y, ARENA_B1_WALK_BOUNDS.position.y, ARENA_B1_WALK_BOUNDS.end.y)
-			m["pos"] = p
+	_boss.heal(_boss.get_max_hp() * OFFERING_HEAL_RATIO)
+	_spawn_dust(at_pos)
+	_play_sfx(_ui_player)
+
+
+func _on_offering_killed(minion: Node2D, at_pos: Vector2) -> void:
+	_remove_offering_minion(minion)
+	_spawn_dust(at_pos)
+
+
+func _remove_offering_minion(minion: Node2D) -> void:
+	var idx := _offering_minions.find(minion)
+	if idx >= 0:
+		_offering_minions.remove_at(idx)
+	if is_instance_valid(minion):
+		if minion.arrived.is_connected(_on_offering_arrived):
+			minion.arrived.disconnect(_on_offering_arrived)
+		if minion.killed.is_connected(_on_offering_killed):
+			minion.killed.disconnect(_on_offering_killed)
 	queue_redraw()
+
+
+func _clear_offering_minions() -> void:
+	var items: Array = _offering_minions.duplicate()
+	_offering_minions.clear()
+	for item in items:
+		if is_instance_valid(item):
+			if item.arrived.is_connected(_on_offering_arrived):
+				item.arrived.disconnect(_on_offering_arrived)
+			if item.killed.is_connected(_on_offering_killed):
+				item.killed.disconnect(_on_offering_killed)
+			item.destroy()
+	_offering_spawn_t = 0.0
+	queue_redraw()
+
+
+func _on_boss_face_grab_hit(origin: Vector2) -> void:
+	if not _boss_active or not _in_arena_b1:
+		return
+	_spawn_dust(origin)
+	_play_sfx(_hit_player)
+	if _player.hp > 0.0:
+		_player.apply_face_mask(BOSS_FACE_MASK_SECONDS)
+
+
+func _on_boss_face_grab_miss(_origin: Vector2) -> void:
+	_play_sfx(_ui_player)
 
 
 func _on_player_face_mask_changed(active: bool, presses_left: int) -> void:
@@ -1684,8 +1725,8 @@ func _on_player_attack(origin: Vector2, dir: Vector2, reach: float, half_arc_deg
 		if _in_arena_b1 and not _offering_minions.is_empty():
 			# 二阶段献脸小假人：一击清掉，杀小假人不触发 Boss 顿帧
 			for i in range(_offering_minions.size() - 1, -1, -1):
-				var m: Dictionary = _offering_minions[i]
-				var mpos: Vector2 = m["pos"]
+				var minion: Node2D = _offering_minions[i]
+				var mpos: Vector2 = minion.global_position
 				var to_m := mpos - origin
 				var md := to_m.length()
 				if md > reach + OFFERING_BODY_RADIUS:
@@ -1693,8 +1734,7 @@ func _on_player_attack(origin: Vector2, dir: Vector2, reach: float, half_arc_deg
 				if md > 0.01 and dir.length_squared() > 0.0001:
 					if dir.normalized().dot(to_m / md) < cos(deg_to_rad(half_arc_deg)):
 						continue
-				_spawn_dust(mpos)
-				_offering_minions.remove_at(i)
+				minion.destroy()
 				hit_any = true
 		# V7.2/V9：霸体招式（喜脸前摇/冲刺、怒脸前摇/砸地、定则扫击前摇/出招）不触发任何全局顿帧；
 		# 非施法期只给更轻的 Boss 顿帧；阶段台词/击杀帧不触发顿帧。
@@ -2223,7 +2263,6 @@ func _draw_arena_b1() -> void:
 	if _boss_phase_two:
 		# 画在地面/边界/祭台之后，保证暗红裂纹不被后画的场地底板盖住
 		_draw_arena_phase2_overlay(room, wall_bottom)
-	_draw_offering_minions()
 	_draw_dust()
 
 
@@ -2249,29 +2288,84 @@ func _draw_arena_phase2_overlay(room: Rect2, wall_bottom: float) -> void:
 
 
 ## 献脸小假人：从场地边缘慢速走向 Boss；一击可清，带一只小血条与“献脸小假人”标签。
-func _draw_offering_minions() -> void:
-	for item in _offering_minions:
-		var m: Dictionary = item
-		var p: Vector2 = m["pos"]
-		var bob := sin(_fx_t * 6.0 + float(m.get("bob", 0.0))) * 1.4
-		draw_circle(p + Vector2(0.0, 2.0), 11.0, Color(0.0, 0.0, 0.0, 0.32))
-		draw_rect(Rect2(p.x - 9.0, p.y - 24.0 + bob, 18.0, 24.0), Color(0.36, 0.25, 0.18))
-		draw_rect(Rect2(p.x - 9.0, p.y - 4.0 + bob, 18.0, 4.0), Color(0.14, 0.10, 0.08))
-		draw_line(Vector2(p.x - 7.0, p.y - 19.0 + bob), Vector2(p.x + 7.0, p.y - 12.0 + bob), Color(0.74, 0.18, 0.14, 0.92), 3.0)
-		draw_line(Vector2(p.x + 7.0, p.y - 19.0 + bob), Vector2(p.x - 7.0, p.y - 12.0 + bob), Color(0.74, 0.18, 0.14, 0.76), 2.0)
-		# 小假人的空白面具
-		var mask_c := Vector2(p.x, p.y - 32.0 + bob)
+class OfferingMinion extends Node2D:
+	signal arrived(minion: Node2D, at_pos: Vector2)
+	signal killed(minion: Node2D, at_pos: Vector2)
+	var target: Node2D = null
+	var bounds: Rect2 = Rect2()
+	var speed: float = 110.0
+	var reach_radius: float = 48.0
+	var bob_phase: float = 0.0
+	var alive: bool = true
+	var _fx_t: float = 0.0
+	var _font: Font
+
+	func _ready() -> void:
+		_font = SystemFont.new()
+		_font.font_names = PackedStringArray(["Microsoft YaHei", "微软雅黑", "SimHei", "PingFang SC", "Noto Sans CJK SC", "WenQuanYi Zen Hei"])
+
+	func setup(t: Node2D, b: Rect2, spd: float, reach: float, bob: float) -> void:
+		target = t
+		bounds = b
+		speed = spd
+		reach_radius = reach
+		bob_phase = bob
+
+	func _physics_process(delta: float) -> void:
+		_fx_t += delta
+		queue_redraw()
+		if not alive or target == null or not is_instance_valid(target):
+			return
+		var to_boss := target.global_position - global_position
+		var dist := to_boss.length()
+		var step := speed * delta
+		if dist <= reach_radius or (dist > 0.01 and step >= dist - reach_radius):
+			deliver()
+			return
+		if dist > 0.01:
+			var p: Vector2 = global_position + to_boss / dist * step
+			if bounds.size.x > 0.0 and bounds.size.y > 0.0:
+				p.x = clampf(p.x, bounds.position.x, bounds.end.x)
+				p.y = clampf(p.y, bounds.position.y, bounds.end.y)
+			global_position = p
+
+	func deliver() -> void:
+		if not alive:
+			return
+		alive = false
+		var at_pos := global_position
+		arrived.emit(self, at_pos)
+		queue_free()
+
+	func destroy() -> void:
+		if not alive:
+			return
+		alive = false
+		var at_pos := global_position
+		killed.emit(self, at_pos)
+		queue_free()
+
+	func _draw() -> void:
+		var bob := sin(_fx_t * 6.0 + bob_phase) * 1.4
+		draw_circle(Vector2(0.0, 2.0), 11.0, Color(0.0, 0.0, 0.0, 0.32))
+		draw_rect(Rect2(-9.0, -24.0 + bob, 18.0, 24.0), Color(0.36, 0.25, 0.18))
+		draw_rect(Rect2(-9.0, -4.0 + bob, 18.0, 4.0), Color(0.14, 0.10, 0.08))
+		draw_line(Vector2(-7.0, -19.0 + bob), Vector2(7.0, -12.0 + bob), Color(0.74, 0.18, 0.14, 0.92), 3.0)
+		draw_line(Vector2(7.0, -19.0 + bob), Vector2(-7.0, -12.0 + bob), Color(0.74, 0.18, 0.14, 0.76), 2.0)
+		var mask_c := Vector2(0.0, -32.0 + bob)
 		draw_circle(mask_c + Vector2(1.0, 1.5), 11.0, Color(0.0, 0.0, 0.0, 0.24))
 		draw_circle(mask_c, 10.5, Color(0.86, 0.81, 0.68))
 		draw_arc(mask_c, 10.5, 0.0, TAU, 18, Color(0.48, 0.18, 0.15, 0.95), 2.0)
 		draw_circle(mask_c + Vector2(-4.0, -2.0), 1.4, Color(0.12, 0.09, 0.09))
 		draw_circle(mask_c + Vector2(4.0, -2.0), 1.4, Color(0.12, 0.09, 0.09))
 		draw_arc(mask_c + Vector2(0.0, 2.0), 4.5, 0.1, PI - 0.1, 10, Color(0.66, 0.16, 0.13), 1.8)
-		# 一击即可清的小血条与标签
-		var bar_y := p.y - 56.0 + bob
-		draw_rect(Rect2(p.x - 15.0, bar_y - 2.0, 30.0, 6.0), Color(0.04, 0.03, 0.03, 0.88))
-		draw_rect(Rect2(p.x - 13.0, bar_y, 26.0, 2.0), Color(0.84, 0.28, 0.23, 0.96))
-		_label_centered("献脸小假人", Vector2(p.x, bar_y - 7.0), 13, Color(0.96, 0.76, 0.58, 0.96))
+		var bar_y := -56.0 + bob
+		draw_rect(Rect2(-15.0, bar_y - 2.0, 30.0, 6.0), Color(0.04, 0.03, 0.03, 0.88))
+		draw_rect(Rect2(-13.0, bar_y, 26.0, 2.0), Color(0.84, 0.28, 0.23, 0.96))
+		if _font != null:
+			var text := "献脸小假人"
+			var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+			draw_string(_font, Vector2(-w * 0.5, bar_y - 7.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.96, 0.76, 0.58, 0.96))
 
 
 func _draw_arena_fence(a: Vector2, b: Vector2) -> void:

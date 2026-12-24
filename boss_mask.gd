@@ -9,6 +9,8 @@ signal face_changed(face_id: String, face_label: String, face_color: Color)
 signal dash_hit(origin: Vector2, damage: float)
 signal slam_attack(center: Vector2, radius: float, damage: float)
 signal spin_attack(center: Vector2, radius: float, damage: float)
+signal face_grab_hit(origin: Vector2)
+signal face_grab_miss(origin: Vector2)
 signal phase_changed(phase: int)
 signal died
 
@@ -50,6 +52,15 @@ const SPIN_RECOVER_TIME := 0.80
 const SPIN_RADIUS := 162.0
 const SPIN_DAMAGE := 16.0
 
+const FACE_GRAB_WINDUP_TIME := 0.62
+const FACE_GRAB_DASH_SPEED := 520.0
+const FACE_GRAB_DASH_TIME := 0.26
+const FACE_GRAB_HIT_PADDING := 52.0
+const FACE_GRAB_HIT_PAUSE := 1.6
+const FACE_GRAB_MISS_PAUSE := 1.3
+const FACE_GRAB_MIN_INTERVAL := 8.0
+const FACE_GRAB_MAX_INTERVAL := 12.0
+
 # 受击反馈与死亡淡出
 const HIT_FLASH_TIME := 0.12
 const HIT_STAGGER_TIME := 0.10
@@ -65,6 +76,9 @@ enum State {
 	ANGRY_IMPACT,
 	SPIN_WINDUP,
 	SPIN_ACTIVE,
+	FACE_GRAB_WINDUP,
+	FACE_GRAB_DASH,
+	FACE_GRAB_PAUSE,
 	RECOVER,
 	SAD_WINDUP,
 	SAD_WINDOW,
@@ -91,6 +105,10 @@ var _dash_hit_done := false
 var _slam_center := Vector2.ZERO
 var _slam_telegraph := false
 var _heal_flash_t := 0.0
+var _face_grab_hit_done := false
+var _face_grab_pause_time := 0.0
+var _face_grab_timer := 0.0
+var _face_grab_next_in := FACE_GRAB_MIN_INTERVAL
 var _arena_bounds := Rect2()  # VSlice-8：独立预演场内限制 Boss 移动与砸地落点，空 Rect2 时用旧世界默认范围
 
 
@@ -142,6 +160,10 @@ func begin_intro(pos: Vector2) -> void:
 	_slam_telegraph = false
 	_slam_center = Vector2.ZERO
 	_heal_flash_t = 0.0
+	_face_grab_hit_done = false
+	_face_grab_pause_time = 0.0
+	_face_grab_timer = 0.0
+	_face_grab_next_in = randf_range(FACE_GRAB_MIN_INTERVAL, FACE_GRAB_MAX_INTERVAL)
 	visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
 	set_physics_process(true)
@@ -173,6 +195,9 @@ func reset_preview() -> void:
 	_slam_telegraph = false
 	_slam_center = Vector2.ZERO
 	_heal_flash_t = 0.0
+	_face_grab_hit_done = false
+	_face_grab_pause_time = 0.0
+	_face_grab_timer = 0.0
 	process_mode = Node.PROCESS_MODE_DISABLED
 	set_physics_process(false)
 	queue_redraw()
@@ -216,7 +241,7 @@ func is_phase_two() -> bool:
 
 ## 施法霸体：扑咬（前摇+冲刺）、怒脸砸地（前摇+落锤）与二阶段定则扫击（前摇+出招）全程不受硬直；哀脸/停顿/收招/待机仍允许受击硬直。
 func is_super_armored() -> bool:
-	return state == State.PLEASED_WINDUP or state == State.PLEASED_DASH or state == State.ANGRY_WINDUP or state == State.ANGRY_IMPACT or state == State.SPIN_WINDUP or state == State.SPIN_ACTIVE
+	return state == State.PLEASED_WINDUP or state == State.PLEASED_DASH or state == State.ANGRY_WINDUP or state == State.ANGRY_IMPACT or state == State.SPIN_WINDUP or state == State.SPIN_ACTIVE or state == State.FACE_GRAB_WINDUP or state == State.FACE_GRAB_DASH
 
 
 func get_face_id() -> String:
@@ -278,7 +303,9 @@ func take_damage(amount: float, _from_pos: Vector2 = Vector2.ZERO) -> bool:
 ## 二阶段定则：血量首次降到 66% 即切换，面具裂开/换色；下一招排入扫击。
 func _enter_phase_two() -> void:
 	phase = 2
-	_move_cursor = 3
+	_move_cursor = 4
+	_face_grab_timer = 0.0
+	_face_grab_next_in = 0.0
 	_stagger_t = 0.0
 	phase_changed.emit(2)
 	queue_redraw()
@@ -317,14 +344,27 @@ func _enter_recover(seconds: float) -> void:
 
 
 func _begin_next_move() -> void:
-	var cycle := 4 if phase >= 2 else 3
+	var cycle := 5 if phase >= 2 else 3
 	var move_id := _move_cursor % cycle
 	_move_cursor += 1
 	_move_count += 1
 	var to_target := _target_pos() - global_position
 	if to_target.length() > 0.01:
 		_facing_dir = to_target.normalized()
-	if move_id == 0:
+	if phase >= 2 and _face_grab_timer >= _face_grab_next_in and move_id != 4:
+		move_id = 4
+	if move_id == 4:
+		_face_id = "grab"
+		_face_label = "贴假脸 · 扑抓"
+		_dash_dir = _facing_dir
+		_face_grab_hit_done = false
+		_face_grab_timer = 0.0
+		_face_grab_next_in = randf_range(FACE_GRAB_MIN_INTERVAL, FACE_GRAB_MAX_INTERVAL)
+		_stagger_t = 0.0
+		_slam_telegraph = false
+		state = State.FACE_GRAB_WINDUP
+		_state_t = FACE_GRAB_WINDUP_TIME
+	elif move_id == 0:
 		_face_id = "pleased"
 		_face_label = "喜脸 · 扑咬"
 		_dash_dir = _facing_dir
@@ -388,6 +428,8 @@ func _physics_process(delta: float) -> void:
 		_flash_t = maxf(0.0, _flash_t - dt)
 	if _heal_flash_t > 0.0:
 		_heal_flash_t = maxf(0.0, _heal_flash_t - dt)
+	if phase >= 2:
+		_face_grab_timer += dt
 	if _stagger_t > 0.0:
 		# 仅非霸体状态（哀脸停顿/收招/待机）会进入短暂受击硬直；霸体招式在 take_damage 里不写 _stagger_t
 		_stagger_t = maxf(0.0, _stagger_t - dt)
@@ -449,6 +491,38 @@ func _physics_process(delta: float) -> void:
 			_state_t -= dt
 			if _state_t <= 0.0:
 				_enter_recover(SPIN_RECOVER_TIME)
+		State.FACE_GRAB_WINDUP:
+			_state_t -= dt
+			if _state_t <= 0.0:
+				var to_target := _target_pos() - global_position
+				if to_target.length() > 0.01:
+					_dash_dir = to_target.normalized()
+				_face_grab_hit_done = false
+				state = State.FACE_GRAB_DASH
+				_state_t = FACE_GRAB_DASH_TIME
+		State.FACE_GRAB_DASH:
+			global_position += _dash_dir * FACE_GRAB_DASH_SPEED * dt
+			_clamp_to_bounds()
+			if not _face_grab_hit_done and global_position.distance_to(_target_pos()) <= BODY_RADIUS + FACE_GRAB_HIT_PADDING:
+				_face_grab_hit_done = true
+				_face_grab_pause_time = FACE_GRAB_HIT_PAUSE
+				_face_grab_timer = 0.0
+				_face_grab_next_in = randf_range(FACE_GRAB_MIN_INTERVAL, FACE_GRAB_MAX_INTERVAL)
+				state = State.FACE_GRAB_PAUSE
+				_state_t = _face_grab_pause_time
+				face_grab_hit.emit(global_position)
+				return
+			_state_t -= dt
+			if _state_t <= 0.0:
+				_face_grab_pause_time = FACE_GRAB_MISS_PAUSE
+				state = State.FACE_GRAB_PAUSE
+				_state_t = _face_grab_pause_time
+				face_grab_miss.emit(global_position)
+		State.FACE_GRAB_PAUSE:
+			_state_t -= dt
+			if _state_t <= 0.0:
+				state = State.IDLE
+				_state_t = IDLE_TIME
 		State.SAD_WINDUP:
 			_state_t -= dt
 			if _state_t <= 0.0:
@@ -475,6 +549,8 @@ func _face_color() -> Color:
 			return Color(0.52, 0.72, 0.86)
 		"spin":
 			return Color(0.90, 0.40, 0.28)
+		"grab":
+			return Color(0.96, 0.32, 0.52)
 		_:
 			return Color(0.84, 0.76, 0.58)
 
@@ -497,6 +573,8 @@ func _draw() -> void:
 		_draw_spin_impact(fade)
 	if state == State.PLEASED_WINDUP:
 		_draw_dash_warning(fade)
+	if state == State.FACE_GRAB_WINDUP:
+		_draw_face_grab_warning(fade)
 	if state == State.SAD_WINDOW:
 		_draw_sad_window(fade)
 	var rise := 0.0
@@ -600,6 +678,13 @@ func _draw_face_features(c: Vector2, fade: float) -> void:
 		draw_circle(c + Vector2(7.0, -1.0), 2.4, dark)
 		draw_arc(c + Vector2(0.0, 7.0), 9.0, 0.0, TAU, 16, dark, 2.6)
 		draw_arc(c + Vector2(0.0, 7.0), 5.0, 0.0, TAU, 12, dark, 1.8)
+	elif _face_id == "grab":
+		draw_line(c + Vector2(-12.0, -9.0), c + Vector2(-3.0, -3.0), dark, 3.0)
+		draw_line(c + Vector2(12.0, -9.0), c + Vector2(3.0, -3.0), dark, 3.0)
+		draw_circle(c + Vector2(-7.0, 0.0), 2.6, dark)
+		draw_circle(c + Vector2(7.0, 0.0), 2.6, dark)
+		draw_arc(c + Vector2(0.0, 10.0), 9.0, 0.0, PI, 14, dark, 3.0)
+		draw_line(c + Vector2(-8.0, 10.0), c + Vector2(8.0, 10.0), Color(0.96, 0.30, 0.24, fade), 2.0)
 	elif _face_id == "sad":
 		draw_line(c + Vector2(-12.0, -6.0), c + Vector2(-4.0, -8.0), dark, 2.0)
 		draw_line(c + Vector2(12.0, -6.0), c + Vector2(4.0, -8.0), dark, 2.0)
@@ -628,6 +713,18 @@ func _draw_dash_warning(fade: float) -> void:
 		var back := -_dash_dir * 10.0
 		draw_polyline(PackedVector2Array([c + back - side * 0.45, c, c + back + side * 0.45]), Color(0.98, 0.78, 0.42, (0.35 + 0.45 * prog) * fade), 2.5)
 	_label_outlined("扑咬", p0.lerp(p1, 0.55) + Vector2(0.0, -6.0), 15, Color(0.98, 0.82, 0.48, 0.95 * fade), fade)
+
+
+func _draw_face_grab_warning(fade: float) -> void:
+	var prog := 1.0 - clampf(_state_t / FACE_GRAB_WINDUP_TIME, 0.0, 1.0)
+	var length := FACE_GRAB_DASH_SPEED * FACE_GRAB_DASH_TIME
+	var side := Vector2(-_dash_dir.y, _dash_dir.x) * 28.0
+	var p0 := _dash_dir * 18.0
+	var p1 := p0 + _dash_dir * length
+	draw_colored_polygon(PackedVector2Array([p0 - side, p1 - side, p1 + side, p0 + side]), Color(0.96, 0.28, 0.48, (0.12 + 0.10 * prog) * fade))
+	draw_polyline(PackedVector2Array([p0 - side, p1 - side, p1 + side, p0 + side]), Color(1.0, 0.42, 0.58, (0.50 + 0.36 * prog) * fade), 2.6)
+	draw_arc(p1, 20.0 + 8.0 * prog, 0.0, TAU, 24, Color(1.0, 0.50, 0.62, (0.45 + 0.40 * prog) * fade), 3.0)
+	_label_outlined("贴假脸", p0.lerp(p1, 0.55) + Vector2(0.0, -12.0), 16, Color(1.0, 0.66, 0.72, 0.96 * fade), fade)
 
 
 func _draw_slam_warning(fade: float) -> void:

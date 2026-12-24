@@ -11,6 +11,8 @@ signal slam_attack(center: Vector2, radius: float, damage: float)
 signal spin_attack(center: Vector2, radius: float, damage: float)
 signal face_grab_hit(origin: Vector2)
 signal face_grab_miss(origin: Vector2)
+signal moon_warning(active: bool)
+signal moon_slam(center: Vector2, radius: float, damage: float)
 signal phase_changed(phase: int)
 signal died
 
@@ -47,6 +49,12 @@ const SAD_RECOVER_TIME := 0.35
 
 # VSlice-9 二阶段定则：0.66 血量切换；定则扫击有清晰前摇 + 范围圈，可闪避/二段跳躲
 const PHASE2_HP_RATIO := 0.66
+const PHASE3_HP_RATIO := 0.33
+const MOON_WINDUP_TIME := 2.0
+const MOON_IMPACT_TIME := 0.22
+const MOON_RECOVER_TIME := 1.4
+const MOON_RADIUS := 1200.0
+const MOON_DAMAGE := 18.0
 const SPIN_WINDUP_TIME := 0.68
 const SPIN_ACTIVE_TIME := 0.18
 const SPIN_RECOVER_TIME := 0.80
@@ -80,6 +88,8 @@ enum State {
 	FACE_GRAB_WINDUP,
 	FACE_GRAB_DASH,
 	FACE_GRAB_PAUSE,
+	MOON_WINDUP,
+	MOON_IMPACT,
 	RECOVER,
 	SAD_WINDUP,
 	SAD_WINDOW,
@@ -110,6 +120,8 @@ var _face_grab_hit_done := false
 var _face_grab_pause_time := 0.0
 var _face_grab_timer := 0.0
 var _face_grab_next_in := FACE_GRAB_MIN_INTERVAL
+var _moon_timer := 0.0
+var _moon_next_in := 8.0
 var _arena_bounds := Rect2()  # VSlice-8：独立预演场内限制 Boss 移动与砸地落点，空 Rect2 时用旧世界默认范围
 
 
@@ -165,6 +177,8 @@ func begin_intro(pos: Vector2) -> void:
 	_face_grab_pause_time = 0.0
 	_face_grab_timer = 0.0
 	_face_grab_next_in = randf_range(FACE_GRAB_MIN_INTERVAL, FACE_GRAB_MAX_INTERVAL)
+	_moon_timer = 0.0
+	_moon_next_in = 8.0
 	visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
 	set_physics_process(true)
@@ -199,6 +213,7 @@ func reset_preview() -> void:
 	_face_grab_hit_done = false
 	_face_grab_pause_time = 0.0
 	_face_grab_timer = 0.0
+	_moon_timer = 0.0
 	process_mode = Node.PROCESS_MODE_DISABLED
 	set_physics_process(false)
 	queue_redraw()
@@ -242,7 +257,7 @@ func is_phase_two() -> bool:
 
 ## 施法霸体：扑咬（前摇+冲刺）、怒脸砸地（前摇+落锤）与二阶段定则扫击（前摇+出招）全程不受硬直；哀脸/停顿/收招/待机仍允许受击硬直。
 func is_super_armored() -> bool:
-	return state == State.PLEASED_WINDUP or state == State.PLEASED_DASH or state == State.ANGRY_WINDUP or state == State.ANGRY_IMPACT or state == State.SPIN_WINDUP or state == State.SPIN_ACTIVE or state == State.FACE_GRAB_WINDUP or state == State.FACE_GRAB_DASH
+	return state == State.PLEASED_WINDUP or state == State.PLEASED_DASH or state == State.ANGRY_WINDUP or state == State.ANGRY_IMPACT or state == State.SPIN_WINDUP or state == State.SPIN_ACTIVE or state == State.FACE_GRAB_WINDUP or state == State.FACE_GRAB_DASH or state == State.MOON_WINDUP or state == State.MOON_IMPACT
 
 
 func get_face_id() -> String:
@@ -298,6 +313,8 @@ func take_damage(amount: float, _from_pos: Vector2 = Vector2.ZERO) -> bool:
 		return true
 	if phase == 1 and hp <= MAX_HP * PHASE2_HP_RATIO:
 		_enter_phase_two()
+	if phase == 2 and hp > 0.0 and hp <= MAX_HP * PHASE3_HP_RATIO:
+		_enter_phase_three()
 	return true
 
 
@@ -309,6 +326,17 @@ func _enter_phase_two() -> void:
 	_face_grab_next_in = 0.0
 	_stagger_t = 0.0
 	phase_changed.emit(2)
+	queue_redraw()
+
+
+func _enter_phase_three() -> void:
+	phase = 3
+	_move_cursor = 5
+	_moon_timer = 0.0
+	_moon_next_in = 0.0
+	_face_grab_timer = 0.0
+	_stagger_t = 0.0
+	phase_changed.emit(3)
 	queue_redraw()
 
 
@@ -332,6 +360,9 @@ func _die() -> void:
 	_slam_center = Vector2.ZERO
 	_dash_hit_done = true
 	_stagger_t = 0.0
+	_slam_telegraph = false
+	_moon_timer = 0.0
+	moon_warning.emit(false)
 	state = State.DEAD
 	_dead_t = 0.0
 	died.emit()
@@ -346,16 +377,28 @@ func _enter_recover(seconds: float) -> void:
 
 
 func _begin_next_move() -> void:
-	var cycle := 5 if phase >= 2 else 3
+	var cycle := 6 if phase >= 3 else (5 if phase >= 2 else 3)
 	var move_id := _move_cursor % cycle
 	_move_cursor += 1
 	_move_count += 1
 	var to_target := _target_pos() - global_position
 	if to_target.length() > 0.01:
 		_facing_dir = to_target.normalized()
-	if phase >= 2 and _face_grab_timer >= _face_grab_next_in and move_id != 4:
+	if phase >= 3 and _moon_timer >= _moon_next_in and move_id != 5:
+		move_id = 5
+	if phase >= 2 and _face_grab_timer >= _face_grab_next_in and move_id != 4 and move_id != 5:
 		move_id = 4
-	if move_id == 4:
+	if move_id == 5:
+		_face_id = "moon"
+		_face_label = "第二个月亮 · 全屏砸地"
+		_moon_timer = 0.0
+		_moon_next_in = randf_range(8.0, 12.0)
+		_stagger_t = 0.0
+		_slam_telegraph = false
+		state = State.MOON_WINDUP
+		_state_t = MOON_WINDUP_TIME
+		moon_warning.emit(true)
+	elif move_id == 4:
 		_face_id = "grab"
 		_face_label = "贴假脸 · 扑抓"
 		_dash_dir = _facing_dir
@@ -432,6 +475,8 @@ func _physics_process(delta: float) -> void:
 		_heal_flash_t = maxf(0.0, _heal_flash_t - dt)
 	if phase >= 2:
 		_face_grab_timer += dt
+	if phase >= 3:
+		_moon_timer += dt
 	if _stagger_t > 0.0:
 		# 仅非霸体状态（哀脸停顿/收招/待机）会进入短暂受击硬直；霸体招式在 take_damage 里不写 _stagger_t
 		_stagger_t = maxf(0.0, _stagger_t - dt)
@@ -525,6 +570,19 @@ func _physics_process(delta: float) -> void:
 			if _state_t <= 0.0:
 				state = State.IDLE
 				_state_t = IDLE_TIME
+		State.MOON_WINDUP:
+			_state_t -= dt
+			if _state_t <= 0.0:
+				state = State.MOON_IMPACT
+				_state_t = MOON_IMPACT_TIME
+				moon_warning.emit(false)
+				moon_slam.emit(global_position, MOON_RADIUS, MOON_DAMAGE)
+				if state != State.MOON_IMPACT:
+					return
+		State.MOON_IMPACT:
+			_state_t -= dt
+			if _state_t <= 0.0:
+				_enter_recover(MOON_RECOVER_TIME)
 		State.SAD_WINDUP:
 			_state_t -= dt
 			if _state_t <= 0.0:
@@ -553,6 +611,8 @@ func _face_color() -> Color:
 			return Color(0.90, 0.40, 0.28)
 		"grab":
 			return Color(0.96, 0.32, 0.52)
+		"moon":
+			return Color(0.92, 0.86, 0.66)
 		_:
 			return Color(0.84, 0.76, 0.58)
 
@@ -577,6 +637,8 @@ func _draw() -> void:
 		_draw_dash_warning(fade)
 	if state == State.FACE_GRAB_WINDUP:
 		_draw_face_grab_warning(fade)
+	if state == State.MOON_WINDUP:
+		_draw_moon_warning(fade)
 	if state == State.SAD_WINDOW:
 		_draw_sad_window(fade)
 	var rise := 0.0
@@ -634,6 +696,18 @@ func _draw_body(fade: float) -> void:
 	draw_circle(c, 20.0, mask_base)
 	draw_arc(c, 20.0, 0.0, TAU, 28, Color(0.12, 0.10, 0.09, 0.90 * fade), 2.5)
 	_draw_face_features(c, fade)
+	if phase >= 3 and state != State.DEAD:
+		var arm_col := clay.lerp(Color(0.42, 0.20, 0.18, fade), 0.55)
+		var sway := sin(float(Time.get_ticks_msec()) * 0.005) * 6.0
+		for side_i in range(2):
+			var side: float = -1.0 if side_i == 0 else 1.0
+			for j in range(3):
+				var y0: float = -8.0 + float(j) * 12.0
+				var x1: float = side * (28.0 + float(j) * 8.0)
+				var y1: float = y0 - 22.0 + sway * (float(j) + 1.0) * 0.4
+				draw_line(Vector2(side * 14.0, y0), Vector2(x1, y1), arm_col, 4.5)
+				draw_circle(Vector2(x1, y1), 4.0, mask_base)
+		draw_arc(c, 27.0, 0.0, TAU, 32, Color(0.72, 0.18, 0.16, 0.85 * fade), 3.0)
 	if phase >= 2 and state != State.DEAD:
 		# 二阶段面具碎裂裂纹
 		var phase_crack := Color(0.14, 0.05, 0.05, 0.92 * fade)
@@ -680,6 +754,11 @@ func _draw_face_features(c: Vector2, fade: float) -> void:
 		draw_circle(c + Vector2(7.0, -1.0), 2.4, dark)
 		draw_arc(c + Vector2(0.0, 7.0), 9.0, 0.0, TAU, 16, dark, 2.6)
 		draw_arc(c + Vector2(0.0, 7.0), 5.0, 0.0, TAU, 12, dark, 1.8)
+	elif _face_id == "moon":
+		draw_arc(c, 13.0, 0.0, TAU, 24, Color(0.98, 0.80, 0.52, fade), 2.2)
+		draw_circle(c + Vector2(-7.0, -2.0), 2.6, dark)
+		draw_circle(c + Vector2(7.0, -2.0), 2.6, dark)
+		draw_arc(c + Vector2(0.0, 9.0), 8.0, 0.0, TAU, 16, Color(0.84, 0.24, 0.20, fade), 2.6)
 	elif _face_id == "grab":
 		draw_line(c + Vector2(-12.0, -9.0), c + Vector2(-3.0, -3.0), dark, 3.0)
 		draw_line(c + Vector2(12.0, -9.0), c + Vector2(3.0, -3.0), dark, 3.0)
@@ -727,6 +806,19 @@ func _draw_face_grab_warning(fade: float) -> void:
 	draw_polyline(PackedVector2Array([p0 - side, p1 - side, p1 + side, p0 + side]), Color(1.0, 0.42, 0.58, (0.50 + 0.36 * prog) * fade), 2.6)
 	draw_arc(p1, 20.0 + 8.0 * prog, 0.0, TAU, 24, Color(1.0, 0.50, 0.62, (0.45 + 0.40 * prog) * fade), 3.0)
 	_label_outlined("贴假脸", p0.lerp(p1, 0.55) + Vector2(0.0, -12.0), 16, Color(1.0, 0.66, 0.72, 0.96 * fade), fade)
+
+
+func _draw_moon_warning(fade: float) -> void:
+	var prog := 1.0 - clampf(_state_t / MOON_WINDUP_TIME, 0.0, 1.0)
+	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.03)
+	var mc := Vector2(0.0, -176.0)
+	var r := 24.0 + 14.0 * prog
+	draw_circle(mc, r + 12.0, Color(0.90, 0.32, 0.28, (0.08 + 0.08 * prog) * fade))
+	draw_circle(mc, r, Color(0.96, 0.84, 0.64, (0.65 + 0.30 * prog) * fade))
+	draw_arc(mc, r, 0.0, TAU, 32, Color(0.86, 0.20, 0.18, (0.55 + 0.40 * pulse) * fade), 3.0 + 2.0 * prog)
+	draw_circle(mc + Vector2(6.0, -4.0), r * 0.82, Color(0.58, 0.12, 0.12, 0.35 * fade))
+	if _state_t <= 0.35:
+		_label_outlined("第二个月亮", mc + Vector2(0.0, -r - 18.0), 18, Color(1.0, 0.42, 0.34, 0.98 * fade), fade)
 
 
 func _draw_slam_warning(fade: float) -> void:

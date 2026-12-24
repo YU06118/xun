@@ -181,14 +181,20 @@ const BOSS_ARENA_NOTE_SECONDS := 4.5
 const ANGRY_TIP_LINE := "菸劇：红脸要砸地，看圈就往外走。"
 const ANGRY_TIP_SECONDS := 3.5
 const BOSS_WIN_LINE := "行了，脸散了。真家伙回头再跟你算。"
+const PHASE3_MARK := "三阶段·封坛"
+const PHASE3_LINE := "它要爬高了。看见第二个月亮，就往上躲。"
+const MOON_WARN_LINE := "菸劇：第二个月亮升起来了，二段跳上高台！"
+const BOSS_SEAL_LINE := "行了，封回坛里了。"
+const ARENA_B1_PLATFORM_FOOTPRINT := Rect2(300.0, 690.0, 220.0, 56.0)
+const ARENA_B1_PLATFORM_HEIGHT := 118.0
 const BOSS_FAIL_TITLE := "预演失败，按 R 重试"
 const BOSS_FAIL_SUB := "已回到预演场入口 · 按 R 重新开始预演"
 const TIP_COMBAT_DONE := "田埂清静了，去酒糟池边看看。"
 const TIP_POOL_EARLY := "田埂上的假人还没打退。"
 const TIP_SECONDS := 3.0
-const END_TITLE := "VSlice-9 结束"
-const END_CHECKLIST := "✓ 老槐树开场与托付\n✓ 村口告示与田埂假人\n✓ 酒糟池反馈\n✓ 回访陈老栓\n✓ 天黑响铃\n✓ 祠堂门口查看\n✓ 夜间借皮客\n✓ 祠堂屋檐躲藏\n✓ 祠堂内部线索（供桌·长明灯·红纸人）\n✓ 回酒糟池\n✓ 打捞糟魂酿\n✓ 解锁二段跳\n✓ 二段跳上高台\n✓ 封坛台入口与独立预演场\n✓ 千面假人一阶段\n✓ 二阶段定则\n✓ 献脸小假人\n✓ 贴假脸挣脱\n✓ 二阶段结算\n✓ 封坛预演完成"
-const END_NEXT := "下一步：三阶段屋顶与月亮砸地暂未开放"
+const END_TITLE := "VSlice-10 结束"
+const END_CHECKLIST := "✓ 老槐树开场与托付\n✓ 村口告示与田埂假人\n✓ 酒糟池动态\n✓ 回访陈老栓\n✓ 天黑响铃\n✓ 祠堂门口查看\n✓ 夜间借皮客\n✓ 祠堂屋檐躲藏\n✓ 祠堂内部线索（供桌·长明灯·红纸人）\n✓ 回酒糟池\n✓ 打捞糟魂酿\n✓ 解锁二段跳\n✓ 二段跳上高台\n✓ 封坛台入口与独立预演场\n✓ 千面假人一阶段\n✓ 二阶段定则\n✓ 献脸小假人\n✓ 贴假脸挣脱\n✓ 三阶段封坛\n✓ 第二个月亮砸地\n✓ 二段跳上高台躲避\n✓ 封坛收束"
+const END_NEXT := "下一步：完整章节收尾与正式三阶段演出暂未开放"
 const END_HINT := "按 R 重玩 · Esc 退出"
 const SUSPENDED_HINT := "按 F 继续对话"
 const DIALOGUE_CLOSE_INPUT_COOLDOWN := 0.12
@@ -255,6 +261,9 @@ var _offering_minions: Array = []
 var _offering_spawn_t := 0.0
 var _offering_spawn_cursor := 0
 var _dredge_t := 0.0
+var _dredge_ripple_t := -1.0
+var _bubble_t := 0.0
+var _pool_dyn_t := 0.0
 var _leave_goal_set := false
 var _in_hall := false
 var _in_arena_b1 := false
@@ -267,6 +276,8 @@ var _lamp_glow_t := 0.0
 var _tip_text := ""
 var _tip_t := 0.0
 var _angry_tip_shown := false
+var _moon_warning_active := false
+var _seal_finale_active := false
 var _dummy_dead := false
 var _mask_dead := false
 var _pool_triggered := false
@@ -278,6 +289,7 @@ var _dust: Array = []
 var _fx_t := 0.0
 var _hitstop_until_ms := 0
 var _sfx_player: AudioStreamPlayer
+var _bubble_player: AudioStreamPlayer
 var _hit_player: AudioStreamPlayer
 var _ui_player: AudioStreamPlayer
 var _bell_player: AudioStreamPlayer
@@ -314,6 +326,8 @@ func _ready() -> void:
 	_boss.spin_attack.connect(_on_boss_spin)
 	_boss.face_grab_hit.connect(_on_boss_face_grab_hit)
 	_boss.face_grab_miss.connect(_on_boss_face_grab_miss)
+	_boss.moon_warning.connect(_on_moon_warning)
+	_boss.moon_slam.connect(_on_moon_slam)
 	_boss.phase_changed.connect(_on_boss_phase_changed)
 	_boss.died.connect(_on_boss_died)
 	_player.face_mask_changed.connect(_on_player_face_mask_changed)
@@ -430,10 +444,30 @@ func _make_ui_stream() -> AudioStreamWAV:
 
 
 ## 运行时合成柔化音效（不依赖外部音频资源）。
+func _make_bubble_stream() -> AudioStreamWAV:
+	var mix_rate := 22050
+	var frames := 4410
+	var stream := _new_wav(mix_rate)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	for i in range(frames):
+		var t := float(i) / float(mix_rate)
+		var env := smoothstep(0.0, 0.03, t) * exp(-8.0 * t)
+		var sweep := 150.0 + 90.0 * smoothstep(0.0, 0.16, t)
+		var raw := sin(TAU * sweep * t) * 0.50
+		var value := tanh(raw * env) * 0.22
+		var sample := int(clampf(value, -0.92, 0.92) * 32767.0)
+		data[i * 2] = sample & 0xFF
+		data[i * 2 + 1] = (sample >> 8) & 0xFF
+	stream.data = data
+	return stream
+
+
 func _build_sfx() -> void:
 	_sfx_player = _make_sfx_player(_make_death_stream(), sfx_volume, sfx_pitch)
 	_hit_player = _make_sfx_player(_make_hit_stream(), hit_volume_db, sfx_pitch)
 	_ui_player = _make_sfx_player(_make_ui_stream(), ui_volume_db, sfx_pitch)
+	_bubble_player = _make_sfx_player(_make_bubble_stream(), -28.0, 1.0)
 
 
 ## 天黑叠层：世界之上、UI 之下的一层冷色压暗（只做表现）。
@@ -534,19 +568,22 @@ func _physics_process(delta: float) -> void:
 		_update_scene_transition(delta)
 		return
 	_update_dust(delta)
+	_fx_t += delta
+	_pool_dyn_t += delta * (0.72 if got_zao_hun_niang else 1.0)
+	queue_redraw()
 	if _in_hall:
-		_fx_t += delta
 		_lamp_glow_t = move_toward(_lamp_glow_t, 1.0 if lamp_lit else 0.0, delta * 1.6)
-		queue_redraw()
-	elif _in_arena_b1:
-		_fx_t += delta
-		queue_redraw()
-	elif _pool_awake or _highlight == "platform" or _highlight == "seal" or (_night_active and _highlight == "hall"):
-		_fx_t += delta
-		queue_redraw()
+	if _dredge_ripple_t >= 0.0:
+		_dredge_ripple_t += delta
+		if _dredge_ripple_t > 1.8:
+			_dredge_ripple_t = -1.0
+	if not _in_arena_b1 and not _in_hall and _mode == "play":
+		_bubble_t += delta
+		if _bubble_t >= 4.8:
+			_bubble_t = 0.0
+			_play_sfx(_bubble_player)
 	if got_zao_hun_niang or _line_kind == "dredge":
 		_dredge_t = minf(_dredge_t + delta * 2.6, 1.0)
-		queue_redraw()
 	if _night_active:
 		_night_t = minf(_night_t + delta, NIGHT_FADE_SECONDS)
 	if _in_hall or _night_active:
@@ -1157,6 +1194,7 @@ func _dredge_pool() -> void:
 		return
 	got_zao_hun_niang = true
 	_dredge_t = 0.0
+	_dredge_ripple_t = 0.0
 	_goal_stage = 11
 	_highlight = "platform"
 	_ui.set_goal(GOAL_TEST_PLATFORM)
@@ -1258,6 +1296,8 @@ func _enter_arena_b1() -> void:
 	_player.facing = Vector2(0.0, -1.0)
 	_player.reset_jump_state()
 	_player.set_bounds_override(ARENA_B1_WALK_BOUNDS)
+	_player.configure_platform(ARENA_B1_PLATFORM_FOOTPRINT, ARENA_B1_PLATFORM_HEIGHT)
+	_player.reset_jump_state()
 	_camera.limit_left = int(ARENA_B1_ROOM.position.x)
 	_camera.limit_top = int(ARENA_B1_ROOM.position.y)
 	_camera.limit_right = int(ARENA_B1_ROOM.end.x)
@@ -1364,7 +1404,13 @@ func _on_boss_spin(center: Vector2, radius: float, damage: float) -> void:
 
 
 func _on_boss_phase_changed(new_phase: int) -> void:
-	if new_phase != 2 or not _in_arena_b1 or not _boss_active or _boss_preview_done:
+	if new_phase < 2 or not _in_arena_b1 or not _boss_active or _boss_preview_done:
+		return
+	if new_phase == 3:
+		_ui.set_boss_phase(PHASE3_MARK, Color(0.96, 0.82, 0.48))
+		_play_sfx(_ui_player)
+		_enter_line(NIGHT_SPEAKER, PHASE3_LINE, "resume", 3.6, "boss_phase3")
+		queue_redraw()
 		return
 	if _boss_phase_two:
 		return
@@ -1460,6 +1506,27 @@ func _on_boss_face_grab_miss(_origin: Vector2) -> void:
 	_play_sfx(_ui_player)
 
 
+func _on_moon_warning(active: bool) -> void:
+	_moon_warning_active = active
+	if active and _boss_active and not _seal_finale_active:
+		_tip_text = MOON_WARN_LINE
+		_tip_t = 2.0
+	queue_redraw()
+
+
+func _on_moon_slam(center: Vector2, radius: float, damage: float) -> void:
+	_moon_warning_active = false
+	if not _boss_active or not _in_arena_b1 or _seal_finale_active:
+		return
+	_spawn_dust(center + Vector2(0.0, 8.0))
+	if _player.is_on_platform() or _player.jump_height >= ARENA_B1_PLATFORM_HEIGHT - 1.0:
+		return
+	if _player.global_position.distance_to(center) <= radius:
+		if _player.take_damage(damage, center):
+			_play_sfx(_hit_player)
+	queue_redraw()
+
+
 func _on_player_face_mask_changed(active: bool, presses_left: int) -> void:
 	_ui.set_face_mask_prompt(active, presses_left)
 
@@ -1476,17 +1543,25 @@ func _on_boss_died() -> void:
 	_boss_active = false
 	_boss_preview_done = true
 	_boss_preview_failed = false
+	_seal_finale_active = true
+	_moon_warning_active = false
 	_goal_stage = 15
 	_highlight = ""
 	_reset_boss_phase_state()
 	_player.clear_face_mask()
+	_player.reset_jump_state()
+	_player.global_position = ARENA_B1_ALTAR_POS + Vector2(0.0, 48.0)
+	_player.set("state", 0)
+	_player.set("hp", maxf(1.0, float(_player.get("hp"))))
+	_spawn_dust(_player.global_position)
+	_spawn_dust(_boss.global_position)
 	_ui.set_boss_bar_visible(false)
+	_ui.set_boss_phase("", Color(0.84, 0.76, 0.58))
 	_ui.set_boss_face("", Color(0.84, 0.76, 0.58))
 	_ui.set_goal(GOAL_BOSS_DONE)
-	_spawn_dust(_boss.global_position)
 	_play_sfx(_sfx_player)
 	_refresh_boss_process_mode()
-	_enter_line(NIGHT_SPEAKER, BOSS_WIN_LINE, "end", 0.0, "boss_win")
+	_enter_line(NIGHT_SPEAKER, BOSS_SEAL_LINE, "end", 0.0, "boss_seal")
 	queue_redraw()
 
 
@@ -1510,6 +1585,8 @@ func _handle_boss_preview_loss() -> void:
 	_boss_active = false
 	_boss_preview_done = false
 	_boss_preview_failed = true
+	_moon_warning_active = false
+	_seal_finale_active = false
 	_boss.reset_preview()
 	_reset_boss_phase_state()
 	_ui.set_boss_bar_visible(false)
@@ -1771,6 +1848,8 @@ func _on_dummy_swing(origin: Vector2, dir: Vector2, reach: float, half_arc_deg: 
 
 
 func _on_player_died() -> void:
+	if _seal_finale_active:
+		return
 	if _boss_active:
 		_handle_boss_preview_loss()
 		return
@@ -1863,8 +1942,7 @@ func _draw() -> void:
 	if _highlight == "pool":
 		_draw_pool_highlight()
 	_draw_pool()
-	if _pool_awake:
-		_draw_pool_mist()
+	_draw_pool_mist()
 	if got_zao_hun_niang:
 		_draw_dredge_fx()
 	_draw_seal_arena()
@@ -1942,51 +2020,75 @@ func _draw_roof(base: Vector2, w: float, h: float) -> void:
 
 
 func _draw_pool() -> void:
-	draw_colored_polygon(_ellipse_points(POOL_CENTER, POOL_RADII + Vector2(26.0, 20.0), 44), Color(0.78, 0.56, 0.22, 0.10))
+	var breath := 0.5 + 0.5 * sin(_pool_dyn_t * 1.5)
+	draw_colored_polygon(_ellipse_points(POOL_CENTER, POOL_RADII + Vector2(26.0, 20.0), 44), Color(0.78, 0.56, 0.22, 0.10 + 0.04 * breath))
 	draw_colored_polygon(_ellipse_points(POOL_CENTER, POOL_RADII + Vector2(12.0, 8.0), 44), Color(0.20, 0.15, 0.09, 0.95))
 	draw_colored_polygon(_ellipse_points(POOL_CENTER, POOL_RADII, 44), Color(0.47, 0.33, 0.13, 1.0))
 	draw_colored_polygon(_ellipse_points(POOL_CENTER + Vector2(0.0, 3.0), POOL_RADII * 0.86, 40), Color(0.56, 0.40, 0.15, 1.0))
-	draw_colored_polygon(_ellipse_points(POOL_CENTER + Vector2(-42.0, -32.0), Vector2(66.0, 28.0), 24), Color(0.80, 0.64, 0.32, 0.22))
-	draw_circle(POOL_CENTER + Vector2(-78.0, 18.0), 6.0, Color(0.86, 0.72, 0.42, 0.45))
-	draw_circle(POOL_CENTER + Vector2(50.0, -22.0), 4.5, Color(0.86, 0.72, 0.42, 0.40))
-	draw_circle(POOL_CENTER + Vector2(105.0, 32.0), 5.5, Color(0.86, 0.72, 0.42, 0.35))
+	var glint := Vector2(sin(_pool_dyn_t * 0.85) * 10.0, cos(_pool_dyn_t * 0.65) * 4.0)
+	draw_colored_polygon(_ellipse_points(POOL_CENTER + Vector2(-42.0, -32.0) + glint, Vector2(66.0, 28.0), 24), Color(0.80, 0.64, 0.32, 0.16 + 0.10 * breath))
+	for i in range(3):
+		var rp := fposmod(_pool_dyn_t * 0.32 + float(i) * 0.33, 1.0)
+		var rc := POOL_CENTER + Vector2(-16.0 + float(i) * 24.0, 2.0 - float(i) * 9.0)
+		var pts := _ellipse_points(rc, Vector2(22.0 + rp * 108.0, 7.0 + rp * 36.0), 30)
+		pts.append(pts[0])
+		draw_polyline(pts, Color(0.92, 0.78, 0.46, (1.0 - rp) * 0.26), 1.4)
+	for i in range(6):
+		var bp := fposmod(_pool_dyn_t * (0.38 + 0.04 * float(i)) + float(i) * 0.17, 1.0)
+		var bc := POOL_CENTER + Vector2(sin(float(i) * 2.3) * 112.0, cos(float(i) * 1.7) * 56.0 - bp * 7.0)
+		var br := (2.5 + 4.2 * bp) * (1.0 - 0.55 * smoothstep(0.82, 1.0, bp))
+		var ba := sin(bp * PI) * 0.55
+		draw_circle(bc, br, Color(0.94, 0.82, 0.52, ba))
+		if bp > 0.84:
+			draw_arc(bc, br + 4.0 * (bp - 0.84) / 0.16, 0.0, TAU, 14, Color(0.98, 0.88, 0.62, (1.0 - bp) * 2.2), 1.2)
 
 
 func _draw_pool_highlight() -> void:
 	draw_colored_polygon(_ellipse_points(POOL_CENTER, POOL_RADII + Vector2(46.0, 34.0), 48), Color(0.95, 0.82, 0.45, 0.12))
 
 
-## 酒糟池交互后：池面泛微光 + 雾气漂移（只改绘制，不加系统）
 func _draw_pool_mist() -> void:
 	for i in range(4):
-		var ph := _fx_t * (0.6 + 0.15 * float(i)) + float(i) * 1.7
+		var ph := _pool_dyn_t * (0.6 + 0.15 * float(i)) + float(i) * 1.7
 		var offset := Vector2(sin(ph) * 46.0, sin(ph * 0.7) * 12.0 - float(i % 2) * 18.0 - 8.0)
 		var a := 0.10 + 0.05 * sin(ph * 1.3)
 		var rad := Vector2(104.0 - float(i) * 12.0, 30.0 - float(i) * 3.0)
 		draw_colored_polygon(_ellipse_points(POOL_CENTER + offset, rad, 26), Color(0.86, 0.84, 0.72, maxf(0.02, a)))
-	draw_colored_polygon(_ellipse_points(POOL_CENTER, POOL_RADII + Vector2(30.0, 22.0), 44), Color(0.95, 0.85, 0.55, 0.10 + 0.05 * sin(_fx_t * 2.0)))
+	draw_colored_polygon(_ellipse_points(POOL_CENTER, POOL_RADII + Vector2(30.0, 22.0), 44), Color(0.95, 0.85, 0.55, 0.10 + 0.05 * sin(_pool_dyn_t * 2.0)))
 
 
 ## VSlice-6 打捞演出：池面水纹/微光 + 小坛子浮出；只做绘制，不新增节点。
 func _draw_dredge_fx() -> void:
 	var k := clampf(_dredge_t, 0.0, 1.0)
+	if _dredge_ripple_t >= 0.0:
+		var rp := clampf(_dredge_ripple_t / 1.8, 0.0, 1.0)
+		for i in range(3):
+			var lag := maxf(0.0, rp - float(i) * 0.16)
+			var r := Vector2(24.0 + lag * 160.0, 8.0 + lag * 58.0)
+			var pts := _ellipse_points(POOL_JAR_POS + Vector2(0.0, 18.0), r, 36)
+			pts.append(pts[0])
+			draw_polyline(pts, Color(0.98, 0.88, 0.56, (1.0 - lag) * 0.55), 2.4)
 	for i in range(3):
-		var ph := fposmod(_fx_t * 0.85 + float(i) * 0.33, 1.0)
+		var ph := fposmod(_pool_dyn_t * 0.85 + float(i) * 0.33, 1.0)
 		var rad := Vector2(30.0 + ph * 52.0, 10.0 + ph * 18.0)
 		draw_colored_polygon(_ellipse_points(POOL_JAR_POS + Vector2(0.0, 18.0), rad, 28), Color(0.98, 0.86, 0.52, (1.0 - ph) * 0.24))
-	var shimmer := 0.5 + 0.5 * sin(_fx_t * 2.4)
+	var shimmer := 0.5 + 0.5 * sin(_pool_dyn_t * 2.4)
 	draw_colored_polygon(_ellipse_points(POOL_JAR_POS + Vector2(-6.0, 16.0), Vector2(58.0, 20.0), 28), Color(0.98, 0.88, 0.58, 0.08 + 0.05 * shimmer))
-	var jar := POOL_JAR_POS + Vector2(0.0, (1.0 - k) * 24.0)
-	var a := 0.35 + 0.65 * k
-	draw_circle(jar + Vector2(6.0, 12.0), 15.0, Color(0.0, 0.0, 0.0, 0.25 * a))
-	draw_rect(Rect2(jar.x - 4.0, jar.y - 24.0, 8.0, 8.0), Color(0.22, 0.14, 0.09, a))
-	draw_rect(Rect2(jar.x - 9.0, jar.y - 28.0, 18.0, 5.0), Color(0.38, 0.26, 0.15, a))
-	draw_colored_polygon(_ellipse_points(jar, Vector2(16.0, 17.0), 24), Color(0.34, 0.22, 0.12, a))
-	draw_rect(Rect2(jar.x - 10.0, jar.y - 6.0, 20.0, 9.0), Color(0.66, 0.14, 0.11, 0.90 * a))
-	draw_circle(jar + Vector2(-9.0, -4.0), 3.0, Color(0.86, 0.72, 0.44, 0.38 * a))
-	if k > 0.45:
-		var ta := clampf((k - 0.45) / 0.55, 0.0, 1.0)
-		_label_centered("糟魂酿", jar + Vector2(0.0, -38.0), 18, Color(0.96, 0.86, 0.62, 0.95 * ta))
+	if k < 1.0:
+		var jar := POOL_JAR_POS + Vector2(0.0, (1.0 - k) * 24.0)
+		var a := 0.35 + 0.65 * k
+		draw_circle(jar + Vector2(6.0, 12.0), 15.0, Color(0.0, 0.0, 0.0, 0.25 * a))
+		draw_rect(Rect2(jar.x - 4.0, jar.y - 24.0, 8.0, 8.0), Color(0.22, 0.14, 0.09, a))
+		draw_rect(Rect2(jar.x - 9.0, jar.y - 28.0, 18.0, 5.0), Color(0.38, 0.26, 0.15, a))
+		draw_colored_polygon(_ellipse_points(jar, Vector2(16.0, 17.0), 24), Color(0.34, 0.22, 0.12, a))
+		draw_rect(Rect2(jar.x - 10.0, jar.y - 6.0, 20.0, 9.0), Color(0.66, 0.14, 0.11, 0.90 * a))
+		draw_circle(jar + Vector2(-9.0, -4.0), 3.0, Color(0.86, 0.72, 0.44, 0.38 * a))
+		if k > 0.45:
+			var ta := clampf((k - 0.45) / 0.55, 0.0, 1.0)
+			_label_centered("糟魂酿", jar + Vector2(0.0, -38.0), 18, Color(0.96, 0.86, 0.62, 0.95 * ta))
+	else:
+		draw_colored_polygon(_ellipse_points(POOL_JAR_POS + Vector2(0.0, 10.0), Vector2(22.0, 9.0), 24), Color(0.14, 0.10, 0.06, 0.62))
+		draw_arc(POOL_JAR_POS + Vector2(0.0, 10.0), 18.0, 0.0, TAU, 20, Color(0.92, 0.78, 0.46, 0.25 + 0.10 * shimmer), 1.3)
 
 
 ## VSlice-7.1/7.2 封坛台预演场：池西北岸的梯形木台 + 石砖边界 + 临池矮栏 + 红布条，让战斗区和酒糟池在视觉上分开。
@@ -2270,7 +2372,36 @@ func _draw_arena_b1() -> void:
 	if _boss_phase_two:
 		# 画在地面/边界/祭台之后，保证暗红裂纹不被后画的场地底板盖住
 		_draw_arena_phase2_overlay(room, wall_bottom)
+	_draw_arena_b1_platform()
+	if _moon_warning_active:
+		_draw_moon_screen_warning(room)
 	_draw_dust()
+
+
+func _draw_arena_b1_platform() -> void:
+	var deck := Rect2(
+		ARENA_B1_PLATFORM_FOOTPRINT.position.x,
+		ARENA_B1_PLATFORM_FOOTPRINT.position.y + PLAYER_FOOT_LOCAL_Y - ARENA_B1_PLATFORM_HEIGHT,
+		ARENA_B1_PLATFORM_FOOTPRINT.size.x,
+		ARENA_B1_PLATFORM_FOOTPRINT.size.y)
+	var pulse := 0.5 + 0.5 * sin(_fx_t * 2.2)
+	draw_rect(Rect2(deck.position.x + 12.0, deck.position.y + deck.size.y, 16.0, ARENA_B1_PLATFORM_HEIGHT - deck.size.y + 8.0), Color(0.24, 0.16, 0.10))
+	draw_rect(Rect2(deck.end.x - 28.0, deck.position.y + deck.size.y, 16.0, ARENA_B1_PLATFORM_HEIGHT - deck.size.y + 8.0), Color(0.24, 0.16, 0.10))
+	draw_rect(deck, Color(0.34, 0.24, 0.14))
+	draw_rect(Rect2(deck.position.x, deck.position.y, deck.size.x, 8.0), Color(0.86, 0.72, 0.44, 0.75 + 0.20 * pulse))
+	draw_rect(deck, Color(0.95, 0.82, 0.52, 0.10 + 0.12 * pulse), false, 3.0)
+	for i in range(4):
+		var lx := deck.position.x + 18.0 + float(i) * 56.0
+		draw_line(Vector2(lx, deck.position.y + deck.size.y), Vector2(lx + 10.0, deck.position.y + ARENA_B1_PLATFORM_HEIGHT + 12.0), Color(0.16, 0.10, 0.07), 3.0)
+	var tip := "二段跳上高台" if _boss.get("phase") == 3 else "高台"
+	_label_centered(tip, Vector2(deck.get_center().x, deck.position.y - 20.0), 17, Color(0.96, 0.84, 0.58, 0.92))
+
+
+func _draw_moon_screen_warning(room: Rect2) -> void:
+	var pulse := 0.5 + 0.5 * sin(_fx_t * 12.0)
+	var col := Color(0.96, 0.24, 0.18, 0.35 + 0.35 * pulse)
+	draw_rect(room, col, false, 10.0)
+	_label_centered("第二个月亮 · 二段跳上高台", Vector2(room.get_center().x, room.position.y + 62.0), 22, Color(1.0, 0.52, 0.40, 0.96))
 
 
 ## 二阶段定则场地表现：整体略暗并出现从中央圆环扩散的暗红裂纹与红边（只做表现，不改碰撞）。

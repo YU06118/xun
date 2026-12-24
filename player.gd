@@ -1,10 +1,12 @@
-## VSlice-7 玩家：移动 / 普攻 / 闪避 / 跳跃与二段跳 / 受击 / 扣血 / 预演失败满血复位
+## VSlice-9 玩家：移动 / 普攻 / 闪避 / 跳跃与二段跳 / 受击 / 扣血 / 贴假脸方向反转与连按挣脱
 ## 不引用任何 autoload；所有数值都在本文件常量里。
 extends Node2D
 
 signal hp_changed(hp: float, max_hp: float)
 signal died
 signal attack_active(origin: Vector2, dir: Vector2, reach: float, half_arc_deg: float, damage: float)
+signal face_mask_changed(active: bool, presses_left: int)
+signal face_mask_stripped
 
 # —— 移动 ——
 const MAX_HP := 100.0
@@ -40,6 +42,11 @@ const HIT_INVULN_TIME := 0.55
 const KNOCKBACK_SPEED := 260.0
 const KNOCKBACK_DECAY := 1200.0
 
+# —— VSlice-9 贴假脸：左右反转 5 秒，连按 F/J 5 次提前撕掉，不永久锁操作 ——
+const FACE_MASK_DURATION := 5.0
+const FACE_MASK_STRIP_PRESSES := 5
+const FACE_MASK_BREAK_FX_TIME := 0.30
+
 enum State { IDLE, ATTACK_WINDUP, ATTACK_ACTIVE, ATTACK_RECOVER, DODGE, HURT, DEAD }
 
 var hp := MAX_HP
@@ -61,6 +68,9 @@ var _on_platform := false
 var _double_jump_fx := 0.0
 var _platform_rect := Rect2()
 var _platform_height := 0.0
+var _face_mask_t := 0.0
+var _face_mask_presses := 0
+var _face_mask_break_fx := 0.0
 
 
 func get_max_hp() -> float:
@@ -79,6 +89,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var k := event as InputEventKey
 		if not k.pressed or k.echo:
 			return
+		if _face_mask_t > 0.0 and (k.keycode == KEY_F or k.keycode == KEY_J):
+			_handle_face_mask_press()
+			if k.keycode == KEY_F:
+				get_viewport().set_input_as_handled()
+				return
 		if k.keycode == KEY_J:
 			if try_attack():
 				get_viewport().set_input_as_handled()
@@ -170,6 +185,56 @@ func reset_jump_state() -> void:
 	_double_jump_fx = 0.0
 
 
+func is_face_masked() -> bool:
+	return _face_mask_t > 0.0
+
+
+func get_face_mask_remaining() -> float:
+	return _face_mask_t
+
+
+func get_face_mask_presses_left() -> int:
+	if _face_mask_t <= 0.0:
+		return 0
+	return maxi(0, FACE_MASK_STRIP_PRESSES - _face_mask_presses)
+
+
+## 贴假脸命中：左右移动反转一段时间；已贴脸时不叠加、不续时。
+func apply_face_mask(duration: float = FACE_MASK_DURATION) -> bool:
+	if state == State.DEAD or _face_mask_t > 0.0:
+		return false
+	_face_mask_t = maxf(0.1, duration)
+	_face_mask_presses = 0
+	face_mask_changed.emit(true, get_face_mask_presses_left())
+	queue_redraw()
+	return true
+
+
+## 解除贴假脸：不锁状态；restore_full_hp/结算清理直接调用。
+func clear_face_mask() -> void:
+	if _face_mask_t <= 0.0 and _face_mask_presses == 0:
+		return
+	_face_mask_t = 0.0
+	_face_mask_presses = 0
+	face_mask_changed.emit(false, 0)
+	queue_redraw()
+
+
+func _handle_face_mask_press() -> void:
+	if _face_mask_t <= 0.0:
+		return
+	_face_mask_presses += 1
+	if _face_mask_presses >= FACE_MASK_STRIP_PRESSES:
+		_face_mask_t = 0.0
+		_face_mask_presses = 0
+		_face_mask_break_fx = FACE_MASK_BREAK_FX_TIME
+		face_mask_changed.emit(false, 0)
+		face_mask_stripped.emit()
+	else:
+		face_mask_changed.emit(true, get_face_mask_presses_left())
+	queue_redraw()
+
+
 ## 自然竖直运动：受重力下落；下落穿过台面高度且脚底落在台面投影内才落到台面，不横向吸附。
 func _update_jump(delta: float) -> void:
 	if _double_jump_fx > 0.0:
@@ -216,6 +281,7 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO) -> bool:
 	hp_changed.emit(hp, MAX_HP)
 	_invuln_t = HIT_INVULN_TIME
 	if hp <= 0.0:
+		clear_face_mask()
 		state = State.DEAD
 		_knockback = Vector2.ZERO
 		died.emit()
@@ -234,6 +300,13 @@ func _physics_process(delta: float) -> void:
 		_dodge_cd = maxf(0.0, _dodge_cd - delta)
 	if _invuln_t > 0.0:
 		_invuln_t = maxf(0.0, _invuln_t - delta)
+	if _face_mask_break_fx > 0.0:
+		_face_mask_break_fx = maxf(0.0, _face_mask_break_fx - delta)
+	if _face_mask_t > 0.0:
+		_face_mask_t = maxf(0.0, _face_mask_t - delta)
+		if _face_mask_t <= 0.0:
+			_face_mask_presses = 0
+			face_mask_changed.emit(false, 0)
 
 	if state == State.DEAD:
 		return
@@ -299,6 +372,9 @@ func restore_full_hp() -> void:
 	_invuln_t = 0.0
 	_knockback = Vector2.ZERO
 	_dodge_dir = Vector2.ZERO
+	_face_mask_presses = 0
+	_face_mask_break_fx = 0.0
+	clear_face_mask()
 	reset_jump_state()
 	hp_changed.emit(hp, MAX_HP)
 	queue_redraw()
@@ -351,6 +427,8 @@ func _move_input() -> Vector2:
 		v.y += 1.0
 	if v.length_squared() > 1.0:
 		v = v.normalized()
+	if _face_mask_t > 0.0:
+		v.x = -v.x
 	return v
 
 
@@ -390,6 +468,19 @@ func _draw() -> void:
 	# 头与发
 	draw_circle(Vector2(0.0, -22.0 + bob), 10.0, skin)
 	draw_arc(Vector2(0.0, -22.0 + bob), 10.0, PI, TAU, 12, Color(0.08, 0.08, 0.09), 3.0)
+	# 贴假脸：脸上的纸面具 + 红色轮廓，提示左右反转仍未撕掉
+	if _face_mask_t > 0.0:
+		var mask_col := Color(0.90, 0.88, 0.80, 0.98)
+		draw_rect(Rect2(-8.0, -28.0 + bob, 16.0, 13.0), mask_col)
+		draw_rect(Rect2(-8.0, -28.0 + bob, 16.0, 13.0), Color(0.68, 0.20, 0.18, 0.96), false, 2.0)
+		draw_line(Vector2(-6.0, -24.0 + bob), Vector2(-2.0, -21.0 + bob), Color(0.14, 0.10, 0.10), 2.0)
+		draw_line(Vector2(6.0, -24.0 + bob), Vector2(2.0, -21.0 + bob), Color(0.14, 0.10, 0.10), 2.0)
+		draw_arc(Vector2(0.0, -19.0 + bob), 4.0, PI, TAU, 8, Color(0.14, 0.10, 0.10), 1.8)
+		var mask_pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.012)
+		draw_arc(Vector2(0.0, -6.0 + bob), 24.0, 0.0, TAU, 24, Color(0.90, 0.30, 0.24, 0.22 + 0.18 * mask_pulse), 2.0)
+	if _face_mask_break_fx > 0.0:
+		var break_k := clampf(_face_mask_break_fx / FACE_MASK_BREAK_FX_TIME, 0.0, 1.0)
+		draw_arc(Vector2(0.0, -20.0 + bob), 14.0 + (1.0 - break_k) * 22.0, 0.0, TAU, 20, Color(0.96, 0.82, 0.62, 0.78 * break_k), 2.5)
 	# 朝向 / 攻击表现
 	var ang := facing.angle()
 	if state == State.ATTACK_WINDUP:

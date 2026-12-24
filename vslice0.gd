@@ -1,5 +1,5 @@
-## VSlice-8 救援切片总控：在 VSlice-7.2 基础上把村口封坛台改为场景入口，进入独立战斗场景 arena_b1（同祠堂式单屏房间）完成千面假人一阶段预演；不扩全量系统
-## 叙事顺序：老槐树出生 → 陈老栓 → 告示 → 田埂假人 → 酒糟池 → 陈老栓 → 天黑响铃 → 祠堂门口/屋檐 → 祠堂内三线索 → 回酒糟池打捞糟魂酿 → 二段跳上高台 → 封坛台按 F 进入独立预演场 → 千面假人一阶段 → VSlice-8 结束
+## VSlice-9 救援切片总控：在 VSlice-8 独立预演场 arena_b1 内为千面假人加入 66% 二阶段定则最小闭环（献脸小假人、贴假脸反转与挣脱、定则扫击、V9 结算）；不扩全量系统
+## 叙事顺序：老槐树出生 → 陈老栓 → 告示 → 田埂假人 → 酒糟池 → 陈老栓 → 天黑响铃 → 祠堂门口/屋檐 → 祠堂内三线索 → 回酒糟池打捞糟魂酿 → 二段跳上高台 → 封坛台按 F 进入独立预演场 → 千面假人一阶段/二阶段定则 → VSlice-9 结束
 ## 只有本文件知道各模块在哪里；player.gd / dummy.gd / mask_dummy.gd / boss_mask.gd / ui_simple.gd 互不引用。
 extends Node2D
 
@@ -44,6 +44,24 @@ const ARENA_B1_RING_CENTER := Vector2(800.0, 610.0)
 const ARENA_FADE_OUT_TIME := 0.22
 const ARENA_FADE_HOLD_TIME := 0.08
 const ARENA_FADE_IN_TIME := 0.28
+# —— VSlice-9 二阶段定则（仅独立预演场内；不做三阶段/全量系统）——
+const BOSS_PHASE2_MARK := "二阶段·定则"
+const BOSS_PHASE2_LINE := "面具碎了——它会叫人献脸。清掉小假人，别被贴上脸。"
+const BOSS_PHASE2_LINE_SECONDS := 3.8
+const BOSS_FACE_MASK_SECONDS := 5.0
+const BOSS_SPIN_SAFE_JUMP_HEIGHT := 52.0
+const OFFERING_SPAWN_INTERVAL := 7.0
+const OFFERING_MAX_ALIVE := 2
+const OFFERING_MOVE_SPEED := 110.0
+const OFFERING_REACH_RADIUS := 34.0
+const OFFERING_BODY_RADIUS := 16.0
+const OFFERING_HEAL_RATIO := 0.04
+const OFFERING_SPAWN_POINTS := [
+	Vector2(286.0, 756.0),
+	Vector2(1314.0, 756.0),
+	Vector2(286.0, 492.0),
+	Vector2(1314.0, 492.0),
+]
 # 预演场：池西北岸的梯形木台（上窄下宽）；V7.2 底边停在酒糟池北岸外，与池沿/高台/祠堂门口留出间隔
 const SEAL_ARENA_LEFT := 1118.0  # 原 1238
 const SEAL_ARENA_RIGHT := 1532.0  # 原 1652
@@ -165,9 +183,9 @@ const BOSS_FAIL_SUB := "已回到预演场入口 · 按 R 重新开始预演"
 const TIP_COMBAT_DONE := "田埂清静了，去酒糟池边看看。"
 const TIP_POOL_EARLY := "田埂上的假人还没打退。"
 const TIP_SECONDS := 3.0
-const END_TITLE := "VSlice-8 结束"
-const END_CHECKLIST := "✓ 老槐树开场与托付\n✓ 村口告示与田埂假人\n✓ 酒糟池反馈\n✓ 回访陈老栓\n✓ 天黑响铃\n✓ 祠堂门口查看\n✓ 夜间借皮客\n✓ 祠堂屋檐躲藏\n✓ 祠堂内部线索（供桌·长明灯·红纸人）\n✓ 回酒糟池\n✓ 打捞糟魂酿\n✓ 解锁二段跳\n✓ 二段跳上高台\n✓ 封坛台入口与独立预演场\n✓ 千面假人一阶段\n✓ 封坛预演完成"
-const END_NEXT := "下一步：完整三阶段暂未开放"
+const END_TITLE := "VSlice-9 结束"
+const END_CHECKLIST := "✓ 老槐树开场与托付\n✓ 村口告示与田埂假人\n✓ 酒糟池反馈\n✓ 回访陈老栓\n✓ 天黑响铃\n✓ 祠堂门口查看\n✓ 夜间借皮客\n✓ 祠堂屋檐躲藏\n✓ 祠堂内部线索（供桌·长明灯·红纸人）\n✓ 回酒糟池\n✓ 打捞糟魂酿\n✓ 解锁二段跳\n✓ 二段跳上高台\n✓ 封坛台入口与独立预演场\n✓ 千面假人一阶段\n✓ 二阶段定则\n✓ 献脸小假人\n✓ 贴假脸挣脱\n✓ 二阶段结算\n✓ 封坛预演完成"
+const END_NEXT := "下一步：三阶段屋顶与月亮砸地暂未开放"
 const END_HINT := "按 R 重玩 · Esc 退出"
 const SUSPENDED_HINT := "按 F 继续对话"
 const DIALOGUE_CLOSE_INPUT_COOLDOWN := 0.12
@@ -229,6 +247,10 @@ var double_jump_test_done := false
 var _boss_active := false
 var _boss_preview_done := false
 var _boss_preview_failed := false
+var _boss_phase_two := false
+var _offering_minions: Array = []
+var _offering_spawn_t := 0.0
+var _offering_spawn_cursor := 0
 var _dredge_t := 0.0
 var _leave_goal_set := false
 var _in_hall := false
@@ -285,7 +307,11 @@ func _ready() -> void:
 	_boss.face_changed.connect(_on_boss_face_changed)
 	_boss.dash_hit.connect(_on_boss_dash_hit)
 	_boss.slam_attack.connect(_on_boss_slam)
+	_boss.spin_attack.connect(_on_boss_spin)
+	_boss.phase_changed.connect(_on_boss_phase_changed)
 	_boss.died.connect(_on_boss_died)
+	_player.face_mask_changed.connect(_on_player_face_mask_changed)
+	_player.face_mask_stripped.connect(_on_player_face_mask_stripped)
 	_player.configure_platform(PLATFORM_FOOTPRINT, HIGH_PLATFORM_HEIGHT)
 	_ui.set_hp(_player.hp, _player.get_max_hp())
 	_ui.set_goal(GOAL_INTRO)
@@ -539,6 +565,8 @@ func _physics_process(delta: float) -> void:
 				_hint_text = suspended_hint
 				_ui.set_hint(suspended_hint)
 			return
+		if _boss_active and _in_arena_b1 and _boss_phase_two:
+			_update_offering_minions(delta)
 		# 玩家自己二段跳并自然落到台面后触发收束；这里只读取落台状态，不改位置、不吸附、不重置镜头
 		if _goal_stage == 11 and not double_jump_test_done and _player.is_on_platform():
 			_complete_double_jump_test()
@@ -1231,6 +1259,8 @@ func _enter_arena_b1() -> void:
 	_mask.visible = false
 	_boss.reset_preview()
 	_boss.set_arena_bounds(ARENA_B1_BOSS_BOUNDS)
+	_player.clear_face_mask()
+	_reset_boss_phase_state()
 	_ui.set_boss_bar_visible(false)
 	_ui.set_boss_face("", Color(0.84, 0.76, 0.58))
 	_refresh_actor_process_modes()
@@ -1247,6 +1277,8 @@ func _begin_arena_boss_intro() -> void:
 	_ui.hide_unlock_notice()
 	_boss.reset_preview()
 	_boss.set_arena_bounds(ARENA_B1_BOSS_BOUNDS)
+	_player.clear_face_mask()
+	_reset_boss_phase_state()
 	_boss.begin_intro(ARENA_B1_BOSS_SPAWN)
 	_ui.set_boss_hp(_boss.hp, _boss.MAX_HP)
 	_ui.set_boss_face("", Color(0.84, 0.76, 0.58))
@@ -1261,13 +1293,28 @@ func _start_boss_fight() -> void:
 		return
 	_boss_active = true
 	_boss_preview_failed = false
+	_boss_phase_two = false
+	_offering_minions.clear()
+	_offering_spawn_t = 0.0
+	_offering_spawn_cursor = 0
 	_highlight = ""
 	_goal_stage = 14
+	_ui.set_boss_phase("", Color(0.84, 0.76, 0.58))
+	_ui.set_face_mask_prompt(false, 0)
 	_ui.set_goal(GOAL_BOSS_FIGHT)
 	_boss.start_fight()
 	_refresh_actor_process_modes()
 	_refresh_boss_process_mode()
 	queue_redraw()
+
+
+func _reset_boss_phase_state() -> void:
+	_boss_phase_two = false
+	_offering_minions.clear()
+	_offering_spawn_t = 0.0
+	_offering_spawn_cursor = 0
+	_ui.set_boss_phase("", Color(0.84, 0.76, 0.58))
+	_ui.set_face_mask_prompt(false, 0)
 
 
 func _on_boss_face_changed(_face_id: String, face_label: String, face_color: Color) -> void:
@@ -1294,7 +1341,87 @@ func _on_boss_slam(center: Vector2, radius: float, damage: float) -> void:
 			_play_sfx(_hit_player)
 
 
-## Boss 血条归零：假人停止、泥皮裂开淡出、预警圈/计时/受击判定停用；菸劇一句短台词确认后进 VSlice-8 结束卡。
+## 二阶段定则扫击命中：可走出范围/闪避/二段跳躲；命中后贴假脸，左右反转 5 秒。
+func _on_boss_spin(center: Vector2, radius: float, damage: float) -> void:
+	if not _boss_active or not _in_arena_b1:
+		return
+	if _player.global_position.distance_to(center) <= radius and _player.jump_height < BOSS_SPIN_SAFE_JUMP_HEIGHT:
+		if _player.take_damage(damage, center):
+			_play_sfx(_hit_player)
+			if _boss_active and _player.hp > 0.0:
+				_player.apply_face_mask(BOSS_FACE_MASK_SECONDS)
+
+
+## Boss 血量首次降到 66%：二阶段定则启动，阶段标记、场地红纹与菸劇短提示；随后每 7 秒召献脸小假人。
+func _on_boss_phase_changed(new_phase: int) -> void:
+	if new_phase != 2 or not _in_arena_b1 or not _boss_active or _boss_preview_done:
+		return
+	if _boss_phase_two:
+		return
+	_boss_phase_two = true
+	_offering_minions.clear()
+	_offering_spawn_t = OFFERING_SPAWN_INTERVAL
+	_offering_spawn_cursor = 0
+	_ui.set_boss_phase(BOSS_PHASE2_MARK, Color(0.95, 0.44, 0.36))
+	_play_sfx(_ui_player)
+	_enter_line(NIGHT_SPEAKER, BOSS_PHASE2_LINE, "resume", BOSS_PHASE2_LINE_SECONDS, "boss_phase2")
+	queue_redraw()
+
+
+func _spawn_offering_minion() -> void:
+	if _offering_minions.size() >= OFFERING_MAX_ALIVE:
+		return
+	var p: Vector2 = OFFERING_SPAWN_POINTS[_offering_spawn_cursor % OFFERING_SPAWN_POINTS.size()]
+	_offering_spawn_cursor += 1
+	p.x = clampf(p.x, ARENA_B1_WALK_BOUNDS.position.x, ARENA_B1_WALK_BOUNDS.end.x)
+	p.y = clampf(p.y, ARENA_B1_WALK_BOUNDS.position.y, ARENA_B1_WALK_BOUNDS.end.y)
+	_offering_minions.append({"pos": p, "bob": float(_offering_spawn_cursor) * 1.7})
+	queue_redraw()
+
+
+## 二阶段召唤与献脸：每 7 秒最多召 1 只（同时最多 2 只）；走到 Boss 身边回 4% 血并消失，被玩家打掉则不掉血。
+func _update_offering_minions(delta: float) -> void:
+	if not _boss_active or not _in_arena_b1 or not _boss_phase_two:
+		_offering_minions.clear()
+		return
+	_offering_spawn_t -= delta
+	if _offering_spawn_t <= 0.0:
+		_spawn_offering_minion()
+		_offering_spawn_t = OFFERING_SPAWN_INTERVAL
+	if _offering_minions.is_empty():
+		return
+	var boss_pos: Vector2 = _boss.global_position
+	for i in range(_offering_minions.size() - 1, -1, -1):
+		var m: Dictionary = _offering_minions[i]
+		var p: Vector2 = m["pos"]
+		var to_boss := boss_pos - p
+		var dist := to_boss.length()
+		var step := OFFERING_MOVE_SPEED * delta
+		if dist <= OFFERING_REACH_RADIUS or (dist > 0.01 and step >= dist - OFFERING_REACH_RADIUS):
+			# 走到 Boss 身边：回一小段血，小假人消失（大 delta 也不越过 Boss）
+			_boss.heal(_boss.get_max_hp() * OFFERING_HEAL_RATIO)
+			_spawn_dust(p)
+			_play_sfx(_ui_player)
+			_offering_minions.remove_at(i)
+			continue
+		if dist > 0.01:
+			p += to_boss / dist * step
+			p.x = clampf(p.x, ARENA_B1_WALK_BOUNDS.position.x, ARENA_B1_WALK_BOUNDS.end.x)
+			p.y = clampf(p.y, ARENA_B1_WALK_BOUNDS.position.y, ARENA_B1_WALK_BOUNDS.end.y)
+			m["pos"] = p
+	queue_redraw()
+
+
+func _on_player_face_mask_changed(active: bool, presses_left: int) -> void:
+	_ui.set_face_mask_prompt(active, presses_left)
+
+
+func _on_player_face_mask_stripped() -> void:
+	_spawn_dust(_player.global_position)
+	_play_sfx(_ui_player)
+
+
+## Boss 血条归零：假人停止、泥皮裂开淡出、清掉小假人/预警圈/计时/受击判定与玩家贴脸状态；菸劇短台词后进 VSlice-9 结束卡。
 func _on_boss_died() -> void:
 	if not _boss_active or not _in_arena_b1:
 		return
@@ -1303,6 +1430,8 @@ func _on_boss_died() -> void:
 	_boss_preview_failed = false
 	_goal_stage = 15
 	_highlight = ""
+	_reset_boss_phase_state()
+	_player.clear_face_mask()
 	_ui.set_boss_bar_visible(false)
 	_ui.set_boss_face("", Color(0.84, 0.76, 0.58))
 	_ui.set_goal(GOAL_BOSS_DONE)
@@ -1334,6 +1463,7 @@ func _handle_boss_preview_loss() -> void:
 	_boss_preview_done = false
 	_boss_preview_failed = true
 	_boss.reset_preview()
+	_reset_boss_phase_state()
 	_ui.set_boss_bar_visible(false)
 	_ui.set_boss_face("", Color(0.84, 0.76, 0.58))
 	_player.restore_full_hp()
@@ -1550,12 +1680,30 @@ func _on_player_attack(origin: Vector2, dir: Vector2, reach: float, half_arc_deg
 		# 对话挂起期间假人冻结，挥击只播动作不结算伤害
 		return
 	if _boss_active:
-		# V7.2：霸体招式（喜脸前摇/冲刺、怒脸前摇/砸地）不触发任何全局顿帧，招式计时/预警圈不被拖慢；
-		# 非施法期只给更短更轻的 Boss 顿帧，且 Boss 自身用真实时间步长计时，不受 time_scale 影响。
+		var hit_any := false
+		if _in_arena_b1 and not _offering_minions.is_empty():
+			# 二阶段献脸小假人：一击清掉，杀小假人不触发 Boss 顿帧
+			for i in range(_offering_minions.size() - 1, -1, -1):
+				var m: Dictionary = _offering_minions[i]
+				var mpos: Vector2 = m["pos"]
+				var to_m := mpos - origin
+				var md := to_m.length()
+				if md > reach + OFFERING_BODY_RADIUS:
+					continue
+				if md > 0.01 and dir.length_squared() > 0.0001:
+					if dir.normalized().dot(to_m / md) < cos(deg_to_rad(half_arc_deg)):
+						continue
+				_spawn_dust(mpos)
+				_offering_minions.remove_at(i)
+				hit_any = true
+		# V7.2/V9：霸体招式（喜脸前摇/冲刺、怒脸前摇/砸地、定则扫击前摇/出招）不触发任何全局顿帧；
+		# 非施法期只给更轻的 Boss 顿帧；阶段台词/击杀帧不触发顿帧。
 		var boss_armored: bool = _boss.is_super_armored()
 		if _boss.receive_attack(origin, dir, reach, half_arc_deg, damage):
-			if not boss_armored and _boss_active:
+			hit_any = true
+			if not boss_armored and _boss_active and _mode == "play":
 				_apply_hitstop(BOSS_HITSTOP_MS, BOSS_HITSTOP_SCALE)
+		if hit_any:
 			_play_sfx(_hit_player)
 		return
 	if _in_hall or _in_arena_b1:
@@ -2072,7 +2220,58 @@ func _draw_arena_b1() -> void:
 	_draw_arena_fence(Vector2(232.0, 812.0), Vector2(1368.0, 812.0))
 	# 后墙底部封坛台与酒坛位（arena 内不重复画“封坛台”文本，避免与顶部 Boss 血条/匾额拥挤）
 	_draw_seal_altar_at(ARENA_B1_ALTAR_POS, Color(0.94, 0.84, 0.60, 0.96), false)
+	if _boss_phase_two:
+		# 画在地面/边界/祭台之后，保证暗红裂纹不被后画的场地底板盖住
+		_draw_arena_phase2_overlay(room, wall_bottom)
+	_draw_offering_minions()
 	_draw_dust()
+
+
+## 二阶段定则场地表现：整体略暗并出现从中央圆环扩散的暗红裂纹与红边（只做表现，不改碰撞）。
+func _draw_arena_phase2_overlay(room: Rect2, wall_bottom: float) -> void:
+	draw_rect(Rect2(room.position.x, room.position.y, room.size.x, room.end.y - room.position.y), Color(0.08, 0.012, 0.018, 0.14))
+	draw_rect(Rect2(room.position.x, wall_bottom, room.size.x, room.end.y - wall_bottom), Color(0.18, 0.025, 0.028, 0.14))
+	var pulse := 0.62 + 0.38 * sin(_fx_t * 4.2)
+	var c := ARENA_B1_RING_CENTER
+	for i in range(8):
+		var ang := TAU * float(i) / 8.0 + 0.28
+		var p0 := c + Vector2(cos(ang) * 74.0, sin(ang) * 26.0)
+		var p1 := c + Vector2(cos(ang + 0.14) * 420.0, sin(ang + 0.14) * 142.0)
+		var p2 := c + Vector2(cos(ang - 0.10) * 560.0, sin(ang - 0.10) * 204.0)
+		draw_polyline(PackedVector2Array([p0, p1, p2]), Color(0.78, 0.15, 0.13, 0.28 * pulse), 2.4)
+	var red_ring := _ellipse_points(c, Vector2(404.0, 140.0), 48)
+	red_ring.append(red_ring[0])
+	draw_polyline(red_ring, Color(0.88, 0.24, 0.18, 0.46 * pulse), 3.5)
+	var red_ring2 := _ellipse_points(c, Vector2(292.0, 100.0), 40)
+	red_ring2.append(red_ring2[0])
+	draw_polyline(red_ring2, Color(0.88, 0.30, 0.20, 0.24 * pulse), 2.0)
+	draw_rect(Rect2(room.position.x + 7.0, room.position.y + 7.0, room.size.x - 14.0, room.size.y - 14.0), Color(0.66, 0.12, 0.10, 0.20 * pulse), false, 10.0)
+
+
+## 献脸小假人：从场地边缘慢速走向 Boss；一击可清，带一只小血条与“献脸小假人”标签。
+func _draw_offering_minions() -> void:
+	for item in _offering_minions:
+		var m: Dictionary = item
+		var p: Vector2 = m["pos"]
+		var bob := sin(_fx_t * 6.0 + float(m.get("bob", 0.0))) * 1.4
+		draw_circle(p + Vector2(0.0, 2.0), 11.0, Color(0.0, 0.0, 0.0, 0.32))
+		draw_rect(Rect2(p.x - 9.0, p.y - 24.0 + bob, 18.0, 24.0), Color(0.36, 0.25, 0.18))
+		draw_rect(Rect2(p.x - 9.0, p.y - 4.0 + bob, 18.0, 4.0), Color(0.14, 0.10, 0.08))
+		draw_line(Vector2(p.x - 7.0, p.y - 19.0 + bob), Vector2(p.x + 7.0, p.y - 12.0 + bob), Color(0.74, 0.18, 0.14, 0.92), 3.0)
+		draw_line(Vector2(p.x + 7.0, p.y - 19.0 + bob), Vector2(p.x - 7.0, p.y - 12.0 + bob), Color(0.74, 0.18, 0.14, 0.76), 2.0)
+		# 小假人的空白面具
+		var mask_c := Vector2(p.x, p.y - 32.0 + bob)
+		draw_circle(mask_c + Vector2(1.0, 1.5), 11.0, Color(0.0, 0.0, 0.0, 0.24))
+		draw_circle(mask_c, 10.5, Color(0.86, 0.81, 0.68))
+		draw_arc(mask_c, 10.5, 0.0, TAU, 18, Color(0.48, 0.18, 0.15, 0.95), 2.0)
+		draw_circle(mask_c + Vector2(-4.0, -2.0), 1.4, Color(0.12, 0.09, 0.09))
+		draw_circle(mask_c + Vector2(4.0, -2.0), 1.4, Color(0.12, 0.09, 0.09))
+		draw_arc(mask_c + Vector2(0.0, 2.0), 4.5, 0.1, PI - 0.1, 10, Color(0.66, 0.16, 0.13), 1.8)
+		# 一击即可清的小血条与标签
+		var bar_y := p.y - 56.0 + bob
+		draw_rect(Rect2(p.x - 15.0, bar_y - 2.0, 30.0, 6.0), Color(0.04, 0.03, 0.03, 0.88))
+		draw_rect(Rect2(p.x - 13.0, bar_y, 26.0, 2.0), Color(0.84, 0.28, 0.23, 0.96))
+		_label_centered("献脸小假人", Vector2(p.x, bar_y - 7.0), 13, Color(0.96, 0.76, 0.58, 0.96))
 
 
 func _draw_arena_fence(a: Vector2, b: Vector2) -> void:

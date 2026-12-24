@@ -1,4 +1,4 @@
-## VSlice-7 极简 UI：血条 / Boss 血条与脸谱提示 / 当前目标 / 交互提示 / 角落键位表 / 单句对话 / 解锁与预演失败提示 / 只读规矩线索页 / 暂停条 / 结束卡
+## VSlice-9 极简 UI：血条 / Boss 血条（含阶段标记）与脸谱提示 / 贴假脸挣脱提示 / 当前目标 / 交互提示 / 角落键位表 / 单句对话 / 解锁与预演失败提示 / 只读规矩线索页 / 暂停条 / 结束卡
 extends CanvasLayer
 
 signal pause_resume
@@ -40,6 +40,7 @@ var _unlock_panel: Panel
 var _unlock_main: Label
 var _unlock_sub: Label
 var _unlock_t := 0.0
+var _face_mask_prompt: Label
 var _notes_root: Control
 var _notes_panel: Panel
 var _notes_title: Label
@@ -84,6 +85,8 @@ class BossBar extends Control:
 	var max_hp := 100.0
 	var face_text := ""
 	var face_color := Color(0.84, 0.76, 0.58)
+	var phase_text := ""
+	var phase_color := Color(0.94, 0.44, 0.34)
 	var font: Font
 
 	func _draw() -> void:
@@ -92,6 +95,11 @@ class BossBar extends Control:
 		var title := "千面假人"
 		draw_string(font, Vector2(1.0, 19.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.02, 0.02, 0.02, 0.88))
 		draw_string(font, Vector2(0.0, 18.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.96, 0.88, 0.68, 0.98))
+		if phase_text != "":
+			var title_w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+			var px := title_w + 14.0
+			draw_string(font, Vector2(px + 1.0, 19.0), phase_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.02, 0.02, 0.02, 0.88))
+			draw_string(font, Vector2(px, 18.0), phase_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, phase_color)
 		if face_text != "":
 			var fw := font.get_string_size(face_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 			var shadow := Color(0.02, 0.02, 0.02, 0.88)
@@ -216,6 +224,16 @@ func _build() -> void:
 	_unlock_sub.size = Vector2(500.0, 24.0)
 	_unlock_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_unlock_panel.add_child(_unlock_sub)
+
+	# VSlice-9 贴假脸提示：Boss 血条下方居中，命中后出现，撕掉/到期自动收起
+	_face_mask_prompt = _make_label(22, Color(1.0, 0.74, 0.56, 0.98))
+	_face_mask_prompt.position = Vector2(0.0, 128.0)
+	_face_mask_prompt.size = Vector2(1280.0, 34.0)
+	_face_mask_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_face_mask_prompt.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.02, 0.95))
+	_face_mask_prompt.add_theme_constant_override("outline_size", 7)
+	_face_mask_prompt.visible = false
+	root.add_child(_face_mask_prompt)
 
 	_line_panel = Panel.new()
 	_line_panel.position = LINE_PANEL_RECT.position
@@ -351,30 +369,30 @@ func _build() -> void:
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_end_root.add_child(dim)
 
-	_end_title = _make_label(58, Color(0.93, 0.86, 0.68, 1.0))
-	_end_title.position = Vector2(0.0, 88.0)
-	_end_title.size = Vector2(1280.0, 84.0)
+	_end_title = _make_label(52, Color(0.93, 0.86, 0.68, 1.0))
+	_end_title.position = Vector2(0.0, 54.0)
+	_end_title.size = Vector2(1280.0, 78.0)
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_end_title.text = "VSlice-6 结束"
+	_end_title.text = "VSlice-9 结束"
 	_end_root.add_child(_end_title)
 
-	_end_sub = _make_label(16, Color(0.86, 0.81, 0.68, 0.95))
-	_end_sub.position = Vector2(0.0, 166.0)
-	_end_sub.size = Vector2(1280.0, 372.0)
-	_end_sub.add_theme_constant_override("line_spacing", 0)
+	_end_sub = _make_label(15, Color(0.86, 0.81, 0.68, 0.95))
+	_end_sub.position = Vector2(0.0, 132.0)
+	_end_sub.size = Vector2(1280.0, 420.0)
+	_end_sub.add_theme_constant_override("line_spacing", -1)
 	_end_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_sub.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_end_root.add_child(_end_sub)
 
 	_end_next = _make_label(20, Color(0.86, 0.78, 0.58, 0.96))
-	_end_next.position = Vector2(0.0, 552.0)
+	_end_next.position = Vector2(0.0, 566.0)
 	_end_next.size = Vector2(1280.0, 30.0)
 	_end_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_root.add_child(_end_next)
 
 	_end_hint = _make_label(17, Color(0.62, 0.58, 0.50, 0.90))
-	_end_hint.position = Vector2(0.0, 592.0)
+	_end_hint.position = Vector2(0.0, 604.0)
 	_end_hint.size = Vector2(1280.0, 26.0)
 	_end_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_hint.text = "按 R 重玩 · Esc 退出"
@@ -465,6 +483,32 @@ func set_boss_face(text: String, color: Color) -> void:
 	_boss_bar.face_text = text
 	_boss_bar.face_color = color
 	_boss_bar.queue_redraw()
+
+
+func set_boss_phase(text: String, color: Color = Color(0.94, 0.44, 0.34)) -> void:
+	_boss_bar.phase_text = text
+	_boss_bar.phase_color = color
+	_boss_bar.queue_redraw()
+
+
+func get_boss_phase_text() -> String:
+	return _boss_bar.phase_text
+
+
+func set_face_mask_prompt(show_prompt: bool, presses_left: int = 5) -> void:
+	_face_mask_prompt.visible = show_prompt
+	if show_prompt:
+		_face_mask_prompt.text = "连按 F / J 撕掉假脸（还需 %d 次）" % maxi(1, presses_left)
+	else:
+		_face_mask_prompt.text = ""
+
+
+func is_face_mask_prompt_visible() -> bool:
+	return _face_mask_prompt.visible
+
+
+func get_face_mask_prompt_text() -> String:
+	return _face_mask_prompt.text
 
 
 func is_boss_bar_visible() -> bool:

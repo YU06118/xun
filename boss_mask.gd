@@ -1,7 +1,6 @@
-## VSlice-7.1/7.2 千面假人（最小一阶段预演）：喜脸扑咬 / 怒脸砸地 / 哀脸停顿输出窗
-## V7.1：扑咬与怒脸砸地的前摇/出招全程霸体，命中只扣血+闪白，不进入硬直、不冻结/重置招式计时；哀脸停顿仍可受击反馈。
-## V7.2：招式计时/预警圈/砸地与移动使用真实时间步长，不随命中顿帧或时间缩放变慢；霸体命中只扣血+闪白，无位移/无硬直/无重置。
-## 只做一阶段三招式轮换；不做二阶段献脸回血、三阶段屋顶月亮、召唤物、贴脸反转、压祟句或行当系统。
+## VSlice-9 千面假人：一阶段三脸招 + 66% 二阶段定则（扫击 spin_swipe）
+## V7.1/V7.2：扑咬与砸地前摇/出招全程霸体，命中只扣血+闪白，不打断/不重置计时；招式计时用真实时间步长。
+## V9：血量到 66% 进入二阶段，面具裂纹/换色，招式轮换加入定则扫击；不做三阶段屋顶月亮、压祟句或行当系统。
 ## 由 vslice0.gd 注入目标并监听信号；不引用任何 autoload 或其它脚本。
 extends Node2D
 
@@ -9,6 +8,8 @@ signal hp_changed(hp: float, max_hp: float)
 signal face_changed(face_id: String, face_label: String, face_color: Color)
 signal dash_hit(origin: Vector2, damage: float)
 signal slam_attack(center: Vector2, radius: float, damage: float)
+signal spin_attack(center: Vector2, radius: float, damage: float)
+signal phase_changed(phase: int)
 signal died
 
 const FONT_NAMES := ["Microsoft YaHei", "微软雅黑", "SimHei", "PingFang SC", "Noto Sans CJK SC", "WenQuanYi Zen Hei"]
@@ -41,6 +42,14 @@ const SAD_WINDUP_TIME := 0.32
 const SAD_WINDOW_TIME := 1.45
 const SAD_RECOVER_TIME := 0.35
 
+# VSlice-9 二阶段定则：0.66 血量切换；定则扫击有清晰前摇 + 范围圈，可闪避/二段跳躲
+const PHASE2_HP_RATIO := 0.66
+const SPIN_WINDUP_TIME := 0.68
+const SPIN_ACTIVE_TIME := 0.18
+const SPIN_RECOVER_TIME := 0.80
+const SPIN_RADIUS := 162.0
+const SPIN_DAMAGE := 16.0
+
 # 受击反馈与死亡淡出
 const HIT_FLASH_TIME := 0.12
 const HIT_STAGGER_TIME := 0.10
@@ -54,6 +63,8 @@ enum State {
 	PLEASED_DASH,
 	ANGRY_WINDUP,
 	ANGRY_IMPACT,
+	SPIN_WINDUP,
+	SPIN_ACTIVE,
 	RECOVER,
 	SAD_WINDUP,
 	SAD_WINDOW,
@@ -62,6 +73,7 @@ enum State {
 
 var hp := MAX_HP
 var state := State.HIDDEN
+var phase := 1
 
 var _target: Node2D = null
 var _font: Font
@@ -78,6 +90,7 @@ var _dash_dir := Vector2.LEFT
 var _dash_hit_done := false
 var _slam_center := Vector2.ZERO
 var _slam_telegraph := false
+var _heal_flash_t := 0.0
 var _arena_bounds := Rect2()  # VSlice-8：独立预演场内限制 Boss 移动与砸地落点，空 Rect2 时用旧世界默认范围
 
 
@@ -115,6 +128,7 @@ func _target_pos() -> Vector2:
 func begin_intro(pos: Vector2) -> void:
 	global_position = pos
 	hp = MAX_HP
+	phase = 1
 	state = State.INTRO
 	_state_t = INTRO_TIME
 	_flash_t = 0.0
@@ -127,6 +141,7 @@ func begin_intro(pos: Vector2) -> void:
 	_dash_hit_done = false
 	_slam_telegraph = false
 	_slam_center = Vector2.ZERO
+	_heal_flash_t = 0.0
 	visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
 	set_physics_process(true)
@@ -148,6 +163,7 @@ func start_fight() -> void:
 func reset_preview() -> void:
 	state = State.HIDDEN
 	hp = MAX_HP
+	phase = 1
 	visible = false
 	_state_t = 0.0
 	_flash_t = 0.0
@@ -156,6 +172,7 @@ func reset_preview() -> void:
 	_dash_hit_done = false
 	_slam_telegraph = false
 	_slam_center = Vector2.ZERO
+	_heal_flash_t = 0.0
 	process_mode = Node.PROCESS_MODE_DISABLED
 	set_physics_process(false)
 	queue_redraw()
@@ -173,6 +190,10 @@ func is_slam_telegraph_active() -> bool:
 	return _slam_telegraph
 
 
+func is_spin_warning_active() -> bool:
+	return state == State.SPIN_WINDUP
+
+
 func is_dashing() -> bool:
 	return state == State.PLEASED_DASH
 
@@ -181,9 +202,21 @@ func is_output_window() -> bool:
 	return state == State.SAD_WINDOW
 
 
-## 施法霸体：扑咬（前摇+冲刺）与怒脸砸地（前摇+落锤）全程不受硬直；哀脸/停顿/收招/待机仍允许受击硬直。
+func get_max_hp() -> float:
+	return MAX_HP
+
+
+func get_phase() -> int:
+	return phase
+
+
+func is_phase_two() -> bool:
+	return phase >= 2
+
+
+## 施法霸体：扑咬（前摇+冲刺）、怒脸砸地（前摇+落锤）与二阶段定则扫击（前摇+出招）全程不受硬直；哀脸/停顿/收招/待机仍允许受击硬直。
 func is_super_armored() -> bool:
-	return state == State.PLEASED_WINDUP or state == State.PLEASED_DASH or state == State.ANGRY_WINDUP or state == State.ANGRY_IMPACT
+	return state == State.PLEASED_WINDUP or state == State.PLEASED_DASH or state == State.ANGRY_WINDUP or state == State.ANGRY_IMPACT or state == State.SPIN_WINDUP or state == State.SPIN_ACTIVE
 
 
 func get_face_id() -> String:
@@ -237,7 +270,32 @@ func take_damage(amount: float, _from_pos: Vector2 = Vector2.ZERO) -> bool:
 	if hp <= 0.0:
 		_die()
 		return true
+	if phase == 1 and hp <= MAX_HP * PHASE2_HP_RATIO:
+		_enter_phase_two()
 	return true
+
+
+## 二阶段定则：血量首次降到 66% 即切换，面具裂开/换色；下一招排入扫击。
+func _enter_phase_two() -> void:
+	phase = 2
+	_move_cursor = 3
+	_stagger_t = 0.0
+	phase_changed.emit(2)
+	queue_redraw()
+
+
+## 献脸小假人走到身边时的少量回血（不跨过死亡/隐藏/现身状态，不重置阶段）。
+func heal(amount: float) -> void:
+	if state == State.HIDDEN or state == State.DEAD or state == State.INTRO:
+		return
+	if hp <= 0.0 or amount <= 0.0:
+		return
+	var before := hp
+	hp = minf(MAX_HP, hp + amount)
+	if hp > before:
+		_heal_flash_t = HIT_FLASH_TIME
+		hp_changed.emit(hp, MAX_HP)
+		queue_redraw()
 
 
 func _die() -> void:
@@ -259,7 +317,8 @@ func _enter_recover(seconds: float) -> void:
 
 
 func _begin_next_move() -> void:
-	var move_id := _move_cursor % 3
+	var cycle := 4 if phase >= 2 else 3
+	var move_id := _move_cursor % cycle
 	_move_cursor += 1
 	_move_count += 1
 	var to_target := _target_pos() - global_position
@@ -270,6 +329,7 @@ func _begin_next_move() -> void:
 		_face_label = "喜脸 · 扑咬"
 		_dash_dir = _facing_dir
 		_stagger_t = 0.0
+		_slam_telegraph = false
 		state = State.PLEASED_WINDUP
 		_state_t = PLEASED_WINDUP_TIME
 	elif move_id == 1:
@@ -286,9 +346,18 @@ func _begin_next_move() -> void:
 		_stagger_t = 0.0
 		state = State.ANGRY_WINDUP
 		_state_t = ANGRY_WINDUP_TIME
+	elif move_id == 3:
+		_face_id = "spin"
+		_face_label = "定则 · 扫击"
+		_dash_hit_done = true
+		_slam_telegraph = false
+		_stagger_t = 0.0
+		state = State.SPIN_WINDUP
+		_state_t = SPIN_WINDUP_TIME
 	else:
 		_face_id = "sad"
 		_face_label = "哀脸 · 停顿"
+		_slam_telegraph = false
 		state = State.SAD_WINDUP
 		_state_t = SAD_WINDUP_TIME
 	face_changed.emit(_face_id, _face_label, _face_color())
@@ -317,6 +386,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if _flash_t > 0.0:
 		_flash_t = maxf(0.0, _flash_t - dt)
+	if _heal_flash_t > 0.0:
+		_heal_flash_t = maxf(0.0, _heal_flash_t - dt)
 	if _stagger_t > 0.0:
 		# 仅非霸体状态（哀脸停顿/收招/待机）会进入短暂受击硬直；霸体招式在 take_damage 里不写 _stagger_t
 		_stagger_t = maxf(0.0, _stagger_t - dt)
@@ -366,6 +437,18 @@ func _physics_process(delta: float) -> void:
 			_state_t -= dt
 			if _state_t <= 0.0:
 				_enter_recover(ANGRY_RECOVER_TIME)
+		State.SPIN_WINDUP:
+			_state_t -= dt
+			if _state_t <= 0.0:
+				state = State.SPIN_ACTIVE
+				_state_t = SPIN_ACTIVE_TIME
+				spin_attack.emit(global_position, SPIN_RADIUS, SPIN_DAMAGE)
+				if state != State.SPIN_ACTIVE:
+					return
+		State.SPIN_ACTIVE:
+			_state_t -= dt
+			if _state_t <= 0.0:
+				_enter_recover(SPIN_RECOVER_TIME)
 		State.SAD_WINDUP:
 			_state_t -= dt
 			if _state_t <= 0.0:
@@ -390,6 +473,8 @@ func _face_color() -> Color:
 			return Color(0.94, 0.36, 0.28)
 		"sad":
 			return Color(0.52, 0.72, 0.86)
+		"spin":
+			return Color(0.90, 0.40, 0.28)
 		_:
 			return Color(0.84, 0.76, 0.58)
 
@@ -406,6 +491,10 @@ func _draw() -> void:
 		_draw_slam_warning(fade)
 	elif state == State.ANGRY_IMPACT:
 		_draw_slam_impact(fade)
+	if state == State.SPIN_WINDUP:
+		_draw_spin_warning(fade)
+	elif state == State.SPIN_ACTIVE:
+		_draw_spin_impact(fade)
 	if state == State.PLEASED_WINDUP:
 		_draw_dash_warning(fade)
 	if state == State.SAD_WINDOW:
@@ -418,6 +507,10 @@ func _draw() -> void:
 		appear = 0.35 + 0.65 * intro_k
 	var body_fade := fade * appear
 	draw_circle(Vector2(0.0, 18.0 + rise), 22.0, Color(0.0, 0.0, 0.0, 0.32 * body_fade))
+	if phase >= 2 and state != State.DEAD:
+		var aura := 0.72 + 0.28 * sin(float(Time.get_ticks_msec()) * 0.006)
+		draw_arc(Vector2(0.0, 12.0 + rise), 34.0, 0.0, TAU, 32, Color(0.86, 0.28, 0.22, 0.30 * aura * body_fade), 3.0)
+		draw_arc(Vector2(0.0, 12.0 + rise), 44.0, 0.0, TAU, 36, Color(0.70, 0.18, 0.16, 0.16 * aura * body_fade), 2.0)
 	var shake := 0.0
 	if _stagger_t > 0.0:
 		shake = sin(float(Time.get_ticks_msec()) * 0.09) * 2.5
@@ -432,6 +525,14 @@ func _draw_body(fade: float) -> void:
 	var clay := Color(0.32, 0.27, 0.23, fade)
 	var clay_dark := Color(0.16, 0.13, 0.12, fade)
 	var mask_base := Color(0.88, 0.83, 0.72, fade).lerp(_face_color(), 0.32)
+	if phase >= 2:
+		# 二阶段：污红泥身与裂开的暗红面具底色
+		clay = clay.lerp(Color(0.34, 0.15, 0.14, fade), 0.42)
+		clay_dark = clay_dark.lerp(Color(0.20, 0.08, 0.08, fade), 0.35)
+		mask_base = mask_base.lerp(Color(0.72, 0.26, 0.24, fade), 0.30)
+	if _heal_flash_t > 0.0 and not flash:
+		clay = clay.lerp(Color(0.62, 0.30, 0.26, fade), 0.35)
+		mask_base = mask_base.lerp(Color(0.96, 0.66, 0.54, fade), 0.45)
 	if flash:
 		clay = clay.lerp(Color(1.0, 0.97, 0.88, fade), 0.70)
 		mask_base = mask_base.lerp(Color(1.0, 0.98, 0.92, fade), 0.75)
@@ -453,6 +554,16 @@ func _draw_body(fade: float) -> void:
 	draw_circle(c, 20.0, mask_base)
 	draw_arc(c, 20.0, 0.0, TAU, 28, Color(0.12, 0.10, 0.09, 0.90 * fade), 2.5)
 	_draw_face_features(c, fade)
+	if phase >= 2 and state != State.DEAD:
+		# 二阶段面具碎裂裂纹
+		var phase_crack := Color(0.14, 0.05, 0.05, 0.92 * fade)
+		draw_polyline(PackedVector2Array([
+			c + Vector2(-15.0, -13.0), c + Vector2(-7.0, -4.0),
+			c + Vector2(-11.0, 4.0), c + Vector2(-2.0, 14.0)]), phase_crack, 2.2)
+		draw_polyline(PackedVector2Array([
+			c + Vector2(11.0, -15.0), c + Vector2(5.0, -5.0),
+			c + Vector2(12.0, 3.0), c + Vector2(7.0, 12.0)]), phase_crack, 2.0)
+		draw_line(c + Vector2(-7.0, -4.0), c + Vector2(5.0, -5.0), phase_crack, 1.6)
 	if state == State.DEAD:
 		# 泥皮裂开：面具与躯干上的裂纹
 		var crack := Color(0.08, 0.06, 0.05, 0.95 * fade)
@@ -482,6 +593,13 @@ func _draw_face_features(c: Vector2, fade: float) -> void:
 		draw_circle(c + Vector2(-7.0, -1.0), 2.4, dark)
 		draw_circle(c + Vector2(7.0, -1.0), 2.4, dark)
 		draw_arc(c + Vector2(0.0, 10.0), 8.0, PI, TAU, 12, dark, 3.0)
+	elif _face_id == "spin":
+		draw_line(c + Vector2(-12.0, -8.0), c + Vector2(-3.0, -4.0), dark, 3.0)
+		draw_line(c + Vector2(12.0, -8.0), c + Vector2(3.0, -4.0), dark, 3.0)
+		draw_circle(c + Vector2(-7.0, -1.0), 2.4, dark)
+		draw_circle(c + Vector2(7.0, -1.0), 2.4, dark)
+		draw_arc(c + Vector2(0.0, 7.0), 9.0, 0.0, TAU, 16, dark, 2.6)
+		draw_arc(c + Vector2(0.0, 7.0), 5.0, 0.0, TAU, 12, dark, 1.8)
 	elif _face_id == "sad":
 		draw_line(c + Vector2(-12.0, -6.0), c + Vector2(-4.0, -8.0), dark, 2.0)
 		draw_line(c + Vector2(12.0, -6.0), c + Vector2(4.0, -8.0), dark, 2.0)
@@ -530,6 +648,31 @@ func _draw_slam_impact(fade: float) -> void:
 	draw_circle(c, SLAM_RADIUS, Color(0.96, 0.52, 0.28, (0.18 - 0.08 * prog) * fade))
 	draw_arc(c, SLAM_RADIUS * (0.75 + 0.25 * prog), 0.0, TAU, 56, Color(1.0, 0.78, 0.48, (0.75 - 0.35 * prog) * fade), 5.0)
 	draw_arc(c, SLAM_RADIUS * 0.55, 0.0, TAU, 40, Color(1.0, 0.88, 0.62, (0.45 - 0.20 * prog) * fade), 3.0)
+
+
+## 二阶段定则扫击：以 Boss 为圆心的清晰前摇圈 + 旋转扇形指示；可走出范围、闪避或二段跳躲。
+func _draw_spin_warning(fade: float) -> void:
+	var prog := 1.0 - clampf(_state_t / SPIN_WINDUP_TIME, 0.0, 1.0)
+	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.02)
+	draw_circle(Vector2.ZERO, SPIN_RADIUS, Color(0.92, 0.30, 0.24, (0.07 + 0.07 * prog + 0.02 * pulse) * fade))
+	draw_arc(Vector2.ZERO, SPIN_RADIUS, 0.0, TAU, 56, Color(1.0, 0.46, 0.32, (0.55 + 0.38 * prog) * fade), 3.0)
+	var inner := SPIN_RADIUS * (0.24 + 0.76 * prog)
+	draw_arc(Vector2.ZERO, inner, 0.0, TAU, 44, Color(1.0, 0.66, 0.42, 0.46 * fade), 2.0)
+	var a0 := float(Time.get_ticks_msec()) * 0.006
+	draw_arc(Vector2.ZERO, SPIN_RADIUS - 10.0, a0, a0 + PI * 0.85, 26, Color(1.0, 0.82, 0.48, (0.48 + 0.42 * prog) * fade), 5.0)
+	draw_arc(Vector2.ZERO, SPIN_RADIUS - 22.0, a0 + PI, a0 + PI * 1.6, 20, Color(1.0, 0.68, 0.40, (0.36 + 0.30 * prog) * fade), 3.0)
+	var label_y := minf(SPIN_RADIUS + 24.0, 862.0 - global_position.y)
+	_label_outlined("扫击预警", Vector2(0.0, maxf(96.0, label_y)), 16, Color(1.0, 0.64, 0.48, 0.95 * fade), fade)
+
+
+func _draw_spin_impact(fade: float) -> void:
+	var prog := 1.0 - clampf(_state_t / SPIN_ACTIVE_TIME, 0.0, 1.0)
+	var r := SPIN_RADIUS * (0.84 + 0.16 * prog)
+	draw_circle(Vector2.ZERO, SPIN_RADIUS, Color(0.96, 0.42, 0.26, (0.20 - 0.10 * prog) * fade))
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(1.0, 0.82, 0.50, (0.85 - 0.40 * prog) * fade), 6.0)
+	for i in range(2):
+		var a := prog * PI + float(i) * PI
+		draw_arc(Vector2.ZERO, r - 12.0, a, a + 1.15, 18, Color(1.0, 0.92, 0.70, (0.76 - 0.36 * prog) * fade), 4.0)
 
 
 func _draw_sad_window(fade: float) -> void:

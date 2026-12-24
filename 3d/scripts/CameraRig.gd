@@ -79,7 +79,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _orbiting:
 		var mm: InputEventMouseMotion = event
 		yaw -= mm.relative.x * GameConfig.CAM_ROT_SENSITIVITY
-		pitch_deg -= mm.relative.y * GameConfig.CAM_PITCH_SENSITIVITY
+		pitch_deg += mm.relative.y * GameConfig.CAM_PITCH_SENSITIVITY
 		pitch_deg = clamp(pitch_deg, GameConfig.CAM_PITCH_MIN_DEG, GameConfig.CAM_PITCH_MAX_DEG)
 		yaw = wrapf(yaw, -180.0, 180.0)
 

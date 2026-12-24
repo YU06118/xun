@@ -4,6 +4,7 @@ const GameConfig = preload("res://scripts/GameConfig.gd")
 const HudController = preload("res://scripts/HudController.gd")
 const PlayerController = preload("res://scripts/PlayerController.gd")
 const DummyEnemy = preload("res://scripts/DummyEnemy.gd")
+const CameraRig = preload("res://scripts/CameraRig.gd")
 
 enum Phase {
 	TALK_CHEN,
@@ -26,7 +27,7 @@ var double_jump_toast_shown: bool = false
 var platform_end_triggered: bool = false
 
 var player: PlayerController = null
-var camera: Camera3D = null
+var camera_rig: CameraRig = null
 var hud: HudController = null
 var dummy: DummyEnemy = null
 
@@ -37,8 +38,6 @@ var pool_time: float = 0.0
 var pool_fx_timer: float = 0.0
 var pool_ripple_ring: MeshInstance3D = null
 var pool_ripple_mat: StandardMaterial3D = null
-
-var cam_offset: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
 	_build_environment()
@@ -52,7 +51,7 @@ func _build_environment() -> void:
 	var env_node := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.08, 0.10, 0.12)
+	env.background_color = Color(0.06, 0.08, 0.11)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.55, 0.58, 0.62)
 	env.ambient_light_energy = 0.75
@@ -73,12 +72,12 @@ func _make_mat(albedo: Color, emission_color: Color = Color.BLACK, emission_ener
 		m.emission_energy_multiplier = emission_energy
 	return m
 
-func _add_box_static(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rot_y_deg: float = 0.0) -> StaticBody3D:
+func _add_box_static(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rot_y_deg: float = 0.0, layer: int = GameConfig.LAYER_WORLD) -> StaticBody3D:
 	var sb := StaticBody3D.new()
 	sb.position = pos
 	sb.rotation_degrees.y = rot_y_deg
-	sb.collision_layer = 1
-	sb.collision_mask = 1
+	sb.collision_layer = layer
+	sb.collision_mask = GameConfig.LAYER_WORLD
 	parent.add_child(sb)
 
 	var mi := MeshInstance3D.new()
@@ -96,20 +95,28 @@ func _add_box_static(parent: Node3D, size: Vector3, pos: Vector3, color: Color, 
 	return sb
 
 func _build_world() -> void:
-	_add_box_static(self, Vector3(GameConfig.GROUND_SIZE_X, 0.4, GameConfig.GROUND_SIZE_Z), Vector3(0.0, -0.2, 0.0), Color(0.20, 0.24, 0.26))
+	var apron := MeshInstance3D.new()
+	var apron_mesh := BoxMesh.new()
+	apron_mesh.size = Vector3(GameConfig.GROUND_SIZE_X * 3.0, 0.4, GameConfig.GROUND_SIZE_Z * 3.0)
+	apron.mesh = apron_mesh
+	apron.position = Vector3(0.0, -0.6, 0.0)
+	apron.material_override = _make_mat(Color(0.17, 0.20, 0.23))
+	add_child(apron)
+
+	_add_box_static(self, Vector3(GameConfig.GROUND_SIZE_X, 0.4, GameConfig.GROUND_SIZE_Z), Vector3(0.0, -0.2, 0.0), Color(0.20, 0.24, 0.26), 0.0, GameConfig.CAM_BLOCK_LAYER)
 
 	var wall_color := Color(0.13, 0.16, 0.18)
-	_add_box_static(self, Vector3(0.6, 2.4, GameConfig.GROUND_SIZE_Z), Vector3(-12.0, 1.2, 0.0), wall_color)
-	_add_box_static(self, Vector3(0.6, 2.4, GameConfig.GROUND_SIZE_Z), Vector3(12.0, 1.2, 0.0), wall_color)
-	_add_box_static(self, Vector3(GameConfig.GROUND_SIZE_X, 2.4, 0.6), Vector3(0.0, 1.2, -8.0), wall_color)
-	_add_box_static(self, Vector3(GameConfig.GROUND_SIZE_X, 2.4, 0.6), Vector3(0.0, 1.2, 8.0), wall_color)
+	_add_box_static(self, Vector3(0.6, 0.5, GameConfig.GROUND_SIZE_Z), Vector3(-12.0, 0.25, 0.0), wall_color)
+	_add_box_static(self, Vector3(0.6, 0.5, GameConfig.GROUND_SIZE_Z), Vector3(12.0, 0.25, 0.0), wall_color)
+	_add_box_static(self, Vector3(GameConfig.GROUND_SIZE_X, 0.5, 0.6), Vector3(0.0, 0.25, -8.0), wall_color)
+	_add_box_static(self, Vector3(GameConfig.GROUND_SIZE_X, 0.5, 0.6), Vector3(0.0, 0.25, 8.0), wall_color)
 
 	_add_box_static(self, Vector3(1.0, 1.5, 0.18), GameConfig.SIGN_POS + Vector3(0.0, 0.75, 0.0), Color(0.62, 0.48, 0.28), 25.0)
 
 	var npc_root := StaticBody3D.new()
 	npc_root.position = GameConfig.NPC_POS
-	npc_root.collision_layer = 1
-	npc_root.collision_mask = 1
+	npc_root.collision_layer = GameConfig.LAYER_WORLD
+	npc_root.collision_mask = GameConfig.LAYER_WORLD
 	add_child(npc_root)
 
 	var npc_col := CollisionShape3D.new()
@@ -169,7 +176,7 @@ func _build_world() -> void:
 	var pool_area := Area3D.new()
 	pool_area.position = Vector3(0.0, 0.25, 0.0)
 	pool_area.collision_layer = 0
-	pool_area.collision_mask = 2
+	pool_area.collision_mask = GameConfig.LAYER_PLAYER
 	pool_area.monitoring = true
 	var pool_col := CollisionShape3D.new()
 	var pool_shape := CylinderShape3D.new()
@@ -183,7 +190,9 @@ func _build_world() -> void:
 		self,
 		GameConfig.PLATFORM_SIZE,
 		GameConfig.PLATFORM_POS + Vector3(0.0, GameConfig.PLATFORM_SIZE.y * 0.5, 0.0),
-		Color(0.30, 0.36, 0.40)
+		Color(0.30, 0.36, 0.40),
+		0.0,
+		GameConfig.CAM_BLOCK_LAYER
 	)
 
 	var edge_marker := MeshInstance3D.new()
@@ -205,17 +214,12 @@ func _build_player_and_camera() -> void:
 	player.setup()
 	add_child(player)
 
-	camera = Camera3D.new()
-	camera.current = true
-	camera.fov = 55.0
-	var pitch_rad: float = deg_to_rad(GameConfig.CAM_PITCH_DEG)
-	var cam_h: float = sin(pitch_rad) * GameConfig.CAM_DISTANCE
-	var cam_back: float = cos(pitch_rad) * GameConfig.CAM_DISTANCE
-	cam_offset = Vector3(0.0, cam_h, cam_back)
-	camera.position = player.position + cam_offset
-	add_child(camera)
-	camera.look_at(player.position + Vector3(0.0, GameConfig.CAM_LOOK_HEIGHT, 0.0), Vector3.UP)
-	player.camera_ref = camera
+	camera_rig = CameraRig.new()
+	camera_rig.name = "CameraRig"
+	add_child(camera_rig)
+	camera_rig.setup(player)
+	player.camera_rig = camera_rig
+	player.camera_ref = camera_rig.camera()
 
 func _build_hud() -> void:
 	hud = HudController.new()
@@ -243,9 +247,10 @@ func _set_initial_state() -> void:
 	hud.set_goal(GameConfig.GOAL_TALK_CHEN)
 	hud.set_f_prompt("")
 	hud.hide_dialogue()
+	hud.hide_end_card()
+	hud.hide_death()
 
 func _process(delta: float) -> void:
-	_update_camera(delta)
 	_update_pool_visual(delta)
 
 	if dialogue_open:
@@ -258,17 +263,6 @@ func _process(delta: float) -> void:
 
 	_update_interact_prompt()
 	_check_platform_finish()
-
-func _update_camera(delta: float) -> void:
-	if player == null or camera == null:
-		return
-	var target_pos: Vector3 = player.global_position + cam_offset
-	if target_pos.y < 1.2:
-		target_pos.y = 1.2
-	var weight: float = 1.0 - exp(-GameConfig.CAM_SMOOTH * delta)
-	camera.global_position = camera.global_position.lerp(target_pos, weight)
-	var look_target: Vector3 = player.global_position + Vector3(0.0, GameConfig.CAM_LOOK_HEIGHT, 0.0)
-	camera.look_at(look_target, Vector3.UP)
 
 func _update_pool_visual(delta: float) -> void:
 	pool_time += delta

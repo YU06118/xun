@@ -48,10 +48,25 @@ const PLATFORM_SIZE: Vector3 = Vector3(3.6, 1.85, 3.6)
 const PLATFORM_TOP_Y: float = 1.85
 const PLATFORM_EDGE_TOLERANCE: float = 0.18
 
-const CAM_DISTANCE: float = 11.0
-const CAM_PITCH_DEG: float = 50.0
-const CAM_SMOOTH: float = 8.5
-const CAM_LOOK_HEIGHT: float = 1.0
+const CAM_DISTANCE_DEFAULT: float = 9.5
+const CAM_DISTANCE_MIN: float = 6.0
+const CAM_DISTANCE_MAX: float = 14.0
+const CAM_PITCH_DEFAULT_DEG: float = 35.0
+const CAM_PITCH_MIN_DEG: float = 15.0
+const CAM_PITCH_MAX_DEG: float = 65.0
+const CAM_ROT_SENSITIVITY: float = 0.35
+const CAM_PITCH_SENSITIVITY: float = 0.22
+const CAM_KEY_ROT_SPEED: float = 120.0
+const CAM_ZOOM_STEP: float = 0.8
+const CAM_FOLLOW_LAG: float = 14.0
+const CAM_SPRING_MARGIN: float = 0.35
+const CAM_HEIGHT_OFFSET: float = 1.0
+
+const LAYER_WORLD: int = 1
+const LAYER_PLAYER: int = 2
+const LAYER_CAM_BLOCK: int = 4
+const CAM_COLLISION_MASK: int = LAYER_CAM_BLOCK
+const CAM_BLOCK_LAYER: int = LAYER_WORLD | LAYER_CAM_BLOCK
 
 const GOAL_TALK_CHEN: String = "当前目标：靠近陈老栓，按 F 对话"
 const GOAL_READ_SIGN: String = "当前目标：去村口告示牌看看"
@@ -59,11 +74,11 @@ const GOAL_FIGHT_DUMMY: String = "当前目标：打退田埂假人"
 const GOAL_GO_POOL: String = "当前目标：去酒糟池边看看"
 const GOAL_PLATFORM: String = "当前目标：解锁二段跳，上旁边高台"
 const SIGN_TEXT: String = "R1-01：白天别信活人，晚上别信假人。"
-const KEYS_TEXT: String = "WASD 移动 | Space 跳跃/二段跳 | J 攻击 | K 闪避 | F 交互 | R 重玩 | Esc 暂停/退出 | H 隐藏键位"
-const END_CARD_TEXT: String = "VSlice-3D-0 结束\n\n已完成：3D移动与相机 / 按F交互 / 告示 / 假人战斗 / 酒糟池反馈 / 二段跳上高台\n下一步：3D Boss白盒暂未开放\n\n按 R 重玩 · Esc 退出"
+const KEYS_TEXT: String = "WASD 移动 | Space 跳跃/二段跳 | J 攻击 | K 闪避 | F 交互 | Q/E 或右键拖动旋转镜头 | 滚轮缩放 | R 重玩 | Esc 暂停/退出 | H 隐藏键位"
+const END_CARD_TEXT: String = "VSlice-3D-0 结束\n\n已完成：3D移动与可旋转相机 / 按F交互 / 告示 / 假人战斗 / 酒糟池反馈 / 二段跳上高台\n下一步：3D Boss白盒暂未开放\n\n按 R 重玩 · Esc 退出"
 const DEATH_TEXT: String = "试玩结束，按 R 重试"
 
-const CHEN_LINE_1: String = "陈老栓：菸劇，托你帮我找找阿寿。"
-const CHEN_LINE_2: String = "陈老栓：顺道看看旁边告示牌，天黑别在外头晃。"
-const POOL_LINE: String = "菸劇：酒糟味冲得很……这池子底下怕是不太平。"
+const CHEN_LINE_1: String = "菸劇，托你帮我找找阿寿。"
+const CHEN_LINE_2: String = "顺道看看旁边告示牌，天黑别在外头晃。"
+const POOL_LINE: String = "酒糟味冲得很……这池子底下怕是不太平。"
 const PLATFORM_LINE: String = "高台风声渐起，酒糟味却淡了。"

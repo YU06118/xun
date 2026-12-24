@@ -12,6 +12,7 @@ var controls_locked: bool = false
 var double_jump_unlocked: bool = false
 var double_jump_used: bool = false
 var camera_ref: Camera3D = null
+var camera_rig: Node3D = null
 
 var facing_dir: Vector3 = Vector3(0.0, 0.0, -1.0)
 var dodge_timer: float = 0.0
@@ -33,8 +34,8 @@ var normal_color: Color = Color(0.28, 0.68, 0.82)
 var hit_color: Color = Color(0.95, 0.20, 0.20)
 
 func setup() -> void:
-	collision_layer = 2
-	collision_mask = 1
+	collision_layer = GameConfig.LAYER_PLAYER
+	collision_mask = GameConfig.LAYER_WORLD
 
 	var col := CollisionShape3D.new()
 	var cap_shape := CapsuleShape3D.new()
@@ -153,13 +154,22 @@ func _physics_process(delta: float) -> void:
 		input_vec.x -= 1.0
 
 	var move_dir := Vector3.ZERO
-	if input_vec.length_squared() > 0.001 and camera_ref != null:
-		var cam_forward: Vector3 = -camera_ref.global_transform.basis.z
-		cam_forward.y = 0.0
-		cam_forward = cam_forward.normalized()
-		var cam_right: Vector3 = camera_ref.global_transform.basis.x
-		cam_right.y = 0.0
-		cam_right = cam_right.normalized()
+	if input_vec.length_squared() > 0.001:
+		var cam_forward: Vector3
+		var cam_right: Vector3
+		if camera_rig != null and camera_rig.has_method("horizontal_forward"):
+			cam_forward = camera_rig.horizontal_forward()
+			cam_right = camera_rig.horizontal_right()
+		elif camera_ref != null:
+			cam_forward = -camera_ref.global_transform.basis.z
+			cam_forward.y = 0.0
+			cam_forward = cam_forward.normalized()
+			cam_right = camera_ref.global_transform.basis.x
+			cam_right.y = 0.0
+			cam_right = cam_right.normalized()
+		else:
+			cam_forward = Vector3(0.0, 0.0, -1.0)
+			cam_right = Vector3(1.0, 0.0, 0.0)
 		move_dir = (cam_right * input_vec.x + cam_forward * input_vec.y).normalized()
 		facing_dir = move_dir
 

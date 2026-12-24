@@ -1,0 +1,101 @@
+extends Node3D
+
+const GameConfig = preload("res://scripts/GameConfig.gd")
+
+var target: Node3D = null
+
+var yaw: float = 0.0
+var pitch_deg: float = GameConfig.CAM_PITCH_DEFAULT_DEG
+var distance: float = GameConfig.CAM_DISTANCE_DEFAULT
+
+var _spring: SpringArm3D = null
+var _camera: Camera3D = null
+var _pivot: Node3D = null
+var _orbiting: bool = false
+var _follow_pos: Vector3 = Vector3.ZERO
+
+func setup(target_node: Node3D) -> void:
+	target = target_node
+	_follow_pos = target.global_position + Vector3(0.0, GameConfig.CAM_HEIGHT_OFFSET, 0.0)
+	global_position = _follow_pos
+
+func _ready() -> void:
+	_pivot = Node3D.new()
+	_pivot.name = "Pivot"
+	add_child(_pivot)
+
+	_spring = SpringArm3D.new()
+	_spring.name = "SpringArm"
+	_spring.spring_length = distance
+	_spring.margin = GameConfig.CAM_SPRING_MARGIN
+	_spring.collision_mask = GameConfig.CAM_COLLISION_MASK
+	_pivot.add_child(_spring)
+
+	_camera = Camera3D.new()
+	_camera.name = "Camera3D"
+	_camera.current = true
+	_camera.fov = 55.0
+	_camera.near = 0.08
+	_spring.add_child(_camera)
+
+	_apply_rotation()
+
+func camera() -> Camera3D:
+	return _camera
+
+func _process(delta: float) -> void:
+	if target == null:
+		return
+
+	_follow_pos = _follow_pos.lerp(target.global_position + Vector3(0.0, GameConfig.CAM_HEIGHT_OFFSET, 0.0), 1.0 - exp(-GameConfig.CAM_FOLLOW_LAG * delta))
+	global_position = _follow_pos
+
+	_handle_key_rotation(delta)
+	_apply_rotation()
+
+func _handle_key_rotation(delta: float) -> void:
+	var turn: float = 0.0
+	if Input.is_key_pressed(KEY_Q):
+		turn += 1.0
+	if Input.is_key_pressed(KEY_E):
+		turn -= 1.0
+	if turn != 0.0:
+		yaw += turn * GameConfig.CAM_KEY_ROT_SPEED * delta
+		yaw = wrapf(yaw, -180.0, 180.0)
+
+func _apply_rotation() -> void:
+	_pivot.rotation = Vector3(deg_to_rad(-pitch_deg), deg_to_rad(yaw), 0.0)
+	_spring.spring_length = distance
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			_orbiting = mb.pressed
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			_zoom(-GameConfig.CAM_ZOOM_STEP)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			_zoom(GameConfig.CAM_ZOOM_STEP)
+	elif event is InputEventMouseMotion and _orbiting:
+		var mm: InputEventMouseMotion = event
+		yaw -= mm.relative.x * GameConfig.CAM_ROT_SENSITIVITY
+		pitch_deg -= mm.relative.y * GameConfig.CAM_PITCH_SENSITIVITY
+		pitch_deg = clamp(pitch_deg, GameConfig.CAM_PITCH_MIN_DEG, GameConfig.CAM_PITCH_MAX_DEG)
+		yaw = wrapf(yaw, -180.0, 180.0)
+
+func _zoom(amount: float) -> void:
+	distance = clamp(distance + amount, GameConfig.CAM_DISTANCE_MIN, GameConfig.CAM_DISTANCE_MAX)
+
+func horizontal_forward() -> Vector3:
+	var f: Vector3 = -_camera.global_transform.basis.z
+	f.y = 0.0
+	if f.length_squared() < 0.0001:
+		return Vector3(0.0, 0.0, -1.0)
+	return f.normalized()
+
+func horizontal_right() -> Vector3:
+	var r: Vector3 = _camera.global_transform.basis.x
+	r.y = 0.0
+	if r.length_squared() < 0.0001:
+		return Vector3(1.0, 0.0, 0.0)
+	return r.normalized()

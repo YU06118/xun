@@ -153,6 +153,7 @@ func _build_ui() -> void:
 
 	end_card_label = Label.new()
 	end_card_label.text = ""
+	end_card_label.visible = false
 	end_card_label.add_theme_font_size_override("font_size", 21)
 	end_card_label.add_theme_color_override("font_color", Color(0.95, 0.96, 0.92))
 	_set_rect(end_card_label, 0.5, 0.5, 0.5, 0.5, -365.0, -145.0, 365.0, 145.0)
@@ -172,6 +173,7 @@ func _build_ui() -> void:
 
 	death_label = Label.new()
 	death_label.text = GameConfig.DEATH_TEXT
+	death_label.visible = false
 	death_label.add_theme_font_size_override("font_size", 24)
 	death_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.78))
 	_set_rect(death_label, 0.5, 0.5, 0.5, 0.5, -240.0, -55.0, 240.0, 55.0)
@@ -237,10 +239,20 @@ func show_toast(text: String, duration: float = 2.5) -> void:
 
 func show_end_card() -> void:
 	end_card_label.text = GameConfig.END_CARD_TEXT
+	end_card_label.visible = true
 	end_card_panel.visible = true
 
+func hide_end_card() -> void:
+	end_card_label.visible = false
+	end_card_panel.visible = false
+
 func show_death() -> void:
+	death_label.visible = true
 	death_panel.visible = true
+
+func hide_death() -> void:
+	death_label.visible = false
+	death_panel.visible = false
 
 func toggle_keys() -> void:
 	keys_visible = not keys_visible

@@ -29,8 +29,8 @@ var flash_color: Color = Color(1.0, 1.0, 1.0)
 var windup_color: Color = Color(0.95, 0.48, 0.15)
 
 func setup() -> void:
-	collision_layer = 1
-	collision_mask = 1
+	collision_layer = GameConfig.LAYER_WORLD
+	collision_mask = GameConfig.LAYER_WORLD
 
 	col_shape = CollisionShape3D.new()
 	var cap_shape := CapsuleShape3D.new()
@@ -72,7 +72,7 @@ func setup() -> void:
 	attack_area.monitoring = true
 	attack_area.monitorable = true
 	attack_area.collision_layer = 0
-	attack_area.collision_mask = 2
+	attack_area.collision_mask = GameConfig.LAYER_PLAYER
 	var atk_col := CollisionShape3D.new()
 	var atk_shape := BoxShape3D.new()
 	atk_shape.size = Vector3(1.4, 1.2, 1.8)

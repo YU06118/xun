@@ -33,10 +33,11 @@ const PLEASED_DASH_DAMAGE := 14.0
 const DASH_HIT_PADDING := 18.0
 
 # 怒脸砸地：0.82s 长前摇 + 地面预警圈，可走位或跳起躲避
-const ANGRY_WINDUP_TIME := 0.82
+const ANGRY_WINDUP_TIME := 1.2
+const SLAM_FINAL_WARN_WINDOW := 0.2
 const ANGRY_IMPACT_TIME := 0.16
 const ANGRY_RECOVER_TIME := 0.72
-const SLAM_RADIUS := 116.0
+const SLAM_RADIUS := 96.0
 const ANGRY_SLAM_DAMAGE := 22.0
 
 # 哀脸/惧脸停顿：0.32s 后缩后进入 1.45s 无伤输出窗
@@ -341,6 +342,7 @@ func _enter_recover(seconds: float) -> void:
 	state = State.RECOVER
 	_state_t = seconds
 	_slam_telegraph = false
+	_slam_center = Vector2.ZERO
 
 
 func _begin_next_move() -> void:
@@ -375,7 +377,7 @@ func _begin_next_move() -> void:
 	elif move_id == 1:
 		_face_id = "angry"
 		_face_label = "怒脸 · 砸地"
-		_slam_center = _target_pos()
+		_slam_center = global_position + _facing_dir * 64.0
 		if _arena_bounds.size.x > 0.0 and _arena_bounds.size.y > 0.0:
 			_slam_center.x = clampf(_slam_center.x, _arena_bounds.position.x, _arena_bounds.end.x)
 			_slam_center.y = clampf(_slam_center.y, _arena_bounds.position.y, _arena_bounds.end.y)
@@ -730,13 +732,20 @@ func _draw_face_grab_warning(fade: float) -> void:
 func _draw_slam_warning(fade: float) -> void:
 	var c := to_local(_slam_center)
 	var prog := 1.0 - clampf(_state_t / ANGRY_WINDUP_TIME, 0.0, 1.0)
-	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.02)
-	draw_circle(c, SLAM_RADIUS, Color(0.92, 0.28, 0.22, (0.08 + 0.06 * prog + 0.02 * pulse) * fade))
-	draw_arc(c, SLAM_RADIUS, 0.0, TAU, 56, Color(0.98, 0.42, 0.30, (0.55 + 0.35 * prog) * fade), 3.0)
-	var inner := SLAM_RADIUS * (0.25 + 0.75 * prog)
-	draw_arc(c, inner, 0.0, TAU, 42, Color(0.98, 0.60, 0.40, 0.45 * fade), 2.0)
-	draw_circle(c, 8.0 + 4.0 * pulse, Color(0.98, 0.45, 0.32, 0.25 * fade))
-	_label_outlined("砸地预警", c + Vector2(0.0, SLAM_RADIUS + 24.0), 16, Color(0.98, 0.58, 0.44, 0.95 * fade), fade)
+	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.025)
+	var final_warn := _state_t <= SLAM_FINAL_WARN_WINDOW
+	draw_circle(c, SLAM_RADIUS, Color(0.92, 0.24 + 0.14 * pulse, 0.18, (0.08 + 0.12 * prog + 0.04 * pulse) * fade))
+	draw_arc(c, SLAM_RADIUS, 0.0, TAU, 56, Color(1.0, 0.36 + 0.16 * pulse, 0.24, (0.55 + 0.40 * prog) * fade), 3.0 + 2.0 * prog)
+	var inner := SLAM_RADIUS * (0.18 + 0.82 * prog)
+	draw_arc(c, inner, 0.0, TAU, 42, Color(1.0, 0.55, 0.36, (0.45 + 0.35 * prog) * fade), 2.0 + 1.5 * prog)
+	draw_circle(c, 8.0 + 6.0 * pulse + 6.0 * prog, Color(0.98, 0.42, 0.30, (0.22 + 0.20 * prog) * fade))
+	if final_warn:
+		var tighten := SLAM_RADIUS * (0.72 + 0.20 * (1.0 - _state_t / SLAM_FINAL_WARN_WINDOW))
+		draw_arc(c, tighten, 0.0, TAU, 48, Color(1.0, 0.18, 0.14, (0.75 + 0.20 * pulse) * fade), 5.0)
+		draw_circle(c, SLAM_RADIUS, Color(1.0, 0.16, 0.12, (0.10 + 0.08 * pulse) * fade))
+		_label_outlined("即将落下", c + Vector2(0.0, SLAM_RADIUS + 24.0), 17, Color(1.0, 0.42, 0.30, 0.98 * fade), fade)
+	else:
+		_label_outlined("砸地预警", c + Vector2(0.0, SLAM_RADIUS + 24.0), 16, Color(0.98, 0.58, 0.44, 0.95 * fade), fade)
 
 
 func _draw_slam_impact(fade: float) -> void:

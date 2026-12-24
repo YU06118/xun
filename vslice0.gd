@@ -178,6 +178,8 @@ const SEAL_HINT := "按 F 进入封坛预演场"
 const BOSS_INTRO_LINE := "脸多，别看花。它扑你就闪，它砸你就跑。"
 const BOSS_ARENA_NOTE := "菸劇：先在这封坛台试个手，真家伙回头在祠堂上头等你。"
 const BOSS_ARENA_NOTE_SECONDS := 4.5
+const ANGRY_TIP_LINE := "菸劇：红脸要砸地，看圈就往外走。"
+const ANGRY_TIP_SECONDS := 3.5
 const BOSS_WIN_LINE := "行了，脸散了。真家伙回头再跟你算。"
 const BOSS_FAIL_TITLE := "预演失败，按 R 重试"
 const BOSS_FAIL_SUB := "已回到预演场入口 · 按 R 重新开始预演"
@@ -264,6 +266,7 @@ var _fade_rect: ColorRect
 var _lamp_glow_t := 0.0
 var _tip_text := ""
 var _tip_t := 0.0
+var _angry_tip_shown := false
 var _dummy_dead := false
 var _mask_dead := false
 var _pool_triggered := false
@@ -1321,11 +1324,15 @@ func _reset_boss_phase_state() -> void:
 	_ui.set_face_mask_prompt(false, 0)
 
 
-func _on_boss_face_changed(_face_id: String, face_label: String, face_color: Color) -> void:
+func _on_boss_face_changed(face_id: String, face_label: String, face_color: Color) -> void:
 	if not _in_arena_b1:
 		return
 	_ui.set_boss_face(face_label, face_color)
 	_play_sfx(_ui_player)
+	if face_id == "angry" and _boss_active and not _angry_tip_shown:
+		_angry_tip_shown = true
+		_tip_text = ANGRY_TIP_LINE
+		_tip_t = ANGRY_TIP_SECONDS
 
 
 func _on_boss_dash_hit(origin: Vector2, damage: float) -> void:

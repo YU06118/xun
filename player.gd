@@ -336,6 +336,8 @@ func _physics_process(delta: float) -> void:
 				_state_t = ATTACK_RECOVER
 		State.ATTACK_RECOVER:
 			_state_t -= delta
+			if input_enabled:
+				_try_move(_move_input() * MOVE_SPEED * 0.8 * delta)
 			if _state_t <= 0.0:
 				state = State.IDLE
 		_:

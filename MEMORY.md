@@ -8,3 +8,4 @@
 - 迁移约定：Godot 白盒阶段需支持只读导出 `layout.json`（以及容错的可选 `whiteslice.glb`），包含实体布局、颜色、尺寸、交互半径、GameConfig 参数、流程枚举与 Godot→UE 单位/坐标换算说明；导出不得影响游戏运行。
 - 禁止范围：Boss三阶段、完整第一章、行当/复苏/报应/探索度/选角/四语/存档/开放大世界、旧 autoload、Godot3 节点、磁吸/瞬移/自动锁定死镜头。
 - 工作方式：遵守自动停工边界；完成指定切片与验收后立即停工汇报，不得自行发散追加功能。
+- 入口约定：VSlice-3D-0 封版目录（`第一章3D化\VSlice-3D-0`）只读保留；VSlice-3D-1 工程（`第一章3D化\VSlice-3D-1`，仓库镜像 `3d/`）默认主场景 `scenes/vslice3d_boss_entry.tscn`，启动直达旧戏台界碑与休眠 Boss，初始目标「靠近旧戏台，按 F 查看」；`scenes/vslice3d_main.tscn` 保留完整继承流程作回归/切换，禁止用 3D-0 结束卡冒充 3D-1。

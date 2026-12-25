@@ -306,15 +306,21 @@ static func _collect_visible_meshes(node: Node, out: Array) -> void:
 		_collect_visible_meshes(child, out)
 
 static func build_layout(_main_scene: Node = null) -> Dictionary:
+	var entry_mode: String = _entry_mode(_main_scene)
 	return {
-		"meta": _build_meta(),
-		"config": _build_config(),
-		"entities": _build_entities(),
-		"flow": _build_flow(),
+		"meta": _build_meta(entry_mode),
+		"config": _build_config(entry_mode),
+		"entities": _build_entities(entry_mode),
+		"flow": _build_flow(entry_mode),
 		"ue_notes": _build_ue_notes(),
 	}
 
-static func _build_meta() -> Dictionary:
+static func _entry_mode(main_scene: Node) -> String:
+	if main_scene != null and bool(main_scene.get("direct_boss_entry")):
+		return "boss_direct"
+	return "full_flow"
+
+static func _build_meta(entry_mode: String = "full_flow") -> Dictionary:
 	var utc_now: String = Time.get_datetime_string_from_system(true)
 	return {
 		"unit": "meters",
@@ -324,11 +330,13 @@ static func _build_meta() -> Dictionary:
 		"generated_at": utc_now + "Z",
 		"generated_at_unix": Time.get_unix_time_from_system(),
 		"version": EXPORT_VERSION,
+		"entry_mode": entry_mode,
+		"entry_scene": "res://scenes/vslice3d_boss_entry.tscn" if entry_mode == "boss_direct" else "res://scenes/vslice3d_main.tscn",
 		"exporter": "res://scripts/WhiteboxExporter.gd",
 		"read_only_snapshot": true,
 	}
 
-static func _build_config() -> Dictionary:
+static func _build_config(entry_mode: String = "full_flow") -> Dictionary:
 	return {
 		"move_speed": _r(GameConfig.MOVE_SPEED),
 		"gravity": _r(GameConfig.GRAVITY),
@@ -415,6 +423,9 @@ static func _build_config() -> Dictionary:
 		"cam_collision_mask": GameConfig.CAM_COLLISION_MASK,
 		"cam_block_layer": GameConfig.CAM_BLOCK_LAYER,
 		"spawn_pos": _v3(GameConfig.SPAWN_POS),
+		"entry_mode": entry_mode,
+		"boss_entry_spawn_pos": _v3(GameConfig.BOSS_ENTRY_SPAWN_POS),
+		"boss_entry_cam_yaw_deg": _r(GameConfig.BOSS_ENTRY_CAM_YAW_DEG),
 		"sign_pos": _v3(GameConfig.SIGN_POS),
 		"npc_pos": _v3(GameConfig.NPC_POS),
 		"pool_pos": _v3(GameConfig.POOL_POS),
@@ -487,7 +498,7 @@ static func _build_config() -> Dictionary:
 		},
 	}
 
-static func _build_entities() -> Array:
+static func _build_entities(entry_mode: String = "full_flow") -> Array:
 	var entities: Array = []
 
 	entities.append(_box_entity(
@@ -605,10 +616,10 @@ static func _build_entities() -> Array:
 		GameConfig.BOSS_POINT_POS + Vector3(0.0, 0.62, 0.0),
 		Vector3(0.42, 1.25, 0.42),
 		Vector3.ZERO,
-		Color(0.36, 0.34, 0.31),
+		Color(0.58, 0.42, 0.24),
 		GameConfig.INTERACT_RADIUS_BOSS_POINT,
 		GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD,
-		"旧戏台界碑（Boss 激活门禁）；地面锚点 (%.2f,%.2f,%.2f)；F 打开确认短句，Esc 仅关闭不推进，再按 F 确认后才激活 Boss 并显示 Boss 血条；禁止 body_entered 自动开战" % [
+		"旧戏台界碑（Boss 激活门禁）；地面锚点 (%.2f,%.2f,%.2f)；顶部视觉红褐盖板 size=(0.76,0.16,0.76)（纯视觉无碰撞，中心高于地面 1.32m，颜色 0.78,0.30,0.18）；F 打开确认短句，Esc 仅关闭不推进，再按 F 确认后才激活 Boss 并显示 Boss 血条；禁止 body_entered 自动开战" % [
 			GameConfig.BOSS_POINT_POS.x, GameConfig.BOSS_POINT_POS.y, GameConfig.BOSS_POINT_POS.z,
 		]
 	))
@@ -637,24 +648,33 @@ static func _build_entities() -> Array:
 	boss_entity["hp"] = GameConfig.BOSS_MAX_HP
 	entities.append(boss_entity)
 
+	var direct_entry: bool = entry_mode == "boss_direct"
+	var player_spawn: Vector3 = GameConfig.BOSS_ENTRY_SPAWN_POS if direct_entry else GameConfig.SPAWN_POS
+	var player_notes: String = "3D-1 独立入口出生点（旧戏台界碑前）；胶囊中心 local y=0.8；HP=%d；鼠标左键唯一攻击，Shift 闪避（无敌 %.2fs / 冷却 %.2fs），Space 跳跃/二段跳" % [
+		GameConfig.PLAYER_MAX_HP,
+		GameConfig.DODGE_INVULN,
+		GameConfig.DODGE_COOLDOWN,
+	]
+	if not direct_entry:
+		player_notes = "玩家出生点；胶囊中心 local y=0.8；HP=%d；鼠标左键唯一攻击，Shift 闪避（无敌 %.2fs / 冷却 %.2fs），Space 跳跃/二段跳" % [
+			GameConfig.PLAYER_MAX_HP,
+			GameConfig.DODGE_INVULN,
+			GameConfig.DODGE_COOLDOWN,
+		]
 	entities.append(_capsule_entity(
 		"player", "player",
-		GameConfig.SPAWN_POS,
+		player_spawn,
 		0.35, 1.6,
 		Vector3.ZERO,
 		Color(0.28, 0.68, 0.82),
 		0.0,
 		GameConfig.LAYER_PLAYER, GameConfig.LAYER_WORLD,
-		"玩家出生点；胶囊中心 local y=0.8；HP=%d；鼠标左键唯一攻击，Shift 闪避（无敌 %.2fs / 冷却 %.2fs），Space 跳跃/二段跳" % [
-			GameConfig.PLAYER_MAX_HP,
-			GameConfig.DODGE_INVULN,
-			GameConfig.DODGE_COOLDOWN,
-		]
+		player_notes
 	))
 
 	return entities
 
-static func _build_flow() -> Dictionary:
+static func _build_flow(entry_mode: String = "full_flow") -> Dictionary:
 	var goals_by_name: Dictionary = {
 		"TALK_CHEN": GameConfig.GOAL_TALK_CHEN,
 		"READ_SIGN": GameConfig.GOAL_READ_SIGN,
@@ -728,6 +748,9 @@ static func _build_flow() -> Dictionary:
 
 	return {
 		"phase_enum": "Main.Phase",
+		"entry_mode": entry_mode,
+		"entry_phase": "REACH_STAGE" if entry_mode == "boss_direct" else "TALK_CHEN",
+		"entry_goal": GameConfig.GOAL_BOSS_POINT if entry_mode == "boss_direct" else GameConfig.GOAL_TALK_CHEN,
 		"phases": phases,
 		"activation_order": activation_order,
 		"gates": {

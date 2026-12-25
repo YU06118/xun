@@ -11,8 +11,8 @@ config_version=5
 [application]
 
 config/name="VSlice-3D-1"
-config/description="《醺》3D 白盒微验证：移动 / 相机 / 按F交互 / 假人战斗 / 酒糟池 / 二段跳上高台 / 单 Boss 白盒闭环"
-run/main_scene="res://scenes/vslice3d_main.tscn"
+config/description="《醺》3D 白盒微验证：VSlice-3D-1 独立入口（旧戏台界碑 F 激活休眠 Boss）；保留完整继承流程场景 vslice3d_main.tscn"
+run/main_scene="res://scenes/vslice3d_boss_entry.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [display]

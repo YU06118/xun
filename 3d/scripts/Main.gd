@@ -21,6 +21,7 @@ enum Phase {
 }
 
 var phase: Phase = Phase.TALK_CHEN
+@export var direct_boss_entry: bool = false
 var dialogue_open: bool = false
 var dialogue_source: String = ""
 var chen_dialogue_step: int = 0
@@ -57,6 +58,8 @@ func _ready() -> void:
 	_build_hud()
 	_connect_signals()
 	_set_initial_state()
+	if direct_boss_entry:
+		_apply_direct_boss_entry()
 
 func _build_environment() -> void:
 	var env_node := WorldEnvironment.new()
@@ -255,12 +258,19 @@ func _build_world() -> void:
 	dummy.setup()
 	add_child(dummy)
 
-	_add_box_static(
+	var boss_point := _add_box_static(
 		self,
 		Vector3(0.42, 1.25, 0.42),
 		GameConfig.BOSS_POINT_POS + Vector3(0.0, 0.62, 0.0),
-		Color(0.36, 0.34, 0.31)
+		Color(0.58, 0.42, 0.24)
 	)
+	var boss_point_cap := MeshInstance3D.new()
+	var cap_mesh := BoxMesh.new()
+	cap_mesh.size = Vector3(0.76, 0.16, 0.76)
+	boss_point_cap.mesh = cap_mesh
+	boss_point_cap.position = Vector3(0.0, 0.70, 0.0)
+	boss_point_cap.material_override = _make_mat(Color(0.78, 0.30, 0.18), Color(0.85, 0.35, 0.18), 0.35)
+	boss_point.add_child(boss_point_cap)
 
 	boss = BossEnemy.new()
 	boss.position = GameConfig.BOSS_SPAWN_POS
@@ -269,7 +279,7 @@ func _build_world() -> void:
 
 func _build_player_and_camera() -> void:
 	player = PlayerController.new()
-	player.position = GameConfig.SPAWN_POS
+	player.position = GameConfig.BOSS_ENTRY_SPAWN_POS if direct_boss_entry else GameConfig.SPAWN_POS
 	player.setup()
 	add_child(player)
 
@@ -277,6 +287,8 @@ func _build_player_and_camera() -> void:
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
 	camera_rig.setup(player)
+	if direct_boss_entry:
+		camera_rig.yaw = GameConfig.BOSS_ENTRY_CAM_YAW_DEG
 	player.camera_rig = camera_rig
 	player.camera_ref = camera_rig.camera()
 
@@ -313,6 +325,12 @@ func _set_initial_state() -> void:
 	hud.hide_end_card()
 	hud.hide_death()
 	hud.hide_boss_hp()
+
+func _apply_direct_boss_entry() -> void:
+	phase = Phase.REACH_STAGE
+	player.double_jump_unlocked = true
+	hud.set_goal(GameConfig.GOAL_BOSS_POINT)
+	hud.set_f_prompt("")
 
 func _process(delta: float) -> void:
 	_update_pool_visual(delta)

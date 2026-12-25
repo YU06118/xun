@@ -6,6 +6,7 @@ const PlayerController = preload("res://scripts/PlayerController.gd")
 const DummyEnemy = preload("res://scripts/DummyEnemy.gd")
 const CameraRig = preload("res://scripts/CameraRig.gd")
 const BossEnemy = preload("res://scripts/BossEnemy.gd")
+const WhiteboxExporter = preload("res://scripts/WhiteboxExporter.gd")
 
 enum Phase {
 	TALK_CHEN,
@@ -34,6 +35,7 @@ var camera_rig: CameraRig = null
 var hud: HudController = null
 var dummy: DummyEnemy = null
 var boss: BossEnemy = null
+var last_export_result: Dictionary = {}
 
 var pool_mesh: MeshInstance3D = null
 var pool_mat: StandardMaterial3D = null
@@ -401,6 +403,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var ke: InputEventKey = event
 		if not ke.pressed or ke.echo:
 			return
+		if ke.keycode == KEY_F10:
+			export_ue_snapshot()
+			return
 		if ke.keycode == KEY_R:
 			get_tree().call_deferred("reload_current_scene")
 			return
@@ -420,6 +425,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_confirm_dialogue_by_f()
 			else:
 				_try_world_interact()
+
+func export_ue_snapshot() -> Dictionary:
+	var result: Dictionary = WhiteboxExporter.export_all(self)
+	last_export_result = result
+	return result
 
 func _try_world_interact() -> void:
 	if phase == Phase.TALK_CHEN and not chen_talk_completed:

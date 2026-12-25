@@ -15,6 +15,7 @@ Godot 4.8 / GDScript / Windows PC。在 VSlice-3D-0 已封版能力（第三人�
 | `scripts/DummyEnemy.gd` | 假人：慢速追踪、0.7s 前摇、受击闪白/硬直/击退、死亡清理 |
 | `scripts/BossEnemy.gd` | 单 Boss 白盒：状态机、重砸/突进两招、前摇变色 + 地面白盒范围指示、受击闪白/硬直、死亡清理 |
 | `scripts/HudController.gd` | HUD：玩家血条、Boss 血条、右上角目标、F 提示、对话框、Toast、键位角标、结束卡、死亡面板 |
+| `scripts/WhiteboxExporter.gd` | UE 迁移只读预导出：F10 手动导出 `layout.json` 与可选 `whiteslice.glb`，不改变玩法与白盒变换 |
 
 ## 在 Godot 里创建 / 挂载 / 运行（5 步）
 
@@ -22,7 +23,7 @@ Godot 4.8 / GDScript / Windows PC。在 VSlice-3D-0 已封版能力（第三人�
 2. **确认主场景**：项目 → 项目设置 → 应用 → 运行 → 主场景为 `res://scenes/vslice3d_main.tscn`。
 3. **确认脚本挂载**：双击 `scenes/vslice3d_main.tscn`，选中根节点 `Main`，右侧脚本栏应为 `res://scripts/Main.gd`（工程已配好）。
 4. **运行**：按 F5。
-5. **操作**：`WASD` 移动 / `Space` 跳跃·二段跳 / **鼠标左键** 攻击 / `Shift` 闪避 / `F` 交互 / **鼠标直接移动**旋转视角（`Q`·`E` 备用）/ **滚轮**缩放 / `R` 重玩 / `Esc` 关闭对话·退出 / `H` 隐藏键位。
+5. **操作**：`WASD` 移动 / `Space` 跳跃·二段跳 / **鼠标左键** 攻击 / `Shift` 闪避 / `F` 交互 / **鼠标直接移动**旋转视角（`Q`·`E` 备用）/ **滚轮**缩放 / `R` 重玩 / `Esc` 关闭对话·退出 / `H` 隐藏键位 / **`F10` 导出 UE 预导出快照**。
 
 > 全部脚本用 `res://scripts/...` 相对工程路径 `preload`，不依赖绝对路径。
 
@@ -161,16 +162,28 @@ var lunge_indicator: MeshInstance3D  # 突进路径矩形
 | `BOSS_STUN_TIME` / `BOSS_FLASH_TIME` / `BOSS_KNOCKBACK_SPEED` | 0.26 s / 0.14 s / 2.2 m/s | 受击硬直、闪白、击退 |
 | `BOSS_TELEGRAPH_COLOR` / `ALPHA_MIN~MAX` | 橙色 / 0.16~0.36 | 地面范围指示颜色与随前摇进度透明度 |
 
+## UE 迁移预导出（只读快照）
+
+运行游戏时按 **`F10`** 手动触发，不在 `_ready()` 阻塞启动；实际输出路径打印到控制台。开发期也可在控制台/脚本中调用 `main.export_ue_snapshot()`（结果同时保存在 `main.last_export_result`）。
+
+| 产物 | 优先路径 | 回退路径 | 内容 |
+|---|---|---|---|
+| `layout.json` | `res://export/layout.json` | `user://export/layout.json` | `meta`（meters / Godot Y-up / UTC 时间 / VSlice-3D-1）、`config`（全部手感与 Boss 参数、交互半径）、`entities`（全部白盒实体 id/type/position/rotation/size 或 radius、color、interact_radius、collision_layer、notes）、`flow`（阶段枚举与激活顺序）、`ue_notes`（Godot 米/Y-up → UE 厘米/Z-up 换算说明） |
+| `whiteslice.glb` | `res://export/whiteslice.glb` | `user://export/whiteslice.glb` | 可见白盒网格的 glTF 2.0 binary 只读快照；导出失败只打印提示，不影响玩法；编辑器兜底方式：**场景 → 导出为 → glTF 2.0 (.glb)** |
+
+导出只读，不修改任何白盒位置、尺寸、颜色、交互半径或核心状态。
+
 ## 验证记录
 
 在 Godot 4.8（`4.8.stable.official.6b1d9928d`）下实际运行：
 
-- **headless 自动化测试合计 255 项通过，0 失败**：
+- **headless 自动化测试合计 354 项通过，0 失败**：
   - 流程回归 `flow_test.gd`：80 项
   - 相机专项 `cam_test.gd`：36 项
   - 攻击专项 `attack_test.gd`：34 项
   - 闪避专项 `dodge_test.gd`：23 项
   - Boss 专项 `boss_test.gd`：82 项（含地面范围指示显示/尺寸/释放与死亡清理、前摇中击杀 Boss、R 重玩复位）
-- **真窗口探针 35 项通过，0 失败，1280×720，Vulkan Forward+**：鼠标默认捕获、鼠标移动旋转与俯仰、滚轮缩放、界碑 F 提示与二段式门禁、重砸圆盘/圆环与突进路径矩形可见、左键命中 Boss、Shift 闪避、结束卡布局不重叠、独立一局死亡面板、R 重载彻底复位；并保存 1280×720 截图目检通过。
+  - 导出专项 `export_test.gd`：99 项（F10 触发、layout.json 字段完整可解析、GLB 容错、只读不改动白盒、回退路径与失败提示）
+- **真窗口探针合计 57 项通过，0 失败，1280×720，Vulkan Forward+**：历史玩法探针 35 项（鼠标默认捕获、鼠标移动旋转与俯仰、滚轮缩放、界碑 F 提示与二段式门禁、重砸圆盘/圆环与突进路径矩形可见、左键命中 Boss、Shift 闪避、结束卡布局不重叠、独立一局死亡面板、R 重载彻底复位）；本轮 `ui_check.gd` 9 项（HUD/结束卡不重叠）；本轮 F10 预导出专项 13 项（真实窗口按 F10 导出 `layout.json` + `whiteslice.glb`、字段可解析、GLB 无 UI/相机节点、对话中 F10 只读不改状态、对话中 Esc 只关闭不退出）；并保存 1280×720 截图目检通过。
 
 > headless 与自动探针只覆盖逻辑、输入链路与布局；最终手感仍需按上方人工验收清单实机走一遍。

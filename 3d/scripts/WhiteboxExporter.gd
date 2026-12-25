@@ -3,23 +3,25 @@ extends RefCounted
 
 const GameConfig = preload("res://scripts/GameConfig.gd")
 
-const EXPORT_VERSION: String = "VSlice-3D-1"
+const EXPORT_VERSION: String = "VSlice-3D-2"
+const ENTRY_SCENE_PATH: String = "res://scenes/vslice3d_dual_boss.tscn"
 const PRIMARY_EXPORT_DIR: String = "res://export"
 const FALLBACK_EXPORT_DIR: String = "user://export"
 const LAYOUT_FILENAME: String = "layout.json"
 const GLB_FILENAME: String = "whiteslice.glb"
 
 const PHASE_ORDER: Array = [
-	"TALK_CHEN",
-	"READ_SIGN",
-	"FIGHT_DUMMY",
-	"GO_POOL",
-	"UNLOCK_JUMP",
 	"REACH_STAGE",
-	"FIGHT_BOSS",
+	"FIGHT_A",
+	"TRANSITION",
+	"FIGHT_B",
 	"FINISHED",
 	"DEAD",
 ]
+
+# ============================================================
+# UE 迁移只读预导出：不修改实体、碰撞、颜色、交互半径或玩法状态
+# ============================================================
 
 static func export_all(main_scene: Node, primary_dir: String = PRIMARY_EXPORT_DIR, fallback_dir: String = FALLBACK_EXPORT_DIR) -> Dictionary:
 	var layout_result: Dictionary = export_layout(main_scene, primary_dir, fallback_dir)
@@ -273,7 +275,7 @@ static func _build_glb_visual_root(main_scene: Node) -> Node3D:
 	if meshes.is_empty():
 		return null
 	var visual_root: Node3D = Node3D.new()
-	visual_root.name = "VSlice3D_1_Whitebox"
+	visual_root.name = "VSlice3D_2_Whitebox"
 	var root_inverse: Transform3D = Transform3D.IDENTITY
 	if main_scene is Node3D:
 		root_inverse = (main_scene as Node3D).global_transform.affine_inverse()
@@ -306,21 +308,15 @@ static func _collect_visible_meshes(node: Node, out: Array) -> void:
 		_collect_visible_meshes(child, out)
 
 static func build_layout(_main_scene: Node = null) -> Dictionary:
-	var entry_mode: String = _entry_mode(_main_scene)
 	return {
-		"meta": _build_meta(entry_mode),
-		"config": _build_config(entry_mode),
-		"entities": _build_entities(entry_mode),
-		"flow": _build_flow(entry_mode),
+		"meta": _build_meta(),
+		"config": _build_config(),
+		"entities": _build_entities(),
+		"flow": _build_flow(),
 		"ue_notes": _build_ue_notes(),
 	}
 
-static func _entry_mode(main_scene: Node) -> String:
-	if main_scene != null and bool(main_scene.get("direct_boss_entry")):
-		return "boss_direct"
-	return "full_flow"
-
-static func _build_meta(entry_mode: String = "full_flow") -> Dictionary:
+static func _build_meta() -> Dictionary:
 	var utc_now: String = Time.get_datetime_string_from_system(true)
 	return {
 		"unit": "meters",
@@ -330,13 +326,13 @@ static func _build_meta(entry_mode: String = "full_flow") -> Dictionary:
 		"generated_at": utc_now + "Z",
 		"generated_at_unix": Time.get_unix_time_from_system(),
 		"version": EXPORT_VERSION,
-		"entry_mode": entry_mode,
-		"entry_scene": "res://scenes/vslice3d_boss_entry.tscn" if entry_mode == "boss_direct" else "res://scenes/vslice3d_main.tscn",
+		"flow_type": "dual_boss_sequential",
+		"scene": ENTRY_SCENE_PATH,
 		"exporter": "res://scripts/WhiteboxExporter.gd",
 		"read_only_snapshot": true,
 	}
 
-static func _build_config(entry_mode: String = "full_flow") -> Dictionary:
+static func _build_config() -> Dictionary:
 	return {
 		"move_speed": _r(GameConfig.MOVE_SPEED),
 		"gravity": _r(GameConfig.GRAVITY),
@@ -355,39 +351,42 @@ static func _build_config(entry_mode: String = "full_flow") -> Dictionary:
 		"attack_half_angle_cos": _r(GameConfig.ATTACK_HALF_ANGLE_COS),
 		"attack_damage": GameConfig.ATTACK_DAMAGE,
 		"attack_visual_time": _r(GameConfig.ATTACK_VISUAL_TIME),
-		"dummy_max_hp": GameConfig.DUMMY_MAX_HP,
-		"dummy_move_speed": _r(GameConfig.DUMMY_MOVE_SPEED),
-		"dummy_windup_time": _r(GameConfig.DUMMY_WINDUP_TIME),
-		"dummy_attack_range": _r(GameConfig.DUMMY_ATTACK_RANGE),
-		"dummy_attack_damage": GameConfig.DUMMY_ATTACK_DAMAGE,
-		"dummy_attack_cooldown": _r(GameConfig.DUMMY_ATTACK_COOLDOWN),
-		"dummy_stun_time": _r(GameConfig.DUMMY_STUN_TIME),
-		"dummy_flash_time": _r(GameConfig.DUMMY_FLASH_TIME),
-		"dummy_knockback_speed": _r(GameConfig.DUMMY_KNOCKBACK_SPEED),
-		"boss_max_hp": GameConfig.BOSS_MAX_HP,
-		"boss_move_speed": _r(GameConfig.BOSS_MOVE_SPEED),
-		"boss_trigger_range": _r(GameConfig.BOSS_TRIGGER_RANGE),
-		"boss_attack_cooldown": _r(GameConfig.BOSS_ATTACK_COOLDOWN),
-		"boss_stun_time": _r(GameConfig.BOSS_STUN_TIME),
-		"boss_flash_time": _r(GameConfig.BOSS_FLASH_TIME),
-		"boss_knockback_speed": _r(GameConfig.BOSS_KNOCKBACK_SPEED),
-		"boss_smash_windup": _r(GameConfig.BOSS_SMASH_WINDUP),
-		"boss_smash_range": _r(GameConfig.BOSS_SMASH_RANGE),
-		"boss_smash_damage": GameConfig.BOSS_SMASH_DAMAGE,
-		"boss_smash_arc_cos": _r(GameConfig.BOSS_SMASH_ARC_COS),
-		"boss_lunge_windup": _r(GameConfig.BOSS_LUNGE_WINDUP),
-		"boss_lunge_distance": _r(GameConfig.BOSS_LUNGE_DISTANCE),
-		"boss_lunge_time": _r(GameConfig.BOSS_LUNGE_TIME),
-		"boss_lunge_range": _r(GameConfig.BOSS_LUNGE_RANGE),
-		"boss_lunge_damage": GameConfig.BOSS_LUNGE_DAMAGE,
-		"boss_lunge_arc_cos": _r(GameConfig.BOSS_LUNGE_ARC_COS),
-		"boss_recovery_time": _r(GameConfig.BOSS_RECOVERY_TIME),
-		"boss_radius": _r(GameConfig.BOSS_RADIUS),
-		"boss_height": _r(GameConfig.BOSS_HEIGHT),
-		"boss_telegraph_color": _color(GameConfig.BOSS_TELEGRAPH_COLOR),
-		"boss_telegraph_ring_width": _r(GameConfig.BOSS_TELEGRAPH_RING_WIDTH),
-		"boss_telegraph_alpha_min": _r(GameConfig.BOSS_TELEGRAPH_ALPHA_MIN),
-		"boss_telegraph_alpha_max": _r(GameConfig.BOSS_TELEGRAPH_ALPHA_MAX),
+		"boss_a_max_hp": GameConfig.BOSS_A_MAX_HP,
+		"boss_a_move_speed": _r(GameConfig.BOSS_A_MOVE_SPEED),
+		"boss_a_trigger_range": _r(GameConfig.BOSS_A_TRIGGER_RANGE),
+		"boss_a_attack_cooldown": _r(GameConfig.BOSS_A_ATTACK_COOLDOWN),
+		"boss_a_stun_time": _r(GameConfig.BOSS_A_STUN_TIME),
+		"boss_a_flash_time": _r(GameConfig.BOSS_A_FLASH_TIME),
+		"boss_a_knockback_speed": _r(GameConfig.BOSS_A_KNOCKBACK_SPEED),
+		"boss_a_smash_windup": _r(GameConfig.BOSS_A_SMASH_WINDUP),
+		"boss_a_smash_range": _r(GameConfig.BOSS_A_SMASH_RANGE),
+		"boss_a_smash_damage": GameConfig.BOSS_A_SMASH_DAMAGE,
+		"boss_a_smash_arc_cos": _r(GameConfig.BOSS_A_SMASH_ARC_COS),
+		"boss_a_recovery_time": _r(GameConfig.BOSS_A_RECOVERY_TIME),
+		"boss_a_radius": _r(GameConfig.BOSS_A_RADIUS),
+		"boss_a_height": _r(GameConfig.BOSS_A_HEIGHT),
+		"boss_b_max_hp": GameConfig.BOSS_B_MAX_HP,
+		"boss_b_move_speed": _r(GameConfig.BOSS_B_MOVE_SPEED),
+		"boss_b_trigger_range": _r(GameConfig.BOSS_B_TRIGGER_RANGE),
+		"boss_b_stand_range": _r(GameConfig.BOSS_B_STAND_RANGE),
+		"boss_b_attack_cooldown": _r(GameConfig.BOSS_B_ATTACK_COOLDOWN),
+		"boss_b_stun_time": _r(GameConfig.BOSS_B_STUN_TIME),
+		"boss_b_flash_time": _r(GameConfig.BOSS_B_FLASH_TIME),
+		"boss_b_knockback_speed": _r(GameConfig.BOSS_B_KNOCKBACK_SPEED),
+		"boss_b_lunge_windup": _r(GameConfig.BOSS_B_LUNGE_WINDUP),
+		"boss_b_lunge_distance": _r(GameConfig.BOSS_B_LUNGE_DISTANCE),
+		"boss_b_lunge_time": _r(GameConfig.BOSS_B_LUNGE_TIME),
+		"boss_b_lunge_range": _r(GameConfig.BOSS_B_LUNGE_RANGE),
+		"boss_b_lunge_damage": GameConfig.BOSS_B_LUNGE_DAMAGE,
+		"boss_b_lunge_arc_cos": _r(GameConfig.BOSS_B_LUNGE_ARC_COS),
+		"boss_b_combo_windup": _r(GameConfig.BOSS_B_COMBO_WINDUP),
+		"boss_b_combo_range": _r(GameConfig.BOSS_B_COMBO_RANGE),
+		"boss_b_combo_damage": GameConfig.BOSS_B_COMBO_DAMAGE,
+		"boss_b_combo_arc_cos": _r(GameConfig.BOSS_B_COMBO_ARC_COS),
+		"boss_b_recovery_time": _r(GameConfig.BOSS_B_RECOVERY_TIME),
+		"boss_b_radius": _r(GameConfig.BOSS_B_RADIUS),
+		"boss_b_height": _r(GameConfig.BOSS_B_HEIGHT),
+		"boss_transition_pause": _r(GameConfig.BOSS_TRANSITION_PAUSE),
 		"cam_distance_default": _r(GameConfig.CAM_DISTANCE_DEFAULT),
 		"cam_distance_min": _r(GameConfig.CAM_DISTANCE_MIN),
 		"cam_distance_max": _r(GameConfig.CAM_DISTANCE_MAX),
@@ -405,35 +404,21 @@ static func _build_config(entry_mode: String = "full_flow") -> Dictionary:
 		"cam_shoulder_offset": _r(GameConfig.CAM_SHOULDER_OFFSET),
 		"cam_aim_converge": _r(GameConfig.CAM_AIM_CONVERGE),
 		"cam_fov": _r(GameConfig.CAM_FOV),
-		"cam_look_ahead": _r(GameConfig.CAM_LOOK_AHEAD),
-		"cam_idle_face_speed": _r(GameConfig.CAM_IDLE_FACE_SPEED),
-		"interact_radius_npc": _r(GameConfig.INTERACT_RADIUS_NPC),
-		"interact_radius_sign": _r(GameConfig.INTERACT_RADIUS_SIGN),
-		"interact_radius_pool": _r(GameConfig.INTERACT_RADIUS_POOL),
 		"interact_radius_boss_point": _r(GameConfig.INTERACT_RADIUS_BOSS_POINT),
 		"ground_size_x": _r(GameConfig.GROUND_SIZE_X),
 		"ground_size_z": _r(GameConfig.GROUND_SIZE_Z),
 		"boundary_x": _r(GameConfig.BOUNDARY_X),
 		"boundary_z": _r(GameConfig.BOUNDARY_Z),
-		"platform_top_y": _r(GameConfig.PLATFORM_TOP_Y),
-		"platform_edge_tolerance": _r(GameConfig.PLATFORM_EDGE_TOLERANCE),
 		"layer_world": GameConfig.LAYER_WORLD,
 		"layer_player": GameConfig.LAYER_PLAYER,
 		"layer_cam_block": GameConfig.LAYER_CAM_BLOCK,
 		"cam_collision_mask": GameConfig.CAM_COLLISION_MASK,
 		"cam_block_layer": GameConfig.CAM_BLOCK_LAYER,
-		"spawn_pos": _v3(GameConfig.SPAWN_POS),
-		"entry_mode": entry_mode,
-		"boss_entry_spawn_pos": _v3(GameConfig.BOSS_ENTRY_SPAWN_POS),
-		"boss_entry_cam_yaw_deg": _r(GameConfig.BOSS_ENTRY_CAM_YAW_DEG),
-		"sign_pos": _v3(GameConfig.SIGN_POS),
-		"npc_pos": _v3(GameConfig.NPC_POS),
-		"pool_pos": _v3(GameConfig.POOL_POS),
-		"dummy_pos": _v3(GameConfig.DUMMY_POS),
-		"platform_pos": _v3(GameConfig.PLATFORM_POS),
-		"platform_size": _v3(GameConfig.PLATFORM_SIZE),
+		"player_spawn_pos": _v3(GameConfig.PLAYER_SPAWN_POS),
+		"entry_cam_yaw_deg": _r(GameConfig.ENTRY_CAM_YAW_DEG),
 		"boss_point_pos": _v3(GameConfig.BOSS_POINT_POS),
-		"boss_spawn_pos": _v3(GameConfig.BOSS_SPAWN_POS),
+		"boss_a_spawn_pos": _v3(GameConfig.BOSS_A_SPAWN_POS),
+		"boss_b_spawn_pos": _v3(GameConfig.BOSS_B_SPAWN_POS),
 		"dodge": {
 			"speed": _r(GameConfig.DODGE_SPEED),
 			"duration": _r(GameConfig.DODGE_DURATION),
@@ -465,40 +450,73 @@ static func _build_config(entry_mode: String = "full_flow") -> Dictionary:
 			"shoulder_offset": _r(GameConfig.CAM_SHOULDER_OFFSET),
 			"aim_converge": _r(GameConfig.CAM_AIM_CONVERGE),
 			"fov": _r(GameConfig.CAM_FOV),
-			"look_ahead": _r(GameConfig.CAM_LOOK_AHEAD),
-			"idle_face_speed": _r(GameConfig.CAM_IDLE_FACE_SPEED),
 		},
-		"boss": {
-			"max_hp": GameConfig.BOSS_MAX_HP,
-			"move_speed": _r(GameConfig.BOSS_MOVE_SPEED),
-			"trigger_range": _r(GameConfig.BOSS_TRIGGER_RANGE),
-			"attack_cooldown": _r(GameConfig.BOSS_ATTACK_COOLDOWN),
-			"stun_time": _r(GameConfig.BOSS_STUN_TIME),
-			"flash_time": _r(GameConfig.BOSS_FLASH_TIME),
-			"knockback_speed": _r(GameConfig.BOSS_KNOCKBACK_SPEED),
-			"smash_windup": _r(GameConfig.BOSS_SMASH_WINDUP),
-			"smash_range": _r(GameConfig.BOSS_SMASH_RANGE),
-			"smash_damage": GameConfig.BOSS_SMASH_DAMAGE,
-			"smash_arc_cos": _r(GameConfig.BOSS_SMASH_ARC_COS),
-			"lunge_windup": _r(GameConfig.BOSS_LUNGE_WINDUP),
-			"lunge_distance": _r(GameConfig.BOSS_LUNGE_DISTANCE),
-			"lunge_time": _r(GameConfig.BOSS_LUNGE_TIME),
-			"lunge_range": _r(GameConfig.BOSS_LUNGE_RANGE),
-			"lunge_damage": GameConfig.BOSS_LUNGE_DAMAGE,
-			"lunge_arc_cos": _r(GameConfig.BOSS_LUNGE_ARC_COS),
-			"recovery_time": _r(GameConfig.BOSS_RECOVERY_TIME),
-			"radius": _r(GameConfig.BOSS_RADIUS),
-			"height": _r(GameConfig.BOSS_HEIGHT),
+		"boss_a": {
+			"id": "boss_a_heavy",
+			"display_name": "Boss A",
+			"archetype": "heavy_smash_sweep",
+			"max_hp": GameConfig.BOSS_A_MAX_HP,
+			"max_hp_approx": 120,
+			"move_speed": _r(GameConfig.BOSS_A_MOVE_SPEED),
+			"trigger_range": _r(GameConfig.BOSS_A_TRIGGER_RANGE),
+			"attack_cooldown": _r(GameConfig.BOSS_A_ATTACK_COOLDOWN),
+			"stun_time": _r(GameConfig.BOSS_A_STUN_TIME),
+			"flash_time": _r(GameConfig.BOSS_A_FLASH_TIME),
+			"knockback_speed": _r(GameConfig.BOSS_A_KNOCKBACK_SPEED),
+			"smash_windup": _r(GameConfig.BOSS_A_SMASH_WINDUP),
+			"smash_range": _r(GameConfig.BOSS_A_SMASH_RANGE),
+			"smash_damage": GameConfig.BOSS_A_SMASH_DAMAGE,
+			"smash_arc_cos": _r(GameConfig.BOSS_A_SMASH_ARC_COS),
+			"recovery_time": _r(GameConfig.BOSS_A_RECOVERY_TIME),
+			"radius": _r(GameConfig.BOSS_A_RADIUS),
+			"height": _r(GameConfig.BOSS_A_HEIGHT),
+			"normal_color": _color(GameConfig.BOSS_A_NORMAL_COLOR),
+			"dormant_color": _color(GameConfig.BOSS_A_DORMANT_COLOR),
+			"telegraph_color": _color(GameConfig.BOSS_A_TELEGRAPH_COLOR),
+		},
+		"boss_b": {
+			"id": "boss_b_lunge",
+			"display_name": "Boss B",
+			"archetype": "lunge_combo",
+			"max_hp": GameConfig.BOSS_B_MAX_HP,
+			"max_hp_approx": 150,
+			"move_speed": _r(GameConfig.BOSS_B_MOVE_SPEED),
+			"trigger_range": _r(GameConfig.BOSS_B_TRIGGER_RANGE),
+			"stand_range": _r(GameConfig.BOSS_B_STAND_RANGE),
+			"attack_cooldown": _r(GameConfig.BOSS_B_ATTACK_COOLDOWN),
+			"stun_time": _r(GameConfig.BOSS_B_STUN_TIME),
+			"flash_time": _r(GameConfig.BOSS_B_FLASH_TIME),
+			"knockback_speed": _r(GameConfig.BOSS_B_KNOCKBACK_SPEED),
+			"lunge_windup": _r(GameConfig.BOSS_B_LUNGE_WINDUP),
+			"lunge_distance": _r(GameConfig.BOSS_B_LUNGE_DISTANCE),
+			"lunge_time": _r(GameConfig.BOSS_B_LUNGE_TIME),
+			"lunge_range": _r(GameConfig.BOSS_B_LUNGE_RANGE),
+			"lunge_damage": GameConfig.BOSS_B_LUNGE_DAMAGE,
+			"lunge_arc_cos": _r(GameConfig.BOSS_B_LUNGE_ARC_COS),
+			"combo_windup": _r(GameConfig.BOSS_B_COMBO_WINDUP),
+			"combo_range": _r(GameConfig.BOSS_B_COMBO_RANGE),
+			"combo_damage": GameConfig.BOSS_B_COMBO_DAMAGE,
+			"combo_arc_cos": _r(GameConfig.BOSS_B_COMBO_ARC_COS),
+			"recovery_time": _r(GameConfig.BOSS_B_RECOVERY_TIME),
+			"radius": _r(GameConfig.BOSS_B_RADIUS),
+			"height": _r(GameConfig.BOSS_B_HEIGHT),
+			"normal_color": _color(GameConfig.BOSS_B_NORMAL_COLOR),
+			"dormant_color": _color(GameConfig.BOSS_B_DORMANT_COLOR),
+			"telegraph_color": _color(GameConfig.BOSS_B_TELEGRAPH_COLOR),
+		},
+		"transition": {
+			"pause_seconds": _r(GameConfig.BOSS_TRANSITION_PAUSE),
+			"black_screen": false,
+			"toast_text": GameConfig.TRANSITION_TEXT,
+			"from_phase": "FIGHT_A",
+			"to_phase": "FIGHT_B",
 		},
 		"interact_radius": {
-			"npc": _r(GameConfig.INTERACT_RADIUS_NPC),
-			"sign": _r(GameConfig.INTERACT_RADIUS_SIGN),
-			"pool": _r(GameConfig.INTERACT_RADIUS_POOL),
 			"boss_point": _r(GameConfig.INTERACT_RADIUS_BOSS_POINT),
 		},
 	}
 
-static func _build_entities(entry_mode: String = "full_flow") -> Array:
+static func _build_entities() -> Array:
 	var entities: Array = []
 
 	entities.append(_box_entity(
@@ -506,7 +524,7 @@ static func _build_entities(entry_mode: String = "full_flow") -> Array:
 		Vector3(0.0, -0.6, 0.0),
 		Vector3(GameConfig.GROUND_SIZE_X * 3.0, 0.4, GameConfig.GROUND_SIZE_Z * 3.0),
 		Vector3.ZERO,
-		Color(0.17, 0.20, 0.23),
+		Color(0.10, 0.135, 0.145),
 		0.0, 0, 0,
 		"视觉外沿地台（纯 MeshInstance3D，无碰撞）"
 	))
@@ -516,12 +534,12 @@ static func _build_entities(entry_mode: String = "full_flow") -> Array:
 		Vector3(0.0, -0.2, 0.0),
 		Vector3(GameConfig.GROUND_SIZE_X, 0.4, GameConfig.GROUND_SIZE_Z),
 		Vector3.ZERO,
-		Color(0.20, 0.24, 0.26),
+		Color(0.18, 0.235, 0.245),
 		0.0, GameConfig.CAM_BLOCK_LAYER, GameConfig.LAYER_WORLD,
-		"24m×16m 可站地面；collision_layer=WORLD|CAM_BLOCK(%d)，兼作相机遮挡" % GameConfig.CAM_BLOCK_LAYER
+		"24m×16m 可站灰/深青灰白盒地面；collision_layer=WORLD|CAM_BLOCK(%d)，兼作相机遮挡" % GameConfig.CAM_BLOCK_LAYER
 	))
 
-	var wall_color: Color = Color(0.13, 0.16, 0.18)
+	var wall_color: Color = Color(0.105, 0.135, 0.145)
 	entities.append(_box_entity(
 		"wall_west", "wall",
 		Vector3(-12.0, 0.25, 0.0),
@@ -551,67 +569,7 @@ static func _build_entities(entry_mode: String = "full_flow") -> Array:
 		"南侧边界墙；玩家活动边界 BOUNDARY_Z=%.2f 在墙内侧" % GameConfig.BOUNDARY_Z
 	))
 
-	entities.append(_box_entity(
-		"sign_village", "sign",
-		GameConfig.SIGN_POS + Vector3(0.0, 0.75, 0.0),
-		Vector3(1.0, 1.5, 0.18),
-		Vector3(0.0, 25.0, 0.0),
-		Color(0.62, 0.48, 0.28),
-		GameConfig.INTERACT_RADIUS_SIGN,
-		GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD,
-		"村口告示牌；地面锚点 %.2f,%.2f,%.2f；靠近显示 F 提示，按 F 阅读并再按 F 关闭后推进到 FIGHT_DUMMY 并激活假人" % [
-			GameConfig.SIGN_POS.x, GameConfig.SIGN_POS.y, GameConfig.SIGN_POS.z,
-		]
-	))
-
-	entities.append(_capsule_entity(
-		"npc_chen", "npc",
-		GameConfig.NPC_POS,
-		0.36, 1.7,
-		Vector3.ZERO,
-		Color(0.16, 0.19, 0.26),
-		GameConfig.INTERACT_RADIUS_NPC,
-		GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD,
-		"陈老栓；胶囊体中心 local y=0.85；头部方块 size=(0.42,0.36,0.42) 挂在胶囊 local y=1.55、颜色 (0.55,0.45,0.36,1)；靠近按 F 两段对话"
-	))
-
-	entities.append(_cylinder_entity(
-		"pool_wine", "pool",
-		GameConfig.POOL_POS,
-		1.5, 0.16,
-		Color(0.62, 0.46, 0.12),
-		GameConfig.INTERACT_RADIUS_POOL,
-		0, GameConfig.LAYER_PLAYER,
-		"酒糟池；圆柱视觉中心 local y=0.08，自发光 (0.85,0.62,0.15,0.18)；Area3D 仅作检测不自动触发；靠近按 F 查看后解锁二段跳"
-	))
-
-	entities.append(_box_entity(
-		"platform", "platform",
-		GameConfig.PLATFORM_POS + Vector3(0.0, GameConfig.PLATFORM_SIZE.y * 0.5, 0.0),
-		GameConfig.PLATFORM_SIZE,
-		Vector3.ZERO,
-		Color(0.30, 0.36, 0.40),
-		0.0, GameConfig.CAM_BLOCK_LAYER, GameConfig.LAYER_WORLD,
-		"高台；地面锚点 %.2f,%.2f,%.2f，顶面 y=%.2f；顶面边缘标记 size=(%.2f,0.04,%.2f)、颜色 (0.42,0.50,0.56,1)；解锁二段跳后站上顶面进入 REACH_STAGE" % [
-			GameConfig.PLATFORM_POS.x, GameConfig.PLATFORM_POS.y, GameConfig.PLATFORM_POS.z,
-			GameConfig.PLATFORM_TOP_Y,
-			GameConfig.PLATFORM_SIZE.x - GameConfig.PLATFORM_EDGE_TOLERANCE,
-			GameConfig.PLATFORM_SIZE.z - GameConfig.PLATFORM_EDGE_TOLERANCE,
-		]
-	))
-
-	entities.append(_capsule_entity(
-		"dummy_field", "dummy",
-		GameConfig.DUMMY_POS,
-		0.42, 1.7,
-		Vector3.ZERO,
-		Color(0.68, 0.62, 0.52),
-		0.0,
-		GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD,
-		"田埂假人；开局 active=false（不追踪/不攻击），告示牌关闭后 activate；HP=%d；胶囊中心 local y=0.85；头方块 0.55×0.22×0.55 色 (0.35,0.26,0.16,1)，臂 0.28×0.28×1.1 色 (0.55,0.42,0.34,1)" % GameConfig.DUMMY_MAX_HP
-	))
-
-	entities.append(_box_entity(
+	var gate_entity: Dictionary = _box_entity(
 		"boss_point", "interactable",
 		GameConfig.BOSS_POINT_POS + Vector3(0.0, 0.62, 0.0),
 		Vector3(0.42, 1.25, 0.42),
@@ -619,70 +577,112 @@ static func _build_entities(entry_mode: String = "full_flow") -> Array:
 		Color(0.58, 0.42, 0.24),
 		GameConfig.INTERACT_RADIUS_BOSS_POINT,
 		GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD,
-		"旧戏台界碑（Boss 激活门禁）；地面锚点 (%.2f,%.2f,%.2f)；顶部视觉红褐盖板 size=(0.76,0.16,0.76)（纯视觉无碰撞，中心高于地面 1.32m，颜色 0.78,0.30,0.18）；F 打开确认短句，Esc 仅关闭不推进，再按 F 确认后才激活 Boss 并显示 Boss 血条；禁止 body_entered 自动开战" % [
+		"旧戏台/田埂界碑（双 Boss 激活门禁）；地面锚点 (%.2f,%.2f,%.2f)；顶部视觉红褐盖板 size=(0.76,0.16,0.76)（纯视觉无碰撞，颜色 0.78,0.30,0.18）；REACH_STAGE 靠近 %.2fm 显示 F 提示，第一次 F 打开确认短句，Esc 仅关闭不推进，第二次 F 确认后才激活 Boss A；禁止 body_entered 自动开战" % [
 			GameConfig.BOSS_POINT_POS.x, GameConfig.BOSS_POINT_POS.y, GameConfig.BOSS_POINT_POS.z,
-		]
-	))
-
-	var boss_entity: Dictionary = _capsule_entity(
-		"boss_thousand_face", "boss",
-		GameConfig.BOSS_SPAWN_POS,
-		GameConfig.BOSS_RADIUS, GameConfig.BOSS_HEIGHT,
-		Vector3.ZERO,
-		Color(0.34, 0.16, 0.18),
-		0.0,
-		0, 0,
-		"千面假人 3D Boss 白盒；开局完全休眠（DORMANT，无追踪/攻击/伤害/碰撞），须经 boss_point 二次 F 确认后激活；HP=%d；胶囊中心 local y=%.2f；头方块 0.5×0.34×0.5 色 (0.52,0.42,0.30,1)，臂 0.34×0.34×1.5 色 (0.48,0.36,0.30,1)；重砸前摇 %.2fs/%.1fm，突进前摇 %.2fs/%.1fm" % [
-			GameConfig.BOSS_MAX_HP,
-			GameConfig.BOSS_HEIGHT * 0.5,
-			GameConfig.BOSS_SMASH_WINDUP,
-			GameConfig.BOSS_SMASH_RANGE,
-			GameConfig.BOSS_LUNGE_WINDUP,
-			GameConfig.BOSS_LUNGE_DISTANCE,
+			GameConfig.INTERACT_RADIUS_BOSS_POINT,
 		]
 	)
-	boss_entity["dormant"] = true
-	boss_entity["collision_layer_active"] = GameConfig.LAYER_WORLD
-	boss_entity["collision_mask_active"] = GameConfig.LAYER_WORLD
-	boss_entity["activation_entity"] = "boss_point"
-	boss_entity["hp"] = GameConfig.BOSS_MAX_HP
-	entities.append(boss_entity)
+	gate_entity["activates"] = "boss_a_heavy"
+	entities.append(gate_entity)
 
-	var direct_entry: bool = entry_mode == "boss_direct"
-	var player_spawn: Vector3 = GameConfig.BOSS_ENTRY_SPAWN_POS if direct_entry else GameConfig.SPAWN_POS
-	var player_notes: String = "3D-1 独立入口出生点（旧戏台界碑前）；胶囊中心 local y=0.8；HP=%d；鼠标左键唯一攻击，Shift 闪避（无敌 %.2fs / 冷却 %.2fs），Space 跳跃/二段跳" % [
-		GameConfig.PLAYER_MAX_HP,
-		GameConfig.DODGE_INVULN,
-		GameConfig.DODGE_COOLDOWN,
-	]
-	if not direct_entry:
-		player_notes = "玩家出生点；胶囊中心 local y=0.8；HP=%d；鼠标左键唯一攻击，Shift 闪避（无敌 %.2fs / 冷却 %.2fs），Space 跳跃/二段跳" % [
-			GameConfig.PLAYER_MAX_HP,
-			GameConfig.DODGE_INVULN,
-			GameConfig.DODGE_COOLDOWN,
+	var boss_a_entity: Dictionary = _capsule_entity(
+		"boss_a_heavy", "boss",
+		GameConfig.BOSS_A_SPAWN_POS,
+		GameConfig.BOSS_A_RADIUS, GameConfig.BOSS_A_HEIGHT,
+		Vector3.ZERO,
+		GameConfig.BOSS_A_NORMAL_COLOR,
+		0.0,
+		0, 0,
+		"Boss A（重砸/横扫型）3D 白盒；开局完全休眠（DORMANT，无追踪/攻击/伤害/碰撞），经 boss_point 二次 F 确认后激活；HP=%d；胶囊中心 local y=%.2f；重砸/横扫前摇 %.2fs，地面圆盘/圆环范围 %.1fm、正面大扇形 arc_cos=%.2f、伤害 %d；受击闪白 %.2fs/短硬直 %.2fs；死亡清理判定后进入 1.2s 转场" % [
+			GameConfig.BOSS_A_MAX_HP,
+			GameConfig.BOSS_A_HEIGHT * 0.5,
+			GameConfig.BOSS_A_SMASH_WINDUP,
+			GameConfig.BOSS_A_SMASH_RANGE,
+			GameConfig.BOSS_A_SMASH_ARC_COS,
+			GameConfig.BOSS_A_SMASH_DAMAGE,
+			GameConfig.BOSS_A_FLASH_TIME,
+			GameConfig.BOSS_A_STUN_TIME,
 		]
+	)
+	boss_a_entity["boss_kind"] = "A"
+	boss_a_entity["dormant"] = true
+	boss_a_entity["collision_layer_active"] = GameConfig.LAYER_WORLD
+	boss_a_entity["collision_mask_active"] = GameConfig.LAYER_WORLD
+	boss_a_entity["activation_entity"] = "boss_point"
+	boss_a_entity["activation_order"] = 1
+	boss_a_entity["hp"] = GameConfig.BOSS_A_MAX_HP
+	boss_a_entity["telegraph_color"] = _color(GameConfig.BOSS_A_TELEGRAPH_COLOR)
+	boss_a_entity["smash_windup"] = _r(GameConfig.BOSS_A_SMASH_WINDUP)
+	boss_a_entity["smash_range"] = _r(GameConfig.BOSS_A_SMASH_RANGE)
+	boss_a_entity["smash_damage"] = GameConfig.BOSS_A_SMASH_DAMAGE
+	boss_a_entity["recovery_time"] = _r(GameConfig.BOSS_A_RECOVERY_TIME)
+	entities.append(boss_a_entity)
+
+	var boss_b_entity: Dictionary = _capsule_entity(
+		"boss_b_lunge", "boss",
+		GameConfig.BOSS_B_SPAWN_POS,
+		GameConfig.BOSS_B_RADIUS, GameConfig.BOSS_B_HEIGHT,
+		Vector3.ZERO,
+		GameConfig.BOSS_B_NORMAL_COLOR,
+		0.0,
+		0, 0,
+		"Boss B（突进/连击型）3D 白盒；开局完全休眠，Boss A 死亡并经过 %.1fs 白盒转场提示后才激活；HP=%d；胶囊中心 local y=%.2f；突进前摇 %.2fs、距离 %.1fm/%.2fs、命中范围 %.1fm、伤害 %d；随后接 0.45s 前摇范围 %.1fm 连击横扫（伤害 %d），再后摇 %.2fs + 冷却 %.2fs，不无限连发；中前摇可被 Shift 无敌帧规避" % [
+			GameConfig.BOSS_TRANSITION_PAUSE,
+			GameConfig.BOSS_B_MAX_HP,
+			GameConfig.BOSS_B_HEIGHT * 0.5,
+			GameConfig.BOSS_B_LUNGE_WINDUP,
+			GameConfig.BOSS_B_LUNGE_DISTANCE,
+			GameConfig.BOSS_B_LUNGE_TIME,
+			GameConfig.BOSS_B_LUNGE_RANGE,
+			GameConfig.BOSS_B_LUNGE_DAMAGE,
+			GameConfig.BOSS_B_COMBO_RANGE,
+			GameConfig.BOSS_B_COMBO_DAMAGE,
+			GameConfig.BOSS_B_RECOVERY_TIME,
+			GameConfig.BOSS_B_ATTACK_COOLDOWN,
+		]
+	)
+	boss_b_entity["boss_kind"] = "B"
+	boss_b_entity["dormant"] = true
+	boss_b_entity["collision_layer_active"] = GameConfig.LAYER_WORLD
+	boss_b_entity["collision_mask_active"] = GameConfig.LAYER_WORLD
+	boss_b_entity["activation_entity"] = "boss_a_death_transition"
+	boss_b_entity["activation_order"] = 2
+	boss_b_entity["hp"] = GameConfig.BOSS_B_MAX_HP
+	boss_b_entity["telegraph_color"] = _color(GameConfig.BOSS_B_TELEGRAPH_COLOR)
+	boss_b_entity["lunge_windup"] = _r(GameConfig.BOSS_B_LUNGE_WINDUP)
+	boss_b_entity["lunge_distance"] = _r(GameConfig.BOSS_B_LUNGE_DISTANCE)
+	boss_b_entity["lunge_range"] = _r(GameConfig.BOSS_B_LUNGE_RANGE)
+	boss_b_entity["lunge_damage"] = GameConfig.BOSS_B_LUNGE_DAMAGE
+	boss_b_entity["combo_windup"] = _r(GameConfig.BOSS_B_COMBO_WINDUP)
+	boss_b_entity["combo_range"] = _r(GameConfig.BOSS_B_COMBO_RANGE)
+	boss_b_entity["combo_damage"] = GameConfig.BOSS_B_COMBO_DAMAGE
+	boss_b_entity["recovery_time"] = _r(GameConfig.BOSS_B_RECOVERY_TIME)
+	entities.append(boss_b_entity)
+
 	entities.append(_capsule_entity(
 		"player", "player",
-		player_spawn,
+		GameConfig.PLAYER_SPAWN_POS,
 		0.35, 1.6,
 		Vector3.ZERO,
 		Color(0.28, 0.68, 0.82),
 		0.0,
 		GameConfig.LAYER_PLAYER, GameConfig.LAYER_WORLD,
-		player_notes
+		"玩家入口出生点（旧戏台界碑前）；胶囊中心 local y=0.8；HP=%d；鼠标左键唯一攻击，Shift 闪避（无敌 %.2fs / 冷却 %.2fs），Space 跳跃/二段跳；初始朝向相机 yaw=%.1f°" % [
+			GameConfig.PLAYER_MAX_HP,
+			GameConfig.DODGE_INVULN,
+			GameConfig.DODGE_COOLDOWN,
+			GameConfig.ENTRY_CAM_YAW_DEG,
+		]
 	))
 
 	return entities
 
-static func _build_flow(entry_mode: String = "full_flow") -> Dictionary:
+static func _build_flow() -> Dictionary:
 	var goals_by_name: Dictionary = {
-		"TALK_CHEN": GameConfig.GOAL_TALK_CHEN,
-		"READ_SIGN": GameConfig.GOAL_READ_SIGN,
-		"FIGHT_DUMMY": GameConfig.GOAL_FIGHT_DUMMY,
-		"GO_POOL": GameConfig.GOAL_GO_POOL,
-		"UNLOCK_JUMP": GameConfig.GOAL_PLATFORM,
-		"REACH_STAGE": GameConfig.GOAL_BOSS_POINT,
-		"FIGHT_BOSS": GameConfig.GOAL_FIGHT_BOSS,
+		"REACH_STAGE": GameConfig.GOAL_START,
+		"FIGHT_A": GameConfig.GOAL_FIGHT_BOSS_A,
+		"TRANSITION": GameConfig.GOAL_FIGHT_BOSS_B,
+		"FIGHT_B": GameConfig.GOAL_FIGHT_BOSS_B,
 		"FINISHED": GameConfig.GOAL_FINISHED,
 		"DEAD": GameConfig.DEATH_TEXT,
 	}
@@ -698,59 +698,44 @@ static func _build_flow(entry_mode: String = "full_flow") -> Dictionary:
 	var activation_order: Array = [
 		{
 			"order": 1,
-			"id": "npc_chen",
-			"trigger": "TALK_CHEN 阶段，玩家与陈老栓 XZ 距离 <= INTERACT_RADIUS_NPC(%.2f)m，显示 F 提示后按 F 两段对话" % GameConfig.INTERACT_RADIUS_NPC,
-			"effect": "phase -> READ_SIGN",
+			"id": "boss_point",
+			"trigger": "REACH_STAGE 阶段，玩家与旧戏台界碑 XZ 距离 <= INTERACT_RADIUS_BOSS_POINT(%.2f)m，显示 F 提示后按 F 打开确认短句；Esc 仅关闭不推进；再按 F 确认" % GameConfig.INTERACT_RADIUS_BOSS_POINT,
+			"effect": "phase -> FIGHT_A；调用 boss_a.activate(player)；显示 Boss A 血条（HP=%d）；目标「%s」；此时 Boss B 仍保持 DORMANT" % [GameConfig.BOSS_A_MAX_HP, GameConfig.GOAL_FIGHT_BOSS_A],
 		},
 		{
 			"order": 2,
-			"id": "sign_village",
-			"trigger": "READ_SIGN 阶段，玩家与告示牌 XZ 距离 <= INTERACT_RADIUS_SIGN(%.2f)m，按 F 查看告示，再按 F 关闭" % GameConfig.INTERACT_RADIUS_SIGN,
-			"effect": "phase -> FIGHT_DUMMY；调用 dummy.activate(player)",
+			"id": "boss_a_heavy",
+			"trigger": "仅在 FIGHT_A 阶段激活；HP=%d；重砸/横扫前摇 %.2fs（范围 %.1fm，伤害 %d）" % [GameConfig.BOSS_A_MAX_HP, GameConfig.BOSS_A_SMASH_WINDUP, GameConfig.BOSS_A_SMASH_RANGE, GameConfig.BOSS_A_SMASH_DAMAGE],
+			"effect": "被击败后清理碰撞/判定/范围指示，phase -> TRANSITION；隐藏 Boss A 血条；目标「%s」；显示 %.2fs 白盒转场提示（不黑屏）" % [GameConfig.GOAL_FIGHT_BOSS_B, GameConfig.BOSS_TRANSITION_PAUSE],
 		},
 		{
 			"order": 3,
-			"id": "dummy_field",
-			"trigger": "仅在第 2 步后激活；HP=%d" % GameConfig.DUMMY_MAX_HP,
-			"effect": "被击败后 phase -> GO_POOL",
+			"id": "transition",
+			"trigger": "TRANSITION 阶段等待 BOSS_TRANSITION_PAUSE=%.2fs 计时结束，期间两只 Boss 均无伤害判定" % GameConfig.BOSS_TRANSITION_PAUSE,
+			"effect": "调用 boss_b.activate(player)；phase -> FIGHT_B；显示 Boss B 血条（HP=%d）；目标保持「%s」" % [GameConfig.BOSS_B_MAX_HP, GameConfig.GOAL_FIGHT_BOSS_B],
 		},
 		{
 			"order": 4,
-			"id": "pool_wine",
-			"trigger": "GO_POOL 阶段，玩家与酒糟池 XZ 距离 <= INTERACT_RADIUS_POOL(%.2f)m，按 F 查看" % GameConfig.INTERACT_RADIUS_POOL,
-			"effect": "解锁二段跳；phase -> UNLOCK_JUMP；按 F 收起对话",
+			"id": "boss_b_lunge",
+			"trigger": "仅在 FIGHT_B 阶段激活；HP=%d；突进前摇 %.2fs + 连击横扫前摇 %.2fs（均可被 Shift 无敌帧规避），后摇 %.2fs + 冷却 %.2fs" % [GameConfig.BOSS_B_MAX_HP, GameConfig.BOSS_B_LUNGE_WINDUP, GameConfig.BOSS_B_COMBO_WINDUP, GameConfig.BOSS_B_RECOVERY_TIME, GameConfig.BOSS_B_ATTACK_COOLDOWN],
+			"effect": "被击败后清理碰撞/判定/范围指示，phase -> FINISHED；隐藏 Boss 血条与顶部 Toast；右上角「%s」；弹出结束卡" % GameConfig.GOAL_FINISHED,
 		},
 		{
 			"order": 5,
-			"id": "platform",
-			"trigger": "UNLOCK_JUMP 阶段，落在高台顶面（y >= PLATFORM_TOP_Y %.2f 且 XZ 在台面加容差内）" % GameConfig.PLATFORM_TOP_Y,
-			"effect": "phase -> REACH_STAGE；目标改为旧戏台界碑",
+			"id": "player",
+			"trigger": "玩家 HP <= 0",
+			"effect": "phase -> DEAD；隐藏对话/交互提示/Boss 血条/Toast，显示「%s」；按 R 重玩" % GameConfig.DEATH_TEXT,
 		},
 		{
 			"order": 6,
-			"id": "boss_point",
-			"trigger": "REACH_STAGE 阶段，玩家与旧戏台界碑 XZ 距离 <= INTERACT_RADIUS_BOSS_POINT(%.2f)m，按 F 打开确认短句；Esc 仅关闭不推进；再按 F 确认" % GameConfig.INTERACT_RADIUS_BOSS_POINT,
-			"effect": "phase -> FIGHT_BOSS；调用 boss.activate(player)；显示 Boss 血条；目标「%s」" % GameConfig.GOAL_FIGHT_BOSS,
-		},
-		{
-			"order": 7,
-			"id": "boss_thousand_face",
-			"trigger": "仅在第 6 步后激活；打掉 HP=%d" % GameConfig.BOSS_MAX_HP,
-			"effect": "phase -> FINISHED；清理 Boss 攻击判定/范围指示；右上角「%s」；弹出结束卡" % GameConfig.GOAL_FINISHED,
-		},
-		{
-			"order": 8,
-			"id": "player",
-			"trigger": "玩家 HP <= 0",
-			"effect": "phase -> DEAD；显示「%s」；玩家/Boss 停止交互；按 R 重玩" % GameConfig.DEATH_TEXT,
+			"id": "restart",
+			"trigger": "非对话状态按 R（或结束卡/死亡面板按 R）",
+			"effect": "reload_current_scene：重置两只 Boss 血量/状态/位置、转场计时、玩家血量、UI 锁定与所有面板",
 		},
 	]
 
 	return {
 		"phase_enum": "Main.Phase",
-		"entry_mode": entry_mode,
-		"entry_phase": "REACH_STAGE" if entry_mode == "boss_direct" else "TALK_CHEN",
-		"entry_goal": GameConfig.GOAL_BOSS_POINT if entry_mode == "boss_direct" else GameConfig.GOAL_TALK_CHEN,
 		"phases": phases,
 		"activation_order": activation_order,
 		"gates": {
@@ -758,31 +743,54 @@ static func _build_flow(entry_mode: String = "full_flow") -> Dictionary:
 			"boss_dormant_until_f": true,
 			"no_auto_combat": "禁止 body_entered 自动弹框/自动开战；所有交互统一为靠近显示 F 提示 + 按 F 触发",
 			"startup_dormant": {
-				"dummy": "active=false，直到 sign_village 关闭",
-				"boss": "state=DORMANT，collision_layer/mask=0，不追踪/不攻击/无伤害判定，直到 boss_point 二次 F 确认",
+				"boss_a": "state=DORMANT，collision_layer/mask=0，不追踪/不攻击/无伤害判定，直到 boss_point 二次 F 确认",
+				"boss_b": "state=DORMANT，collision_layer/mask=0，不追踪/不攻击/无伤害判定，直到 Boss A 死亡后 %.2fs 转场结束" % GameConfig.BOSS_TRANSITION_PAUSE,
 			},
 			"dialogue_esc": "对话中按 Esc 只关闭对话、不推进阶段；关闭后恢复玩家控制",
+			"transition": "Boss A 死亡后白盒转场 %.2fs，不黑屏、不隐藏场景" % GameConfig.BOSS_TRANSITION_PAUSE,
 		},
 		"boss_attacks": {
-			"SMASH": {
-				"windup": _r(GameConfig.BOSS_SMASH_WINDUP),
-				"range": _r(GameConfig.BOSS_SMASH_RANGE),
-				"damage": GameConfig.BOSS_SMASH_DAMAGE,
-				"arc_cos": _r(GameConfig.BOSS_SMASH_ARC_COS),
-				"telegraph": "地面圆盘 + 圆环（半径 %.2fm）" % GameConfig.BOSS_SMASH_RANGE,
+			"boss_a": {
+				"SMASH": {
+					"windup": _r(GameConfig.BOSS_A_SMASH_WINDUP),
+					"range": _r(GameConfig.BOSS_A_SMASH_RANGE),
+					"damage": GameConfig.BOSS_A_SMASH_DAMAGE,
+					"arc_cos": _r(GameConfig.BOSS_A_SMASH_ARC_COS),
+					"telegraph": "地面圆盘 + 圆环（半径 %.2fm）" % GameConfig.BOSS_A_SMASH_RANGE,
+				},
+				"recovery": _r(GameConfig.BOSS_A_RECOVERY_TIME),
+				"cooldown": _r(GameConfig.BOSS_A_ATTACK_COOLDOWN),
 			},
-			"LUNGE": {
-				"windup": _r(GameConfig.BOSS_LUNGE_WINDUP),
-				"distance": _r(GameConfig.BOSS_LUNGE_DISTANCE),
-				"duration": _r(GameConfig.BOSS_LUNGE_TIME),
-				"hit_range": _r(GameConfig.BOSS_LUNGE_RANGE),
-				"damage": GameConfig.BOSS_LUNGE_DAMAGE,
-				"telegraph": "地面路径矩形（%.2fm×%.2fm）" % [GameConfig.BOSS_LUNGE_RANGE * 2.0, GameConfig.BOSS_LUNGE_DISTANCE],
+			"boss_b": {
+				"LUNGE": {
+					"windup": _r(GameConfig.BOSS_B_LUNGE_WINDUP),
+					"distance": _r(GameConfig.BOSS_B_LUNGE_DISTANCE),
+					"duration": _r(GameConfig.BOSS_B_LUNGE_TIME),
+					"hit_range": _r(GameConfig.BOSS_B_LUNGE_RANGE),
+					"damage": GameConfig.BOSS_B_LUNGE_DAMAGE,
+					"telegraph": "地面路径矩形（%.2fm×%.2fm）" % [GameConfig.BOSS_B_LUNGE_RANGE * 2.0, GameConfig.BOSS_B_LUNGE_DISTANCE],
+				},
+				"COMBO_SWEEP": {
+					"windup": _r(GameConfig.BOSS_B_COMBO_WINDUP),
+					"range": _r(GameConfig.BOSS_B_COMBO_RANGE),
+					"damage": GameConfig.BOSS_B_COMBO_DAMAGE,
+					"arc_cos": _r(GameConfig.BOSS_B_COMBO_ARC_COS),
+					"telegraph": "地面圆盘 + 圆环（半径 %.2fm）" % GameConfig.BOSS_B_COMBO_RANGE,
+				},
+				"recovery": _r(GameConfig.BOSS_B_RECOVERY_TIME),
+				"cooldown": _r(GameConfig.BOSS_B_ATTACK_COOLDOWN),
 			},
-			"recovery": _r(GameConfig.BOSS_RECOVERY_TIME),
-			"cooldown": _r(GameConfig.BOSS_ATTACK_COOLDOWN),
 		},
-		"restart": "按 R 调用 get_tree().reload_current_scene()：重置玩家/Boss 血量、激活门禁、攻击状态、计时器与 HUD 锁定",
+		"ui_texts": {
+			"goal_start": GameConfig.GOAL_START,
+			"goal_fight_boss_a": GameConfig.GOAL_FIGHT_BOSS_A,
+			"goal_fight_boss_b": GameConfig.GOAL_FIGHT_BOSS_B,
+			"goal_finished": GameConfig.GOAL_FINISHED,
+			"death": GameConfig.DEATH_TEXT,
+			"end_card": GameConfig.END_CARD_TEXT,
+			"keys": GameConfig.KEYS_TEXT,
+		},
+		"restart": "按 R 调用 get_tree().reload_current_scene()：重置 Boss A/B 血量、激活门禁、位置、状态、转场计时、玩家血量与 HUD 锁定",
 	}
 
 static func _build_ue_notes() -> Dictionary:
@@ -819,23 +827,6 @@ static func _capsule_entity(id: String, type: String, position: Vector3, radius:
 		"shape": "capsule",
 		"position": _v3(position),
 		"rotation": _v3(rotation_deg),
-		"radius": _r(radius),
-		"height": _r(height),
-		"color": _color(color),
-		"interact_radius": _r(interact_radius),
-		"collision_layer": collision_layer,
-		"collision_mask": collision_mask,
-		"pivot": "ground",
-		"notes": notes,
-	}
-
-static func _cylinder_entity(id: String, type: String, position: Vector3, radius: float, height: float, color: Color, interact_radius: float, collision_layer: int, collision_mask: int, notes: String) -> Dictionary:
-	return {
-		"id": id,
-		"type": type,
-		"shape": "cylinder",
-		"position": _v3(position),
-		"rotation": _v3(Vector3.ZERO),
 		"radius": _r(radius),
 		"height": _r(height),
 		"color": _color(color),

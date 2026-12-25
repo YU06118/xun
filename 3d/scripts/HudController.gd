@@ -20,7 +20,7 @@ var boss_hp_fill: ColorRect
 var boss_hp_label: Label
 
 var toast_timer: float = 0.0
-var toast_queue: Array[String] = []
+var toast_queue: Array[Dictionary] = []
 var keys_visible: bool = true
 var ui_font: Font
 
@@ -79,14 +79,14 @@ func _build_ui() -> void:
 
 	boss_hp_bg = ColorRect.new()
 	boss_hp_bg.color = Color(0.08, 0.08, 0.08, 0.75)
-	_set_rect(boss_hp_bg, 0.0, 0.0, 0.0, 0.0, 18.0, 70.0, 318.0, 98.0)
+	_set_rect(boss_hp_bg, 0.0, 0.0, 0.0, 0.0, 18.0, 60.0, 318.0, 88.0)
 	boss_hp_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_hp_bg.visible = false
 	add_child(boss_hp_bg)
 
 	boss_hp_fill = ColorRect.new()
 	boss_hp_fill.color = Color(0.72, 0.20, 0.24, 0.95)
-	_set_rect(boss_hp_fill, 0.0, 0.0, 0.0, 0.0, 22.0, 74.0, 332.0, 94.0)
+	_set_rect(boss_hp_fill, 0.0, 0.0, 0.0, 0.0, 22.0, 64.0, 332.0, 84.0)
 	boss_hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_hp_fill.visible = false
 	add_child(boss_hp_fill)
@@ -95,7 +95,7 @@ func _build_ui() -> void:
 	boss_hp_label.text = "BOSS"
 	boss_hp_label.add_theme_font_size_override("font_size", 15)
 	boss_hp_label.add_theme_color_override("font_color", Color(0.95, 0.90, 0.84))
-	_set_rect(boss_hp_label, 0.0, 0.0, 0.0, 0.0, 22.0, 74.0, 332.0, 94.0)
+	_set_rect(boss_hp_label, 0.0, 0.0, 0.0, 0.0, 22.0, 64.0, 332.0, 84.0)
 	boss_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boss_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	boss_hp_label.visible = false
@@ -237,11 +237,14 @@ func _process(delta: float) -> void:
 
 func _next_toast() -> void:
 	if toast_queue.is_empty():
+		toast_timer = 0.0
 		return
-	var text: String = toast_queue.pop_front()
+	var item: Dictionary = toast_queue.pop_front()
+	var text: String = str(item.get("text", ""))
+	var duration: float = float(item.get("duration", 2.5))
 	toast_label.text = text
 	toast_label.visible = true
-	toast_timer = 2.5
+	toast_timer = maxf(duration, 0.05)
 
 func set_hp(current_hp: int, max_hp: int) -> void:
 	var ratio: float = clamp(float(current_hp) / float(max_hp), 0.0, 1.0)
@@ -268,19 +271,20 @@ func hide_dialogue() -> void:
 	dialogue_hint_label.text = ""
 
 func show_toast(text: String, duration: float = 2.5) -> void:
-	toast_queue.append(text)
-	toast_timer = 0.0
-	_next_toast()
+	toast_queue.append({"text": text, "duration": maxf(duration, 0.05)})
+	if not toast_label.visible:
+		_next_toast()
 
 func hide_toast() -> void:
 	toast_queue.clear()
 	toast_timer = 0.0
 	toast_label.visible = false
 
-func set_boss_hp(current_hp: int, max_hp: int) -> void:
+func set_boss_hp(boss_label: String, current_hp: int, max_hp: int) -> void:
 	var ratio: float = clamp(float(current_hp) / float(max(max_hp, 1)), 0.0, 1.0)
 	boss_hp_fill.offset_right = 22.0 + 310.0 * ratio
-	boss_hp_label.text = "BOSS  %d / %d" % [current_hp, max_hp]
+	var shown_name: String = boss_label if boss_label != "" else "BOSS"
+	boss_hp_label.text = "%s  %d / %d" % [shown_name, current_hp, max_hp]
 
 func show_boss_hp() -> void:
 	boss_hp_bg.visible = true
@@ -294,6 +298,7 @@ func hide_boss_hp() -> void:
 
 func show_end_card() -> void:
 	hide_death()
+	hide_toast()
 	end_card_label.text = GameConfig.END_CARD_TEXT
 	end_card_label.visible = true
 	end_card_panel.visible = true
@@ -304,6 +309,7 @@ func hide_end_card() -> void:
 
 func show_death() -> void:
 	hide_end_card()
+	hide_toast()
 	death_label.visible = true
 	death_panel.visible = true
 

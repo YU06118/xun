@@ -290,7 +290,7 @@ func _clamp_inside_bounds() -> void:
 	global_position.x = clamp(global_position.x, -GameConfig.BOUNDARY_X, GameConfig.BOUNDARY_X)
 	global_position.z = clamp(global_position.z, -GameConfig.BOUNDARY_Z, GameConfig.BOUNDARY_Z)
 	if global_position.y < -3.0:
-		global_position = GameConfig.SPAWN_POS
+		global_position = GameConfig.PLAYER_SPAWN_POS
 		velocity = Vector3.ZERO
 
 func take_damage(amount: int, knock_dir: Vector3) -> void:

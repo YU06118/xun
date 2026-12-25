@@ -15,6 +15,7 @@ var stun_timer: float = 0.0
 var flash_timer: float = 0.0
 var windup_timer: float = 0.0
 var attack_cd_timer: float = 0.0
+var release_visual_timer: float = 0.0
 var knock_velocity: Vector3 = Vector3.ZERO
 
 var body_mesh: MeshInstance3D
@@ -83,6 +84,9 @@ func setup() -> void:
 func _make_mat(albedo: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = albedo
+	m.emission_enabled = true
+	m.emission = albedo
+	m.emission_energy_multiplier = 0.0
 	return m
 
 func activate(player_ref: PlayerController) -> void:
@@ -108,16 +112,8 @@ func _physics_process(delta: float) -> void:
 	stun_timer = max(0.0, stun_timer - delta)
 	flash_timer = max(0.0, flash_timer - delta)
 	attack_cd_timer = max(0.0, attack_cd_timer - delta)
-
-	if flash_timer > 0.0:
-		body_mat.albedo_color = flash_color
-		arm_mat.albedo_color = flash_color
-	elif windup_timer > 0.0:
-		body_mat.albedo_color = windup_color
-		arm_mat.albedo_color = windup_color
-	else:
-		body_mat.albedo_color = normal_color
-		arm_mat.albedo_color = Color(0.55, 0.42, 0.34)
+	release_visual_timer = max(0.0, release_visual_timer - delta)
+	_update_visuals()
 
 	if not active:
 		velocity.x = 0.0
@@ -136,9 +132,12 @@ func _physics_process(delta: float) -> void:
 		windup_timer -= delta
 		velocity.x = 0.0
 		velocity.z = 0.0
-		arm_mesh.position.y = lerp(1.05, 1.35, 1.0 - clamp(windup_timer / GameConfig.DUMMY_WINDUP_TIME, 0.0, 1.0))
+		var p: float = clamp(1.0 - windup_timer / GameConfig.DUMMY_WINDUP_TIME, 0.0, 1.0)
+		arm_mesh.position.y = lerp(1.05, 1.42, p)
+		arm_mesh.position.z = lerp(-0.72, -0.42, p)
+		arm_mesh.rotation_degrees.x = lerp(0.0, -22.0, p)
 		if windup_timer <= 0.0:
-			arm_mesh.position.y = 1.05
+			arm_mesh.rotation_degrees.x = 0.0
 			_do_attack_release()
 		move_and_slide()
 		return
@@ -170,8 +169,44 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
+func _update_visuals() -> void:
+	var hit_pulse: float = clamp(flash_timer / GameConfig.DUMMY_FLASH_TIME, 0.0, 1.0)
+	body_mesh.scale = Vector3(1.0 + 0.14 * hit_pulse, 1.0 - 0.10 * hit_pulse, 1.0 + 0.14 * hit_pulse)
+
+	if flash_timer > 0.0:
+		body_mat.albedo_color = flash_color
+		arm_mat.albedo_color = flash_color
+		body_mat.emission = flash_color
+		arm_mat.emission = flash_color
+		body_mat.emission_energy_multiplier = 1.6 * hit_pulse
+		arm_mat.emission_energy_multiplier = 1.6 * hit_pulse
+	elif windup_timer > 0.0:
+		var p: float = clamp(1.0 - windup_timer / GameConfig.DUMMY_WINDUP_TIME, 0.0, 1.0)
+		var tell: Color = normal_color.lerp(windup_color, 0.35 + 0.65 * p)
+		body_mat.albedo_color = tell
+		arm_mat.albedo_color = tell
+		body_mat.emission = windup_color
+		arm_mat.emission = windup_color
+		body_mat.emission_energy_multiplier = 0.25 + 0.95 * p
+		arm_mat.emission_energy_multiplier = 0.45 + 1.25 * p
+	else:
+		body_mat.albedo_color = normal_color
+		arm_mat.albedo_color = Color(0.55, 0.42, 0.34)
+		body_mat.emission = normal_color
+		arm_mat.emission = windup_color
+		body_mat.emission_energy_multiplier = 0.0
+		arm_mat.emission_energy_multiplier = 0.45 * clamp(release_visual_timer / 0.22, 0.0, 1.0)
+		if release_visual_timer > 0.0:
+			var rp: float = 1.0 - clamp(release_visual_timer / 0.22, 0.0, 1.0)
+			arm_mesh.position.y = lerp(1.05, 0.92, rp)
+			arm_mesh.position.z = lerp(-0.72, -1.14, rp)
+		elif stun_timer <= 0.0 and not active:
+			arm_mesh.position = Vector3(0.0, 1.05, -0.72)
+			arm_mesh.rotation_degrees.x = 0.0
+
 func _do_attack_release() -> void:
 	attack_cd_timer = GameConfig.DUMMY_ATTACK_COOLDOWN
+	release_visual_timer = 0.22
 	if target_player == null or target_player.hp <= 0:
 		return
 
@@ -197,7 +232,9 @@ func take_damage(amount: int, knock_dir: Vector3) -> void:
 	flash_timer = GameConfig.DUMMY_FLASH_TIME
 	stun_timer = GameConfig.DUMMY_STUN_TIME
 	windup_timer = 0.0
-	arm_mesh.position.y = 1.05
+	release_visual_timer = 0.0
+	arm_mesh.position = Vector3(0.0, 1.05, -0.72)
+	arm_mesh.rotation_degrees.x = 0.0
 	knock_velocity = knock_dir.normalized() * GameConfig.DUMMY_KNOCKBACK_SPEED
 
 	if hp <= 0:
@@ -219,5 +256,10 @@ func _dead_cleanup() -> void:
 		attack_area.monitorable = false
 	body_mat.albedo_color = Color(0.22, 0.22, 0.22)
 	arm_mat.albedo_color = Color(0.22, 0.22, 0.22)
+	body_mat.emission_energy_multiplier = 0.0
+	arm_mat.emission_energy_multiplier = 0.0
+	body_mesh.scale = Vector3.ONE
+	arm_mesh.position = Vector3(0.0, 1.05, -0.72)
+	arm_mesh.rotation_degrees.x = 0.0
 	rotation.z = deg_to_rad(78.0)
 	position.y = 0.25

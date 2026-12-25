@@ -15,6 +15,9 @@ var end_card_panel: ColorRect
 var end_card_label: Label
 var death_panel: ColorRect
 var death_label: Label
+var boss_hp_bg: ColorRect
+var boss_hp_fill: ColorRect
+var boss_hp_label: Label
 
 var toast_timer: float = 0.0
 var toast_queue: Array[String] = []
@@ -54,7 +57,7 @@ func _build_ui() -> void:
 
 	hp_fill = ColorRect.new()
 	hp_fill.color = Color(0.82, 0.22, 0.22, 0.95)
-	_set_rect(hp_fill, 0.0, 0.0, 0.0, 0.0, 22.0, 22.0, 314.0, 40.0)
+	_set_rect(hp_fill, 0.0, 0.0, 0.0, 0.0, 22.0, 22.0, 332.0, 40.0)
 	hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hp_fill)
 
@@ -68,11 +71,43 @@ func _build_ui() -> void:
 	_apply_font(hp_label)
 	add_child(hp_label)
 
+	var goal_bg := ColorRect.new()
+	goal_bg.color = Color(0.06, 0.07, 0.09, 0.58)
+	_set_rect(goal_bg, 0.5, 0.0, 1.0, 0.0, 12.0, 10.0, -10.0, 90.0)
+	goal_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(goal_bg)
+
+	boss_hp_bg = ColorRect.new()
+	boss_hp_bg.color = Color(0.08, 0.08, 0.08, 0.75)
+	_set_rect(boss_hp_bg, 0.0, 0.0, 0.0, 0.0, 18.0, 70.0, 318.0, 98.0)
+	boss_hp_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_hp_bg.visible = false
+	add_child(boss_hp_bg)
+
+	boss_hp_fill = ColorRect.new()
+	boss_hp_fill.color = Color(0.72, 0.20, 0.24, 0.95)
+	_set_rect(boss_hp_fill, 0.0, 0.0, 0.0, 0.0, 22.0, 74.0, 332.0, 94.0)
+	boss_hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_hp_fill.visible = false
+	add_child(boss_hp_fill)
+
+	boss_hp_label = Label.new()
+	boss_hp_label.text = "BOSS"
+	boss_hp_label.add_theme_font_size_override("font_size", 15)
+	boss_hp_label.add_theme_color_override("font_color", Color(0.95, 0.90, 0.84))
+	_set_rect(boss_hp_label, 0.0, 0.0, 0.0, 0.0, 22.0, 74.0, 332.0, 94.0)
+	boss_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	boss_hp_label.visible = false
+	boss_hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_font(boss_hp_label)
+	add_child(boss_hp_label)
+
 	goal_label = Label.new()
 	goal_label.text = ""
 	goal_label.add_theme_font_size_override("font_size", 20)
 	goal_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.72))
-	_set_rect(goal_label, 1.0, 0.0, 1.0, 0.0, -620.0, 18.0, -18.0, 64.0)
+	_set_rect(goal_label, 0.5, 0.0, 1.0, 0.0, 20.0, 18.0, -18.0, 82.0)
 	goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	goal_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -84,7 +119,7 @@ func _build_ui() -> void:
 	toast_label.text = ""
 	toast_label.add_theme_font_size_override("font_size", 24)
 	toast_label.add_theme_color_override("font_color", Color(0.85, 1.0, 0.85))
-	_set_rect(toast_label, 0.5, 0.0, 0.5, 0.0, -360.0, 78.0, 360.0, 130.0)
+	_set_rect(toast_label, 0.5, 0.0, 0.5, 0.0, -360.0, 96.0, 360.0, 148.0)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	toast_label.visible = false
@@ -146,7 +181,7 @@ func _build_ui() -> void:
 
 	end_card_panel = ColorRect.new()
 	end_card_panel.color = Color(0.03, 0.04, 0.06, 0.92)
-	_set_rect(end_card_panel, 0.5, 0.5, 0.5, 0.5, -390.0, -170.0, 390.0, 170.0)
+	_set_rect(end_card_panel, 0.5, 0.5, 0.5, 0.5, -400.0, -185.0, 400.0, 185.0)
 	end_card_panel.visible = false
 	end_card_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(end_card_panel)
@@ -156,7 +191,7 @@ func _build_ui() -> void:
 	end_card_label.visible = false
 	end_card_label.add_theme_font_size_override("font_size", 21)
 	end_card_label.add_theme_color_override("font_color", Color(0.95, 0.96, 0.92))
-	_set_rect(end_card_label, 0.5, 0.5, 0.5, 0.5, -365.0, -145.0, 365.0, 145.0)
+	_set_rect(end_card_label, 0.5, 0.5, 0.5, 0.5, -372.0, -160.0, 372.0, 160.0)
 	end_card_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	end_card_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	end_card_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -210,7 +245,7 @@ func _next_toast() -> void:
 
 func set_hp(current_hp: int, max_hp: int) -> void:
 	var ratio: float = clamp(float(current_hp) / float(max_hp), 0.0, 1.0)
-	hp_fill.offset_right = 22.0 + 292.0 * ratio
+	hp_fill.offset_right = 22.0 + 310.0 * ratio
 	hp_label.text = "HP: %d / %d" % [current_hp, max_hp]
 
 func set_goal(text: String) -> void:
@@ -237,7 +272,28 @@ func show_toast(text: String, duration: float = 2.5) -> void:
 	toast_timer = 0.0
 	_next_toast()
 
+func hide_toast() -> void:
+	toast_queue.clear()
+	toast_timer = 0.0
+	toast_label.visible = false
+
+func set_boss_hp(current_hp: int, max_hp: int) -> void:
+	var ratio: float = clamp(float(current_hp) / float(max(max_hp, 1)), 0.0, 1.0)
+	boss_hp_fill.offset_right = 22.0 + 310.0 * ratio
+	boss_hp_label.text = "BOSS  %d / %d" % [current_hp, max_hp]
+
+func show_boss_hp() -> void:
+	boss_hp_bg.visible = true
+	boss_hp_fill.visible = true
+	boss_hp_label.visible = true
+
+func hide_boss_hp() -> void:
+	boss_hp_bg.visible = false
+	boss_hp_fill.visible = false
+	boss_hp_label.visible = false
+
 func show_end_card() -> void:
+	hide_death()
 	end_card_label.text = GameConfig.END_CARD_TEXT
 	end_card_label.visible = true
 	end_card_panel.visible = true
@@ -247,6 +303,7 @@ func hide_end_card() -> void:
 	end_card_panel.visible = false
 
 func show_death() -> void:
+	hide_end_card()
 	death_label.visible = true
 	death_panel.visible = true
 

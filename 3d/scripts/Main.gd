@@ -5,6 +5,7 @@ const HudController = preload("res://scripts/HudController.gd")
 const PlayerController = preload("res://scripts/PlayerController.gd")
 const DummyEnemy = preload("res://scripts/DummyEnemy.gd")
 const CameraRig = preload("res://scripts/CameraRig.gd")
+const BossEnemy = preload("res://scripts/BossEnemy.gd")
 
 enum Phase {
 	TALK_CHEN,
@@ -12,6 +13,8 @@ enum Phase {
 	FIGHT_DUMMY,
 	GO_POOL,
 	UNLOCK_JUMP,
+	REACH_STAGE,
+	FIGHT_BOSS,
 	FINISHED,
 	DEAD
 }
@@ -30,6 +33,7 @@ var player: PlayerController = null
 var camera_rig: CameraRig = null
 var hud: HudController = null
 var dummy: DummyEnemy = null
+var boss: BossEnemy = null
 
 var pool_mesh: MeshInstance3D = null
 var pool_mat: StandardMaterial3D = null
@@ -38,6 +42,11 @@ var pool_time: float = 0.0
 var pool_fx_timer: float = 0.0
 var pool_ripple_ring: MeshInstance3D = null
 var pool_ripple_mat: StandardMaterial3D = null
+var pool_ripple_ring_2: MeshInstance3D = null
+var pool_ripple_mat_2: StandardMaterial3D = null
+var pool_swirl: MeshInstance3D = null
+var pool_swirl_mat: StandardMaterial3D = null
+var pool_light: OmniLight3D = null
 
 func _ready() -> void:
 	_build_environment()
@@ -53,15 +62,21 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.06, 0.08, 0.11)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.58, 0.62)
-	env.ambient_light_energy = 0.75
+	env.ambient_light_color = Color(0.62, 0.66, 0.72)
+	env.ambient_light_energy = 0.82
 	env_node.environment = env
 	add_child(env_node)
 
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
-	light.light_energy = 1.15
+	light.light_energy = 1.25
 	add_child(light)
+
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
+	fill.light_color = Color(0.62, 0.76, 0.95)
+	fill.light_energy = 0.35
+	add_child(fill)
 
 func _make_mat(albedo: Color, emission_color: Color = Color.BLACK, emission_energy: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -161,17 +176,47 @@ func _build_world() -> void:
 	pool_root.add_child(pool_mesh)
 
 	pool_ripple_ring = MeshInstance3D.new()
-	var ring_cyl := CylinderMesh.new()
-	ring_cyl.top_radius = 1.55
-	ring_cyl.bottom_radius = 1.55
-	ring_cyl.height = 0.04
-	pool_ripple_ring.mesh = ring_cyl
-	pool_ripple_mat = _make_mat(Color(1.0, 0.88, 0.42, 0.85), Color(1.0, 0.8, 0.3), 1.4)
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 1.44
+	ring_mesh.outer_radius = 1.52
+	ring_mesh.rings = 24
+	ring_mesh.ring_segments = 6
+	pool_ripple_ring.mesh = ring_mesh
+	pool_ripple_mat = _make_mat(Color(1.0, 0.88, 0.42, 0.9), Color(1.0, 0.78, 0.28), 1.6)
 	pool_ripple_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pool_ripple_ring.material_override = pool_ripple_mat
-	pool_ripple_ring.position = Vector3(0.0, 0.18, 0.0)
+	pool_ripple_ring.position = Vector3(0.0, 0.19, 0.0)
 	pool_ripple_ring.visible = false
 	pool_root.add_child(pool_ripple_ring)
+
+	pool_ripple_ring_2 = MeshInstance3D.new()
+	pool_ripple_ring_2.mesh = ring_mesh
+	pool_ripple_mat_2 = _make_mat(Color(1.0, 0.88, 0.42, 0.75), Color(1.0, 0.78, 0.28), 1.2)
+	pool_ripple_mat_2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool_ripple_ring_2.material_override = pool_ripple_mat_2
+	pool_ripple_ring_2.position = Vector3(0.0, 0.195, 0.0)
+	pool_ripple_ring_2.visible = false
+	pool_root.add_child(pool_ripple_ring_2)
+
+	pool_swirl = MeshInstance3D.new()
+	var swirl_mesh := TorusMesh.new()
+	swirl_mesh.inner_radius = 1.02
+	swirl_mesh.outer_radius = 1.07
+	swirl_mesh.rings = 24
+	swirl_mesh.ring_segments = 6
+	pool_swirl.mesh = swirl_mesh
+	pool_swirl_mat = _make_mat(Color(0.95, 0.78, 0.32, 0.35), Color(0.95, 0.72, 0.22), 0.5)
+	pool_swirl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool_swirl.material_override = pool_swirl_mat
+	pool_swirl.position = Vector3(0.0, 0.17, 0.0)
+	pool_root.add_child(pool_swirl)
+
+	pool_light = OmniLight3D.new()
+	pool_light.position = Vector3(0.0, 0.55, 0.0)
+	pool_light.light_color = Color(1.0, 0.74, 0.30)
+	pool_light.light_energy = 0.8
+	pool_light.omni_range = 4.2
+	pool_root.add_child(pool_light)
 
 	var pool_area := Area3D.new()
 	pool_area.position = Vector3(0.0, 0.25, 0.0)
@@ -208,6 +253,18 @@ func _build_world() -> void:
 	dummy.setup()
 	add_child(dummy)
 
+	_add_box_static(
+		self,
+		Vector3(0.42, 1.25, 0.42),
+		GameConfig.BOSS_POINT_POS + Vector3(0.0, 0.62, 0.0),
+		Color(0.36, 0.34, 0.31)
+	)
+
+	boss = BossEnemy.new()
+	boss.position = GameConfig.BOSS_SPAWN_POS
+	boss.setup()
+	add_child(boss)
+
 func _build_player_and_camera() -> void:
 	player = PlayerController.new()
 	player.position = GameConfig.SPAWN_POS
@@ -232,6 +289,9 @@ func _connect_signals() -> void:
 	player.player_died.connect(_on_player_died)
 	dummy.dummy_hit_player.connect(_on_dummy_hit_player)
 	dummy.dummy_died.connect(_on_dummy_died)
+	boss.boss_hp_changed.connect(_on_boss_hp_changed)
+	boss.boss_hit_player.connect(_on_boss_hit_player)
+	boss.boss_died.connect(_on_boss_died)
 
 func _set_initial_state() -> void:
 	phase = Phase.TALK_CHEN
@@ -244,11 +304,13 @@ func _set_initial_state() -> void:
 	platform_end_triggered = false
 	player.controls_locked = false
 	player.double_jump_unlocked = false
+	boss.reset_state()
 	hud.set_goal(GameConfig.GOAL_TALK_CHEN)
 	hud.set_f_prompt("")
 	hud.hide_dialogue()
 	hud.hide_end_card()
 	hud.hide_death()
+	hud.hide_boss_hp()
 
 func _process(delta: float) -> void:
 	_update_pool_visual(delta)
@@ -270,18 +332,34 @@ func _update_pool_visual(delta: float) -> void:
 	pool_mesh.rotation.y += delta * 0.25
 	var breath: float = 0.5 + 0.5 * sin(pool_time * 2.5)
 	pool_mat.emission_energy_multiplier = 0.12 + 0.10 * breath
+	pool_swirl.rotation.y -= delta * 0.45
+	pool_swirl.position.y = 0.17 + sin(pool_time * 1.8) * 0.012
+	pool_swirl_mat.albedo_color = Color(0.95, 0.78, 0.32, 0.22 + 0.14 * breath)
 
+	var fx_boost: float = 0.0
 	if pool_fx_timer > 0.0:
-		pool_fx_timer -= delta
-		var t: float = clamp(pool_fx_timer / 1.5, 0.0, 1.0)
+		pool_fx_timer = max(0.0, pool_fx_timer - delta)
+		var progress: float = clamp(1.0 - pool_fx_timer / 1.5, 0.0, 1.0)
+		var s1: float = lerp(0.32, 1.95, progress)
 		pool_ripple_ring.visible = true
-		var s: float = lerp(2.0, 0.9, t)
-		pool_ripple_ring.scale = Vector3(s, 1.0, s)
-		pool_ripple_mat.albedo_color = Color(1.0, 0.88, 0.42, clamp(t, 0.0, 1.0))
-		pool_mat.emission_energy_multiplier = 0.25 + 1.35 * t
+		pool_ripple_ring.scale = Vector3(s1, 1.0, s1)
+		pool_ripple_mat.albedo_color = Color(1.0, 0.88, 0.42, sin(progress * PI) * 0.9)
+		pool_ripple_mat.emission_energy_multiplier = 1.8 * (1.0 - progress)
+
+		var p2: float = clamp((progress - 0.18) / 0.82, 0.0, 1.0)
+		pool_ripple_ring_2.visible = p2 > 0.0
+		if pool_ripple_ring_2.visible:
+			var s2: float = lerp(0.28, 1.65, p2)
+			pool_ripple_ring_2.scale = Vector3(s2, 1.0, s2)
+			pool_ripple_mat_2.albedo_color = Color(1.0, 0.88, 0.42, sin(p2 * PI) * 0.72)
+			pool_ripple_mat_2.emission_energy_multiplier = 1.3 * (1.0 - p2)
+		fx_boost = (1.0 - progress) * 1.25
 	else:
-		if pool_ripple_ring != null:
-			pool_ripple_ring.visible = false
+		pool_ripple_ring.visible = false
+		pool_ripple_ring_2.visible = false
+
+	pool_mat.emission_energy_multiplier = 0.12 + 0.10 * breath + fx_boost
+	pool_light.light_energy = 0.8 + 0.25 * breath + fx_boost * 1.2
 
 func _dist_xz(a: Vector3, b: Vector3) -> float:
 	var dx: float = a.x - b.x
@@ -299,6 +377,9 @@ func _update_interact_prompt() -> void:
 	elif phase == Phase.GO_POOL and not pool_activated:
 		if _dist_xz(player.global_position, GameConfig.POOL_POS) <= GameConfig.INTERACT_RADIUS_POOL:
 			prompt = "按 F 查看酒糟池"
+	elif phase == Phase.REACH_STAGE:
+		if _dist_xz(player.global_position, GameConfig.BOSS_POINT_POS) <= GameConfig.INTERACT_RADIUS_BOSS_POINT:
+			prompt = "按 F 唤醒 3D Boss 白盒"
 	hud.set_f_prompt(prompt)
 
 func _check_platform_finish() -> void:
@@ -310,11 +391,10 @@ func _check_platform_finish() -> void:
 	var in_z: bool = abs(p.z - GameConfig.PLATFORM_POS.z) <= GameConfig.PLATFORM_SIZE.z * 0.5 + GameConfig.PLATFORM_EDGE_TOLERANCE
 	if on_platform_top and in_x and in_z:
 		platform_end_triggered = true
-		phase = Phase.FINISHED
-		player.controls_locked = true
+		phase = Phase.REACH_STAGE
 		hud.set_f_prompt("")
 		hud.show_toast(GameConfig.PLATFORM_LINE, 2.0)
-		hud.show_end_card()
+		hud.set_goal(GameConfig.GOAL_BOSS_POINT)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
@@ -375,6 +455,14 @@ func _try_world_interact() -> void:
 			if not double_jump_toast_shown:
 				double_jump_toast_shown = true
 				hud.show_toast("已解锁二段跳", 2.5)
+	elif phase == Phase.REACH_STAGE:
+		if _dist_xz(player.global_position, GameConfig.BOSS_POINT_POS) <= GameConfig.INTERACT_RADIUS_BOSS_POINT:
+			dialogue_open = true
+			dialogue_source = "boss_point"
+			player.controls_locked = true
+			hud.set_f_prompt("")
+			hud.show_dialogue("旧戏台界碑", GameConfig.BOSS_POINT_LINE)
+			hud.show_dialogue_hint("按 F 确认唤醒 · Esc 关闭")
 
 func _confirm_dialogue_by_f() -> void:
 	if dialogue_source == "chen":
@@ -404,6 +492,16 @@ func _confirm_dialogue_by_f() -> void:
 		dialogue_source = ""
 		player.controls_locked = false
 		hud.hide_dialogue()
+	elif dialogue_source == "boss_point":
+		dialogue_open = false
+		dialogue_source = ""
+		player.controls_locked = false
+		hud.hide_dialogue()
+		phase = Phase.FIGHT_BOSS
+		boss.activate(player)
+		hud.set_goal(GameConfig.GOAL_FIGHT_BOSS)
+		hud.show_boss_hp()
+		hud.show_toast(GameConfig.BOSS_ACTIVATE_LINE, 2.2)
 
 func _cancel_dialogue_by_esc() -> void:
 	dialogue_open = false
@@ -416,19 +514,47 @@ func _on_player_hp_changed(current_hp: int, max_hp: int) -> void:
 	hud.set_hp(current_hp, max_hp)
 
 func _on_player_attacked(origin: Vector3, dir: Vector3) -> void:
-	if phase != Phase.FIGHT_DUMMY or dummy == null or dummy.dead:
+	if phase == Phase.FIGHT_DUMMY and dummy != null and not dummy.dead:
+		_try_hit_target(dummy.global_position, origin, dir)
+	elif phase == Phase.FIGHT_BOSS and boss != null and not boss.dead:
+		_try_hit_target(boss.global_position, origin, dir)
+
+func _try_hit_target(target_pos: Vector3, origin: Vector3, dir: Vector3) -> void:
+	var to_target: Vector3 = target_pos - origin
+	to_target.y = 0.0
+	var dist: float = to_target.length()
+	if dist > GameConfig.ATTACK_RANGE:
 		return
-	var to_dummy: Vector3 = dummy.global_position - origin
-	to_dummy.y = 0.0
-	var dist: float = to_dummy.length()
-	if dist <= GameConfig.ATTACK_RANGE:
-		if dist < 0.05 or dir.normalized().dot(to_dummy.normalized()) >= GameConfig.ATTACK_HALF_ANGLE_COS:
-			dummy.take_damage(GameConfig.ATTACK_DAMAGE, to_dummy.normalized())
+	if dist < 0.05 or dir.normalized().dot(to_target.normalized()) >= GameConfig.ATTACK_HALF_ANGLE_COS:
+		var damage: int = GameConfig.ATTACK_DAMAGE
+		var knock: Vector3 = to_target.normalized() if dist > 0.05 else dir.normalized()
+		if phase == Phase.FIGHT_BOSS:
+			boss.take_damage(damage, knock)
+		else:
+			dummy.take_damage(damage, knock)
 
 func _on_dummy_hit_player(damage: int, knock_dir: Vector3) -> void:
 	if phase != Phase.FIGHT_DUMMY:
 		return
 	player.take_damage(damage, knock_dir)
+
+func _on_boss_hit_player(damage: int, knock_dir: Vector3) -> void:
+	if phase != Phase.FIGHT_BOSS:
+		return
+	player.take_damage(damage, knock_dir)
+
+func _on_boss_hp_changed(current_hp: int, max_hp: int) -> void:
+	hud.set_boss_hp(current_hp, max_hp)
+
+func _on_boss_died() -> void:
+	if phase == Phase.FIGHT_BOSS:
+		phase = Phase.FINISHED
+		player.controls_locked = true
+		hud.set_f_prompt("")
+		hud.hide_toast()
+		hud.set_goal(GameConfig.GOAL_FINISHED)
+		hud.hide_boss_hp()
+		hud.show_end_card()
 
 func _on_dummy_died() -> void:
 	if phase == Phase.FIGHT_DUMMY:

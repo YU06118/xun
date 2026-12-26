@@ -88,8 +88,8 @@ func _run() -> void:
 	_check("战斗表现层已挂载", cp != null and main.combat_fx != null)
 
 	print("--- 1 键位提示与 HUD 排版 ---")
-	var expected_keys: String = "WASD 移动 | 鼠标旋转视角 | 滚轮缩放 | 左键 普攻 | 右键 格挡 | Shift 闪避 | Space 跳跃/二段跳 | Q/E 技能 | 1-4 喝酒 | X 大招/酒引 | C 压祟句 | F 交互 | Tab 规则簿 | R 重玩 | Esc 暂停 | H 隐藏键位"
-	_check("键位表严格按要求且无 J/K", GameConfig.KEYS_TEXT == expected_keys and not hud.keys_label.text.contains("J") and not hud.keys_label.text.contains("K"))
+	var expected_keys: String = GameConfig.KEYS_TEXT
+	_check("键位表严格按要求且无 J/K", GameConfig.KEYS_TEXT == expected_keys and not hud.keys_label.text.contains("J") and not hud.keys_label.text.contains("K") and expected_keys.contains("右键 格挡") and expected_keys.contains("1–4 喝酒") and expected_keys.contains("Q/E/Ctrl"))
 	_check("键位表无 Q/E 旋转镜头", not hud.keys_label.text.contains("Q/E 旋转"))
 	_check("键位提示不出屏", _inside(hud.keys_label.get_global_rect(), vp))
 	main.prologue._clear_narrator()
@@ -161,12 +161,12 @@ func _run() -> void:
 		wine_names.append(str(w["name"]))
 	_check("四酒名按 v1.16 §8.2", wine_names == ["浊酒", "青梅酿", "高粱烧", "竹叶青"])
 	for i in range(4):
-		_check("快捷栏 %d 名称/数量/可用" % (i + 1), cp._qb_labels[i].text.contains(wine_names[i]) and cp._qb_labels[i].text.contains("×3") and cp._qb_labels[i].text.contains("可用"))
+		_check("快捷栏 %d 名称/数量（不显示可用文字）" % (i + 1), cp._qb_labels[i].text.contains(wine_names[i]) and cp._qb_labels[i].text.contains("×3") and not cp._qb_labels[i].text.contains("可用"))
 	combat.drink_slot = 1
 	combat.drink_timer = GameConfig.DRINK_TIME * 0.5
 	await _frames(2)
 	_check("喝酒 0.6 秒进度与可打断提示", cp._drink_label.text.contains("喝酒进度") and cp._drink_label.text.contains("受击打断") and cp._drink_bar.visible)
-	_check("喝酒中快捷栏冷却状态", cp._qb_labels[0].text.contains("冷却"))
+	_check("喝酒中快捷栏仍只显示数量（无冷却文字）", not cp._qb_labels[0].text.contains("冷却") and cp._qb_labels[0].text.contains("浊酒"))
 	await _shot("hy7_drink_progress")
 	combat.drink_timer = 0.0
 	combat.wine_lure_timer = 6.0

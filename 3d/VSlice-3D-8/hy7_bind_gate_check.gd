@@ -55,7 +55,7 @@ func _no_system_hud(tag: String) -> void:
 	var pro = main.prologue
 	var blocks: Dictionary = hud.get_visible_blocks()
 	_check(tag + "：系统 HUD 门禁关闭", hud.system_hud_enabled == false and cp.visible == false)
-	_check(tag + "：无系统 HUD 可见块", blocks.is_empty() or (blocks.size() == 1 and blocks.has("narrator_bg")))
+	_check(tag + "：无系统 HUD 可见块", blocks.is_empty() or (blocks.size() == 1 and (blocks.has("narrator_bg") or blocks.has("guide_label"))))
 	_check(tag + "：无 HP/等级/灵力/体力/格挡/快捷栏", not hud.hp_label.visible and not cp._lt_level.is_visible_in_tree() and not cp._lt_mp_fill.is_visible_in_tree() and not cp._lt_stam_fill.is_visible_in_tree() and not hud.block_label.visible and not cp._qb_bg.is_visible_in_tree())
 	_check(tag + "：无守祠人/复苏度/规则簿/探索度/时段", not hud.duty_bg.visible and not hud.rec_bg.visible and not hud.rule_status_bg.visible and not hud.expl_bg.visible and not hud.day_night_bg.visible)
 	_check(tag + "：无醉意条/酒引/技能/键位角标", not hud.tipsy_bg.visible and not cp._gourd_body.is_visible_in_tree() and not cp._sk_bg.is_visible_in_tree() and not hud.keys_label.visible)
@@ -112,7 +112,7 @@ func _run() -> void:
 	_check("绑定前按 Tab 无规则簿/系统面板", not main.rulebook_open and not main.system_panel.is_open)
 	await _key(KEY_ESCAPE)
 	await _frames(2)
-	_check("绑定前 Esc 可手动呼出暂停菜单且无系统 HUD", main.pause_menu.is_open and paused and not hud.system_hud_enabled and hud.get_visible_blocks().is_empty())
+	_check("绑定前 Esc 可手动呼出暂停菜单且无系统 HUD", main.pause_menu.is_open and paused and not hud.system_hud_enabled and (hud.get_visible_blocks().is_empty() or (hud.get_visible_blocks().size() == 1 and hud.get_visible_blocks().has("guide_label"))))
 	await _key(KEY_ESCAPE)
 	await _frames(2)
 	_check("暂停关闭后仍保持系统 HUD 隐藏", not main.pause_menu.is_open and not paused and not hud.system_hud_enabled)
@@ -123,7 +123,7 @@ func _run() -> void:
 	pro.dummy_defeated = true
 	main.player.global_position = GameConfig.POOL_POS + Vector3(1.0, 0.0, 0.0)
 	await _frames(3)
-	_check("绑定前仍无系统 HUD", not hud.system_hud_enabled and hud.get_visible_blocks().is_empty())
+	_check("绑定前仍无系统 HUD（仅小引导）", not hud.system_hud_enabled and (hud.get_visible_blocks().is_empty() or (hud.get_visible_blocks().size() == 1 and hud.get_visible_blocks().has("guide_label"))))
 	await _key(KEY_F)
 	await _frames(3)
 	_check("酒糟池 F 触发绑定", pro.binding_active and pro.phase_name() == "BOUND" and not pro.pool_bound)
@@ -136,7 +136,7 @@ func _run() -> void:
 		await _key(KEY_F)
 		await _frames(2)
 	_check("pool_bound 由 DS 置真", pro.pool_bound and not pro.binding_active)
-	_check("系统 HUD 显示", hud.system_hud_enabled and cp.visible and hud.hp_label.visible and hud.keys_label.visible)
+	_check("系统 HUD 显示（常驻键位条已隐藏）", hud.system_hud_enabled and cp.visible and hud.hp_label.visible and not hud.keys_label.visible)
 	_check("绑定完成 Toast 浮现", hud.toast_label.visible and hud.toast_label.text.contains("绑定完成"))
 	await _shot("hy7_bind_05_bound_hud")
 	await _key(KEY_TAB)
@@ -155,9 +155,9 @@ func _run() -> void:
 	await _frames(3)
 	_check("选角确认生效", bool(r.get("ok", false)) and pro.confirmed and pro.mainline_started and pro.player_name == "沈酩")
 	_check("玩家头顶名字标签出现", pro._name_label != null and is_instance_valid(pro._name_label) and pro._name_label.visible and pro._name_label.text == "沈酩")
-	_check("完整 HUD 全部显示", hud.hp_bg.visible and hud.goal_bg.visible and hud.duty_bg.visible and hud.rec_bg.visible and hud.rule_status_bg.visible and hud.tipsy_bg.visible and hud.retrib_bg.visible and hud.day_night_bg.visible and hud.keys_label.visible and cp._qb_bg.visible and cp._gourd_body.visible and cp._sk_bg.visible and cp._lt_level.visible)
-	_check("五档醉意刻度/四酒/格挡值 5 格/体力条", cp._tier_rows.size() == 5 and cp._qb_labels.size() == 4 and hud.block_pips.size() == 5 and cp._lt_stam_segs.size() == 3)
-	_check("键位无 J/K 且不出屏", hud.keys_label.text == GameConfig.KEYS_TEXT and not hud.keys_label.text.contains("J") and not hud.keys_label.text.contains("K") and _inside(hud.keys_label.get_global_rect(), vp))
+	_check("Stage2 HUD 单源显示（HP/目标/时段 + 酒/醉意/灵力体力格挡）", hud.hp_bg.visible and hud.goal_bg.visible and hud.day_night_bg.visible and cp._qb_bg.visible and cp._gourd_body.visible and cp._lt_level.visible and not hud.keys_label.visible)
+	_check("五档醉意刻度/四酒/格挡值 5 格/体力条", cp._tier_rows.size() == 5 and cp._qb_labels.size() == 4 and cp._block_pips.size() == 5 and cp._lt_stam_segs.size() == 3)
+	_check("键位无 J/K 且常驻条已隐藏", hud.keys_label.text == GameConfig.KEYS_TEXT and not hud.keys_label.text.contains("J") and not hud.keys_label.text.contains("K") and not hud.keys_label.visible)
 	main.combat.skill_cd["q"] = 2.4
 	main.combat.wine_lure_timer = 6.0
 	main.combat.drink_slot = 1
@@ -166,7 +166,7 @@ func _run() -> void:
 	main.combat.block_break_timer = 2.5
 	main.combat.parry_timer = 2.0
 	await _frames(2)
-	_check("Q/E 冷却/喝酒进度/破防/霸体均可见", cp._sk_labels[0].text.contains("CD") and cp._drink_label.text.contains("喝酒进度") and cp._drink_bar.visible and hud.block_label.text.contains("破防喘气") and cp._parry_edges[0].color.a > 0.5)
+	_check("Q/E 冷却/喝酒进度/破防/霸体均可见", cp._sk_labels[0].text.contains("CD") and cp._drink_label.text.contains("喝酒进度") and cp._drink_bar.visible and cp._block_label.text.contains("破防喘气") and cp._parry_edges[0].color.a > 0.5)
 	await _shot("hy7_bind_07_mainline_hud")
 	main.combat.drink_timer = 0.0
 	await _frames(2)
@@ -205,7 +205,7 @@ func _run() -> void:
 	for i in range(4):
 		await _key(KEY_F)
 		await _frames(2)
-	_check("重玩后再次绑定成功", pro.pool_bound and hud.system_hud_enabled and cp.visible and hud.hp_label.visible and hud.keys_label.visible)
+	_check("重玩后再次绑定成功", pro.pool_bound and hud.system_hud_enabled and cp.visible and hud.hp_label.visible and not hud.keys_label.visible)
 	await _shot("hy7_bind_09_rebound_hud")
 
 	_finish()

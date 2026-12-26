@@ -12,7 +12,7 @@
 - **暂停/存档/标题**：`RunSave` 单槽 `user://vslice3d8_run.json`（战斗中拒绝存档；R 清空；只有主动读档才恢复）；暂停新增 存档/读档/设置/回标题；设置含音量/灵敏度/窗口模式/画质/镜头晃动/键位说明；`TitleController` 开始/继续读档/设置/退出，启动仍直接进序章，不自动读档。
 - **导出**：`EXPORT_VERSION=VSlice-3D-8`，`flow_type=...vslice8`，`flow.combat7` 保留，新增 `flow.v8`（2 倍地图/序章/hud_stage/quickbar/tipsy/retribution/recovery/journal/boss_arena/monsters/block/dodge/skill_feedback/names/pause_settings_save/temple_composite_ids）与 `config.v8`；实体新增 `boss_arena_platform/eave/house_n/gate`。
 - **GitHub 新技能检查**：仓库 `游戏骨架` 的本地 `main` 落后 `origin/main` 3 个提交；远端存在 `origin/feat/agent-skills`（`da63eaf/0ac4e6e`），新增 7 个 **Agent 技能** SKILL.md（ai_media_prompting/color_palette_design/game_promo_storyboard/github_ci_fix/github_review_comments/short_video_editing/static_site_deploy）+ AGENTS.md，**不是游戏战斗技能/数据**；3D-8 未接入、未覆盖，建议需要时单独合并该分支。
-- **测试（2026-12-26）**：`v8_test.gd` 50/50、`combat_test.gd` 84/84、`chapter1_test` 82/82、`prologue_test` 112/112、`pause_test` 36/36、`restart_test` 30/30、真窗 `hy6_pres_check` 39/39、`hy6_flash_check` 36/36。hy7 旧 HUD 检查（快捷栏“可用/冷却”、HudController 重复面板）已被 3D-8 去重架构取代，不作为回归基线。
+- **测试（2026-12-26）**：`v8_test.gd` 50/50、`combat_test.gd` 84/84、`chapter1_test` 82/82、`prologue_test` 112/112、`pause_test` 36/36、`restart_test` 30/30、真窗 `hy6_pres_check` 39/39、`hy6_flash_check` 36/36、`hy7_bind_gate_check` 71/71、`hy7_flash_check` 58/58（hy7 已按 3D-8 去重/阶段适配）。
 - **踩坑**：① HUD 旧 `CombatPresentation` 与 HudController 右面板重复，3D-8 只保留 CombatPresentation；② `KEYS_TEXT` 变长会顶出 1280 屏，必须 `clip_text`+隐藏常驻条；③ 井边地板硬编码 14×14 会让新出生点 67.6 掉出地面，必须同步扩到 19m；④ Boss 内院入口不能放在北房实体里（曾用 z216 导致玩家落到 y=-0.6）。
 
 

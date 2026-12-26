@@ -1,0 +1,33 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://vslice0.gd" id="1_root"]
+[ext_resource type="Script" path="res://player.gd" id="2_player"]
+[ext_resource type="Script" path="res://dummy.gd" id="3_dummy"]
+[ext_resource type="Script" path="res://ui_simple.gd" id="4_ui"]
+[ext_resource type="Script" path="res://mask_dummy.gd" id="5_mask"]
+[ext_resource type="Script" path="res://boss_mask.gd" id="6_boss"]
+
+[node name="VSlice0" type="Node2D"]
+script = ExtResource("1_root")
+
+[node name="World" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Player" type="Node2D" parent="World"]
+position = Vector2(390, 820)
+script = ExtResource("2_player")
+
+[node name="Dummy" type="Node2D" parent="World"]
+position = Vector2(900, 720)
+script = ExtResource("3_dummy")
+
+[node name="MaskDummy" type="Node2D" parent="World"]
+position = Vector2(1100, 700)
+script = ExtResource("5_mask")
+
+[node name="MaskBoss" type="Node2D" parent="World"]
+position = Vector2(1000, 540)
+script = ExtResource("6_boss")
+
+[node name="UI" type="CanvasLayer" parent="."]
+script = ExtResource("4_ui")

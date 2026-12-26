@@ -5,7 +5,7 @@
 ## 当前主线
 
 - **当前主线在 `3d/`**：3D 白盒验证工程，打开 `3d/project.godot` 运行。
-- **根目录是旧 2D 救援切片**（VSlice-7.1～9），已停更，待归档整理。根目录的 `project.godot` 是旧 2D 工程配置，不要和 `3d/project.godot` 混淆。
+- **旧 2D 救援切片已归档**到 `archive/2d-vslice/`（VSlice-7.1～9，已停更），不要和 `3d/` 当前主线混淆。
 - AI Agent 干活前先读 [AGENTS.md](AGENTS.md)。
 
 ## 目录索引
@@ -19,13 +19,7 @@
 | `AGENTS.md` | AI 入口说明：干活前先读这一页 | 当前 |
 | `MEMORY.md` | 项目记忆：长期口径与决定 | 当前 |
 | `previews/` | 旧 2D 切片预览图 zip（VSlice 7.1/8/9） | 已移除（2026-12-26，历史提交可找回） |
-| `project.godot`（根目录） | 旧 2D 切片工程配置 | 待归档 |
-| `vslice0.tscn` / `vslice0.gd` | 旧 2D 切片主场景与主脚本 | 待归档 |
-| `player.gd` | 旧 2D 玩家脚本 | 待归档 |
-| `boss_mask.gd` | 旧 2D Boss「无面戏」脚本 | 待归档 |
-| `dummy.gd` | 旧 2D 千面假人脚本 | 待归档 |
-| `mask_dummy.gd` | 旧 2D 假人面具相关脚本 | 待归档 |
-| `ui_simple.gd` | 旧 2D 简易界面脚本 | 待归档 |
+| `archive/2d-vslice/` | 旧 2D 救援切片工程（VSlice-7.1～9）整体归档，含其 `project.godot` 与 7 个脚本/场景文件，说明见该目录 `README.md` | 已归档（2026-12-26） |
 
 ## 分支说明
 

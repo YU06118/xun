@@ -109,6 +109,8 @@ var taboo_pip_gain_count: int = 0
 var tipsiness: int = 0
 var f_press_consumed: bool = false
 var last_hit_target: String = ""
+var guide_override_text: String = ""
+var guide_override_timer: float = 0.0
 
 var frenzy_return_pos: Vector3 = Vector3.ZERO
 var frenzy_auto_walked_to_lamp: bool = false
@@ -209,6 +211,8 @@ func _compute_hud_stage() -> int:
 	return GameConfig.HUD_STAGE_2
 
 func _guide_text() -> String:
+	if guide_override_timer > 0.0 and guide_override_text != "":
+		return guide_override_text
 	if prologue == null or bool(prologue.pool_bound):
 		return ""
 	if prologue.phase_name() == "PROLOGUE_WAKE":
@@ -1353,6 +1357,10 @@ func _set_initial_state() -> void:
 func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
+	if guide_override_timer > 0.0:
+		guide_override_timer = maxf(0.0, guide_override_timer - delta)
+		if guide_override_timer <= 0.0:
+			guide_override_text = ""
 	_sync_system_hud_visibility()
 	if prologue != null:
 		prologue.tick(delta)
@@ -2000,6 +2008,10 @@ func _try_fight_temple_interact() -> void:
 
 func _open_rulebook() -> void:
 	if not _system_hud_bound():
+		guide_override_text = "尚未绑定菸劇"
+		guide_override_timer = 1.8
+		if hud != null:
+			hud.set_guide_text(guide_override_text)
 		return
 	if rulebook == null or rulebook_open:
 		return
@@ -2980,14 +2992,20 @@ func _execute_skill(school: String, slot: String, def: Dictionary) -> void:
 		if t.has_method("is_stunned") and bool(t.is_stunned()):
 			dmg = int(round(float(dmg) * combat.stunned_multiplier()))
 		var knock: Vector3 = to.normalized() if dist > 0.05 else forward
+		var actual: int = 0
 		if t == boss:
-			boss.take_damage(dmg, knock)
+			actual = int(boss.take_damage(dmg, knock))
 		else:
-			t.take_damage(dmg, knock)
-			if def.has("stun") and float(def.get("stun", 0.0)) > 0.0 and t.has_method("apply_stun"):
+			var hp_before: int = int(t.get("hp"))
+			actual = int(t.take_damage(dmg, knock))
+			if actual > 0 and def.has("stun") and float(def.get("stun", 0.0)) > 0.0 and t.has_method("apply_stun"):
 				t.apply_stun(float(def.get("stun", 0.0)))
-		combat.record_attack_event(("boss" if t == boss else str(t.get("enemy_id"))), dmg, crit, tag, true, "skill:" + str(def.get("name", "")))
-		combat.record_hit_feedback(dmg, crit, "skill:" + str(def.get("name", "")))
+			if actual > 0 and chapter1 != null and chapter1.has_method("record_damage_settled"):
+				chapter1.record_damage_settled(t, actual, hp_before, int(t.get("hp")))
+		if actual <= 0:
+			continue
+		combat.record_attack_event(("boss" if t == boss else str(t.get("enemy_id"))), actual, crit, tag, true, "skill:" + str(def.get("name", "")))
+		combat.record_hit_feedback(actual, crit, "skill:" + str(def.get("name", "")))
 		combat_fx.spawn_hit(pos, color)
 		hit_targets.append(t)
 	if school == "sword" and slot == "q":
@@ -3058,11 +3076,16 @@ func _tick_combat_zones(delta: float) -> void:
 				if _dist_xz(center, t.global_position) > radius:
 					continue
 				var dmg: int = maxi(1, int(round(float(z["damage"]))))
+				var zone_actual: int = 0
 				if t == boss:
-					boss.take_damage(dmg)
+					zone_actual = int(boss.take_damage(dmg))
 				else:
-					t.take_damage(dmg)
-				combat.record_attack_event(("boss" if t == boss else str(t.get("enemy_id"))), dmg, false, "ground_melee", true, "zone:" + str(z.get("name", "")))
+					var zone_before: int = int(t.get("hp"))
+					zone_actual = int(t.take_damage(dmg))
+					if zone_actual > 0 and chapter1 != null and chapter1.has_method("record_damage_settled"):
+						chapter1.record_damage_settled(t, zone_actual, zone_before, int(t.get("hp")))
+				if zone_actual > 0:
+					combat.record_attack_event(("boss" if t == boss else str(t.get("enemy_id"))), zone_actual, false, "ground_melee", true, "zone:" + str(z.get("name", "")))
 		if timer > 0.0:
 			keep.append(z)
 	_active_zones = keep
@@ -3082,8 +3105,12 @@ func _tick_combat_dots(delta: float) -> void:
 		if acc >= 1.0:
 			d["tick_acc"] = acc - 1.0
 			var dmg: int = maxi(1, int(d["damage"]))
-			target.take_damage(dmg)
-			combat.record_attack_event(("boss" if target == boss else str(target.get("enemy_id"))), dmg, false, "legacy_all", true, "dot")
+			var dot_before: int = int(target.get("hp"))
+			var dot_actual: int = int(target.take_damage(dmg))
+			if dot_actual > 0:
+				if chapter1 != null and chapter1.has_method("record_damage_settled"):
+					chapter1.record_damage_settled(target, dot_actual, dot_before, int(target.get("hp")))
+				combat.record_attack_event(("boss" if target == boss else str(target.get("enemy_id"))), dot_actual, false, "legacy_all", true, "dot")
 		if timer > 0.0:
 			keep.append(d)
 	_active_dots = keep
@@ -3293,20 +3320,28 @@ func get_chapter1_hooks() -> Dictionary:
 	out["player_attack_damage"] = _player_attack_damage()
 	out["exploration_debug_fast_forward"] = GameConfig.DEBUG_EXPLORATION_FAST_FORWARD
 	out["name_presets"] = PrologueConfig.NAME_PRESETS.duplicate()
-	out["name_custom_index"] = PrologueConfig.NAME_CUSTOM_INDEX
-	out["name_random_pool"] = PrologueConfig.NAME_RANDOM_POOL.duplicate()
 	out["name_gender_split"] = PrologueConfig.NAME_GENDER_SPLIT
 	out["name_custom_enabled"] = PrologueConfig.NAME_CUSTOM_ENABLED
 	out["name_random_enabled"] = PrologueConfig.NAME_RANDOM_ENABLED
-	out["male_presets"] = []
-	out["female_presets"] = []
-	out["name_list_shared"] = true
-	out["name_list_source"] = "appendix_a_single_row"
+	out["male_presets"] = PrologueConfig.MALE_NAME_PRESETS.duplicate()
+	out["female_presets"] = PrologueConfig.FEMALE_NAME_PRESETS.duplicate()
+	out["name_random_pool"] = []
+	out["name_list_shared"] = false
+	out["name_list_source"] = PrologueConfig.NAME_LIST_SOURCE
 	out["name_source_file"] = PrologueConfig.NAME_SOURCE_FILE
 	out["name_source_lines"] = PrologueConfig.NAME_SOURCE_LINES
 	out["name_appendix_raw"] = PrologueConfig.NAME_APPENDIX_RAW
 	out["name_gender_rule_status"] = PrologueConfig.NAME_RULE_STATUS
+	out["name_default_male"] = PrologueConfig.NAME_DEFAULT_MALE
+	out["name_default_female"] = PrologueConfig.NAME_DEFAULT_FEMALE
+	out["name_selected_gender"] = str(PrologueConfig.GENDERS[select_ui.gender_index]) if select_ui != null else ""
+	out["selected_name"] = select_ui.name_text() if select_ui != null else ""
+	out["name_selected_confirmed"] = prologue.player_name if prologue != null and prologue.confirmed else ""
+	out["name_confirmed"] = prologue != null and prologue.confirmed
+	out["name_unnamed"] = prologue == null or not prologue.confirmed
 	out["name_applied"] = prologue.player_name if prologue != null and prologue.confirmed else ""
+	out["flow_stage"] = prologue.flow_stage() if prologue != null else ""
+	out["flow_stage_name"] = prologue.flow_stage_name() if prologue != null else ""
 	out["system_panel_open"] = rulebook_open
 	out["system_panel_tab_index"] = int(system_panel.tab_index) if system_panel != null else -1
 	out["system_panel_tab_name"] = str(PrologueConfig.PANEL_TABS[int(system_panel.tab_index)]) if system_panel != null else ""
@@ -3449,21 +3484,39 @@ func get_ui_hooks() -> Dictionary:
 		"names": {
 			"gender_split": PrologueConfig.NAME_GENDER_SPLIT,
 			"presets": PrologueConfig.NAME_PRESETS.duplicate(),
-			"male_presets": [],
-			"female_presets": [],
-			"shared_list": true,
-			"list_source": "appendix_a_single_row",
+			"male_presets": PrologueConfig.MALE_NAME_PRESETS.duplicate(),
+			"female_presets": PrologueConfig.FEMALE_NAME_PRESETS.duplicate(),
+			"shared_list": false,
+			"list_source": PrologueConfig.NAME_LIST_SOURCE,
 			"appendix_raw": PrologueConfig.NAME_APPENDIX_RAW,
 			"source_file": PrologueConfig.NAME_SOURCE_FILE,
 			"source_lines": PrologueConfig.NAME_SOURCE_LINES,
 			"rule_status": PrologueConfig.NAME_RULE_STATUS,
-			"random_pool": PrologueConfig.NAME_RANDOM_POOL.duplicate(),
+			"default_male": PrologueConfig.NAME_DEFAULT_MALE,
+			"default_female": PrologueConfig.NAME_DEFAULT_FEMALE,
+			"random_pool": [],
 			"custom_enabled": PrologueConfig.NAME_CUSTOM_ENABLED,
 			"random_enabled": PrologueConfig.NAME_RANDOM_ENABLED,
-			"note": "v1.16 附录 A 原文五名预设单行；男女名单规则待作者确认",
+			"selected_gender": str(PrologueConfig.GENDERS[select_ui.gender_index]) if select_ui != null else "",
+			"selected_name": select_ui.name_text() if select_ui != null else "",
+			"selected_name_confirmed": prologue.player_name if prologue != null and prologue.confirmed else "",
+			"confirmed": prologue != null and prologue.confirmed,
+			"unnamed": prologue == null or not prologue.confirmed,
+			"note": "作者最新名单：男 晏清/朗润/昭晖/景行/温叙，女 栖梧/归朴/安澜/灵均/望舒；不支持自命名",
 		},
 		"prologue": prologue.get_hooks() if prologue != null else {},
 		"applied_name": prologue.player_name if prologue != null and prologue.confirmed else "",
+		"name_unnamed": prologue == null or not prologue.confirmed,
+		"flow_stage": prologue.flow_stage() if prologue != null else "",
+		"flow_stage_name": prologue.flow_stage_name() if prologue != null else "",
+		"damage_settled": chapter1.last_damage_settled if chapter1 != null else false,
+		"last_attack_target": chapter1.last_attack_target if chapter1 != null else "",
+		"last_attack_damage": chapter1.last_attack_damage if chapter1 != null else 0,
+		"last_attack_hp_before": chapter1.last_attack_hp_before if chapter1 != null else 0,
+		"last_attack_hp_after": chapter1.last_attack_hp_after if chapter1 != null else 0,
+		"enemy_hp_ratios": chapter1.get_hooks().get("enemy_hp_ratios", {}) if chapter1 != null else {},
+		"enemy_active_states": chapter1.get_hooks().get("enemy_active_states", {}) if chapter1 != null else {},
+		"enemy_label_priorities": chapter1.get_hooks().get("enemy_label_priorities", {}) if chapter1 != null else {},
 		"name_applied_ok": bool(prologue.get_hooks().get("name_applied_ok", false)) if prologue != null else false,
 		"journal": journal.get_hooks() if journal != null else {},
 		"combat": get_combat_hooks(),

@@ -215,7 +215,7 @@ func _run() -> void:
 	var codex_all: String = ""
 	for ce in codex_entries:
 		codex_all += str(ce.get("title", "")) + "｜" + str(ce.get("detail", "")) + "\n"
-	_check("属性页真实数据：名字/性别/选角状态", attrs_text.contains("名字：") and attrs_text.contains("性别：") and attrs_text.contains("选角：") and not attrs_text.contains("占位"))
+	_check("未选角前属性页显示未定名/未确认状态（不显示确认值）", attrs_text.contains("名字：未定名") and attrs_text.contains("性别：未定") and attrs_text.contains("选角进行中") and attrs_text.contains("第 1/5 步") and not attrs_text.contains("生命 100") and not attrs_text.contains("剑修"))
 	_check("任务页真实数据含序章绑定/选角与目标", tasks_text.contains("当前目标") and tasks_text.contains("序章") and tasks_text.contains("选角"))
 	var ach_done_n: int = 0
 	var ach_todo_n: int = 0
@@ -232,7 +232,7 @@ func _run() -> void:
 	sp._entry_buttons[1].pressed.emit()
 	await _frames(2)
 	var attr_detail: String = str(sp.get_hooks().get("selected_detail", ""))
-	_check("点击属性页条目更新详情（生命/灵力/体力/攻击/暴击/闪避实时值）", attr_detail.contains("生命") and attr_detail.contains("灵力") and attr_detail.contains("体力") and attr_detail.contains("暴击") and attr_detail.contains("闪避") and not attr_detail.contains("占位"))
+	_check("未选角前点击属性页条目仍显示属性未确认", attr_detail.contains("属性未确认") and not attr_detail.contains("生命 100") and not attr_detail.contains("灵力 100"))
 	# 规矩页：4 条规则、R1-04 标黄、点击条目选中、点击标注按钮真实写入
 	sp.set_tab(4)
 	await _frames(2)
@@ -296,13 +296,13 @@ func _run() -> void:
 	await _frames(2)
 	_check("Esc 关闭 M 面板并恢复相机/鼠标意图", not journal.is_open and not main.camera_rig.input_locked and main.mouse_mode_intended == Input.MOUSE_MODE_CAPTURED)
 
-	print("--- 5 选角：附录 A 未分男女 → 共用五名、无自定义/随机、不编造男女池；确认后 Q/E 技能真实冷却 ---")
+	print("--- 5 选角：作者最新男女十名、无自定义/随机、切换性别取对应名单；确认后 Q/E 技能真实冷却 ---")
 	pro.debug_open_selection(false)
 	await _frames(3)
 	var sel = main.select_ui
-	_check("选角打开：性别与名字列表严格按附录 A 共用五名（不混造男女池）", sel.is_open and PrologueConfig.NAME_GENDER_SPLIT == false and PrologueConfig.NAME_PRESETS == ["沈酩", "谢无咎", "陆玄醺", "顾长梦", "江余"] and PrologueConfig.NAME_CUSTOM_ENABLED == false and PrologueConfig.NAME_RANDOM_ENABLED == false)
+	_check("选角打开：性别分列男女各五名", sel.is_open and PrologueConfig.NAME_GENDER_SPLIT == true and PrologueConfig.MALE_NAME_PRESETS == ["晏清", "朗润", "昭晖", "景行", "温叙"] and PrologueConfig.FEMALE_NAME_PRESETS == ["栖梧", "归朴", "安澜", "灵均", "望舒"] and PrologueConfig.NAME_CUSTOM_ENABLED == false and PrologueConfig.NAME_RANDOM_ENABLED == false)
 	var sel_hooks: Dictionary = sel.get_hooks()
-	_check("选角钩子暴露 gender/name_presets/male_presets=[]/female_presets=[]/shared", sel_hooks.get("name_gender_split", true) == false and sel_hooks.get("name_presets", []) == ["沈酩", "谢无咎", "陆玄醺", "顾长梦", "江余"] and sel_hooks.get("male_presets", ["x"]) == [] and sel_hooks.get("female_presets", ["x"]) == [] and bool(sel_hooks.get("name_list_shared", false)) and sel_hooks.get("name_custom_enabled", true) == false and sel_hooks.get("name_random_enabled", true) == false)
+	_check("选角钩子暴露男女名单/不共享/无自定义随机", sel_hooks.get("name_gender_split", false) == true and sel_hooks.get("male_presets", []) == ["晏清", "朗润", "昭晖", "景行", "温叙"] and sel_hooks.get("female_presets", []) == ["栖梧", "归朴", "安澜", "灵均", "望舒"] and sel_hooks.get("name_list_shared", true) == false and sel_hooks.get("name_custom_enabled", true) == false and sel_hooks.get("name_random_enabled", true) == false)
 	_check("无自定义按钮/输入框/随机按钮", sel._name_edit == null and not sel._content_buttons.has("name_custom") and not sel._content_buttons.has("random_name") and sel._content_buttons.has("name_0") and sel._content_buttons.has("name_4"))
 	var names_before: Array = []
 	for i in range(5):
@@ -312,19 +312,19 @@ func _run() -> void:
 	var names_after: Array = []
 	for i in range(5):
 		names_after.append(str(sel._content_buttons["name_%d" % i].text))
-	_check("切换性别后名字列表仍为同一套附录 A 五名，无男名女用/女名男用混造", sel.gender_index == 1 and names_after == names_before and names_after == ["沈酩", "谢无咎", "陆玄醺", "顾长梦", "江余"])
+	_check("切换性别后取女名五名且默认预选栖梧", sel.gender_index == 1 and names_before == ["晏清", "朗润", "昭晖", "景行", "温叙"] and names_after == ["栖梧", "归朴", "安澜", "灵均", "望舒"] and sel.name_text() == "栖梧" and sel.name_index == 0)
 	sel._content_buttons["name_1"].pressed.emit()
 	await _frames(2)
-	_check("点击 name_1 选中谢无咎", sel.name_text() == "谢无咎")
+	_check("点击 name_1 选中归朴", sel.name_text() == "归朴")
 	sel.set_custom_name("阿寿")
 	sel.random_name()
 	await _frames(2)
-	_check("自定义/随机入口关闭：外部调用不改名、不混入 NPC 阿寿", sel.name_text() == "谢无咎" and not PrologueConfig.NAME_PRESETS.has("阿寿") and not PrologueConfig.NAME_RANDOM_POOL.has("阿寿"))
+	_check("自定义/随机入口关闭：外部调用不改名、不混入 NPC 阿寿", sel.name_text() == "归朴" and not PrologueConfig.NAME_PRESETS.has("阿寿"))
 	sel.debug_fill_default()
 	await _frames(1)
 	var conf: Dictionary = sel.try_confirm()
 	await _frames(4)
-	_check("选角确认：进入主线段、学校=剑修、所选名字=谢无咎生效", bool(conf.get("ok", false)) and pro.mainline_started and pro.school_name == "剑修" and pro.player_name == "谢无咎")
+	_check("选角确认：进入主线段、所选名字=归朴生效且为女", bool(conf.get("ok", false)) and pro.mainline_started and pro.gender == "女" and pro.player_name == "归朴")
 	_check("确认后 HUD 仍 Stage2 且快捷栏/醉意/技能真实显示", main.hud_stage == GameConfig.HUD_STAGE_2 and cp._qb_bg.visible and cp._gourd_body.visible and cp._sk_bg.visible)
 	var sword_q: Dictionary = main.combat.skill_def("sword", "q")
 	var sword_e: Dictionary = main.combat.skill_def("sword", "e")

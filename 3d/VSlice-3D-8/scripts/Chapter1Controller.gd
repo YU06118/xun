@@ -50,6 +50,12 @@ var fade_alpha: float = 0.0
 var fade_pending_cellar: bool = false
 var transition_count: int = 0
 var reward_count: int = 0
+var last_damage_settled: bool = false
+var last_attack_target: String = ""
+var last_attack_damage: int = 0
+var last_attack_hp_before: int = 0
+var last_attack_hp_after: int = 0
+var damage_settled_count: int = 0
 
 var _base_max_hp: int = -1
 var _speed_base: float = -1.0
@@ -515,7 +521,23 @@ func set_exploration_percent(value: float) -> void:
 	_refresh_exploration_hud()
 
 func handles_interact_id(id: String) -> bool:
-	return INTERACT_IDS.has(id)
+	return INTERACT_IDS.has(id) or id.begins_with("ch1_field_dummy:")
+
+func can_enemy_auto_activate(e: Node) -> bool:
+	if not mainline_started() or not combat_enabled or fade_active:
+		return false
+	if e == null or not is_instance_valid(e) or bool(e.get("dead")):
+		return false
+	if e.has_meta("summon"):
+		return true
+	if _groom != null and is_instance_valid(_groom) and _groom != e and bool(_groom.get("activated")) and not bool(_groom.get("dead")):
+		return false
+	for other in enemies:
+		if other == e or not is_instance_valid(other) or bool(other.get("dead")):
+			continue
+		if bool(other.get("activated")):
+			return false
+	return true
 
 func get_candidate() -> Dictionary:
 	if not mainline_started() or player == null or fade_active:
@@ -563,6 +585,12 @@ func _candidate_specs() -> Array:
 		if _straw_king.activated:
 			sp = "稻草大王（精英 · 抓取连摔）"
 		out.append({"id": "ch1_straw_king", "pos": _straw_king.global_position, "radius": 2.8, "prompt": sp})
+	for e in enemies:
+		if not is_instance_valid(e) or e.dead:
+			continue
+		if str(e.kind) != "field_dummy" or bool(e.activated):
+			continue
+		out.append({"id": "ch1_field_dummy:" + str(e.enemy_id), "pos": e.global_position, "radius": 2.4, "prompt": "按 F 挑战田埂假人（试打）"})
 	return out
 
 func interact(id: String) -> bool:
@@ -593,6 +621,20 @@ func interact(id: String) -> bool:
 			return true
 		"ch1_straw_king":
 			return _interact_straw_king()
+	if id.begins_with("ch1_field_dummy:"):
+		return _interact_field_dummy(id.substr("ch1_field_dummy:".length()))
+	return false
+
+func _interact_field_dummy(enemy_id: String) -> bool:
+	for e in enemies:
+		if not is_instance_valid(e) or str(e.enemy_id) != enemy_id or bool(e.dead):
+			continue
+		if bool(e.activated):
+			return true
+		if bool(e.activate(player)):
+			if hud != null:
+				hud.show_toast("田埂假人：按左键或 Q/E 试打（30 秒内可结束）", 2.4)
+			return true
 	return false
 
 func _npc_data(id: String) -> Dictionary:
@@ -704,6 +746,9 @@ func on_truth_told() -> void:
 		hud.show_toast(Chapter1Config.TOAST_TRUTH_TOLD, 3.0)
 
 func handle_player_attack(origin: Vector3, dir: Vector3) -> String:
+	last_damage_settled = false
+	last_attack_target = ""
+	last_attack_damage = 0
 	if not mainline_started() or fade_active:
 		return ""
 	var dir_n: Vector3 = Vector3(dir.x, 0.0, dir.z)
@@ -740,14 +785,44 @@ func handle_player_attack(origin: Vector3, dir: Vector3) -> String:
 		best = e
 	if best == null:
 		return ""
+	if not bool(best.activated) and not bool(best.dead):
+		best.activate(player)
+	if not bool(best.active):
+		return ""
 	var knock: Vector3 = best.global_position - origin
 	knock.y = 0.0
 	if knock.length_squared() > 0.0001:
 		knock = knock.normalized()
 	else:
 		knock = dir_n
-	best.take_damage(_attack_damage(), knock)
-	return str(best.enemy_id)
+	var hp_before: int = int(best.hp)
+	var actual: int = int(best.take_damage(_attack_damage(), knock))
+	if actual <= 0:
+		return ""
+	last_damage_settled = true
+	last_attack_target = str(best.enemy_id)
+	last_attack_damage = actual
+	last_attack_hp_before = hp_before
+	last_attack_hp_after = int(best.hp)
+	damage_settled_count += 1
+	return last_attack_target
+
+func owns_enemy(e: Node) -> bool:
+	if e == null or not is_instance_valid(e):
+		return false
+	return enemies.has(e) or e == _groom
+
+func record_damage_settled(e: Node, amount: int, hp_before: int, hp_after: int) -> void:
+	if not owns_enemy(e) or amount <= 0:
+		return
+	last_damage_settled = true
+	last_attack_target = str(e.get("enemy_id"))
+	if last_attack_target == "" and e == _groom:
+		last_attack_target = "ch1_groom"
+	last_attack_damage = amount
+	last_attack_hp_before = hp_before
+	last_attack_hp_after = hp_after
+	damage_settled_count += 1
 
 func _attack_damage() -> int:
 	var base: int = GameConfig.ATTACK_DAMAGE
@@ -1088,15 +1163,30 @@ func get_hooks() -> Dictionary:
 	var alive: int = 0
 	var kinds: Array = []
 	var states: Array = []
+	var hp_ratios: Dictionary = {}
+	var active_states: Dictionary = {}
+	var label_priorities: Dictionary = {}
 	for e in enemies:
 		if is_instance_valid(e) and not e.dead:
 			alive += 1
 			kinds.append(str(e.kind))
-			states.append({"id": str(e.enemy_id), "kind": str(e.kind), "state": str(e.state), "hp": int(e.hp), "max_hp": int(e.max_hp)})
+			states.append({
+				"id": str(e.enemy_id), "kind": str(e.kind), "state": str(e.state), "hp": int(e.hp), "max_hp": int(e.max_hp),
+				"hp_ratio": float(e.get_hp_ratio()), "active": bool(e.activated), "label_priority": 100 if bool(e.is_elite) else (60 if bool(e.activated) else 20),
+			})
+			hp_ratios[str(e.enemy_id)] = float(e.get_hp_ratio())
+			active_states[str(e.enemy_id)] = bool(e.activated)
+			label_priorities[str(e.enemy_id)] = 100 if bool(e.is_elite) else (60 if bool(e.activated) else 20)
 	if _groom != null and is_instance_valid(_groom) and not _groom.dead:
 		alive += 1
 		kinds.append("groom")
-		states.append({"id": "ch1_groom", "kind": "groom", "state": str(_groom.state), "hp": int(_groom.hp), "max_hp": int(_groom.max_hp)})
+		states.append({
+			"id": "ch1_groom", "kind": "groom", "state": str(_groom.state), "hp": int(_groom.hp), "max_hp": int(_groom.max_hp),
+			"hp_ratio": float(_groom.get_hp_ratio()), "active": bool(_groom.activated), "label_priority": 100 if bool(_groom.is_elite) else (60 if bool(_groom.activated) else 20),
+		})
+		hp_ratios["ch1_groom"] = float(_groom.get_hp_ratio())
+		active_states["ch1_groom"] = bool(_groom.activated)
+		label_priorities["ch1_groom"] = 100 if bool(_groom.is_elite) else (60 if bool(_groom.activated) else 20)
 	var out: Dictionary = {
 		"exploration_percent": ex["exploration_percent"],
 		"exploration_percent_int": ex["exploration_percent_int"],
@@ -1149,6 +1239,15 @@ func get_hooks() -> Dictionary:
 		"enemies": _enemy_hooks(),
 		"enemy_kinds": kinds,
 		"enemy_states": states,
+		"enemy_hp_ratios": hp_ratios,
+		"enemy_active_states": active_states,
+		"enemy_label_priorities": label_priorities,
+		"damage_settled": last_damage_settled,
+		"last_attack_target": last_attack_target,
+		"last_attack_damage": last_attack_damage,
+		"last_attack_hp_before": last_attack_hp_before,
+		"last_attack_hp_after": last_attack_hp_after,
+		"damage_settled_count": damage_settled_count,
 		"straw_king_state": str(_straw_king.state) if _straw_king != null and is_instance_valid(_straw_king) else "NONE",
 		"groom_state": str(_groom.state) if _groom != null and is_instance_valid(_groom) else "NONE",
 		"combat_enabled": combat_enabled,

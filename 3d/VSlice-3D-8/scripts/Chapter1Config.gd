@@ -133,7 +133,7 @@ const KIND_PARAMS: Dictionary = {
 	"field_dummy": {
 		"name": "田埂假人", "hp": 70, "speed": 1.6, "damage": 8, "range": 1.75,
 		"fake_windup": 0.45, "windup": 0.95, "recover": 0.55, "cooldown": 2.4,
-		"aggro": 4.5, "radius": 0.42, "height": 1.5,
+		"aggro": 3.4, "leash": 7.5, "manual_only": true, "radius": 0.42, "height": 1.5,
 		"color": Color(0.52, 0.44, 0.36), "head": Color(0.72, 0.64, 0.50),
 		"fake_swing": true, "stationary": false, "summoner": false, "elite": false,
 		"fake_chance": 0.45, "delay_variant": 0.18,
@@ -141,7 +141,7 @@ const KIND_PARAMS: Dictionary = {
 	"lotus_ghost": {
 		"name": "糟池藕鬼", "hp": 55, "speed": 0.0, "damage": 6, "range": 2.6,
 		"fake_windup": 0.0, "windup": 0.8, "recover": 0.7, "cooldown": 2.0,
-		"aggro": 4.0, "radius": 0.4, "height": 0.9,
+		"aggro": 3.2, "leash": 6.0, "radius": 0.4, "height": 0.9,
 		"color": Color(0.44, 0.38, 0.30), "head": Color(0.78, 0.72, 0.52),
 		"fake_swing": false, "stationary": true, "summoner": false, "elite": false,
 		"effect": "poison",
@@ -149,7 +149,7 @@ const KIND_PARAMS: Dictionary = {
 	"skin_thief": {
 		"name": "借皮客", "hp": 55, "speed": 2.5, "damage": 10, "range": 1.6,
 		"fake_windup": 0.0, "windup": 0.5, "recover": 0.45, "cooldown": 1.6,
-		"aggro": 5.5, "radius": 0.42, "height": 1.6,
+		"aggro": 4.0, "leash": 7.0, "radius": 0.42, "height": 1.6,
 		"color": Color(0.62, 0.56, 0.44), "head": Color(0.88, 0.82, 0.68),
 		"fake_swing": false, "stationary": false, "summoner": false, "elite": false,
 		"disguise_speed": 1.0, "reveal_dist": 2.2, "reveal_time": 0.5,
@@ -158,7 +158,7 @@ const KIND_PARAMS: Dictionary = {
 	"mourner": {
 		"name": "哭丧傀", "hp": 45, "speed": 0.0, "damage": 0, "range": 0.0,
 		"fake_windup": 0.0, "windup": 0.0, "recover": 0.0, "cooldown": 0.0,
-		"aggro": 5.0, "radius": 0.44, "height": 1.8,
+		"aggro": 3.6, "leash": 6.5, "radius": 0.44, "height": 1.8,
 		"color": Color(0.78, 0.78, 0.84), "head": Color(0.92, 0.92, 0.96),
 		"fake_swing": false, "stationary": true, "summoner": true, "elite": false,
 		"summon_interval": 8.0, "summon_kind": "field_dummy", "summon_max_alive": 1,
@@ -167,7 +167,7 @@ const KIND_PARAMS: Dictionary = {
 	"straw_king": {
 		"name": "稻草大王", "hp": 220, "speed": 1.5, "damage": 14, "range": 2.8,
 		"fake_windup": 0.0, "windup": 1.1, "recover": 1.1, "cooldown": 3.0,
-		"aggro": 6.0, "radius": 0.62, "height": 2.1,
+		"aggro": 3.2, "leash": 10.5, "radius": 0.62, "height": 2.1,
 		"color": Color(0.62, 0.52, 0.28), "head": Color(0.86, 0.74, 0.40),
 		"fake_swing": false, "stationary": false, "summoner": false, "elite": true,
 		"slam_ticks": 2, "slam_damage": 8, "slam_interval": 0.5, "grab_bypass": true,

@@ -21,6 +21,18 @@
 4. 任意时刻 `F10` 只读导出 `export/layout.json` 与 `export/whiteslice.glb`，失败回退 `user://export/`。
 5. 按 `R` 删档并重载场景，彻底回到序章开场/井边，重新走绑定与选角。
 
+## 第四轮定向修复（2026-12-26：作者真名单 / 未选角状态 / §2.3 流程 / 怪物掉血围攻）
+
+| 项 | 结果 |
+| --- | --- |
+| 主角名单 | 男：晏清（默认预选）/ 朗润 / 昭晖 / 景行 / 温叙；女：栖梧（默认预选）/ 归朴 / 安澜 / 灵均 / 望舒。删除沈酩/谢无咎/陆玄醺/顾长梦/江余、随机池、自定义入口与 NPC 名阿寿；`NAME_GENDER_SPLIT=true`，切换性别改用对应名单并回到该性别默认预选。计划书 md/docx 附录 A 同步。 |
+| 未选角状态 | 未确认前 `player_name=""`、无头顶名牌、不应用属性；Tab 在未绑定菸劇时只在引导条提示「尚未绑定菸劇」1.8s，不打开系统面板；绑定未选角时属性页显示「未定名 / 选角进行中（第 X/5 步）/ 属性未确认」，不出现 HP/攻击/流派/天赋确认值；确认后才写入玩家并写档；R 重玩清空旧选角与旧档。 |
+| §2.3 流程 | 开场翻页 → 井边醒来 → 村口自由探索（失忆村民/田埂假人可选，贴近不自动开战；田埂假人靠近按 F 才激活）→ 酒糟池按 F 绑定（不依赖村民/假人门禁，4 句菸劇 + Tab 面板演示）→ 5 步纯鼠标选角 → 确认后接第 1 章主线与卡关提示。 |
+| 怪物不掉血 | 根因：受击硬直/破防分支无条件清空 `attack_requested`，点击被吞；`PlayerController` 增加 0.65s 攻击输入缓冲，硬直中点击恢复后仍结算；`Chapter1Enemy.take_damage` 立即刷新约略血条并广播 `hp_changed`；第 1 章交互 F 激活田埂假人后左键/Q/E 均可扣血并回写 `damage_settled`。 |
+| 多怪围攻 | 田埂假人改为仅 F 激活（`manual_only`）；`Chapter1Controller.can_enemy_auto_activate` 限制同一时刻只允许一个非召唤敌人激活，精英优先阻断；各小怪缩短仇恨/追击半径并加脱战回桩；稻草大王独立刷新点，不与田埂假人/借皮客重叠。 |
+| Hy 字段 | `Main.get_ui_hooks()/get_chapter1_hooks()/PrologueController.get_hooks()` 暴露男女名单与当前选中、确认状态/未定名、`flow_stage/flow_stage_name`、`enemy_hp_ratios/enemy_active_states/enemy_label_priorities`、`damage_settled/last_attack_target/last_attack_damage/last_attack_hp_before/last_attack_hp_after/damage_settled_count`；`WhiteboxExporter` 三处 names 导出同步新名单（`shared_list=false`）。 |
+| 自测 | 新增 `vslice3d8_directed_test.gd`（39 项）；更新 `chapter1_test.gd`、`prologue_test.gd`、`restart_test.gd`、`v8_test.gd`、`fix8_test.gd`、`fix8_directed_test.gd` 的旧名单/旧门禁断言。无头回归全部 0 失败。 |
+
 ## 本轮定向修复（2026-12-26）
 
 | 问题 | 修复结果 |
@@ -28,7 +40,7 @@
 | 1. 靠近失忆村民按 F 无对话框/无表示/不推进 | 绑定前也允许交互点 F 提示；靠近失忆村民显示「按 F 和失忆村民说话」，不自动弹框。按 F 打开真实文本框（标题「失忆村民」，2 行原文），锁定移动/攻击/闪避/技能/相机，鼠标切 VISIBLE；Esc 只关闭不推进，再按 F 确认后 `memory_talked=true` 并推进 `village_step 0→1`。 |
 | 2. 酒糟池绑定后仍是空壳 | 绑定完成立即 `hud_stage=2`，快捷栏 1–4（四酒短名+数量，与 `combat.wine_counts` 同源）、酒葫芦醉意（真实值/档位）、技能区（未选流派显示默认锁定图标，确认后显示当前流派 Q/E 名称+冷却/灵力）全部真实可见；Tab 系统面板、规则簿、M 地图/背包/图鉴、探索度、图鉴机制均可查询；绑定前仍只显示小引导与交互点 F 提示，不出现系统 HUD。 |
 | 3. Tab 系统面板无鼠标，五页签点不了 | `SystemPanelController` 重写：打开 `MOUSE_MODE_VISIBLE` 并锁相机；五个页签（属性境界/任务/成就/图鉴/规矩）真实鼠标可点，条目/规则卡/标注按钮可点，`ScrollContainer` 可滚轮滚动，右上「关闭 Esc」可点；Esc/Tab/B 或关闭按钮关闭后 `MOUSE_MODE_CAPTURED`，`CameraRig` 解锁并保留 0.18s 恢复保护，避免鼠标甩镜；Esc 不弹暂停、不推进阶段、不死锁。 |
-| 4. 主角预设名男女口径 | 复核本地 v1.16 第 2474 行 / v1.15 第 2469 行原文只有单行共用五名，未查到男女分套名单；不自行编造男女池，UI 移除“附录A不分男女”直接堵回文案。当前 `NAME_GENDER_SPLIT=false`、五名共用、切性别不换表、`male_presets=[]`、`female_presets=[]`、`shared_list=true`、`NAME_RULE_STATUS="pending_author_confirmation"`；来源/原文/行号暴露给 Hy；自定义/随机入口保持关闭；阿寿仅附录 B NPC。 |
+| 4. 主角预设名男女口径 | 以作者最新名单为准（见上方第四轮）：男 晏清/朗润/昭晖/景行/温叙，女 栖梧/归朴/安澜/灵均/望舒；`NAME_GENDER_SPLIT=true`、`male_presets/female_presets` 各五名、`shared_list=false`、`NAME_RULE_STATUS="confirmed_author_list"`；无自定义/随机入口；阿寿仅附录 B NPC。 |
 | 5. 快捷栏/醉意/技能区空行与占位残影 | `CombatPresentation` 技能区 3 行改为真实内容：Q/E 未选流派显示「待选流派解锁」默认图标，确认后显示当前流派技能名+`就绪/CD x.xs`+灵力，第 3 行显示 `X 酒引：剩余 x.xs` 或 `X 酒引：先喝酒（1–4）`；删除「Ctrl 技能 3 · 占位未开放」。快捷栏 4 格始终有短名+数量，醉意显示实时值与档位，不再出现空行。 |
 
 ## 第三轮定向修复（2026-12-26 下午）
@@ -73,7 +85,7 @@ Stage1 保留常量但不再返回；绑定后直接 Stage2，避免旧版「绑
 | 启动策略常量 | `PrologueConfig.STARTUP_FRESH_ON_LAUNCH = true`，`STARTUP_SAVE_POLICY = "clear_stale_save_and_start_from_prologue"` |
 | 旧存档 | 启动时 `PrologueController.discard_stale_save_on_startup()` 清除 `user://vslice3d_prologue_save.json` |
 | 自动读档 | 禁止；`resume_from_save()` 在 fresh 策略下直接返回 `false` |
-| 默认角色 | 启动不加载预设名，`player_name=""`、未确认、无天赋加点、基础血量 100/100；五名预设只作选角 Step1 按钮 |
+| 默认角色 | 启动不加载预设名，`player_name=""`、未确认、无天赋加点、基础血量 100/100；男女各五名预设只作选角 Step1 按钮 |
 | 写档条件 | `_save_progress()` 仅在 `phase == MAINLINE` 且 `mainline_started/confirmed/pool_bound/panel_demo_done` 全部成立时写入 |
 | 绑定后解锁 | `pool_bound=true`（4 句菸劇演完）即解锁系统 HUD Stage2、Tab 系统面板/规则簿、M 面板、快捷栏/醉意/技能区、图鉴与探索；`panel_demo_done` 仍为选角前置演示门禁 |
 | R 重玩 | `Main.restart_run(reload=true)` 删档、清空角色与选角、清空战斗/探索/Boss/对话/系统面板状态并 `reload_current_scene()`，回序章开场与井边 |
@@ -133,6 +145,7 @@ $p = "D:\文档\游戏文件\第一章3D化\VSlice-3D-8"
 | `combat_test.gd`（无头） | 84 项 / 0 失败 |
 | `restart_test.gd`（无头） | 30 项 / 0 失败 |
 | `fix8_directed_test.gd`（无头，新增） | 52 项 / 0 失败（启动空名/附录A来源与待确认状态/选名应用与头顶面板同步/R 重玩与手动读档/格挡 2.0s 耗尽锁存与 0.30s 重按/破防强制退出/Esc 暂停释放/0 醉意不显示红块/空槽不改醉意/喝酒才变化与 Hy 字段） |
+| `vslice3d8_directed_test.gd`（无头，新增） | 39 项 / 0 失败（男女十名/未选角空状态/未绑定 Tab 提示/§2.3 流程/绑定未选角面板未定名/切女名确认与 R 清空/田埂假人 F 激活与左键掉血/受击硬直输入缓冲/多怪隔离/Hy 字段） |
 | `fix8_well_ui_check.gd`（真窗，新增） | 12 项 / 0 失败（出生画面/井与标签在视野内/脚印石绕井/推井被挡/实际按键慢走到出口自动进村；截图 `export/fix8_well_01_spawn.png`、`fix8_well_02_blocked.png`、`fix8_well_03_near_exit.png`） |
 | `fix8_ui_check.gd`（真窗，新增） | 27 项 / 0 失败（真实 `Input.mouse_mode`、真实鼠标点击五页签/条目/规则卡/标注/关闭、滚轮滚动、Esc 恢复相机、截图 6 张） |
 | `hy7_bind_gate_check.gd`（真窗） | 71 项 / 0 失败（更新：绑定前交互点允许 F 提示） |
@@ -160,15 +173,12 @@ $p = "D:\文档\游戏文件\第一章3D化\VSlice-3D-8"
 - `JournalController.get_hooks()` 追加：`exploration_percent`、`map_point_count`、`map_explored_count`、`backpack_wines`、`mouse_mode`。
 - F10 `layout.json`：`flow.v8` 新增 `prologue.memory_villager`、`prologue.binding_unlock`、`system_panel`、`dialogue`、更新 `hud_stage` 映射与 `names`；`config.selection` 增加共用名/禁用自定义随机字段；`ue_notes.hy_ui_fields` 汇总以上只读字段。`PrologueConfig.HY_FIELDS` 同步追加。
 
-## 命名依据（v1.16 附录 A / B 原文）
+## 命名依据（作者最新名单 / 计划书附录 A 同步）
 
-- `游戏计划书_v1.16_3D权威版.md` 附录 A 第 2474 行：
-  > 主角可选名 | 开头五名可选：沈酩 / 谢无咎 / 陆玄醺 / 顾长梦 / 江余，自命名保留；青禾 / 阿盏 / 苏晚（及旧名阿酩、陆青野）入随机起名池
-- 附录 B 第 2480 行：
-  > 荒废古村 | 陈老栓（村长）、阿寿（陈老栓之孙，早已喝池水变成假人）、白五（外来人）、青阳子（游方道人）、老周（货郎）
-- 勘误注记 ⑦ 亦写明「附录 A 主角名改为五名可选 + 自命名，青禾/阿盏/苏晚等旧名入随机起名池；⑧ 阿寿补明为陈老栓之孙」。
-- 结论：本地两份计划书可查到的附录 A 原文只有单行五名，没有男女分套名单；按规则不自行编造男女池，也不在 UI 写“附录A不分男女”堵回。当前五名共用、切性别不换表，`NAME_RULE_STATUS="pending_author_confirmation"`，来源文件/行号/原文已暴露给 Hy；`阿寿` 只作 NPC。附录 A 的「自命名保留」与本轮用户明确要求「去掉自定义/随机名」冲突，按本轮用户要求关闭入口，随机池数据保留但不可用；如需恢复自定义/随机，需作者确认。
-- 本地文件未包含、需作者确认：本地 `游戏计划书_v1.16_3D权威版.md`（附录 A 第 2474 行）与 `游戏计划书_v1.15_最新权威版.md`（附录 A 第 2469 行，文首勘误第 9 行）均未包含男女分套 preset 名单；若作者希望男女各有一套命名，需补充附录 A 原文。主角默认预选首位「沈酩」是 3D-5 起沿用行为，计划书未显式规定默认预选。
+- 计划书 `docs/plan/游戏计划书_v1.16_3D权威版.md` 附录 A 与同名 `.docx` 已同步为：
+  > 主角可选名：男：晏清（默认预选）/ 朗润 / 昭晖 / 景行 / 温叙；女：栖梧（默认预选）/ 归朴 / 安澜 / 灵均 / 望舒；仅从上述十名选取，不支持自命名。
+- 附录 B 第 2480 行：荒废古村 NPC 含陈老栓、阿寿（陈老栓之孙，早已喝池水变成假人）、白五、青阳子、老周；阿寿只作 NPC，不进入主角预设。
+- 旧名沈酩/谢无咎/陆玄醺/顾长梦/江余、随机起名池、自定义输入入口均已从代码与导出中清除；旧存档若含旧名，启动或读档时丢弃并回到未定名状态。
 
 ## 依据与未验证项
 

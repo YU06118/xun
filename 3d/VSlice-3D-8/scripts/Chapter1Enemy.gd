@@ -8,6 +8,7 @@ signal hit_player(damage: int, knock_dir: Vector3, kind: String, effect: String,
 signal died(enemy: Node)
 signal summoned(origin: Vector3, kind: String)
 signal awakened(enemy: Node)
+signal hp_changed(enemy: Node, hp: int, max_hp: int, ratio: float)
 
 var enemy_id: String = ""
 var kind: String = "field_dummy"
@@ -20,6 +21,8 @@ var damage: int = 0
 var attack_range: float = 1.5
 var move_speed: float = 1.6
 var aggro_radius: float = 7.0
+var leash_radius: float = 0.0
+var auto_aggro_enabled: bool = true
 var is_elite: bool = false
 
 var active: bool = false
@@ -46,6 +49,7 @@ var revealed: bool = false
 var dash_dir: Vector3 = Vector3.ZERO
 var dash_hit: bool = false
 var hit_taken_count: int = 0
+var last_damage_taken: int = 0
 
 var _body_mat: StandardMaterial3D = null
 var _head_mat: StandardMaterial3D = null
@@ -70,6 +74,7 @@ func setup(id: String, kind_: String, pos: Vector3, player_ref: Node3D) -> void:
 	attack_range = float(params.get("range", 1.5))
 	move_speed = float(params.get("speed", 1.6))
 	aggro_radius = float(params.get("aggro", 7.0))
+	leash_radius = float(params.get("leash", maxf(aggro_radius * 2.2, 8.0)))
 	is_elite = bool(params.get("elite", false))
 	_base_color = params.get("color", Color(0.6, 0.5, 0.4))
 	_head_color = params.get("head", Color(0.8, 0.7, 0.5))
@@ -236,6 +241,8 @@ func reset_enemy() -> void:
 	slam_ticks_left = 0
 	revealed = false
 	hit_taken_count = 0
+	last_damage_taken = 0
+	auto_aggro_enabled = true
 	global_position = spawn_pos
 	rotation = Vector3.ZERO
 	if _telegraph != null:
@@ -302,6 +309,25 @@ func _telegraph_off() -> void:
 	if _telegraph != null:
 		_telegraph.visible = false
 
+func _can_auto_activate() -> bool:
+	if not auto_aggro_enabled or bool(params.get("manual_only", false)):
+		return false
+	if has_meta("summon"):
+		return true
+	var parent: Node = get_parent()
+	if parent != null and parent.has_method("can_enemy_auto_activate"):
+		return bool(parent.call("can_enemy_auto_activate", self))
+	return true
+
+func _within_leash() -> bool:
+	if leash_radius <= 0.0 or has_meta("summon"):
+		return true
+	if _dist_xz(global_position, spawn_pos) > leash_radius:
+		return false
+	if target != null and is_instance_valid(target) and _dist_xz(target.global_position, spawn_pos) > leash_radius:
+		return false
+	return true
+
 func _physics_process(delta: float) -> void:
 	if dead:
 		return
@@ -310,12 +336,15 @@ func _physics_process(delta: float) -> void:
 	_update_visual()
 	_update_label()
 	if not activated:
-		if not bool(params.get("manual_only", false)) and combat_enabled and _player_alive() and _player_dist() <= aggro_radius:
+		if combat_enabled and _player_alive() and _player_dist() <= aggro_radius and _can_auto_activate():
 			activate()
 		return
 	if not active:
 		return
 	if not combat_enabled:
+		return
+	if not _within_leash():
+		reset_enemy()
 		return
 	if stun_timer > 0.0:
 		_telegraph_off()
@@ -643,9 +672,11 @@ func _resolve_hit(range_: float, dmg: int, effect: String, bypass: bool) -> void
 
 func take_damage(amount: int, knock_dir: Vector3 = Vector3.ZERO) -> int:
 	if dead or not active or amount <= 0:
+		last_damage_taken = 0
 		return 0
 	var actual: int = mini(amount, hp)
 	hp = maxi(0, hp - amount)
+	last_damage_taken = actual
 	flash_timer = 0.14
 	hit_taken_count += 1
 	if kind == "skin_thief" and not revealed:
@@ -656,6 +687,8 @@ func take_damage(amount: int, knock_dir: Vector3 = Vector3.ZERO) -> int:
 		var kd: Vector3 = knock_dir
 		kd.y = 0.0
 		global_position += kd.normalized() * 0.22
+	_update_label()
+	hp_changed.emit(self, hp, max_hp, get_hp_ratio())
 	if hp <= 0:
 		_die()
 	return actual
@@ -749,6 +782,7 @@ func get_hooks() -> Dictionary:
 		"kind": kind,
 		"name": display_name,
 		"state": state,
+		"active": active,
 		"activated": activated,
 		"dead": dead,
 		"elite": is_elite,
@@ -756,11 +790,15 @@ func get_hooks() -> Dictionary:
 		"max_hp": max_hp,
 		"hp_ratio": get_hp_ratio(),
 		"hp_tier": hp_tier(),
+		"last_damage_taken": last_damage_taken,
+		"damage_settled": last_damage_taken > 0,
 		"label_visible": _label != null and _label.visible,
 		"label_priority": 100 if is_elite else (60 if activated else 20),
 		"height_tag": "slam" if kind == "straw_king" else ("low_sweep" if kind == "lotus_ghost" else "ground_melee"),
 		"fake_chance": float(params.get("fake_chance", 0.0)),
 		"manual_only": bool(params.get("manual_only", false)),
+		"aggro_radius": aggro_radius,
+		"leash_radius": leash_radius,
 		"position": [global_position.x, global_position.y, global_position.z],
 		"spawn_position": [spawn_pos.x, spawn_pos.y, spawn_pos.z],
 		"windup_total": windup_total,

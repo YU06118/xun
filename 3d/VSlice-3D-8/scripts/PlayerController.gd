@@ -48,6 +48,7 @@ var attack_recovery_timer: float = 0.0
 var flash_timer: float = 0.0
 var jump_requested: bool = false
 var attack_requested: bool = false
+var attack_buffer_timer: float = 0.0
 var dodge_requested: bool = false
 
 var blocking: bool = false
@@ -190,6 +191,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				attack_dir = _camera_forward()
 				attack_used_dir = attack_dir
 				attack_requested = true
+				attack_buffer_timer = 0.65
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			if not mb.pressed:
 				block_requested = false
@@ -248,6 +250,7 @@ func _physics_process(delta: float) -> void:
 	attack_cd_timer = max(0.0, attack_cd_timer - delta)
 	attack_visual_timer = max(0.0, attack_visual_timer - delta)
 	attack_recovery_timer = max(0.0, attack_recovery_timer - delta)
+	attack_buffer_timer = maxf(0.0, attack_buffer_timer - delta)
 	flash_timer = max(0.0, flash_timer - delta)
 	ghost_timer = max(0.0, ghost_timer - delta)
 
@@ -348,8 +351,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity.y = -0.5
 		jump_requested = false
-		attack_requested = false
 		dodge_requested = false
+		if attack_buffer_timer <= 0.0:
+			attack_requested = false
 		move_and_slide()
 		_clamp_inside_bounds()
 		return
@@ -364,8 +368,9 @@ func _physics_process(delta: float) -> void:
 		blocking = false
 		if combat != null:
 			combat.blocking = false
-		attack_requested = false
 		dodge_requested = false
+		if attack_buffer_timer <= 0.0:
+			attack_requested = false
 		velocity.x = move_toward(velocity.x, 0.0, 30.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 30.0 * delta)
 		if not is_on_floor():
@@ -491,12 +496,13 @@ func _physics_process(delta: float) -> void:
 
 	if attack_requested and not blocking and attack_cd_timer <= 0.0 and attack_recovery_timer <= 0.0:
 		attack_requested = false
+		attack_buffer_timer = 0.0
 		attack_cd_timer = GameConfig.ATTACK_COOLDOWN * attack_cd_mult
 		attack_visual_timer = GameConfig.ATTACK_VISUAL_TIME
 		attack_recovery_timer = GameConfig.ATTACK_VISUAL_TIME + GameConfig.ATTACK_RECOVERY_TIME
 		attack_vis_mesh.visible = true
 		player_attacked.emit(global_position, attack_used_dir)
-	elif attack_requested:
+	elif attack_requested and attack_buffer_timer <= 0.0:
 		attack_requested = false
 
 	move_and_slide()

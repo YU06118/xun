@@ -90,16 +90,19 @@ const PANEL_DEMO_DONE_TEXT: String = "系统面板看过了。回酒糟池按 F 
 
 const GENDERS: Array = ["男", "女"]
 
-const NAME_PRESETS: Array = ["沈酩", "谢无咎", "陆玄醺", "顾长梦", "江余"]
-const NAME_RANDOM_POOL: Array = ["青禾", "阿盏", "苏晚", "阿酩", "陆青野"]
-const NAME_CUSTOM_INDEX: int = 5
-const NAME_CUSTOM_LABEL: String = "自定义…"
-const NAME_CUSTOM_DEFAULT: String = ""
-const NAME_SOURCE_FILE: String = "游戏计划书_v1.16_3D权威版.md（附录 A；v1.15 同文）"
-const NAME_SOURCE_LINES: String = "v1.16 第 2474 行；v1.15 第 2469 行"
-const NAME_APPENDIX_RAW: String = "主角可选名 | 开头五名可选：沈酩 / 谢无咎 / 陆玄醺 / 顾长梦 / 江余，自命名保留；青禾 / 阿盏 / 苏晚（及旧名阿酩、陆青野）入随机起名池"
-const NAME_RULE_STATUS: String = "pending_author_confirmation"
-const NAME_GENDER_SPLIT: bool = false
+const MALE_NAME_PRESETS: Array = ["晏清", "朗润", "昭晖", "景行", "温叙"]
+const FEMALE_NAME_PRESETS: Array = ["栖梧", "归朴", "安澜", "灵均", "望舒"]
+const NAME_PRESETS: Array = ["晏清", "朗润", "昭晖", "景行", "温叙", "栖梧", "归朴", "安澜", "灵均", "望舒"]
+const NAME_DEFAULT_MALE_INDEX: int = 0
+const NAME_DEFAULT_FEMALE_INDEX: int = 0
+const NAME_DEFAULT_MALE: String = "晏清"
+const NAME_DEFAULT_FEMALE: String = "栖梧"
+const NAME_SOURCE_FILE: String = "游戏计划书_v1.16_3D权威版.md（附录 A；作者最新名单已同步）"
+const NAME_SOURCE_LINES: String = "v1.16 附录 A（旧五名已替换为作者最新男女十名）"
+const NAME_APPENDIX_RAW: String = "主角可选名 | 男：晏清（默认预选）/ 朗润 / 昭晖 / 景行 / 温叙；女：栖梧（默认预选）/ 归朴 / 安澜 / 灵均 / 望舒；仅从上述十名选取，不支持自命名"
+const NAME_RULE_STATUS: String = "confirmed_author_list"
+const NAME_GENDER_SPLIT: bool = true
+const NAME_LIST_SOURCE: String = "author_confirmed_gender_split"
 const NAME_CUSTOM_ENABLED: bool = false
 const NAME_RANDOM_ENABLED: bool = false
 
@@ -215,12 +218,12 @@ const FADE_OUT_TIME: float = 0.38
 const FADE_HOLD_TIME: float = 0.14
 const FADE_IN_TIME: float = 0.40
 
-const GOAL_STEP_A: String = "序章①：靠近失忆村民，按 F 对话"
-const GOAL_STEP_B: String = "序章②：去田埂挑战田埂假人，按 F 开打"
-const GOAL_STEP_C: String = "序章③：去西边酒糟池，按 F 听葫芦里的声音"
-const PROMPT_STEP_LOCKED: String = "先完成当前序章目标（看右上角）"
-const STEP_LOCKED_MEMORY: String = "先和失忆村民说句话（序章①）"
-const STEP_LOCKED_DUMMY: String = "先去田埂打退田埂假人（序章②）"
+const GOAL_STEP_A: String = "序章·自由探索：和失忆村民聊聊（可选）"
+const GOAL_STEP_B: String = "序章·自由探索：去田埂按 F 试打田埂假人（可选）"
+const GOAL_STEP_C: String = "序章：去西边酒糟池，按 F 听葫芦里的声音"
+const PROMPT_STEP_LOCKED: String = ""
+const STEP_LOCKED_MEMORY: String = ""
+const STEP_LOCKED_DUMMY: String = ""
 
 const MARK_HIGHLIGHT_COLOR: Color = Color(1.0, 0.86, 0.42)
 const MARK_DIM_COLOR: Color = Color(0.60, 0.64, 0.70)
@@ -240,9 +243,9 @@ const STUCK_HINT_SECONDS: float = 45.0
 const STUCK_HINT_RADIUS: float = 3.0
 const STUCK_HINTS: Dictionary = {
 	"PROLOGUE_WAKE": "菸劇：往里看什么？亮处在井对面，走过去。",
-	"VILLAGE_0": "菸劇：先找那个发呆的村民搭话，头顶有①。",
-	"VILLAGE_1": "菸劇：田埂上那个假人，头顶有②，按 F 揍它。",
-	"VILLAGE_2": "菸劇：西边池子，头顶有③，按 F 听老子说话。",
+	"VILLAGE_0": "菸劇：村里随便转，找村民搭话也行；想听老子说话，就去西边池子按 F。",
+	"VILLAGE_1": "菸劇：田埂假人按 F 才开打，不想打就往西边池子走。",
+	"VILLAGE_2": "菸劇：西边池子，按 F 听老子说话。",
 	"BOUND": "菸劇：面板开了没？Tab 看一眼，回头池边按 F。",
 	"SELECTING": "菸劇：磨蹭什么，鼠标点两下就完了。",
 	"MAINLINE": "菸劇：村口那老头一直在瞅你，先去搭句话。",
@@ -266,17 +269,15 @@ const SELECT_NEXT_TEXT: String = "下一步"
 const SELECT_RESET_TEXT: String = "全部重选"
 const SELECT_CONFIRM_TEXT: String = "确认定下身份"
 const SELECT_POINTS_RESET_TEXT: String = "重置本步加点"
-const SELECT_RANDOM_TEXT: String = "随机名"
-const SELECT_CUSTOM_PLACEHOLDER: String = "点这里输入自定义名字"
 const SELECT_STEP_FORMAT: String = "第 %d / %d 步 · %s"
 const SELECT_BLOCK_TALENTS: String = "天赋必须选满 3 项"
 const SELECT_BLOCK_POINTS: String = "初始 10 点必须分配完"
-const SELECT_BLOCK_NAME: String = "名字不能为空"
+const SELECT_BLOCK_NAME: String = "请从预设名中选择一个名字"
 const SELECT_OK_TEXT: String = "皮囊定了。先去村口找陈老栓。"
 const SELECT_RESELECT_TEXT: String = "已全部重选（未推进流程）"
 const SELECT_STEP_NEED_TALENTS: String = "先选满 3 个天赋，再点下一步"
 const SELECT_STEP_NEED_POINTS: String = "先把 10 点分配完，再点下一步"
-const SELECT_STEP_NEED_NAME: String = "先填一个名字，再点下一步"
+const SELECT_STEP_NEED_NAME: String = "先从预设名中选择一个名字，再点下一步"
 const SELECT_CANCELLED_TEXT: String = "已退出选角（内容保留，可回池边按 F 再来）"
 const SELECT_BACK_TEXT: String = "返回上一步（内容保留）"
 const SELECT_POPUP_OPEN_TEXT: String = "要退出选角吗？"
@@ -303,7 +304,13 @@ const HY_FIELDS: Array = [
 	"system_panel_open", "system_panel_tab_index", "system_panel_tab_name", "system_panel_mouse_mode_required",
 	"name_gender_split", "name_presets", "male_presets", "female_presets", "name_list_shared",
 	"name_list_source", "name_source_file", "name_source_lines", "name_appendix_raw", "name_gender_rule_status",
+	"name_default_male", "name_default_female", "name_selected_gender", "name_selected_confirmed",
+	"name_confirmed", "name_unnamed", "name_custom_enabled", "name_random_enabled",
 	"selected_name", "selected_gender", "applied_name", "player_name", "player_name_label", "name_applied_ok",
+	"flow_stage", "flow_stage_name",
+	"enemy_hp_ratios", "enemy_active_states", "enemy_label_priorities",
+	"damage_settled", "last_attack_target", "last_attack_damage", "last_attack_hp_before", "last_attack_hp_after",
+	"damage_settled_count",
 	"wake_spawn_yaw_deg", "wake_spawn_forward", "wake_well_pos",
 	"wake_well_collision_center", "wake_well_collision_radius", "wake_well_collision_height",
 	"wake_well_label_pos", "wake_spawn_well_clearance", "wake_well",

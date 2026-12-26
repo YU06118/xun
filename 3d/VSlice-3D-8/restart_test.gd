@@ -65,7 +65,7 @@ func _run() -> void:
 		"progress": {"memory_talked": false, "dummy_defeated": false, "pool_bound": true, "panel_demo_done": true},
 	})
 	_check("预置旧存档（沈酩/已确认/132 血/已绑定）", PrologueSave.exists())
-	print("=== VSlice-3D-7 启动清档 / R 重玩 / 重新选角 / 预设名验收 ===")
+	print("=== VSlice-3D-8 启动清档 / R 重玩 / 重新选角 / 预设名验收 ===")
 
 	print("--- 1 启动先清旧档：从序章开场重走（不显示沈酩/132 血） ---")
 	main = MAIN_SCENE.instantiate()
@@ -121,25 +121,24 @@ func _run() -> void:
 	var opened: bool = pro.debug_open_selection(false)
 	await _frames(1)
 	_check("绑定后再次打开选角（未跳过）", opened and sel.is_open and pro.phase == 5)
-	_check("名字回到默认预设（沈酩）", sel.name_text() == String(PrologueConfig.NAME_PRESETS[0]) and sel.name_text() == "沈酩")
+	_check("名字回到默认预设（晏清）", sel.name_text() == String(PrologueConfig.MALE_NAME_PRESETS[0]) and sel.name_text() == "晏清")
 	_check("天赋/加点/性别/流派/外貌全部默认", sel.talent_pick.is_empty() and sel.gender_index == 0 and sel.school_index == 0 and sel.appearance_index == 0 and int(sel.remaining_points()) == 10)
-	_check("旧名字未被沿用", sel.name_text() != old_name or old_name == "沈酩")
+	_check("旧名字未被沿用", sel.name_text() != old_name or old_name == "晏清")
 
 	print("--- 5 重新确认 → 新角色生效（不沿用旧值） ---")
 	sel.debug_fill_default()
 	var r: Dictionary = sel.try_confirm()
 	await _frames(2)
 	_check("确认成功并进入主线", bool(r.get("ok", false)) and pro.mainline_started and pro.confirmed)
-	_check("新角色名是预设默认名", pro.player_name == "沈酩")
+	_check("新角色名是预设默认名", pro.player_name == "晏清")
 	_check("存档按新角色重写", PrologueSave.exists() and pro.last_save_ok)
 
-	print("--- 6 预设名与随机池（按 v1.16 附录 A） ---")
+	print("--- 6 预设名（作者最新男女十名，不支持自命名/随机） ---")
 	var presets: Array = PrologueConfig.NAME_PRESETS
-	_check("五名预设名严格等于原文", presets == ["沈酩", "谢无咎", "陆玄醺", "顾长梦", "江余"])
+	_check("十名预设等于作者最新名单", PrologueConfig.MALE_NAME_PRESETS == ["晏清", "朗润", "昭晖", "景行", "温叙"] and PrologueConfig.FEMALE_NAME_PRESETS == ["栖梧", "归朴", "安澜", "灵均", "望舒"] and presets == PrologueConfig.MALE_NAME_PRESETS + PrologueConfig.FEMALE_NAME_PRESETS)
 	_check("预设名不含 NPC 阿寿", not presets.has("阿寿"))
-	_check("自定义索引指向列表之后并用占位空名", PrologueConfig.NAME_CUSTOM_INDEX == presets.size() and PrologueConfig.NAME_CUSTOM_DEFAULT == "")
-	_check("随机名池严格等于原文", PrologueConfig.NAME_RANDOM_POOL == ["青禾", "阿盏", "苏晚", "阿酩", "陆青野"] and not PrologueConfig.NAME_RANDOM_POOL.has("阿寿"))
-	var removed: Array = ["阿寿", "杜若", "无名", "谢三", "青禾", "阿盏", "苏晚"]
+	_check("仅从预设十名选取，无自定义/随机入口", not PrologueConfig.NAME_CUSTOM_ENABLED and not PrologueConfig.NAME_RANDOM_ENABLED and PrologueConfig.NAME_LIST_SOURCE == "author_confirmed_gender_split")
+	var removed: Array = ["沈酩", "谢无咎", "陆玄醺", "顾长梦", "江余", "阿寿", "杜若", "无名", "谢三", "青禾", "阿盏", "苏晚"]
 	var leaked: Array = []
 	for n in removed:
 		if presets.has(n):

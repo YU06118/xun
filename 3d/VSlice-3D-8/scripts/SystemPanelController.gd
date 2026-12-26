@@ -457,9 +457,9 @@ func _collect_all_data() -> Dictionary:
 	var player = main.get("player") if main != null else null
 	var boss = main.get("boss") if main != null else null
 	var is_confirmed: bool = pro != null and bool(pro.confirmed)
-	var name_str: String = "未定"
+	var name_str: String = "未定名"
 	var gender_str: String = "未定"
-	var origin_str: String = "标准"
+	var origin_str: String = "未定"
 	var school_str: String = "未定"
 	var school_id: String = ""
 	var appearance_str: String = "未定"
@@ -467,20 +467,6 @@ func _collect_all_data() -> Dictionary:
 	var points_dict: Dictionary = {}
 	var selected_step: int = 0
 	if sel != null:
-		var raw_name: String = str(sel.call("name_text"))
-		name_str = raw_name if raw_name != "" else "未定"
-		if sel.gender_index >= 0 and sel.gender_index < PrologueConfig.GENDERS.size():
-			gender_str = str(PrologueConfig.GENDERS[sel.gender_index])
-		if sel.origin_index >= 0 and sel.origin_index < PrologueConfig.ORIGINS.size():
-			origin_str = str(PrologueConfig.ORIGINS[sel.origin_index]["name"])
-		if sel.school_index >= 0 and sel.school_index < PrologueConfig.SCHOOLS.size():
-			school_str = str(PrologueConfig.SCHOOLS[sel.school_index]["name"])
-			school_id = str(PrologueConfig.SCHOOLS[sel.school_index]["id"])
-		if sel.appearance_index >= 0 and sel.appearance_index < PrologueConfig.APPEARANCE.size():
-			appearance_str = str(PrologueConfig.APPEARANCE[sel.appearance_index]["name"])
-		for tid in sel.talent_pick:
-			talents_list.append(_talent_name(str(tid)))
-		points_dict = sel.points.duplicate(true)
 		selected_step = int(sel.step)
 	if is_confirmed and pro != null:
 		name_str = str(pro.player_name)
@@ -493,10 +479,8 @@ func _collect_all_data() -> Dictionary:
 		for tid in pro.talents:
 			talents_list.append(_talent_name(str(tid)))
 		points_dict = pro.points.duplicate(true)
-	if school_id == "" and main != null and main.has_method("_current_school_id"):
-		school_id = str(main._current_school_id())
-	if school_str == "未定" and school_id != "":
-		school_str = str(main._current_school_name()) if main != null and main.has_method("_current_school_name") else school_id
+	if not is_confirmed:
+		school_id = ""
 	var hp: int = int(player.hp) if player != null else 0
 	var hp_max: int = int(player.max_hp) if player != null else 0
 	var mp: int = int(combat.mp) if combat != null else 0
@@ -517,7 +501,7 @@ func _collect_all_data() -> Dictionary:
 			wine_rows.append("%d %s ×%d" % [int(w.get("slot", i + 1)), str(w.get("name", "")), cnt])
 	var skills: Array = []
 	var skills_text: String = ""
-	if combat != null and school_id != "":
+	if combat != null and school_id != "" and is_confirmed:
 		var cs: Dictionary = combat.get_hud_state(school_id, hp_max, hp)
 		skills = cs.get("skills", [])
 		var parts: Array[String] = []
@@ -575,14 +559,26 @@ func _collect_all_data() -> Dictionary:
 	var straw_defeated: bool = bool(ch1_hooks.get("straw_king_defeated", ch1.straw_king_defeated if ch1 != null else false))
 	var groom_defeated: bool = bool(ch1_hooks.get("groom_defeated", ch1.groom_defeated if ch1 != null else false))
 
-	var attrs: Array[Dictionary] = [
-		{"title": "名号与出身", "detail": "名字：%s ｜ 性别：%s ｜ 出身：%s ｜ 外貌：%s ｜ 选角：%s" % [name_str, gender_str, origin_str, appearance_str, "已确认" if is_confirmed else ("进行中（第 %d/5 步）" % (selected_step + 1))]},
-		{"title": "属性境界（实时）", "detail": "生命 %d/%d ｜ 灵力 %d/%d ｜ 体力 %.0f/%.0f ｜ 攻击 %d ｜ 暴击 %.1f%% ｜ 闪避 %.1f%%" % [hp, hp_max, mp, mp_max, stamina, GameConfig.STAMINA_MAX, attack_damage, crit_pct, dodge_pct]},
-		{"title": "初始加点（10 点七项）", "detail": points_text},
-		{"title": "天赋（10 选 3）", "detail": "已选：%s" % talents_text},
-		{"title": "流派与技能（实时）", "detail": "流派：%s%s\n%s\nX 酒引：%s" % [school_str, ("（%s）" % school_id) if school_id != "" else "", skills_text, lure_text]},
-		{"title": "状态与进度（实时）", "detail": "醉意 %d（%s）｜ 复苏度 %d/3 ｜ 守祠人 %d/3%s ｜ 探索度 %d%% ｜ 规则 %d/%d ｜ 周目阶段 %s" % [tipsy_val, tipsy_tier_name, rec_pips, duty_done, "·入戏" if in_role else "", exploration_pct, rule_collected, rule_total, pro_phase_name]},
-	]
+	var attrs: Array[Dictionary] = []
+	if is_confirmed:
+		attrs = [
+			{"title": "名号与出身", "detail": "名字：%s ｜ 性别：%s ｜ 出身：%s ｜ 外貌：%s ｜ 选角：已确认" % [name_str, gender_str, origin_str, appearance_str]},
+			{"title": "属性境界（实时）", "detail": "生命 %d/%d ｜ 灵力 %d/%d ｜ 体力 %.0f/%.0f ｜ 攻击 %d ｜ 暴击 %.1f%% ｜ 闪避 %.1f%%" % [hp, hp_max, mp, mp_max, stamina, GameConfig.STAMINA_MAX, attack_damage, crit_pct, dodge_pct]},
+			{"title": "初始加点（10 点七项）", "detail": points_text},
+			{"title": "天赋（10 选 3）", "detail": "已选：%s" % talents_text},
+			{"title": "流派与技能（实时）", "detail": "流派：%s%s\n%s\nX 酒引：%s" % [school_str, ("（%s）" % school_id) if school_id != "" else "", skills_text, lure_text]},
+			{"title": "状态与进度（实时）", "detail": "醉意 %d（%s）｜ 复苏度 %d/3 ｜ 守祠人 %d/3%s ｜ 探索度 %d%% ｜ 规则 %d/%d ｜ 周目阶段 %s" % [tipsy_val, tipsy_tier_name, rec_pips, duty_done, "·入戏" if in_role else "", exploration_pct, rule_collected, rule_total, pro_phase_name]},
+		]
+	else:
+		var step_text: String = "选角进行中（第 %d/5 步）" % (selected_step + 1)
+		attrs = [
+			{"title": "名号与出身", "detail": "名字：未定名 ｜ 性别：未定 ｜ 出身：未定 ｜ 外貌：未定 ｜ %s" % step_text},
+			{"title": "属性境界（实时）", "detail": "属性未确认（完成选角后显示生命 / 灵力 / 体力 / 攻击等）"},
+			{"title": "初始加点（10 点七项）", "detail": "属性未确认（完成选角后显示 10 点初始加点）"},
+			{"title": "天赋（10 选 3）", "detail": "属性未确认（完成选角后显示已选 3 项天赋）"},
+			{"title": "流派与技能（实时）", "detail": "属性未确认（完成选角后显示流派与 Q/E 技能）"},
+			{"title": "状态与进度（实时）", "detail": "%s ｜ 属性未确认 ｜ 周目阶段 %s" % [step_text, pro_phase_name]},
+		]
 	var tasks: Array[Dictionary] = [
 		{"title": "当前阶段与目标", "detail": "%s ｜ %s ｜ 序章阶段：%s ｜ 主线已开启：%s ｜ 当前目标：%s" % [task_badge, task_text, pro_phase_name, "是" if mainline_started else "否", goal_text]},
 		{"title": "序章① 失忆村民", "detail": "已交谈：%s ｜ 靠近按 F 对话 1–2 句（不记得昨天吃了什么），确认后记 memory_talked 并推进序章步骤" % ("是" if memory_talked else "否"), "done": memory_talked},

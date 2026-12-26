@@ -16,7 +16,7 @@ var is_open: bool = false
 var step: int = 0
 var gender_index: int = 0
 var name_index: int = 0
-var custom_name: String = PrologueConfig.NAME_CUSTOM_DEFAULT
+var custom_name: String = ""
 var origin_index: int = 0
 var school_index: int = 0
 var talent_pick: Array[String] = []
@@ -295,8 +295,8 @@ func cancel() -> void:
 func reset_all() -> void:
 	step = 0
 	gender_index = 0
-	name_index = 0
-	custom_name = PrologueConfig.NAME_CUSTOM_DEFAULT
+	name_index = default_name_index()
+	custom_name = ""
 	origin_index = 0
 	school_index = 0
 	talent_pick.clear()
@@ -321,11 +321,23 @@ func reselect_all() -> void:
 	last_status = PrologueConfig.SELECT_RESELECT_TEXT
 	_rebuild()
 
+func default_name_index() -> int:
+	if gender_index == 1:
+		return PrologueConfig.NAME_DEFAULT_FEMALE_INDEX
+	return PrologueConfig.NAME_DEFAULT_MALE_INDEX
+
+func current_name_list() -> Array:
+	if gender_index == 1:
+		return PrologueConfig.FEMALE_NAME_PRESETS
+	return PrologueConfig.MALE_NAME_PRESETS
+
+func current_gender_text() -> String:
+	return str(PrologueConfig.GENDERS[clampi(gender_index, 0, PrologueConfig.GENDERS.size() - 1)])
+
 func name_text() -> String:
-	if PrologueConfig.NAME_CUSTOM_ENABLED and name_index == PrologueConfig.NAME_CUSTOM_INDEX:
-		return custom_name.strip_edges()
-	var idx: int = clampi(name_index, 0, PrologueConfig.NAME_PRESETS.size() - 1)
-	return str(PrologueConfig.NAME_PRESETS[idx])
+	var names: Array = current_name_list()
+	var idx: int = clampi(name_index, 0, names.size() - 1)
+	return str(names[idx])
 
 func point_sum() -> int:
 	var total: int = 0
@@ -414,35 +426,25 @@ func try_confirm() -> Dictionary:
 	return last_confirm_result
 
 func set_gender(i: int) -> void:
-	gender_index = posmod(i, PrologueConfig.GENDERS.size())
+	var next_gender: int = posmod(i, PrologueConfig.GENDERS.size())
+	if next_gender != gender_index:
+		name_index = PrologueConfig.NAME_DEFAULT_FEMALE_INDEX if next_gender == 1 else PrologueConfig.NAME_DEFAULT_MALE_INDEX
+	gender_index = next_gender
+	name_index = clampi(name_index, 0, current_name_list().size() - 1)
 	_rebuild()
 
 func set_name_index(i: int) -> void:
-	name_index = clampi(i, 0, PrologueConfig.NAME_PRESETS.size() - 1)
+	name_index = clampi(i, 0, current_name_list().size() - 1)
 	custom_name = ""
 	if _name_edit != null:
 		_name_edit.text = ""
 	_rebuild()
 
-func set_custom_name(text: String) -> void:
-	if not PrologueConfig.NAME_CUSTOM_ENABLED:
-		return
-	custom_name = text
-	name_index = PrologueConfig.NAME_CUSTOM_INDEX
-	if _name_edit != null and _name_edit.text != text:
-		_name_edit.text = text
-	_sync_name_edit()
-	_refresh_footer()
+func set_custom_name(_text: String) -> void:
+	return
 
 func random_name() -> void:
-	if not PrologueConfig.NAME_RANDOM_ENABLED:
-		return
-	var pool: Array = PrologueConfig.NAME_RANDOM_POOL
-	var pick: String = str(pool[randi() % pool.size()])
-	custom_name = pick
-	name_index = PrologueConfig.NAME_CUSTOM_INDEX
-	last_status = "随机起名：" + pick
-	_rebuild()
+	return
 
 func set_origin(i: int) -> void:
 	var idx: int = clampi(i, 0, PrologueConfig.ORIGINS.size() - 1)
@@ -562,23 +564,14 @@ func _on_popup_exit() -> void:
 		_popup.visible = false
 	cancel()
 
-func _on_name_text_changed(text: String) -> void:
-	custom_name = text
-	name_index = PrologueConfig.NAME_CUSTOM_INDEX
-	last_status = "名字：" + text
-	_refresh_footer()
+func _on_name_text_changed(_text: String) -> void:
+	return
 
 func _on_name_focus_entered() -> void:
-	if name_index != PrologueConfig.NAME_CUSTOM_INDEX:
-		name_index = PrologueConfig.NAME_CUSTOM_INDEX
-		last_status = "自定义名字（输入后点下一步）"
-		_refresh_footer()
+	return
 
 func _on_name_submitted(_text: String) -> void:
-	if _name_edit != null:
-		_name_edit.release_focus()
-	last_status = "名字已记录：" + name_text()
-	_refresh_footer()
+	return
 
 func _rebuild() -> void:
 	if _content == null:
@@ -609,11 +602,7 @@ func _rebuild() -> void:
 	_sync_name_edit()
 
 func _sync_name_edit() -> void:
-	if _name_edit == null:
-		return
-	_name_edit.visible = (step == 0)
-	if _name_edit.visible and _name_edit.text != custom_name:
-		_name_edit.text = custom_name
+	return
 
 func _style_selected(b: Button, selected: bool) -> void:
 	if selected:
@@ -629,14 +618,12 @@ func _style_selected(b: Button, selected: bool) -> void:
 		b.add_theme_color_override("font_color", Color(0.93, 0.95, 0.97))
 
 func _on_custom_name_pressed() -> void:
-	set_name_index(PrologueConfig.NAME_CUSTOM_INDEX)
-	if _name_edit != null:
-		_name_edit.grab_focus()
+	return
 
 func _current_name_display() -> String:
 	var n: String = name_text()
 	if n == "":
-		return "（待输入）"
+		return "（待选择）"
 	return n
 
 func _refresh_footer() -> void:
@@ -656,15 +643,17 @@ func _build_step_identity() -> void:
 		b.add_theme_color_override("font_color", PrologueConfig.MARK_HIGHLIGHT_COLOR if gender_index == i else Color(0.93, 0.95, 0.97))
 		gender_row.add_child(b)
 	_content.add_child(gender_row)
-	_content.add_child(_text("名字（v1.16 附录 A 五名预设，点按钮选）", 16))
+	var name_list: Array = current_name_list()
+	var names_joined: String = " / ".join(PackedStringArray(name_list))
+	_content.add_child(_text("名字（%s：%s，点按钮选）" % [current_gender_text(), names_joined], 16))
 	var name_row := _row()
-	for i in range(PrologueConfig.NAME_PRESETS.size()):
-		var b := _mk_inline_button(str(PrologueConfig.NAME_PRESETS[i]), "name_%d" % i, func(): set_name_index(i), 96.0)
+	for i in range(name_list.size()):
+		var b := _mk_inline_button(str(name_list[i]), "name_%d" % i, func(): set_name_index(i), 96.0)
 		_style_selected(b, name_index == i)
 		name_row.add_child(b)
 	_content.add_child(name_row)
-	_content.add_child(_text("当前名字：%s%s" % [_current_name_display(), " · 待选" if not confirmed_flag else ""], 15, Color(0.98, 0.86, 0.52)))
-	_content.add_child(_text("名单来源：v1.16 附录 A 原文五名预设；男女名单规则待作者确认。自定义/随机名已关闭。", 14, Color(0.72, 0.78, 0.84)))
+	_content.add_child(_text("当前名字：%s%s" % [_current_name_display(), " · 待确认" if not confirmed_flag else ""], 15, Color(0.98, 0.86, 0.52)))
+	_content.add_child(_text("名单来源：作者最新名单（男：晏清 / 朗润 / 昭晖 / 景行 / 温叙；女：栖梧 / 归朴 / 安澜 / 灵均 / 望舒）；仅从预设名选取，不支持自命名。", 14, Color(0.72, 0.78, 0.84)))
 	_content.add_child(_text("出身（灰显项未开放）", 16))
 	var origin_row := _row()
 	for i in range(PrologueConfig.ORIGINS.size()):
@@ -881,8 +870,8 @@ func _merge_mods(b: Dictionary, mods: Dictionary) -> void:
 
 func debug_fill_default() -> bool:
 	gender_index = clampi(gender_index, 0, PrologueConfig.GENDERS.size() - 1)
-	if name_index < 0 or name_index >= PrologueConfig.NAME_PRESETS.size():
-		name_index = 0
+	if name_index < 0 or name_index >= current_name_list().size():
+		name_index = default_name_index()
 	custom_name = ""
 	school_index = clampi(school_index, 0, PrologueConfig.SCHOOLS.size() - 1)
 	appearance_index = clampi(appearance_index, 0, PrologueConfig.APPEARANCE.size() - 1)
@@ -923,20 +912,25 @@ func get_hooks() -> Dictionary:
 		"gender_index": gender_index,
 		"name_gender_split": PrologueConfig.NAME_GENDER_SPLIT,
 		"name_presets": PrologueConfig.NAME_PRESETS.duplicate(),
-		"name_random_pool": PrologueConfig.NAME_RANDOM_POOL.duplicate(),
+		"male_presets": PrologueConfig.MALE_NAME_PRESETS.duplicate(),
+		"female_presets": PrologueConfig.FEMALE_NAME_PRESETS.duplicate(),
+		"name_random_pool": [],
 		"name_custom_enabled": PrologueConfig.NAME_CUSTOM_ENABLED,
 		"name_random_enabled": PrologueConfig.NAME_RANDOM_ENABLED,
-		"male_presets": [],
-		"female_presets": [],
-		"name_list_shared": true,
-		"name_list_source": "appendix_a_single_row",
+		"name_list_shared": false,
+		"name_list_source": PrologueConfig.NAME_LIST_SOURCE,
 		"name_source_file": PrologueConfig.NAME_SOURCE_FILE,
 		"name_source_lines": PrologueConfig.NAME_SOURCE_LINES,
 		"name_appendix_raw": PrologueConfig.NAME_APPENDIX_RAW,
 		"name_gender_rule_status": PrologueConfig.NAME_RULE_STATUS,
-		"current_gender_name_list": PrologueConfig.NAME_PRESETS.duplicate(),
+		"name_default_male": PrologueConfig.NAME_DEFAULT_MALE,
+		"name_default_female": PrologueConfig.NAME_DEFAULT_FEMALE,
+		"current_gender_name_list": current_name_list().duplicate(),
 		"name": name_text(),
 		"selected_name": name_text(),
+		"selected_name_confirmed": name_text() if (confirmed_flag and is_open) else "",
+		"name_confirmed": confirmed_flag,
+		"name_unnamed": not confirmed_flag,
 		"selected_gender": str(PrologueConfig.GENDERS[gender_index]),
 		"name_index": name_index,
 		"custom_name": custom_name,

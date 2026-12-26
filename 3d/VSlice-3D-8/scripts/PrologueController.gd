@@ -330,7 +330,10 @@ func resume_from_save() -> bool:
 		save_exists = PrologueSave.exists()
 		return false
 	var selection: Dictionary = d.get("selection", {})
-	if selection.is_empty():
+	if selection.is_empty() or not selection_payload_valid(selection):
+		PrologueSave.clear()
+		save_exists = false
+		save_payload.clear()
 		return false
 	apply_character(selection)
 	var progress: Dictionary = d.get("progress", {})
@@ -519,6 +522,50 @@ func phase_key() -> String:
 func phase_name() -> String:
 	return str(PHASE_NAMES[clampi(phase, 0, PHASE_NAMES.size() - 1)])
 
+func flow_stage() -> String:
+	if opening_active:
+		return "OPENING"
+	match phase:
+		Phase.PROLOGUE_WAKE:
+			return "WAKE"
+		Phase.TRANSITION_TO_VILLAGE:
+			return "TRANSITION"
+		Phase.VILLAGE_PROLOGUE:
+			return "FREE_EXPLORE"
+		Phase.BOUND:
+			if binding_active:
+				return "BINDING"
+			if not panel_demo_done:
+				return "PANEL_DEMO"
+			return "SELECT_READY"
+		Phase.SELECTING:
+			return "CHARACTER_SELECT"
+		Phase.MAINLINE:
+			return "MAINLINE"
+	return "UNKNOWN"
+
+func flow_stage_name() -> String:
+	match flow_stage():
+		"OPENING":
+			return "开场翻页"
+		"WAKE":
+			return "井边醒来"
+		"TRANSITION":
+			return "进村过渡"
+		"FREE_EXPLORE":
+			return "自由探索"
+		"BINDING":
+			return "系统绑定"
+		"PANEL_DEMO":
+			return "系统面板演示"
+		"SELECT_READY":
+			return "待选角"
+		"CHARACTER_SELECT":
+			return "选角"
+		"MAINLINE":
+			return "第1章主线"
+	return "未知"
+
 func _close_opening(skipped: bool, reason: String = "") -> void:
 	if not opening_active:
 		return
@@ -644,8 +691,6 @@ func get_candidate() -> Dictionary:
 		var prompt: String = PrologueConfig.BIND_PROMPT
 		if phase == Phase.BOUND:
 			prompt = PrologueConfig.BIND_SELECT_PROMPT if panel_demo_done else PrologueConfig.BIND_PANEL_PROMPT
-		elif village_step() < 2:
-			prompt = PrologueConfig.PROMPT_STEP_LOCKED
 		best_dist = d3
 		best = {"id": "wine_pool", "prompt": prompt, "dist": d3}
 	return best
@@ -668,10 +713,6 @@ func try_interact() -> bool:
 				return ok
 		"wine_pool":
 			if phase == Phase.VILLAGE_PROLOGUE:
-				if village_step() < 2:
-					if hud != null:
-						hud.show_toast(PrologueConfig.STEP_LOCKED_MEMORY if village_step() == 0 else PrologueConfig.STEP_LOCKED_DUMMY, 2.2)
-					return true
 				return start_binding()
 			if phase == Phase.BOUND:
 				if panel_demo_done:
@@ -779,12 +820,18 @@ func _on_select_closed() -> void:
 		_set_camera_locked(false)
 
 func _on_select_confirmed(payload: Dictionary) -> void:
+	if not selection_payload_valid(payload):
+		if hud != null:
+			hud.show_toast(PrologueConfig.SELECT_BLOCK_NAME, 2.2)
+		return
 	apply_character(payload)
 	confirmed = true
 	phase = Phase.MAINLINE
 	mainline_started = true
 	task_badge = PrologueConfig.MAINLINE_BADGE
 	task_text = PrologueConfig.MAINLINE_TASK_TEXT
+	_stuck_anchor_valid = false
+	stuck_seconds = 0.0
 	if player != null:
 		player.controls_locked = false
 		_ensure_name_label(body_scale)
@@ -800,7 +847,7 @@ func _on_select_confirmed(payload: Dictionary) -> void:
 	_save_progress()
 
 func load_run_character(payload: Dictionary) -> bool:
-	if payload.is_empty():
+	if payload.is_empty() or not selection_payload_valid(payload):
 		return false
 	apply_character(payload)
 	mainline_started = true
@@ -821,10 +868,22 @@ func load_run_character(payload: Dictionary) -> bool:
 		hud.show_toast("已读档：角色与进度已恢复", 2.4)
 	return true
 
+func is_valid_preset_name(gender_text: String, raw_name: String) -> bool:
+	if gender_text == "男":
+		return PrologueConfig.MALE_NAME_PRESETS.has(raw_name)
+	if gender_text == "女":
+		return PrologueConfig.FEMALE_NAME_PRESETS.has(raw_name)
+	return false
+
+func selection_payload_valid(payload: Dictionary) -> bool:
+	var g: String = str(payload.get("gender", ""))
+	var n: String = str(payload.get("name", "")).strip_edges()
+	return is_valid_preset_name(g, n)
+
 func apply_character(payload: Dictionary) -> void:
 	applied = payload.duplicate(true)
 	var raw_name: String = str(payload.get("name", "")).strip_edges()
-	player_name = raw_name if raw_name != "" else "无名"
+	player_name = raw_name if raw_name != "" else "未定名"
 	applied["name"] = player_name
 	if str(applied.get("name_source", "")) == "":
 		applied["name_source"] = PrologueConfig.NAME_SOURCE_LINES
@@ -908,8 +967,8 @@ func handle_player_attack(origin: Vector3, dir: Vector3) -> bool:
 	if dist >= 0.05 and dir_n.dot(to / dist) < GameConfig.ATTACK_HALF_ANGLE_COS:
 		return false
 	var knock: Vector3 = to.normalized() if dist >= 0.05 else dir_n
-	dummy.take_damage(attack_damage(), knock)
-	return true
+	var actual: int = int(dummy.take_damage(attack_damage(), knock))
+	return actual > 0
 
 func on_memory_talked() -> void:
 	memory_talked = true
@@ -1456,9 +1515,12 @@ func get_wake_well_info() -> Dictionary:
 
 func get_hooks() -> Dictionary:
 	var wake_well: Dictionary = get_wake_well_info()
+	var ch1_hooks: Dictionary = main.chapter1.get_hooks() if main != null and main.get("chapter1") != null else {}
 	return {
 		"phase": phase,
 		"phase_name": phase_name(),
+		"flow_stage": flow_stage(),
+		"flow_stage_name": flow_stage_name(),
 		"mainline_started": mainline_started,
 		"opening_active": opening_active,
 		"opening_page": opening_page,
@@ -1488,18 +1550,28 @@ func get_hooks() -> Dictionary:
 		"system_panel_mouse_mode_required": "visible",
 		"name_gender_split": PrologueConfig.NAME_GENDER_SPLIT,
 		"name_presets": PrologueConfig.NAME_PRESETS.duplicate(),
-		"male_presets": [],
-		"female_presets": [],
-		"name_list_shared": true,
-		"name_list_source": "appendix_a_single_row",
+		"male_presets": PrologueConfig.MALE_NAME_PRESETS.duplicate(),
+		"female_presets": PrologueConfig.FEMALE_NAME_PRESETS.duplicate(),
+		"name_random_pool": [],
+		"name_list_shared": false,
+		"name_list_source": PrologueConfig.NAME_LIST_SOURCE,
 		"name_source_file": PrologueConfig.NAME_SOURCE_FILE,
 		"name_source_lines": PrologueConfig.NAME_SOURCE_LINES,
 		"name_appendix_raw": PrologueConfig.NAME_APPENDIX_RAW,
 		"name_gender_rule_status": PrologueConfig.NAME_RULE_STATUS,
+		"name_default_male": PrologueConfig.NAME_DEFAULT_MALE,
+		"name_default_female": PrologueConfig.NAME_DEFAULT_FEMALE,
+		"name_custom_enabled": PrologueConfig.NAME_CUSTOM_ENABLED,
+		"name_random_enabled": PrologueConfig.NAME_RANDOM_ENABLED,
 		"name_applied_source": str(applied.get("name_source", "")),
 		"selected_name": select_ctrl.name_text() if select_ctrl != null and select_ctrl.has_method("name_text") else "",
+		"name_selected_gender": str(PrologueConfig.GENDERS[select_ctrl.gender_index]) if select_ctrl != null and select_ctrl.gender_index >= 0 and select_ctrl.gender_index < PrologueConfig.GENDERS.size() else "",
 		"selected_gender": str(PrologueConfig.GENDERS[select_ctrl.gender_index]) if select_ctrl != null and select_ctrl.gender_index >= 0 and select_ctrl.gender_index < PrologueConfig.GENDERS.size() else "",
 		"applied_name": player_name if confirmed else "",
+		"name_selected_confirmed": player_name if confirmed else "",
+		"name_confirmed": confirmed,
+		"name_unnamed": not confirmed,
+		"player_name_display": player_name if confirmed and player_name != "" else "未定名",
 		"player_name_label_visible": _name_label != null and is_instance_valid(_name_label) and _name_label.visible,
 		"name_applied_ok": confirmed and player_name != "" and str(applied.get("name", "")) == player_name and _name_label != null and is_instance_valid(_name_label) and _name_label.visible and _name_label.text == player_name,
 		"panel_tabs": panel_tabs.duplicate(),
@@ -1581,6 +1653,15 @@ func get_hooks() -> Dictionary:
 		"select_cancel_popup": bool(select_ctrl.get("_popup").visible) if select_ctrl != null and select_ctrl.get("_popup") != null else false,
 		"select_can_next": bool(select_ctrl.call("can_next")) if select_ctrl != null and select_ctrl.has_method("can_next") else false,
 		"select_next_block_reason": str(select_ctrl.call("next_block_reason")) if select_ctrl != null and select_ctrl.has_method("next_block_reason") else "",
+		"enemy_hp_ratios": ch1_hooks.get("enemy_hp_ratios", {}),
+		"enemy_active_states": ch1_hooks.get("enemy_active_states", {}),
+		"enemy_label_priorities": ch1_hooks.get("enemy_label_priorities", {}),
+		"damage_settled": ch1_hooks.get("damage_settled", false),
+		"last_attack_target": ch1_hooks.get("last_attack_target", ""),
+		"last_attack_damage": ch1_hooks.get("last_attack_damage", 0),
+		"last_attack_hp_before": ch1_hooks.get("last_attack_hp_before", 0),
+		"last_attack_hp_after": ch1_hooks.get("last_attack_hp_after", 0),
+		"damage_settled_count": ch1_hooks.get("damage_settled_count", 0),
 	}
 
 func set_stuck_seconds_override(value: float) -> void:

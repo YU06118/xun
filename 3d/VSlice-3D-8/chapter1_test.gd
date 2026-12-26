@@ -160,10 +160,9 @@ func _run() -> void:
 			spawn_clear = false
 	_check("出生点不在任何交互半径内", spawn_clear)
 	var names: Array = PrologueConfig.NAME_PRESETS
-	var expected_names: Array = ["沈酩", "谢无咎", "陆玄醺", "顾长梦", "江余"]
-	var expected_pool: Array = ["青禾", "阿盏", "苏晚", "阿酩", "陆青野"]
-	_check("选角预设名严格按 v1.16 附录 A（五名，不含 NPC 名）", names == expected_names and not names.has("阿寿"))
-	_check("预设名 + 自定义 + 随机入口齐全", PrologueConfig.NAME_CUSTOM_INDEX == names.size() and PrologueConfig.SELECT_RANDOM_TEXT != "" and PrologueConfig.NAME_RANDOM_POOL == expected_pool and not PrologueConfig.NAME_RANDOM_POOL.has("阿寿"))
+	var expected_names: Array = ["晏清", "朗润", "昭晖", "景行", "温叙", "栖梧", "归朴", "安澜", "灵均", "望舒"]
+	_check("选角预设名按作者最新男女十名（不含旧名与 NPC 名）", names == expected_names and PrologueConfig.MALE_NAME_PRESETS == ["晏清", "朗润", "昭晖", "景行", "温叙"] and PrologueConfig.FEMALE_NAME_PRESETS == ["栖梧", "归朴", "安澜", "灵均", "望舒"] and not names.has("阿寿") and not names.has("沈酩"))
+	_check("仅从十名预设选取，无自定义/随机入口", not PrologueConfig.NAME_CUSTOM_ENABLED and not PrologueConfig.NAME_RANDOM_ENABLED and PrologueConfig.NAME_GENDER_SPLIT)
 
 	var ok: bool = pro.debug_skip_to_mainline(false)
 	await _frames(4)
@@ -225,7 +224,10 @@ func _run() -> void:
 	var dummy: Node = _enemy("field_dummy")
 	await _tp(dummy.global_position + Vector3(0.0, 0.0, 3.0))
 	await _frames(10)
-	_check("田埂假人 aggro 内自动激活（非全图）", bool(dummy.activated))
+	_check("田埂假人靠近不自动开战（需按 F）", not bool(dummy.activated))
+	ch1.interact("ch1_field_dummy:" + str(dummy.enemy_id))
+	await _frames(4)
+	_check("田埂假人按 F 后激活", bool(dummy.activated))
 	dummy.set("state", "FAKE")
 	await _frames(2)
 	var st: String = str(dummy.state)

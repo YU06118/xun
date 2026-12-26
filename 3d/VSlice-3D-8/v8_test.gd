@@ -100,7 +100,7 @@ func _run() -> void:
 	_check("绑定后快捷栏/醉意/技能区均有真实文字内容", main.combat_pres._qb_labels[0].visible and main.combat_pres._qb_labels[0].text.contains("浊酒") and main.combat_pres._gourd_label.visible and main.combat_pres._gourd_label.text.contains("醉意") and main.combat_pres._sk_labels[0].visible and main.combat_pres._sk_labels[0].text.contains("待选流派") and main.combat_pres._sk_labels[2].text.contains("X 酒引"))
 
 	print("--- 2 选角仅附录 A 预设名 ---")
-	_check("附录 A 只给共用五名，不分男女", not PrologueConfig.NAME_GENDER_SPLIT and PrologueConfig.NAME_PRESETS.size() == 5)
+	_check("作者最新男女十名，按性别分列", PrologueConfig.NAME_GENDER_SPLIT and PrologueConfig.NAME_PRESETS.size() == 10 and PrologueConfig.MALE_NAME_PRESETS.size() == 5 and PrologueConfig.FEMALE_NAME_PRESETS.size() == 5)
 	_check("自定义/随机名关闭", not PrologueConfig.NAME_CUSTOM_ENABLED and not PrologueConfig.NAME_RANDOM_ENABLED)
 	pro.on_panel_opened()
 	pro.debug_open_selection(true)
@@ -177,9 +177,11 @@ func _run() -> void:
 	if dummy != null:
 		main.player.global_position = dummy.global_position + Vector3(0.0, 0.0, 1.6)
 		main.player.velocity = Vector3.ZERO
+		main.chapter1.interact("ch1_field_dummy:" + str(dummy.enemy_id))
+		await _frames(3)
 		var hp0: int = int(dummy.get("hp"))
 		main.chapter1.handle_player_attack(main.player.global_position, Vector3(0.0, 0.0, -1.0))
-		_check("休眠普通怪被普攻唤醒并掉血", bool(dummy.get("activated")) and int(dummy.get("hp")) < hp0)
+		_check("按 F 激活后普攻掉血", bool(dummy.get("activated")) and int(dummy.get("hp")) < hp0)
 		var guard: int = 0
 		while not bool(dummy.get("dead")) and guard < 30:
 			main.chapter1.handle_player_attack(main.player.global_position, Vector3(0.0, 0.0, -1.0))

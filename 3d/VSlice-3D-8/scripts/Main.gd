@@ -883,6 +883,20 @@ func load_run() -> bool:
 		player.controls_locked = false
 		player.actions_enabled = true
 		player.move_speed_mult = 1.0
+	var bd: Dictionary = d.get("boss", {})
+	if boss != null and bool(bd.get("sealed", false)):
+		boss.phase = 3
+		boss.hp = 0
+		boss.seal_hp = 0
+		boss.sealed = true
+		boss.cleared = true
+		boss.vulnerable = false
+		phase = GamePhase.FINISHED
+		player.controls_locked = true
+		hud.set_goal(GameConfig.GOAL_FINISHED)
+		hud.show_end_card()
+		_sync_system_hud_visibility()
+		return true
 	hud.set_hp(player.hp, player.max_hp)
 	hud.set_duty(duty_tasks_done, GameConfig.DUTY_TASK_COUNT, in_role)
 	hud.set_recovery(recovery_pips, in_role)

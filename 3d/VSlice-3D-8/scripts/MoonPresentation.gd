@@ -109,15 +109,14 @@ func _build() -> void:
 	_build_roof_and_beam_marks()
 
 func _build_roof_and_beam_marks() -> void:
-	var hc: Vector3 = GameConfig.HALL_CENTER
-	var hs: Vector3 = GameConfig.HALL_SIZE
-	var top_y: float = GameConfig.HALL_TOP_Y + 0.05
-	var trim_mat := _mat(Color(0.56, 0.34, 0.24), Color(0.78, 0.52, 0.28), 0.30, 1.0)
+	var c: Vector3 = GameConfig.BOSS_ARENA_CENTER
+	var top_y: float = GameConfig.BOSS_HOUSE_TOP_Y + 0.06
+	var trim_mat := _mat(Color(0.62, 0.38, 0.26), Color(0.84, 0.56, 0.30), 0.35, 1.0)
 	var edges: Array = [
-		[Vector3(hs.x, 0.10, 0.16), Vector3(hc.x, top_y, hc.z - hs.z * 0.5)],
-		[Vector3(hs.x, 0.10, 0.16), Vector3(hc.x, top_y, hc.z + hs.z * 0.5)],
-		[Vector3(0.16, 0.10, hs.z), Vector3(hc.x - hs.x * 0.5, top_y, hc.z)],
-		[Vector3(0.16, 0.10, hs.z), Vector3(hc.x + hs.x * 0.5, top_y, hc.z)],
+		[Vector3(30.0, 0.10, 0.18), Vector3(c.x, top_y, c.z + 14.0)],
+		[Vector3(30.0, 0.10, 0.18), Vector3(c.x, top_y, c.z + 18.0)],
+		[Vector3(0.18, 0.10, 4.0), Vector3(c.x - 15.0, top_y, c.z + 16.0)],
+		[Vector3(0.18, 0.10, 4.0), Vector3(c.x + 15.0, top_y, c.z + 16.0)],
 	]
 	for edge in edges:
 		var bm := BoxMesh.new()
@@ -130,7 +129,21 @@ func _build_roof_and_beam_marks() -> void:
 		add_child(mi)
 		_roof_trim.append(mi)
 
-	_roof_label = _sign_label("祠堂屋顶 · 千面假人", Vector3(hc.x - 4.4, GameConfig.HALL_TOP_Y + 0.55, hc.z + hs.z * 0.5 + 0.35), Color(0.96, 0.78, 0.56))
+	var plat: Vector3 = GameConfig.BOSS_PLATFORM_POS
+	var ps: Vector3 = GameConfig.BOSS_PLATFORM_SIZE
+	var plat_mat := _mat(Color(0.90, 0.74, 0.36), Color(0.90, 0.74, 0.36), 0.55, 0.80)
+	var plat_bar := BoxMesh.new()
+	plat_bar.size = Vector3(ps.x, 0.05, 0.22)
+	var plat_mi := MeshInstance3D.new()
+	plat_mi.name = "PlatformSafeStrip"
+	plat_mi.mesh = plat_bar
+	plat_mi.material_override = plat_mat
+	plat_mi.position = Vector3(plat.x, ps.y + 0.04, plat.z - ps.z * 0.5)
+	add_child(plat_mi)
+	_roof_trim.append(plat_mi)
+
+	_roof_label = _sign_label("内院北屋 · 千面假人", Vector3(c.x - 6.0, top_y + 0.60, c.z + 18.5), Color(0.96, 0.78, 0.56))
+	_beam_label = _sign_label("中央高台 / 北侧屋檐 · 可躲月砸", Vector3(c.x - 7.0, GameConfig.BEAM_TOP_Y + 0.65, c.z + 4.0), Color(0.98, 0.88, 0.52))
 
 	var bp: Vector3 = GameConfig.BEAM_POS
 	var bs: Vector3 = GameConfig.BEAM_SIZE
@@ -141,10 +154,18 @@ func _build_roof_and_beam_marks() -> void:
 	_beam_ground_bar.name = "BeamDodgeStrip"
 	_beam_ground_bar.mesh = bar_mesh
 	_beam_ground_bar.material_override = bar_mat
-	_beam_ground_bar.position = Vector3(bp.x, 0.04, bp.z + 1.25)
+	_beam_ground_bar.position = Vector3(bp.x, GameConfig.BEAM_TOP_Y + 0.04, bp.z - bs.z * 0.5)
 	add_child(_beam_ground_bar)
 
-	_beam_label = _sign_label("房梁 · 二段跳躲月砸", Vector3(bp.x - 3.5, GameConfig.BEAM_TOP_Y + 0.80, bp.z + 0.85), Color(0.98, 0.88, 0.52))
+	for i in range(4):
+		var lx: float = c.x + (-13.0 if i % 2 == 0 else 13.0)
+		var lz: float = c.z + (-13.0 if i < 2 else 10.0)
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(lx, 2.1, lz)
+		lamp.light_color = Color(1.0, 0.72, 0.40)
+		lamp.light_energy = 0.55
+		lamp.omni_range = 9.0
+		add_child(lamp)
 
 func _sign_label(text: String, pos: Vector3, color: Color) -> Label3D:
 	var l := Label3D.new()

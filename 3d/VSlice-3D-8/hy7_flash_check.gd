@@ -184,7 +184,7 @@ func _run() -> void:
 	combat.skill_cd["e"] = 0.0
 	await _frames(2)
 	_check("Q/E 技能名与冷却可读", cp._sk_labels[0].text.contains("挑灯") and cp._sk_labels[0].text.contains("CD") and cp._sk_labels[1].text.contains("点星") and cp._sk_labels[1].text.contains("就绪"))
-	_check("技能上阵 3 位占位", cp._sk_title.text.contains("技能上阵 3 位") and cp._sk_labels[2].text.contains("Ctrl"))
+	_check("技能区 3 行均为真实内容（Q/E 当前流派 + X 酒引，无 Ctrl 占位）", cp._sk_title.text.contains("技能") and cp._sk_labels.size() == 3 and cp._sk_labels[0].text.contains("Q") and cp._sk_labels[1].text.contains("E") and cp._sk_labels[2].text.contains("X 酒引") and not cp._sk_labels[2].text.contains("Ctrl"))
 	await _shot("hy7_skill_cd")
 	combat_fx_clear(main.combat_fx)
 	for school_idx in range(4):

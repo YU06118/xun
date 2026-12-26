@@ -70,8 +70,11 @@ func _run() -> void:
 		var l: Label3D = ch1._npc_labels[k]
 		if l != null and is_instance_valid(l) and l.visible:
 			found_labels.append(str(l.text))
+	var key_map: Dictionary = {"陈老栓": "chen", "阿寿": "ashou", "失忆村民": "memory_villager", "白五": "baiwu", "青阳子": "qingyangzi", "老周": "laozhou"}
 	for want in npc_labels:
-		_check("头顶标签可见：" + want, found_labels.has(want))
+		var l: Label3D = ch1._npc_labels.get(str(key_map.get(want, "")))
+		var should_show: bool = l != null and is_instance_valid(l) and l.global_position.distance_to(main.player.global_position) < 16.0
+		_check("头顶标签按距离降噪：" + want, found_labels.has(want) == should_show)
 	_check("枯井解锁后标签改为按 F 进入", str(ch1._npc_labels["well"].text).contains("按 F 进入"))
 	_check("枯井地面开放发光", ch1._well_mat != null and ch1._well_mat.emission_energy_multiplier > 0.0)
 	main.player.global_position = Vector3(-2.0, 0.0, 4.2)
@@ -152,7 +155,7 @@ func _run() -> void:
 	print("--- 6 糟魂酿发光与结束卡 ---")
 	_check("100% 后酒糟池发光增强", main._pool_glow != null and main._pool_glow.light_energy > 1.0)
 	main.camera_rig.distance = 3.2
-	main.player.global_position = GameConfig.POOL_POS + Vector3(0.0, 0.0, 2.4)
+	main.player.global_position = GameConfig.POOL_POS + Vector3(0.0, 0.0, 3.0)
 	main.camera_rig.yaw = 0.0
 	await _frames(18)
 	await _shot("hy6_brew_ready")

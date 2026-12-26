@@ -93,7 +93,7 @@ func _run() -> void:
 
 	print("--- 2 月亮与屋顶视觉 ---")
 	_check("月亮高悬于屋顶之上且水平避开祠堂/屋檐", GameConfig.MOON_RISE_BASE_Y - 0.16 > GameConfig.BOSS_HOUSE_TOP_Y and absf(GameConfig.MOON_FALL_POS.z - GameConfig.BEAM_POS.z) - GameConfig.BEAM_SIZE.z * 0.5 > 2.2)
-	_check("房梁与屋顶提示白盒存在", moon_fx._roof_label != null and moon_fx._beam_label != null and moon_fx._roof_trim.size() == 4 and moon_fx._beam_ground_bar != null)
+	_check("房梁与屋顶提示白盒存在", moon_fx._roof_label != null and moon_fx._beam_label != null and moon_fx._roof_trim.size() >= 4 and moon_fx._beam_ground_bar != null)
 	_check("房梁提示不在角色头顶正中", absf(moon_fx._beam_label.position.x - GameConfig.BEAM_POS.x) > 2.0)
 	_check("六臂巨面与月亮分层错开", Vector2(GameConfig.BOSS_ROOF_POS.x - GameConfig.MOON_FALL_POS.x, GameConfig.BOSS_ROOF_POS.z - GameConfig.MOON_FALL_POS.z).length() > 8.0)
 	_check("分区表现层按 DS 新坐标生成", region_fx._label_nodes.size() == Chapter1Config.REGIONS.size() - 1 and region_fx._ring_nodes.size() > 10)

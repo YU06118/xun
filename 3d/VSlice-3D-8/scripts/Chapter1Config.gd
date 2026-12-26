@@ -12,19 +12,19 @@ const TIER_4: float = 100.0
 const TIER_THRESHOLDS: Array[float] = [25.0, 50.0, 75.0, 100.0]
 const TIER_NAMES: Array[String] = ["25% 属性道具", "50% 枯井方向标记", "75% 枯井入口", "100% 糟魂酿可打捞"]
 
-# 分区锚点（80m×56m 荒村，VSlice-3D-8 地图 ×2）
-const OLD_TREE_POS: Vector3 = Vector3(-34.0, 0.0, 16.0)
-const WELL_POS: Vector3 = Vector3(34.0, 0.0, 12.0)
-const BACK_PATH_POS: Vector3 = Vector3(-35.0, 0.0, -23.0)
-const ASHOU_POS: Vector3 = Vector3(28.0, 0.0, 16.0)
-const YARD_POS: Vector3 = Vector3(14.0, 0.0, 0.0)
+# 分区锚点（64m×44m 荒村，VSlice-3D-8 白盒地基缩图）
+const OLD_TREE_POS: Vector3 = Vector3(-26.5, 0.0, 12.5)
+const WELL_POS: Vector3 = Vector3(25.0, 0.0, 9.0)
+const BACK_PATH_POS: Vector3 = Vector3(-25.5, 0.0, -16.0)
+const ASHOU_POS: Vector3 = Vector3(21.0, 0.0, 13.0)
+const YARD_POS: Vector3 = Vector3(10.0, 0.0, 0.5)
 
 const REGIONS: Array[Dictionary] = [
-	{"id": "village_gate", "name": "村口/井边衔接区", "pos": Vector3(-30.0, 0.0, 21.0), "radius": 5.0},
-	{"id": "village_road", "name": "村道（陈老栓/告示/失忆村民）", "pos": Vector3(-16.0, 0.0, 21.0), "radius": 7.0},
+	{"id": "village_gate", "name": "村口/井边衔接区", "pos": Vector3(-22.0, 0.0, 15.5), "radius": 5.5},
+	{"id": "village_road", "name": "村道（陈老栓/告示/失忆村民）", "pos": Vector3(-11.0, 0.0, 13.5), "radius": 7.5},
 	{"id": "threshing_yard", "name": "晒谷场（精英稻草大王）", "pos": YARD_POS, "radius": 6.0},
-	{"id": "wine_pool", "name": "西边酒糟池区", "pos": Vector3(-30.0, 0.0, -10.0), "radius": 7.0},
-	{"id": "shrine_arena", "name": "东/北侧祠堂 Boss 场地", "pos": Vector3(22.0, 0.0, -16.0), "radius": 9.0},
+	{"id": "wine_pool", "name": "西边酒糟池区", "pos": GameConfig.POOL_POS, "radius": 7.0},
+	{"id": "shrine_arena", "name": "东/北侧祠堂 Boss 场地", "pos": Vector3(14.0, 0.0, -14.0), "radius": 10.0},
 	{"id": "well_east", "name": "村东枯井", "pos": WELL_POS, "radius": 5.0},
 	{"id": "back_path", "name": "后山小径（西北）", "pos": BACK_PATH_POS, "radius": 4.5},
 	{"id": "cellar", "name": "枯井地窖", "pos": Vector3(0.0, 0.0, 120.0), "radius": 7.0},
@@ -87,7 +87,7 @@ const EXPLORATION_POINTS: Array[Dictionary] = [
 	},
 	{
 		"id": "three_npcs", "name": "白五 / 青阳子 / 老周", "weight": 10, "kind": "cluster",
-		"pos": Vector3(-32.0, 0.0, 4.0), "radius": 0.0,
+		"pos": Vector3(-10.0, 0.0, 8.5), "radius": 0.0,
 		"interact": "", "prompt": "",
 		"hint": "村里三个闲人都搭过话了。",
 	},
@@ -102,30 +102,30 @@ const EXPLORATION_POINTS: Array[Dictionary] = [
 const NPCS: Array[Dictionary] = [
 	{
 		"id": "baiwu", "name": "白五", "title": "白五",
-		"pos": Vector3(-32.0, 0.0, 4.0), "radius": 2.2, "interact": "ch1_baiwu",
+		"pos": Vector3(-23.0, 0.0, 6.0), "radius": 2.2, "interact": "ch1_baiwu",
 		"prompt": "按 F 和白五说话",
 		"text": "白五：酒方我有，钱你有吗？\n（商店占位：本切片不开放买卖，只记一条线索。）\n「浊酒要用池底的糟，别用井水。」",
 	},
 	{
 		"id": "qingyang", "name": "青阳子", "title": "青阳子",
-		"pos": Vector3(-18.0, 0.0, 6.0), "radius": 2.0, "interact": "ch1_qingyang",
+		"pos": Vector3(-14.0, 0.0, 5.5), "radius": 2.0, "interact": "ch1_qingyang",
 		"prompt": "按 F 和青阳子说话",
 		"text": "青阳子：夜里有人叫你名字，应了就跟着走。\n（规则线索 R1-02：天黑别出门、别应名。）",
 	},
 	{
 		"id": "laozhou", "name": "老周", "title": "老周",
-		"pos": Vector3(12.0, 0.0, 16.0), "radius": 2.0, "interact": "ch1_laozhou",
+		"pos": Vector3(9.5, 0.0, 13.5), "radius": 2.0, "interact": "ch1_laozhou",
 		"prompt": "按 F 和老周说话",
 		"text": "老周：酒糟池底下沉着东西，我看见了。\n可你得先把这村子探明白——酒气才肯聚。",
 	},
 ]
 
 const ENEMY_SPECS: Array[Dictionary] = [
-	{"id": "ch1_field_dummy_a", "kind": "field_dummy", "pos": Vector3(0.0, 0.0, 18.0)},
-	{"id": "ch1_field_dummy_b", "kind": "field_dummy", "pos": Vector3(8.0, 0.0, 20.0)},
-	{"id": "ch1_lotus_ghost", "kind": "lotus_ghost", "pos": Vector3(-26.0, 0.0, -8.0)},
-	{"id": "ch1_skin_thief", "kind": "skin_thief", "pos": Vector3(18.0, 0.0, 12.0)},
-	{"id": "ch1_mourner", "kind": "mourner", "pos": Vector3(-28.0, 0.0, -24.0)},
+	{"id": "ch1_field_dummy_a", "kind": "field_dummy", "pos": Vector3(4.5, 0.0, 5.5)},
+	{"id": "ch1_field_dummy_b", "kind": "field_dummy", "pos": Vector3(13.5, 0.0, 8.0)},
+	{"id": "ch1_lotus_ghost", "kind": "lotus_ghost", "pos": Vector3(-18.6, 0.0, -6.4)},
+	{"id": "ch1_skin_thief", "kind": "skin_thief", "pos": Vector3(18.0, 0.0, 3.0)},
+	{"id": "ch1_mourner", "kind": "mourner", "pos": Vector3(-28.0, 0.0, -7.5)},
 	{"id": "ch1_straw_king", "kind": "straw_king", "pos": YARD_POS},
 ]
 

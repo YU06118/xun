@@ -17,6 +17,8 @@ const PauseMenuController = preload("res://scripts/PauseMenuController.gd")
 const PrologueDummy = preload("res://scripts/PrologueDummy.gd")
 const WhiteboxExporter = preload("res://scripts/WhiteboxExporter.gd")
 const Chapter1Config = preload("res://scripts/Chapter1Config.gd")
+const Chapter1Props = preload("res://scripts/Chapter1Props.gd")
+const PropFactory = preload("res://scripts/PropFactory.gd")
 const Chapter1Controller = preload("res://scripts/Chapter1Controller.gd")
 const MoonPresentation = preload("res://scripts/MoonPresentation.gd")
 const RegionPresentation = preload("res://scripts/RegionPresentation.gd")
@@ -26,6 +28,8 @@ const JournalController = preload("res://scripts/JournalController.gd")
 const TitleController = preload("res://scripts/TitleController.gd")
 const RunSave = preload("res://scripts/RunSave.gd")
 const CombatPresentation = preload("res://scripts/CombatPresentation.gd")
+const WakePresentation = preload("res://scripts/WakePresentation.gd")
+const LabelPresentation = preload("res://scripts/LabelPresentation.gd")
 
 enum GamePhase { EXPLORE, FIGHT, FINISHED, DEAD }
 
@@ -58,6 +62,10 @@ signal time_phase_changed(new_time_phase: int)
 var phase: int = GamePhase.EXPLORE
 var dialogue_open: bool = false
 var dialogue_source: String = ""
+var dialogue_title_text: String = ""
+var dialogue_body_text: String = ""
+var dialogue_hint_text: String = ""
+var mouse_mode_intended: int = Input.MOUSE_MODE_CAPTURED
 var boss: BossEnemy = null
 var player: PlayerController = null
 var camera_rig: CameraRig = null
@@ -119,8 +127,13 @@ var _env: Environment = null
 var _sun_light: DirectionalLight3D = null
 var _fill_light: DirectionalLight3D = null
 var _pool_glow: OmniLight3D = null
+var _pool_surface_mat: StandardMaterial3D = null
+var _real_lights: Array[OmniLight3D] = []
+var _pool_rim_bodies: Array[StaticBody3D] = []
+var _environment_ready: bool = false
 var moon_pres = null
 var region_pres = null
+var label_pres = null
 var combat: CombatSystem = null
 var combat_fx: CombatFx = null
 var journal: JournalController = null
@@ -138,7 +151,10 @@ var hud_stage: int = 0
 var _boss_arena_entered: bool = false
 var tipsy_changing: bool = false
 var tipsy_direction: int = 0
+var tipsy_change_seq: int = 0
+var tipsy_change_source: String = "none"
 var _last_tipsy_seen: int = 0
+var _last_tipsy_revision: int = 0
 
 func _ready() -> void:
 	rule_system = RuleSystem.new()
@@ -154,10 +170,20 @@ func _ready() -> void:
 	_build_title()
 	_connect_signals()
 	_set_initial_state()
+	var wake_pres = WakePresentation.new()
+	wake_pres.name = "WakePresentation"
+	add_child(wake_pres)
+	wake_pres.setup(self)
+	label_pres = LabelPresentation.new()
+	label_pres.name = "LabelPresentation"
+	add_child(label_pres)
+	label_pres.setup(self)
 	_sync_system_hud_visibility()
 
 func _system_hud_bound() -> bool:
-	return prologue != null and bool(prologue.pool_bound)
+	if prologue == null:
+		return false
+	return bool(prologue.pool_bound) or (bool(prologue.confirmed) and bool(prologue.mainline_started) and not prologue.applied.is_empty())
 
 func _sync_system_hud_visibility() -> void:
 	if hud == null or prologue == null:
@@ -172,15 +198,13 @@ func _sync_system_hud_visibility() -> void:
 		prologue._name_label.visible = bound and bool(prologue.confirmed)
 
 func _compute_hud_stage() -> int:
-	if prologue == null or not bool(prologue.pool_bound):
+	if not _system_hud_bound():
 		return GameConfig.HUD_STAGE_0
-	if not prologue.mainline_started:
-		return GameConfig.HUD_STAGE_1
 	if phase == GamePhase.FIGHT or frenzy_active:
 		return GameConfig.HUD_STAGE_4
 	if rule_system != null and (rule_system.mark_layers > 0 or rule_system.lost_soul_active):
 		return GameConfig.HUD_STAGE_4
-	if duty_unlocked or recovered_broth_obtained or in_role:
+	if prologue != null and prologue.mainline_started and (duty_unlocked or recovered_broth_obtained or in_role):
 		return GameConfig.HUD_STAGE_3
 	return GameConfig.HUD_STAGE_2
 
@@ -199,54 +223,112 @@ func _build_environment() -> void:
 	_env_node = WorldEnvironment.new()
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_COLOR
-	_env.background_color = Color(0.055, 0.075, 0.085)
+	_env.background_color = GameConfig.DAY_BG_COLOR
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color(0.60, 0.66, 0.68)
-	_env.ambient_light_energy = 0.82
+	_env.ambient_light_color = GameConfig.DAY_AMBIENT_COLOR
+	_env.ambient_light_energy = GameConfig.DAY_AMBIENT_ENERGY
+	_env.fog_enabled = true
+	_env.fog_mode = Environment.FOG_MODE_DEPTH
+	_env.fog_light_color = GameConfig.DAY_FOG_COLOR
+	_env.fog_light_energy = 0.85
+	_env.fog_density = 0.0
+	_env.fog_depth_begin = GameConfig.FOG_DEPTH_BEGIN
+	_env.fog_depth_end = GameConfig.FOG_DEPTH_END
+	_env.fog_depth_curve = 1.0
+	_env.fog_aerial_perspective = 0.0
+	_env.fog_sky_affect = 0.0
+	_env.glow_enabled = true
+	_env.glow_intensity = GameConfig.GLOW_INTENSITY
+	_env.glow_strength = GameConfig.GLOW_STRENGTH
+	_env.glow_bloom = GameConfig.GLOW_BLOOM
+	_env.glow_blend_mode = GameConfig.GLOW_BLEND_MODE
+	_env.glow_hdr_threshold = GameConfig.GLOW_HDR_THRESHOLD
+	_env.glow_hdr_scale = 2.0
 	_env_node.environment = _env
 	add_child(_env_node)
 
 	_sun_light = DirectionalLight3D.new()
-	_sun_light.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
-	_sun_light.light_energy = 1.25
+	_sun_light.name = "MoonSunLight"
+	_sun_light.rotation_degrees = Vector3(GameConfig.DAY_SUN_PITCH_DEG, -35.0, 0.0)
+	_sun_light.light_energy = GameConfig.DAY_SUN_ENERGY
+	_sun_light.shadow_enabled = true
+	_sun_light.directional_shadow_max_distance = GameConfig.LIGHT_SHADOW_DISTANCE
 	add_child(_sun_light)
 
 	_fill_light = DirectionalLight3D.new()
+	_fill_light.name = "FillLight"
 	_fill_light.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
-	_fill_light.light_color = Color(0.62, 0.76, 0.95)
-	_fill_light.light_energy = 0.35
+	_fill_light.light_color = GameConfig.DAY_FILL_COLOR
+	_fill_light.light_energy = GameConfig.DAY_FILL_ENERGY
+	_fill_light.shadow_enabled = false
 	add_child(_fill_light)
-	var pool_glow := OmniLight3D.new()
-	pool_glow.name = "PoolAmberGlow"
-	pool_glow.position = GameConfig.POOL_POS + Vector3(0.0, 1.6, 0.0)
-	pool_glow.light_color = Color(0.95, 0.70, 0.28)
-	pool_glow.light_energy = 0.75
-	pool_glow.omni_range = 8.0
-	add_child(pool_glow)
-	_pool_glow = pool_glow
+
+	_build_real_lights()
+	_environment_ready = true
+	_apply_time_phase_visual()
+
+func _build_real_lights() -> void:
+	_real_lights.clear()
+	for cfg in Chapter1Props.REAL_LIGHTS:
+		var light := OmniLight3D.new()
+		light.name = str(cfg.get("node_name", "RealLight_" + str(cfg.get("id", ""))))
+		light.position = cfg.get("pos", Vector3.ZERO)
+		light.light_color = cfg.get("color", Color(1.0, 0.7, 0.4))
+		light.light_energy = float(cfg.get("energy", 0.8))
+		light.omni_range = float(cfg.get("range", 8.0))
+		light.omni_attenuation = 1.35
+		light.shadow_enabled = bool(cfg.get("shadow", false))
+		add_child(light)
+		_real_lights.append(light)
+		if str(cfg.get("id", "")) == "pool_glow":
+			_pool_glow = light
 
 func _apply_time_phase_visual() -> void:
 	if _env == null:
 		return
-	if time_phase == GameConfig.TIME_PHASE_NIGHT:
-		_env.background_color = Color(0.025, 0.035, 0.07)
-		_env.ambient_light_color = Color(0.28, 0.36, 0.58)
-		_env.ambient_light_energy = 0.55
-		if _sun_light != null:
-			_sun_light.light_color = Color(0.58, 0.68, 0.95)
-			_sun_light.light_energy = 0.55
-		if _fill_light != null:
-			_fill_light.light_energy = 0.18
-	else:
-		_env.background_color = Color(0.055, 0.075, 0.085)
-		_env.ambient_light_color = Color(0.60, 0.66, 0.68)
-		_env.ambient_light_energy = 0.82
-		if _sun_light != null:
-			_sun_light.light_color = Color(1.0, 1.0, 1.0)
-			_sun_light.light_energy = 1.25
-		if _fill_light != null:
-			_fill_light.light_energy = 0.35
 	var night: bool = time_phase == GameConfig.TIME_PHASE_NIGHT
+	_env.fog_enabled = true
+	_env.fog_mode = Environment.FOG_MODE_DEPTH
+	_env.fog_depth_begin = GameConfig.FOG_DEPTH_BEGIN
+	_env.fog_depth_end = GameConfig.FOG_DEPTH_END
+	_env.fog_depth_curve = 1.0
+	_env.fog_aerial_perspective = 0.0
+	_env.fog_sky_affect = 0.0
+	_env.glow_enabled = true
+	_env.glow_intensity = GameConfig.GLOW_INTENSITY
+	_env.glow_strength = GameConfig.GLOW_STRENGTH
+	_env.glow_bloom = GameConfig.GLOW_BLOOM
+	_env.glow_hdr_threshold = GameConfig.GLOW_HDR_THRESHOLD
+	if night:
+		_env.background_color = GameConfig.NIGHT_BG_COLOR
+		_env.fog_light_color = GameConfig.NIGHT_FOG_COLOR
+		_env.fog_light_energy = 0.95
+		_env.ambient_light_color = GameConfig.NIGHT_AMBIENT_COLOR
+		_env.ambient_light_energy = GameConfig.NIGHT_AMBIENT_ENERGY
+		if _sun_light != null:
+			_sun_light.rotation_degrees = Vector3(GameConfig.NIGHT_MOON_PITCH_DEG, -35.0, 0.0)
+			_sun_light.light_color = GameConfig.NIGHT_MOON_COLOR
+			_sun_light.light_energy = GameConfig.NIGHT_MOON_ENERGY
+			_sun_light.shadow_enabled = true
+			_sun_light.directional_shadow_max_distance = GameConfig.LIGHT_SHADOW_DISTANCE
+		if _fill_light != null:
+			_fill_light.light_color = GameConfig.NIGHT_FILL_COLOR
+			_fill_light.light_energy = GameConfig.NIGHT_FILL_ENERGY
+	else:
+		_env.background_color = GameConfig.DAY_BG_COLOR
+		_env.fog_light_color = GameConfig.DAY_FOG_COLOR
+		_env.fog_light_energy = 0.85
+		_env.ambient_light_color = GameConfig.DAY_AMBIENT_COLOR
+		_env.ambient_light_energy = GameConfig.DAY_AMBIENT_ENERGY
+		if _sun_light != null:
+			_sun_light.rotation_degrees = Vector3(GameConfig.DAY_SUN_PITCH_DEG, -35.0, 0.0)
+			_sun_light.light_color = GameConfig.DAY_SUN_COLOR
+			_sun_light.light_energy = GameConfig.DAY_SUN_ENERGY
+			_sun_light.shadow_enabled = true
+			_sun_light.directional_shadow_max_distance = GameConfig.LIGHT_SHADOW_DISTANCE
+		if _fill_light != null:
+			_fill_light.light_color = GameConfig.DAY_FILL_COLOR
+			_fill_light.light_energy = GameConfig.DAY_FILL_ENERGY
 	for pid in ["bell", "temple", "fake"]:
 		var prop: Node3D = _interact_props.get(pid)
 		if prop == null:
@@ -297,22 +379,205 @@ func _add_box_static(parent: Node3D, size: Vector3, pos: Vector3, color: Color, 
 	sb.add_child(cs)
 	return sb
 
-func _add_prop(id: String, pos: Vector3, parts: Array) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Interact_" + id
-	root.position = pos
-	add_child(root)
-	for p in parts:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		var sz: Vector3 = p[0]
-		bm.size = sz
-		mi.mesh = bm
-		mi.position = p[1]
-		mi.material_override = _make_mat(p[2], p[3], p[4])
-		root.add_child(mi)
+func _add_prop(id: String, _pos: Vector3 = Vector3.ZERO, _parts: Array = []) -> Node3D:
+	var cfg: Dictionary = Chapter1Props.get_prop(id)
+	if cfg.is_empty():
+		push_error("Chapter1Props missing id: " + id)
+		return null
+	var root: Node3D = PropFactory.build(self, cfg, "Interact_" + id)
 	_interact_props[id] = root
 	return root
+
+func _build_ground_with_pool_hole() -> void:
+	var ground_body := StaticBody3D.new()
+	ground_body.name = "Ground"
+	ground_body.position = Vector3(0.0, -0.2, 0.0)
+	ground_body.collision_layer = GameConfig.CAM_BLOCK_LAYER
+	ground_body.collision_mask = GameConfig.LAYER_WORLD
+	add_child(ground_body)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(GameConfig.GROUND_SIZE_X, 0.4, GameConfig.GROUND_SIZE_Z)
+	cs.shape = shape
+	ground_body.add_child(cs)
+	var half_x: float = GameConfig.GROUND_SIZE_X * 0.5
+	var half_z: float = GameConfig.GROUND_SIZE_Z * 0.5
+	var hx: float = Chapter1Props.POOL_HOLE_HALF
+	var cx: float = GameConfig.POOL_POS.x
+	var cz: float = GameConfig.POOL_POS.z
+	var ground_color := Color(0.18, 0.235, 0.245)
+	var slabs: Array = [
+		[Vector3(GameConfig.GROUND_SIZE_X, 0.12, half_z - (cz + hx)), Vector3(0.0, -0.06, (cz + hx + half_z) * 0.5)],
+		[Vector3(GameConfig.GROUND_SIZE_X, 0.12, (cz - hx) + half_z), Vector3(0.0, -0.06, (cz - hx - half_z) * 0.5)],
+		[Vector3((cx - hx) + half_x, 0.12, hx * 2.0), Vector3((cx - hx - half_x) * 0.5, -0.06, cz)],
+		[Vector3(half_x - (cx + hx), 0.12, hx * 2.0), Vector3((cx + hx + half_x) * 0.5, -0.06, cz)],
+	]
+	for i in range(slabs.size()):
+		var mi := MeshInstance3D.new()
+		mi.name = "GroundSlab_%d" % (i + 1)
+		var bm := BoxMesh.new()
+		bm.size = slabs[i][0]
+		mi.mesh = bm
+		mi.position = slabs[i][1]
+		mi.material_override = _make_mat(ground_color)
+		ground_body.add_child(mi)
+
+func _build_pool() -> void:
+	var center: Vector3 = GameConfig.POOL_POS
+	var pool_root := Node3D.new()
+	pool_root.name = "PoolShell"
+	pool_root.position = center
+	add_child(pool_root)
+	var rim_color := Color(0.34, 0.31, 0.27)
+	for seg in Chapter1Props.pool_rim_segments():
+		var sb := StaticBody3D.new()
+		sb.name = "PoolRimSegment_%d" % int(seg["index"])
+		sb.position = Vector3(seg["pos"]) - center
+		sb.rotation_degrees.y = float(seg["rot_y_deg"])
+		sb.collision_layer = GameConfig.LAYER_WORLD
+		sb.collision_mask = GameConfig.LAYER_WORLD
+		sb.set_meta("standable", true)
+		pool_root.add_child(sb)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = seg["size"]
+		mi.mesh = bm
+		mi.material_override = _make_mat(rim_color)
+		sb.add_child(mi)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = seg["size"]
+		cs.shape = bs
+		sb.add_child(cs)
+		_pool_rim_bodies.append(sb)
+	var basin := MeshInstance3D.new()
+	basin.name = "PoolBasinWall"
+	var basin_mesh := CylinderMesh.new()
+	basin_mesh.top_radius = 1.45
+	basin_mesh.bottom_radius = 1.30
+	basin_mesh.height = 0.38
+	basin_mesh.radial_segments = 16
+	basin.mesh = basin_mesh
+	basin.position = Vector3(0.0, -0.16, 0.0)
+	basin.material_override = _make_mat(Color(0.11, 0.10, 0.10))
+	pool_root.add_child(basin)
+	var surface := MeshInstance3D.new()
+	surface.name = "PoolSurface"
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.42
+	disc.bottom_radius = 1.38
+	disc.height = 0.04
+	disc.radial_segments = 24
+	surface.mesh = disc
+	surface.position = Vector3(0.0, Chapter1Props.POOL_SURFACE_Y - 0.02, 0.0)
+	if _pool_surface_mat == null:
+		_pool_surface_mat = PropFactory.make_material(Color(0.17, 0.26, 0.28), Color(0.95, 0.55, 0.18), 0.35, 1.0)
+	surface.material_override = _pool_surface_mat
+	surface.set_meta("material_slot", Chapter1Props.POOL_SURFACE_MATERIAL_SLOT)
+	pool_root.add_child(surface)
+
+func _build_boundary_disguise() -> void:
+	var root := Node3D.new()
+	root.name = "BoundaryDisguise"
+	add_child(root)
+	for side_cfg in Chapter1Props.boundary_summary():
+		var side_root := Node3D.new()
+		side_root.name = "Boundary_" + str(side_cfg["side"])
+		root.add_child(side_root)
+		var collider := StaticBody3D.new()
+		collider.name = "BoundaryCollider_" + str(side_cfg["side"])
+		collider.position = side_cfg["collision_center"]
+		collider.collision_layer = int(side_cfg["collision_layer"])
+		collider.collision_mask = GameConfig.LAYER_WORLD
+		side_root.add_child(collider)
+		var ccs := CollisionShape3D.new()
+		var cbs := BoxShape3D.new()
+		cbs.size = side_cfg["collision_size"]
+		ccs.shape = cbs
+		collider.add_child(ccs)
+		var n: int = int(side_cfg["segments"])
+		var seg_len: float = float(side_cfg["length"]) / float(n)
+		var heights: Array = side_cfg["heights"]
+		var color: Color = side_cfg["color"]
+		var alpha: float = float(side_cfg["alpha"])
+		var fixed: float = float(side_cfg["fixed"])
+		var axis_z: bool = str(side_cfg["axis"]) == "z"
+		var mat := PropFactory.make_material(color, Color.BLACK, 0.0, alpha)
+		for i in range(n):
+			var h: float = float(heights[i % heights.size()])
+			var along: float = -float(side_cfg["length"]) * 0.5 + seg_len * (float(i) + 0.5)
+			var mi := MeshInstance3D.new()
+			mi.name = "BoundarySeg_%s_%02d" % [str(side_cfg["side"]), i]
+			var bm := BoxMesh.new()
+			if axis_z:
+				bm.size = Vector3(float(side_cfg["collision_thickness"]) * 0.7, h, seg_len * 0.98)
+				mi.position = Vector3(fixed, h * 0.5, along)
+			else:
+				bm.size = Vector3(seg_len * 0.98, h, float(side_cfg["collision_thickness"]) * 0.7)
+				mi.position = Vector3(along, h * 0.5, fixed)
+			mi.mesh = bm
+			mi.material_override = mat
+			side_root.add_child(mi)
+
+func _build_hall_shell() -> void:
+	var hall_root := Node3D.new()
+	hall_root.name = "Hall"
+	add_child(hall_root)
+	for entry in Chapter1Props.HALL_SHELL:
+		var sb := StaticBody3D.new()
+		sb.name = str(entry["id"])
+		sb.position = entry["pos"]
+		sb.collision_layer = int(entry["collision_layer"])
+		sb.collision_mask = GameConfig.LAYER_WORLD
+		sb.set_meta("cam_block", true)
+		sb.set_meta("standable", true)
+		hall_root.add_child(sb)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = entry["size"]
+		mi.mesh = bm
+		mi.material_override = _make_mat(entry["color"])
+		sb.add_child(mi)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = entry["size"]
+		cs.shape = bs
+		sb.add_child(cs)
+	for beam_cfg in Chapter1Props.HALL_BEAMS:
+		var mi := MeshInstance3D.new()
+		mi.name = str(beam_cfg["id"])
+		var bm := BoxMesh.new()
+		bm.size = beam_cfg["size"]
+		mi.mesh = bm
+		mi.position = beam_cfg["pos"]
+		mi.material_override = _make_mat(beam_cfg["color"])
+		hall_root.add_child(mi)
+
+func _build_roads() -> void:
+	var root := Node3D.new()
+	root.name = "Roads"
+	add_child(root)
+	for road in Chapter1Props.ROADS:
+		var pts: Array = road["points"]
+		var road_root := Node3D.new()
+		road_root.name = str(road["id"])
+		root.add_child(road_root)
+		for i in range(pts.size() - 1):
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var delta: Vector2 = b - a
+			var dist: float = delta.length()
+			if dist < 0.01:
+				continue
+			var mi := MeshInstance3D.new()
+			mi.name = "%s_seg_%02d" % [str(road["id"]), i]
+			var bm := BoxMesh.new()
+			bm.size = Vector3(float(road["width"]), 0.025, dist + 0.35)
+			mi.mesh = bm
+			mi.position = Vector3((a.x + b.x) * 0.5, 0.0125, (a.y + b.y) * 0.5)
+			mi.rotation.y = atan2(delta.x, delta.y)
+			mi.material_override = _make_mat(road["color"])
+			road_root.add_child(mi)
 
 func _build_world() -> void:
 	var apron := MeshInstance3D.new()
@@ -324,91 +589,22 @@ func _build_world() -> void:
 	apron.material_override = _make_mat(Color(0.10, 0.135, 0.145))
 	add_child(apron)
 
-	var ground := _add_box_static(self, Vector3(GameConfig.GROUND_SIZE_X, 0.4, GameConfig.GROUND_SIZE_Z), Vector3(0.0, -0.2, 0.0), Color(0.18, 0.235, 0.245), 0.0, GameConfig.CAM_BLOCK_LAYER)
-	ground.name = "Ground"
+	_build_ground_with_pool_hole()
+	_build_pool()
+	_build_boundary_disguise()
+	_build_hall_shell()
 
-	var wall_color := Color(0.105, 0.135, 0.145)
-	var half_x: float = GameConfig.GROUND_SIZE_X * 0.5
-	var half_z: float = GameConfig.GROUND_SIZE_Z * 0.5
-	var wall_w := _add_box_static(self, Vector3(0.6, 0.5, GameConfig.GROUND_SIZE_Z), Vector3(-half_x, 0.25, 0.0), wall_color, 0.0, GameConfig.LAYER_WORLD)
-	wall_w.name = "WallWest"
-	var wall_e := _add_box_static(self, Vector3(0.6, 0.5, GameConfig.GROUND_SIZE_Z), Vector3(half_x, 0.25, 0.0), wall_color, 0.0, GameConfig.LAYER_WORLD)
-	wall_e.name = "WallEast"
-	var wall_n := _add_box_static(self, Vector3(GameConfig.GROUND_SIZE_X, 0.5, 0.6), Vector3(0.0, 0.25, -half_z), wall_color, 0.0, GameConfig.LAYER_WORLD)
-	wall_n.name = "WallNorth"
-	var wall_s := _add_box_static(self, Vector3(GameConfig.GROUND_SIZE_X, 0.5, 0.6), Vector3(0.0, 0.25, half_z), wall_color, 0.0, GameConfig.LAYER_WORLD)
-	wall_s.name = "WallSouth"
-
-	var hall := _add_box_static(self, GameConfig.HALL_SIZE, GameConfig.HALL_CENTER, Color(0.27, 0.20, 0.19), 0.0, GameConfig.CAM_BLOCK_LAYER)
-	hall.name = "Hall"
 	var beam := _add_box_static(self, GameConfig.BEAM_SIZE, GameConfig.BEAM_POS, Color(0.46, 0.32, 0.20), 0.0, GameConfig.CAM_BLOCK_LAYER)
 	beam.name = "Beam"
 	var beam_mi := beam.get_child(0) as MeshInstance3D
 	if beam_mi != null:
 		_beam_mat = beam_mi.material_override as StandardMaterial3D
 
-	_add_prop("chen", GameConfig.CHEN_POS, [
-		[Vector3(0.6, 1.6, 0.6), Vector3(0.0, 0.8, 0.0), Color(0.62, 0.52, 0.36), Color.BLACK, 0.0],
-		[Vector3(0.36, 0.36, 0.36), Vector3(0.0, 1.85, 0.0), Color(0.80, 0.70, 0.52), Color.BLACK, 0.0],
-	])
-	_add_prop("notice", GameConfig.NOTICE_POS, [
-		[Vector3(1.3, 1.4, 0.16), Vector3(0.0, 1.0, 0.0), Color(0.76, 0.68, 0.50), Color.BLACK, 0.0],
-	])
-	_add_prop("pool", GameConfig.POOL_POS, [
-		[Vector3(2.4, 0.12, 2.0), Vector3(0.0, 0.06, 0.0), Color(0.20, 0.30, 0.34), Color.BLACK, 0.0],
-	])
-	_add_prop("altar", GameConfig.ALTAR_POS, [
-		[Vector3(1.6, 0.8, 0.7), Vector3(0.0, 0.4, 0.0), Color(0.44, 0.28, 0.20), Color.BLACK, 0.0],
-		[Vector3(0.5, 0.14, 0.3), Vector3(0.3, 0.88, 0.0), Color(0.85, 0.80, 0.62), Color.BLACK, 0.0],
-	])
-	_add_prop("lamp", GameConfig.LAMP_POS, [
-		[Vector3(0.22, 1.3, 0.22), Vector3(0.0, 0.65, 0.0), Color(0.38, 0.28, 0.18), Color.BLACK, 0.0],
-		[Vector3(0.46, 0.42, 0.46), Vector3(0.0, 1.5, 0.0), Color(1.0, 0.76, 0.32), Color(1.0, 0.68, 0.24), 0.8],
-	])
-	_add_prop("paper", GameConfig.PAPER_FIGURE_POS, [
-		[Vector3(0.5, 1.15, 0.22), Vector3(0.0, 0.58, 0.0), Color(0.82, 0.22, 0.18), Color.BLACK, 0.0],
-		[Vector3(0.34, 0.34, 0.26), Vector3(0.0, 1.32, 0.0), Color(0.86, 0.30, 0.24), Color.BLACK, 0.0],
-	])
-	_add_prop("blow_lamp", GameConfig.BLOW_LAMP_POS + Vector3(0.0, 0.0, -0.45), [
-		[Vector3(0.18, 1.2, 0.18), Vector3(0.0, 0.6, 0.0), Color(0.38, 0.28, 0.18), Color.BLACK, 0.0],
-		[Vector3(0.4, 0.34, 0.4), Vector3(0.0, 1.38, 0.0), Color(1.0, 0.70, 0.26), Color(1.0, 0.62, 0.20), 0.9],
-	])
-	_add_prop("seal_altar", GameConfig.SEAL_ALTAR_POS, [
-		[Vector3(1.3, 0.9, 0.9), Vector3(0.0, 0.45, 0.0), Color(0.34, 0.30, 0.38), Color.BLACK, 0.0],
-		[Vector3(0.6, 0.9, 0.6), Vector3(0.0, 1.35, 0.0), Color(0.30, 0.22, 0.20), Color.BLACK, 0.0],
-	])
-
-	_add_prop("temple", GameConfig.LAND_TEMPLE_POS, [
-		[Vector3(1.9, 0.9, 1.3), Vector3(0.0, 0.45, 0.0), Color(0.42, 0.34, 0.26), Color.BLACK, 0.0],
-		[Vector3(2.2, 0.18, 1.6), Vector3(0.0, 0.99, 0.0), Color(0.34, 0.24, 0.20), Color.BLACK, 0.0],
-		[Vector3(0.28, 0.42, 0.28), Vector3(0.0, 1.28, 0.0), Color(1.0, 0.78, 0.36), Color(1.0, 0.66, 0.24), 0.7],
-	])
-	_add_prop("bell", GameConfig.DAY_NIGHT_BELL_POS, [
-		[Vector3(0.5, 1.6, 0.5), Vector3(0.0, 0.8, 0.0), Color(0.36, 0.30, 0.22), Color.BLACK, 0.0],
-		[Vector3(1.1, 0.72, 0.72), Vector3(0.0, 1.25, 0.0), Color(0.58, 0.30, 0.22), Color(0.8, 0.36, 0.2), 0.25],
-	])
-	_add_prop("villager", GameConfig.RULE_VILLAGER_POS, [
-		[Vector3(0.56, 1.5, 0.44), Vector3(0.0, 0.75, 0.0), Color(0.62, 0.54, 0.40), Color.BLACK, 0.0],
-		[Vector3(0.38, 0.38, 0.36), Vector3(0.0, 1.68, 0.0), Color(0.80, 0.70, 0.54), Color.BLACK, 0.0],
-	])
-	_add_prop("fake", GameConfig.RULE_FAKE_POS, [
-		[Vector3(0.54, 1.45, 0.42), Vector3(0.0, 0.72, 0.0), Color(0.72, 0.56, 0.58), Color.BLACK, 0.0],
-		[Vector3(0.38, 0.38, 0.36), Vector3(0.0, 1.63, 0.0), Color(0.88, 0.68, 0.64), Color(0.8, 0.3, 0.28), 0.2],
-	])
-	_add_prop("go_out", GameConfig.RULE_GO_OUT_POS, [
-		[Vector3(0.28, 1.9, 0.28), Vector3(-0.8, 0.95, 0.0), Color(0.40, 0.30, 0.22), Color.BLACK, 0.0],
-		[Vector3(0.28, 1.9, 0.28), Vector3(0.8, 0.95, 0.0), Color(0.40, 0.30, 0.22), Color.BLACK, 0.0],
-		[Vector3(1.9, 0.26, 0.32), Vector3(0.0, 1.92, 0.0), Color(0.48, 0.34, 0.22), Color.BLACK, 0.0],
-	])
-	_add_prop("call_name", GameConfig.RULE_CALL_NAME_POS, [
-		[Vector3(1.4, 1.5, 0.24), Vector3(0.0, 0.9, 0.0), Color(0.30, 0.26, 0.24), Color.BLACK, 0.0],
-		[Vector3(0.5, 0.5, 0.16), Vector3(0.0, 1.35, -0.18), Color(0.78, 0.68, 0.54), Color.BLACK, 0.0],
-	])
-	_add_prop("offering", GameConfig.RULE_OFFERING_POS, [
-		[Vector3(1.1, 0.5, 1.0), Vector3(0.0, 0.25, 0.0), Color(0.48, 0.34, 0.20), Color.BLACK, 0.0],
-		[Vector3(0.34, 0.26, 0.34), Vector3(-0.24, 0.63, 0.0), Color(0.86, 0.32, 0.26), Color.BLACK, 0.0],
-		[Vector3(0.34, 0.26, 0.34), Vector3(0.24, 0.63, 0.0), Color(0.90, 0.72, 0.30), Color.BLACK, 0.0],
-	])
+	for main_id in ["chen", "notice", "altar", "lamp", "paper", "blow_lamp", "seal_altar", "temple", "bell", "villager", "fake", "go_out", "call_name", "offering"]:
+		_add_prop(main_id)
+	for extra_id in ["verify_lantern_gate", "verify_lantern_yard", "verify_lantern_hall", "verify_lantern_temple", "verify_lantern_pool", "verify_scarecrow_yard", "verify_scarecrow_road", "stump_pool_large", "stump_pool_small", "stump_old_tree", "stump_yard", "stump_back_path", "haystack_yard_low", "haystack_yard_high"]:
+		_add_prop(extra_id)
+	_build_roads()
 
 	boss = BossEnemy.new()
 	boss.name = "Boss"
@@ -417,15 +613,6 @@ func _build_world() -> void:
 	add_child(boss)
 
 func _build_combat_geometry() -> void:
-	# 3D 高度分层白盒：0 / 1 / 2 层 = 0 / 0.56 / 1.12 m（CharacterBody3D 真实高度）
-	var s1: Vector3 = GameConfig.HEIGHT_LAYER_TEST_SIZE
-	var p1: Vector3 = GameConfig.HEIGHT_LAYER_TEST_1_POS
-	var p2: Vector3 = GameConfig.HEIGHT_LAYER_TEST_2_POS
-	var layer1: StaticBody3D = _add_box_static(self, Vector3(s1.x, GameConfig.HEIGHT_LAYER_1_Y, s1.z), p1 + Vector3(0.0, GameConfig.HEIGHT_LAYER_1_Y * 0.5, 0.0), Color(0.34, 0.38, 0.42), 0.0, GameConfig.CAM_BLOCK_LAYER)
-	layer1.name = "HeightLayer1"
-	var layer2: StaticBody3D = _add_box_static(self, Vector3(s1.x, GameConfig.HEIGHT_LAYER_2_Y, s1.z), p2 + Vector3(0.0, GameConfig.HEIGHT_LAYER_2_Y * 0.5, 0.0), Color(0.42, 0.40, 0.46), 0.0, GameConfig.CAM_BLOCK_LAYER)
-	layer2.name = "HeightLayer2"
-	# 大醉/醉生“可见隐藏物”占位：只做能见度开关，不做真实收集
 	_hidden_props.clear()
 	for i in range(GameConfig.HIDDEN_PLACEHOLDER_POSITIONS.size()):
 		var pos: Vector3 = GameConfig.HIDDEN_PLACEHOLDER_POSITIONS[i]
@@ -469,14 +656,6 @@ func _build_boss_arena() -> void:
 		_add_named_box("BossArenaPillar%d" % (i + 1), Vector3(0.35, 2.2, 0.35), c + Vector3(px, 1.1, 12.5), trim, GameConfig.CAM_BLOCK_LAYER)
 	_add_named_box("BossArenaGateL", Vector3(0.5, 3.0, 0.5), c + Vector3(-4.0, 1.5, -20.0), trim, GameConfig.CAM_BLOCK_LAYER)
 	_add_named_box("BossArenaGateR", Vector3(0.5, 3.0, 0.5), c + Vector3(4.0, 1.5, -20.0), trim, GameConfig.CAM_BLOCK_LAYER)
-	for i in range(4):
-		var px: float = -12.0 + float(i) * 8.0
-		var post: StaticBody3D = _add_box_static(self, Vector3(0.35, 2.2, 0.35), c + Vector3(px, 1.1, 12.5), trim, 0.0, GameConfig.CAM_BLOCK_LAYER)
-		post.name = "BossArenaPillar%d" % (i + 1)
-	var gate_l: StaticBody3D = _add_box_static(self, Vector3(0.5, 3.0, 0.5), c + Vector3(-4.0, 1.5, -20.0), trim, 0.0, GameConfig.CAM_BLOCK_LAYER)
-	gate_l.name = "BossArenaGateL"
-	var gate_r: StaticBody3D = _add_box_static(self, Vector3(0.5, 3.0, 0.5), c + Vector3(4.0, 1.5, -20.0), trim, 0.0, GameConfig.CAM_BLOCK_LAYER)
-	gate_r.name = "BossArenaGateR"
 	var label := Label3D.new()
 	label.name = "BossArenaLabel"
 	label.text = "祠堂内院 · 高台/屋檐可躲月砸"
@@ -548,10 +727,7 @@ func _build_prologue() -> void:
 	add_child(system_panel)
 	system_panel.setup(self)
 
-	_add_prop("memory_villager", PrologueConfig.MEMORY_VILLAGER_POS, [
-		[Vector3(0.56, 1.45, 0.44), Vector3(0.0, 0.725, 0.0), Color(0.58, 0.60, 0.60), Color.BLACK, 0.0],
-		[Vector3(0.40, 0.40, 0.38), Vector3(0.0, 1.66, 0.0), Color(0.88, 0.86, 0.78), Color.BLACK, 0.0],
-	])
+	_add_prop("memory_villager")
 
 	prologue_dummy = PrologueDummy.new()
 	prologue_dummy.name = "PrologueDummy"
@@ -565,7 +741,7 @@ func _build_prologue() -> void:
 
 	var gourd := Node3D.new()
 	gourd.name = "YanjuGourd"
-	gourd.position = GameConfig.POOL_POS + Vector3(0.35, 0.0, 0.2)
+	gourd.position = GameConfig.POOL_POS + Vector3(0.0, Chapter1Props.POOL_RIM_HEIGHT, 2.0)
 	add_child(gourd)
 	var gourd_mat := StandardMaterial3D.new()
 	gourd_mat.albedo_color = Color(0.62, 0.40, 0.20)
@@ -634,11 +810,38 @@ func open_pause() -> void:
 		player.force_release_block()
 	if camera_rig != null:
 		camera_rig.set_input_locked(true)
+	if combat_pres != null:
+		combat_pres.set_paused(true)
 	pause_menu.open()
 
 func _on_pause_resumed() -> void:
-	if camera_rig != null:
-		camera_rig.set_input_locked(false)
+	_refresh_modal_input_lock()
+	if combat_pres != null:
+		combat_pres.set_paused(false)
+
+func _modal_requires_camera_lock() -> bool:
+	if dialogue_open or rulebook_open:
+		return true
+	if journal != null and journal.is_open:
+		return true
+	if select_ui != null and select_ui.is_open:
+		return true
+	if pause_menu != null and pause_menu.is_open:
+		return true
+	if title_ui != null and title_ui.is_open:
+		return true
+	if prologue != null and prologue.camera_input_locked:
+		return true
+	if get_tree().paused:
+		return true
+	return false
+
+func _refresh_modal_input_lock() -> void:
+	var want_lock: bool = _modal_requires_camera_lock()
+	if camera_rig != null and camera_rig.input_locked != want_lock:
+		camera_rig.set_input_locked(want_lock)
+	mouse_mode_intended = Input.MOUSE_MODE_VISIBLE if want_lock else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = mouse_mode_intended
 
 func is_paused() -> bool:
 	return get_tree().paused
@@ -661,7 +864,14 @@ func restart_run(reload: bool = true, clear_save: bool = true) -> void:
 	phase = GamePhase.EXPLORE
 	dialogue_open = false
 	dialogue_source = ""
+	dialogue_title_text = ""
+	dialogue_body_text = ""
+	dialogue_hint_text = ""
 	rulebook_open = false
+	if system_panel != null:
+		system_panel.close()
+	if journal != null:
+		journal.close()
 	_reset_run_state_for_end(true)
 	if combat != null:
 		combat.reset()
@@ -1038,6 +1248,9 @@ func _set_initial_state() -> void:
 	phase = GamePhase.EXPLORE
 	dialogue_open = false
 	dialogue_source = ""
+	dialogue_title_text = ""
+	dialogue_body_text = ""
+	dialogue_hint_text = ""
 	chen_talked = false
 	notice_read = false
 	pool_checked = false
@@ -1088,6 +1301,8 @@ func _set_initial_state() -> void:
 	player.face_reverse_active = false
 	player.blocking = false
 	player.block_requested = false
+	player.block_needs_release = false
+	player.block_rearm_cd = 0.0
 	player.air_dodge_used = false
 	if combat != null:
 		combat.reset()
@@ -1101,7 +1316,10 @@ func _set_initial_state() -> void:
 	_boss_arena_entered = false
 	tipsy_changing = false
 	tipsy_direction = 0
+	tipsy_change_seq = 0
+	tipsy_change_source = "none"
 	_last_tipsy_seen = 0
+	_last_tipsy_revision = combat.tipsy_revision if combat != null else 0
 	hud.set_hp(player.hp, player.max_hp)
 	hud.set_goal(GameConfig.GOAL_START)
 	hud.set_f_prompt("")
@@ -1123,8 +1341,14 @@ func _set_initial_state() -> void:
 		prologue.discard_stale_save_on_startup()
 		if hud != null and player != null:
 			hud.set_hp(player.hp, player.max_hp)
+	if system_panel != null:
+		system_panel.close()
+	if journal != null:
+		journal.close()
 	if chapter1 != null and prologue != null and prologue.mainline_started and GameConfig.DEBUG_EXPLORATION_FAST_FORWARD:
 		chapter1.set_exploration_percent(GameConfig.DEBUG_EXPLORATION_PERCENT)
+	_refresh_modal_input_lock()
+	_sync_system_hud_visibility()
 
 func _process(delta: float) -> void:
 	if get_tree().paused:
@@ -1144,9 +1368,16 @@ func _process(delta: float) -> void:
 		if finished_slot > 0:
 			_finish_drink(finished_slot)
 		tipsiness = int(round(combat.tipsy))
-		tipsy_changing = tipsiness != _last_tipsy_seen
-		tipsy_direction = signi(tipsiness - _last_tipsy_seen)
+		var prev_tipsy: int = _last_tipsy_seen
+		var rev_now: int = combat.tipsy_revision
+		var delta_tipsy: int = tipsiness - prev_tipsy
+		tipsy_changing = rev_now != _last_tipsy_revision or delta_tipsy != 0
+		tipsy_direction = signi(delta_tipsy)
+		if tipsy_changing:
+			tipsy_change_seq += 1
+			tipsy_change_source = combat.tipsy_change_source if rev_now != _last_tipsy_revision else ("gain" if delta_tipsy > 0 else "decay")
 		_last_tipsy_seen = tipsiness
+		_last_tipsy_revision = rev_now
 		_update_combat_hud()
 		_update_hidden_placeholders()
 		_tick_combat_zones(delta)
@@ -1168,13 +1399,16 @@ func _process(delta: float) -> void:
 
 func _update_presentation_pulse(delta: float) -> void:
 	if region_pres != null:
-		region_pres.tick(chapter1 != null and chapter1.mainline_started())
+		region_pres.tick(chapter1 != null and chapter1.mainline_started(), player.global_position if player != null else Vector3.ZERO)
 	if moon_pres != null:
 		moon_pres.tick(delta)
 	if _pool_glow != null:
 		var brew_hot: bool = chapter1 != null and chapter1.brew_ready and not recovered_broth_obtained
 		_pool_glow.light_energy = (1.55 + 0.65 * absf(sin(float(Time.get_ticks_msec()) * 0.006))) if brew_hot else 0.75
 		_pool_glow.light_color = Color(1.0, 0.86, 0.38) if brew_hot else Color(0.95, 0.70, 0.28)
+		if _pool_surface_mat != null:
+			var pulse: float = absf(sin(float(Time.get_ticks_msec()) * 0.006))
+			_pool_surface_mat.emission_energy_multiplier = (0.55 + 0.35 * pulse) if brew_hot else (0.30 + 0.14 * pulse)
 	if _beam_mat != null:
 		var beam_hot: bool = boss != null and boss.moon_rising and not boss.locked and not boss.sealed
 		_beam_mat.emission_enabled = true
@@ -1294,20 +1528,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if ke.keycode == GameConfig.RULEBOOK_KEY or ke.keycode == GameConfig.RULEBOOK_KEY_ALT or ke.keycode == KEY_ESCAPE:
 			_close_rulebook()
 			return
-		if GameConfig.RULEBOOK_MOVE_UP_KEYS.has(ke.keycode):
-			rulebook.move_selection(-1)
+		if system_panel != null and system_panel.handle_key(ke):
 			return
-		if GameConfig.RULEBOOK_MOVE_DOWN_KEYS.has(ke.keycode):
-			rulebook.move_selection(1)
-			return
-		for i in range(GameConfig.RULEBOOK_ANNOTATION_KEYS.size()):
-			if ke.keycode == GameConfig.RULEBOOK_ANNOTATION_KEYS[i]:
-				rulebook.set_annotation_for_selected(i)
-				_update_rule_hud()
-				return
 		return
 	if journal != null and journal.is_open:
 		journal.handle_key(ke)
+		_refresh_modal_input_lock()
 		return
 	if ke.keycode == KEY_H:
 		hud.toggle_keys()
@@ -1315,9 +1541,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if ke.keycode == GameConfig.JOURNAL_KEY:
 		if journal != null and journal.is_open:
 			journal.close()
-		elif phase != GamePhase.FINISHED and phase != GamePhase.DEAD and not dialogue_open and not frenzy_active:
+			_refresh_modal_input_lock()
+		elif _system_hud_bound() and phase != GamePhase.FINISHED and phase != GamePhase.DEAD and not dialogue_open and not frenzy_active and not rulebook_open and not (select_ui != null and select_ui.is_open):
 			if journal != null:
 				journal.open()
+				_refresh_modal_input_lock()
 		return
 	if ke.keycode == KEY_1:
 		_try_drink(1)
@@ -1344,7 +1572,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_ultimate()
 		return
 	if ke.keycode == GameConfig.RULEBOOK_KEY or ke.keycode == GameConfig.RULEBOOK_KEY_ALT:
-		if phase != GamePhase.FINISHED and phase != GamePhase.DEAD and not frenzy_active and not dialogue_open:
+		if phase != GamePhase.FINISHED and phase != GamePhase.DEAD and not frenzy_active and not dialogue_open and not (select_ui != null and select_ui.is_open) and not (journal != null and journal.is_open):
 			_open_rulebook()
 		return
 	if ke.keycode == KEY_ESCAPE:
@@ -1566,10 +1794,14 @@ func _open_dialogue(source: String, title: String, text: String, hint: String) -
 	_dialogue_opened_process_frame = Engine.get_process_frames()
 	dialogue_open = true
 	dialogue_source = source
+	dialogue_title_text = title
+	dialogue_body_text = text
+	dialogue_hint_text = hint
 	player.controls_locked = true
 	hud.set_f_prompt("")
 	hud.show_dialogue(title, text)
 	hud.show_dialogue_hint(hint)
+	_refresh_modal_input_lock()
 
 func _close_dialogue() -> void:
 	dialogue_open = false
@@ -1577,6 +1809,7 @@ func _close_dialogue() -> void:
 	hud.hide_dialogue()
 	if player != null:
 		player.controls_locked = (phase == GamePhase.FINISHED or phase == GamePhase.DEAD)
+	_refresh_modal_input_lock()
 
 func _confirm_dialogue_by_f() -> void:
 	if not dialogue_open:
@@ -1770,6 +2003,8 @@ func _open_rulebook() -> void:
 		return
 	if rulebook == null or rulebook_open:
 		return
+	if dialogue_open or frenzy_active or (select_ui != null and select_ui.is_open) or (journal != null and journal.is_open):
+		return
 	_refresh_rulebook_view()
 	rulebook_open = true
 	rulebook.open()
@@ -1781,6 +2016,8 @@ func _open_rulebook() -> void:
 		prologue.on_panel_opened()
 	if system_panel != null:
 		system_panel.open()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh_modal_input_lock()
 	rulebook_toggled.emit(true)
 
 func _close_rulebook() -> void:
@@ -1789,13 +2026,14 @@ func _close_rulebook() -> void:
 	rulebook_open = false
 	if rulebook != null:
 		rulebook.close()
+	if system_panel != null:
+		system_panel.close()
 	if player != null:
 		player.controls_locked = (phase == GamePhase.FINISHED or phase == GamePhase.DEAD)
 	_update_rule_hud()
 	if prologue != null:
 		prologue.on_panel_closed()
-	if system_panel != null:
-		system_panel.close()
+	_refresh_modal_input_lock()
 	rulebook_toggled.emit(false)
 
 func _refresh_rulebook_view() -> void:
@@ -2000,9 +2238,16 @@ func set_warn_stage_times(stage1: float, stage2: float, stage3: float) -> void:
 func _reset_run_state_for_end(reset_boss: bool) -> void:
 	dialogue_open = false
 	dialogue_source = ""
+	dialogue_title_text = ""
+	dialogue_body_text = ""
+	dialogue_hint_text = ""
 	if hud != null:
 		hud.hide_dialogue()
 	rulebook_open = false
+	if system_panel != null:
+		system_panel.close()
+	if journal != null:
+		journal.close()
 	_clear_lost_soul_enemies()
 	if rule_system != null:
 		rule_system.reset_all()
@@ -2064,6 +2309,9 @@ func _reset_run_state_for_end(reset_boss: bool) -> void:
 		hud.hide_boss_bar()
 		hud.set_f_prompt("")
 		hud.reset_rule_ui()
+	if camera_rig != null and camera_rig.input_locked:
+		camera_rig.set_input_locked(false)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_refresh_rulebook_view()
 	_update_rule_hud()
 
@@ -2261,7 +2509,12 @@ func _enter_boss_arena() -> void:
 	player.bounds_half = GameConfig.BOSS_ARENA_BOUNDS_HALF
 	player.respawn_pos = GameConfig.BOSS_ARENA_ENTRY_POS
 	if camera_rig != null:
-		camera_rig.yaw = 0.0
+		camera_rig.yaw = 180.0
+		camera_rig.pitch_deg = 34.0
+		camera_rig.distance = 3.2
+		camera_rig._follow_pos = player.global_position + Vector3(0.0, GameConfig.CAM_HEIGHT_OFFSET, 0.0)
+		camera_rig.global_position = camera_rig._follow_pos
+		camera_rig._smooth_distance = 3.2
 	if boss != null:
 		boss.global_position = GameConfig.BOSS_ARENA_POS
 	_boss_arena_entered = true
@@ -2843,6 +3096,20 @@ func _update_combat_hud() -> void:
 	state["hit_flash"] = player.flash_timer
 	state["dodging"] = player.dodge_timer > 0.0
 	state["stamina_flash"] = hud.stamina_flash_timer
+	state["paused"] = get_tree().paused
+	state["blocking"] = player.blocking and combat.block_effect_mult() > 0.0001
+	state["block_effect"] = combat.block_effect_mult()
+	state["block_requires_release"] = combat.block_requires_release
+	state["block_needs_release"] = player.block_needs_release
+	state["block_exhausted"] = combat.block_exhausted
+	state["block_can_restart"] = combat.block_can_start() and not player.block_needs_release and player.block_rearm_cd <= 0.0
+	state["block_stop_reason"] = combat.block_last_stop_reason
+	state["block_rearm_remaining"] = player.block_rearm_cd
+	state["tipsy_changing"] = tipsy_changing
+	state["tipsy_direction"] = tipsy_direction
+	state["tipsy_change_seq"] = tipsy_change_seq
+	state["tipsy_change_source"] = tipsy_change_source
+	state["empty_slot_events"] = combat.empty_slot_events.duplicate(true)
 	hud.set_combat_state(state)
 	if combat_pres != null:
 		combat_pres.update(state)
@@ -2931,7 +3198,22 @@ func get_combat_hooks() -> Dictionary:
 			"cd_left": combat.skill_cooldown(slot),
 			"height_tag": _skill_height_tag(school, slot),
 		}
+	var hud_state: Dictionary = combat.get_hud_state(school, player.max_hp if player != null else 0, player.hp if player != null else 0)
 	out["skills"] = skills
+	out["skills_unlocked"] = school != ""
+	out["quickbar"] = hud_state.get("wines", [])
+	out["tipsy_value"] = int(hud_state.get("tipsy", 0))
+	out["tipsy_tier"] = int(hud_state.get("tipsy_tier", 0))
+	out["tipsy_tier_name"] = str(hud_state.get("tipsy_tier_name", ""))
+	out["tipsy_tier_desc"] = str(hud_state.get("tipsy_desc", ""))
+	out["skills_display"] = hud_state.get("skills", [])
+	out["hud_stage"] = hud_stage
+	out["hud_quickbar_labels"] = _hud_label_texts(combat_pres.get("_qb_labels") if combat_pres != null else [])
+	out["hud_quickbar_visible"] = combat_pres != null and combat_pres.get("_qb_bg") != null and bool(combat_pres._qb_bg.visible)
+	out["hud_tipsy_label"] = str(combat_pres.get("_gourd_label").text) if combat_pres != null and combat_pres.get("_gourd_label") != null else ""
+	out["hud_tipsy_visible"] = combat_pres != null and combat_pres.get("_gourd_body") != null and bool(combat_pres._gourd_body.visible)
+	out["hud_skill_labels"] = _hud_label_texts(combat_pres.get("_sk_labels") if combat_pres != null else [])
+	out["hud_skills_visible"] = combat_pres != null and combat_pres.get("_sk_bg") != null and bool(combat_pres._sk_bg.visible)
 	out["boss_height_event"] = boss.last_height_event.duplicate(true) if boss != null else {}
 	out["keys_text"] = GameConfig.KEYS_TEXT
 	out["hud_keys_text"] = hud.keys_label.text if hud != null else ""
@@ -2944,6 +3226,19 @@ func get_combat_hooks() -> Dictionary:
 	out["guide_text"] = _guide_text()
 	out["tipsy_changing"] = tipsy_changing
 	out["tipsy_direction"] = tipsy_direction
+	out["tipsy_change_seq"] = tipsy_change_seq
+	out["tipsy_change_source"] = tipsy_change_source
+	out["tipsy_changed_by_empty"] = false
+	out["block_requires_release"] = combat.block_requires_release
+	out["block_exhausted"] = combat.block_exhausted
+	out["block_can_restart"] = combat.block_can_start() and player != null and not player.block_needs_release and player.block_rearm_cd <= 0.0
+	out["block_stop_reason"] = combat.block_last_stop_reason
+	out["block_rearm_remaining"] = snappedf(player.block_rearm_cd, 0.01) if player != null else 0.0
+	out["block_needs_release"] = player.block_needs_release if player != null else false
+	out["block_hold_decay_time"] = GameConfig.BLOCK_HOLD_DECAY_TIME
+	out["block_recover_time"] = GameConfig.BLOCK_RECOVER_TIME
+	out["block_rearm_delay"] = GameConfig.BLOCK_REARM_DELAY
+	out["hud_bars"] = combat_pres.get_bar_flags() if combat_pres != null and combat_pres.has_method("get_bar_flags") else {}
 	out["player_actions_enabled"] = player.actions_enabled if player != null else false
 	out["player_move_speed_mult"] = player.move_speed_mult if player != null else 1.0
 	out["perfect_dodge_count"] = player.perfect_dodge_count if player != null else 0
@@ -2958,7 +3253,17 @@ func get_combat_hooks() -> Dictionary:
 	out["block_decay"] = {
 		"hold_decay_time": GameConfig.BLOCK_HOLD_DECAY_TIME,
 		"recover_time": GameConfig.BLOCK_RECOVER_TIME,
+		"rearm_delay": GameConfig.BLOCK_REARM_DELAY,
 		"effect": combat.block_effect,
+		"effect_ratio": snappedf(combat.block_effect_mult(), 0.0001),
+		"remaining_decay": snappedf(maxf(0.0, (1.0 - combat.block_effect) * GameConfig.BLOCK_HOLD_DECAY_TIME) if combat.blocking else 0.0, 0.01),
+		"requires_release": combat.block_requires_release,
+		"exhausted": combat.block_exhausted,
+		"can_restart": combat.block_can_start() and player != null and not player.block_needs_release and player.block_rearm_cd <= 0.0,
+		"stop_reason": combat.block_last_stop_reason,
+		"rearm_remaining": snappedf(player.block_rearm_cd, 0.01) if player != null else 0.0,
+		"exhaust_count": combat.block_exhaust_count,
+		"break_count": combat.block_break_count,
 		"last_event": combat.last_block_event.duplicate(true),
 	}
 	return out
@@ -2990,6 +3295,23 @@ func get_chapter1_hooks() -> Dictionary:
 	out["name_presets"] = PrologueConfig.NAME_PRESETS.duplicate()
 	out["name_custom_index"] = PrologueConfig.NAME_CUSTOM_INDEX
 	out["name_random_pool"] = PrologueConfig.NAME_RANDOM_POOL.duplicate()
+	out["name_gender_split"] = PrologueConfig.NAME_GENDER_SPLIT
+	out["name_custom_enabled"] = PrologueConfig.NAME_CUSTOM_ENABLED
+	out["name_random_enabled"] = PrologueConfig.NAME_RANDOM_ENABLED
+	out["male_presets"] = []
+	out["female_presets"] = []
+	out["name_list_shared"] = true
+	out["name_list_source"] = "appendix_a_single_row"
+	out["name_source_file"] = PrologueConfig.NAME_SOURCE_FILE
+	out["name_source_lines"] = PrologueConfig.NAME_SOURCE_LINES
+	out["name_appendix_raw"] = PrologueConfig.NAME_APPENDIX_RAW
+	out["name_gender_rule_status"] = PrologueConfig.NAME_RULE_STATUS
+	out["name_applied"] = prologue.player_name if prologue != null and prologue.confirmed else ""
+	out["system_panel_open"] = rulebook_open
+	out["system_panel_tab_index"] = int(system_panel.tab_index) if system_panel != null else -1
+	out["system_panel_tab_name"] = str(PrologueConfig.PANEL_TABS[int(system_panel.tab_index)]) if system_panel != null else ""
+	out["mouse_mode_required"] = "visible" if _modal_requires_camera_lock() else "captured"
+	out["mouse_mode"] = int(Input.mouse_mode)
 	out["restart_api"] = "Main.restart_run(reload=true)"
 	out["run_version"] = PrologueConfig.RUN_VERSION
 	out["main_scene"] = PrologueConfig.MAIN_SCENE_PATH
@@ -3067,4 +3389,82 @@ func get_recovery_progress() -> Dictionary:
 		"in_role_trigger_count": in_role_trigger_count,
 		"taboo_settle_count": taboo_settle_count,
 		"taboo_pip_gain_count": taboo_pip_gain_count,
+	}
+
+func _hud_label_texts(labels) -> Array:
+	var out: Array = []
+	if labels == null:
+		return out
+	for l in labels:
+		if l != null and is_instance_valid(l):
+			out.append(str(l.text))
+	return out
+
+func get_dialogue_hooks() -> Dictionary:
+	var memory_stage: String = "idle"
+	if dialogue_open and dialogue_source == "memory_villager":
+		memory_stage = "showing"
+	elif prologue != null and prologue.memory_talked:
+		memory_stage = "done"
+	return {
+		"open": dialogue_open,
+		"source": dialogue_source,
+		"title": dialogue_title_text,
+		"text": dialogue_body_text,
+		"hint": dialogue_hint_text,
+		"stage": ("showing" if dialogue_open else "closed"),
+		"memory_stage": memory_stage,
+		"memory_talked": prologue != null and prologue.memory_talked,
+		"memory_text": PrologueConfig.MEMORY_VILLAGER_TEXT,
+		"memory_lines": PrologueConfig.MEMORY_VILLAGER_TEXT.split("\n"),
+		"controls_locked": player != null and player.controls_locked,
+		"camera_input_locked": camera_rig != null and camera_rig.input_locked,
+		"mouse_mode": int(Input.mouse_mode),
+		"mouse_mode_intended": mouse_mode_intended,
+		"mouse_mode_required": "visible" if dialogue_open else ("visible" if _modal_requires_camera_lock() else "captured"),
+	}
+
+func get_system_panel_hooks() -> Dictionary:
+	if system_panel == null:
+		return {"is_open": false, "tab_index": -1, "tabs": PrologueConfig.PANEL_TABS.duplicate()}
+	return system_panel.get_hooks()
+
+func get_ui_hooks() -> Dictionary:
+	return {
+		"memory_dialogue": get_dialogue_hooks(),
+		"binding_completed": prologue != null and bool(prologue.pool_bound) and not bool(prologue.binding_active),
+		"pool_bound": prologue != null and bool(prologue.pool_bound),
+		"panel_demo_done": prologue != null and bool(prologue.panel_demo_done),
+		"system_panel_open": rulebook_open,
+		"system_panel": get_system_panel_hooks(),
+		"system_panel_tab_index": int(system_panel.tab_index) if system_panel != null else -1,
+		"system_panel_tab_name": str(PrologueConfig.PANEL_TABS[int(system_panel.tab_index)]) if system_panel != null else "",
+		"mouse_mode": int(Input.mouse_mode),
+		"mouse_mode_intended": mouse_mode_intended,
+		"mouse_mode_required": "visible" if _modal_requires_camera_lock() else "captured",
+		"camera_input_locked": camera_rig != null and camera_rig.input_locked,
+		"hud_stage": hud_stage,
+		"wake_well": prologue.get_wake_well_info() if prologue != null else {},
+		"selection": select_ui.get_hooks() if select_ui != null else {},
+		"names": {
+			"gender_split": PrologueConfig.NAME_GENDER_SPLIT,
+			"presets": PrologueConfig.NAME_PRESETS.duplicate(),
+			"male_presets": [],
+			"female_presets": [],
+			"shared_list": true,
+			"list_source": "appendix_a_single_row",
+			"appendix_raw": PrologueConfig.NAME_APPENDIX_RAW,
+			"source_file": PrologueConfig.NAME_SOURCE_FILE,
+			"source_lines": PrologueConfig.NAME_SOURCE_LINES,
+			"rule_status": PrologueConfig.NAME_RULE_STATUS,
+			"random_pool": PrologueConfig.NAME_RANDOM_POOL.duplicate(),
+			"custom_enabled": PrologueConfig.NAME_CUSTOM_ENABLED,
+			"random_enabled": PrologueConfig.NAME_RANDOM_ENABLED,
+			"note": "v1.16 附录 A 原文五名预设单行；男女名单规则待作者确认",
+		},
+		"prologue": prologue.get_hooks() if prologue != null else {},
+		"applied_name": prologue.player_name if prologue != null and prologue.confirmed else "",
+		"name_applied_ok": bool(prologue.get_hooks().get("name_applied_ok", false)) if prologue != null else false,
+		"journal": journal.get_hooks() if journal != null else {},
+		"combat": get_combat_hooks(),
 	}

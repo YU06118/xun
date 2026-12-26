@@ -85,7 +85,7 @@ func _run() -> void:
 	_check("任务追踪在右上目标内且不越界", _inside(hud.goal_bg.get_global_rect(), screen) and hud.goal_label.text.contains("序章"))
 
 	print("--- 3 菸劇绑定与烟团 ---")
-	m.player.global_position = GC.POOL_POS + Vector3(0.8, 0.0, 1.2)
+	m.player.global_position = GC.POOL_POS + Vector3(0.0, 0.0, 3.0)
 	await _frames(3)
 	_check("池边按 F 提示", hud.f_prompt_label.text == PC.BIND_PROMPT)
 	await _key(KEY_F)

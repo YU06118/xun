@@ -55,11 +55,12 @@ func _no_system_hud(tag: String) -> void:
 	var pro = main.prologue
 	var blocks: Dictionary = hud.get_visible_blocks()
 	_check(tag + "：系统 HUD 门禁关闭", hud.system_hud_enabled == false and cp.visible == false)
-	_check(tag + "：无系统 HUD 可见块", blocks.is_empty() or (blocks.size() == 1 and (blocks.has("narrator_bg") or blocks.has("guide_label"))))
+	_check(tag + "：无系统 HUD 可见块（仅小引导/交互点 F 提示）", blocks.is_empty() or blocks.keys().all(func(k): return k in ["narrator_bg", "guide_label", "f_prompt"]) or (blocks.size() == 1 and (blocks.has("narrator_bg") or blocks.has("guide_label"))))
 	_check(tag + "：无 HP/等级/灵力/体力/格挡/快捷栏", not hud.hp_label.visible and not cp._lt_level.is_visible_in_tree() and not cp._lt_mp_fill.is_visible_in_tree() and not cp._lt_stam_fill.is_visible_in_tree() and not hud.block_label.visible and not cp._qb_bg.is_visible_in_tree())
 	_check(tag + "：无守祠人/复苏度/规则簿/探索度/时段", not hud.duty_bg.visible and not hud.rec_bg.visible and not hud.rule_status_bg.visible and not hud.expl_bg.visible and not hud.day_night_bg.visible)
 	_check(tag + "：无醉意条/酒引/技能/键位角标", not hud.tipsy_bg.visible and not cp._gourd_body.is_visible_in_tree() and not cp._sk_bg.is_visible_in_tree() and not hud.keys_label.visible)
-	_check(tag + "：无 F 交互提示/井边自动提示/目标追踪", not hud.f_prompt_label.visible and not hud.wake_hint_label.visible and not hud.goal_bg.visible)
+	var prebind_f_ok: bool = (not hud.f_prompt_label.visible) or hud.f_prompt_label.text in [PrologueConfig.MEMORY_VILLAGER_PROMPT, PrologueConfig.PROLOGUE_DUMMY_PROMPT, PrologueConfig.BIND_PROMPT]
+	_check(tag + "：无井边自动提示/目标追踪；绑定前仅交互点可显示 F 提示", prebind_f_ok and not hud.wake_hint_label.visible and not hud.goal_bg.visible)
 	_check(tag + "：无 Toast/旁白试探/对话/结束卡", not hud.toast_label.visible and not hud.toast_bg.visible and hud.toast_queue.is_empty() and not hud.narrator_bg.visible and not hud.dialogue_panel.visible and not hud.end_card_panel.visible and not hud.death_panel.visible)
 	_check(tag + "：无默认名字/HP 132 已确认信息", (pro._name_label == null or not is_instance_valid(pro._name_label) or not pro._name_label.visible) and pro.player_name == "" and not pro.confirmed and main.player.max_hp == GameConfig.PLAYER_MAX_HP and not hud.hp_label.text.contains("132"))
 	_check(tag + "：序章/暂停流程层不受影响", pause_openable())
@@ -121,9 +122,10 @@ func _run() -> void:
 	print("--- 4 酒糟池按 F 触发绑定：菸劇开口短演出，HUD 仍隐藏 ---")
 	pro.memory_talked = true
 	pro.dummy_defeated = true
-	main.player.global_position = GameConfig.POOL_POS + Vector3(1.0, 0.0, 0.0)
+	main.player.global_position = GameConfig.POOL_POS + Vector3(0.0, 0.0, 3.0)
 	await _frames(3)
-	_check("绑定前仍无系统 HUD（仅小引导）", not hud.system_hud_enabled and (hud.get_visible_blocks().is_empty() or (hud.get_visible_blocks().size() == 1 and hud.get_visible_blocks().has("guide_label"))))
+	var blocks_pool: Dictionary = hud.get_visible_blocks()
+	_check("绑定前仍无系统 HUD（仅小引导+池边 F 提示）", not hud.system_hud_enabled and blocks_pool.keys().all(func(k): return k in ["guide_label", "f_prompt"]) and (blocks_pool.has("f_prompt") or blocks_pool.has("guide_label")))
 	await _key(KEY_F)
 	await _frames(3)
 	_check("酒糟池 F 触发绑定", pro.binding_active and pro.phase_name() == "BOUND" and not pro.pool_bound)
@@ -197,7 +199,7 @@ func _run() -> void:
 	await _frames(3)
 	pro.memory_talked = true
 	pro.dummy_defeated = true
-	main.player.global_position = GameConfig.POOL_POS + Vector3(1.0, 0.0, 0.0)
+	main.player.global_position = GameConfig.POOL_POS + Vector3(0.0, 0.0, 3.0)
 	await _frames(2)
 	_no_system_hud("重玩村口")
 	await _key(KEY_F)

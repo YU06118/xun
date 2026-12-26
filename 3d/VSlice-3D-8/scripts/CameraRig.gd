@@ -53,6 +53,7 @@ func _ready() -> void:
 	_camera.current = true
 	_camera.fov = GameConfig.CAM_FOV
 	_camera.near = 0.08
+	_camera.far = GameConfig.CAM_FAR
 	_spring.add_child(_camera)
 
 	_apply_rotation()

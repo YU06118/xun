@@ -105,6 +105,8 @@ var combat_bg: ColorRect
 var combat_title: Label
 var mp_fill: ColorRect
 var mp_label: Label
+var _mp_bg: ColorRect
+var _stam_bg: ColorRect
 var stam_fill: ColorRect
 var stam_label: Label
 var block_label: Label
@@ -173,37 +175,40 @@ func _build_ui() -> void:
 	hp_fill = _make_rect(Color(0.82, 0.22, 0.22, 0.95), [22.0, 18.0, 314.0, 36.0])
 	hp_label = _make_label("HP: 100 / 100", 15, Color(0.97, 0.95, 0.92), [24.0, 16.0, 312.0, 38.0])
 
-	goal_bg = _make_rect(Color(0.06, 0.07, 0.09, 0.58), [700.0, 8.0, 1270.0, 88.0])
-	goal_label = _make_label("", 19, Color(1.0, 0.95, 0.72), [710.0, 16.0, 1262.0, 82.0], HORIZONTAL_ALIGNMENT_RIGHT, true)
+	goal_bg = _make_rect(Color(0.06, 0.07, 0.09, 0.58), [660.0, 8.0, 1244.0, 96.0])
+	goal_label = _make_label("", 16, Color(1.0, 0.95, 0.72), [672.0, 14.0, 1232.0, 90.0], HORIZONTAL_ALIGNMENT_LEFT, true)
+	goal_label.clip_text = true
 
-	boss_bg = _make_rect(Color(0.08, 0.08, 0.08, 0.78), [18.0, 46.0, 318.0, 72.0])
-	boss_fill = _make_rect(Color(0.72, 0.20, 0.24, 0.95), [22.0, 50.0, 314.0, 68.0])
-	boss_label = _make_label("", 14, Color(0.96, 0.92, 0.86), [22.0, 50.0, 314.0, 68.0])
+	boss_bg = _make_rect(Color(0.08, 0.08, 0.08, 0.78), [18.0, 44.0, 318.0, 70.0])
+	boss_fill = _make_rect(Color(0.72, 0.20, 0.24, 0.95), [22.0, 48.0, 314.0, 66.0])
+	boss_label = _make_label("", 14, Color(0.96, 0.92, 0.86), [22.0, 48.0, 314.0, 66.0])
 	boss_bg.visible = false
 	boss_fill.visible = false
 	boss_label.visible = false
 
-	duty_border = _make_rect(Color(0.36, 0.38, 0.42, 0.9), [16.0, 76.0, 240.0, 106.0])
-	duty_bg = _make_rect(Color(0.09, 0.10, 0.12, 0.88), [18.0, 78.0, 238.0, 104.0])
-	duty_label = _make_label("守祠人 0/3", 14, Color(0.95, 0.93, 0.86), [18.0, 78.0, 238.0, 104.0])
-	rec_bg = _make_rect(Color(0.09, 0.10, 0.12, 0.88), [246.0, 78.0, 470.0, 104.0])
-	rec_label = _make_label("复苏度 0/3", 14, Color(0.95, 0.93, 0.86), [252.0, 78.0, 352.0, 104.0], HORIZONTAL_ALIGNMENT_LEFT)
+	duty_border = _make_rect(Color(0.36, 0.38, 0.42, 0.9), [326.0, 14.0, 470.0, 40.0])
+	duty_bg = _make_rect(Color(0.09, 0.10, 0.12, 0.88), [328.0, 16.0, 468.0, 38.0])
+	duty_label = _make_label("守祠人 0/3", 12, Color(0.95, 0.93, 0.86), [330.0, 16.0, 466.0, 38.0], HORIZONTAL_ALIGNMENT_CENTER)
+	rec_bg = _make_rect(Color(0.09, 0.10, 0.12, 0.88), [474.0, 14.0, 686.0, 40.0])
+	rec_label = _make_label("复苏度 0/3", 12, Color(0.95, 0.93, 0.86), [478.0, 16.0, 574.0, 38.0], HORIZONTAL_ALIGNMENT_LEFT)
 	rec_pips.clear()
 	for i in range(GameConfig.RECOVERY_MAX_PIPS):
-		var px: float = 358.0 + float(i) * 36.0
-		var pip := _make_rect(Color(0.18, 0.19, 0.21, 0.95), [px, 83.0, px + 28.0, 99.0])
+		var px: float = 578.0 + float(i) * 34.0
+		var pip := _make_rect(Color(0.18, 0.19, 0.21, 0.95), [px, 19.0, px + 28.0, 35.0])
 		rec_pips.append(pip)
-	rec_water = _make_rect(Color(0.22, 0.48, 0.62, 0.42), [248.0, 100.0, 248.0, 102.0])
+	rec_water = _make_rect(Color(0.22, 0.48, 0.62, 0.42), [476.0, 37.0, 476.0, 39.0])
 
-	rule_status_bg = _make_rect(Color(0.09, 0.10, 0.12, 0.88), [478.0, 78.0, 696.0, 104.0])
-	rule_status_label = _make_label("规则簿 Tab · 已收录 0/4", 13, Color(0.85, 0.90, 0.95), [482.0, 78.0, 692.0, 104.0], HORIZONTAL_ALIGNMENT_LEFT)
+	rule_status_bg = _make_rect(Color(0.09, 0.10, 0.12, 0.76), [700.0, 100.0, 980.0, 126.0])
+	rule_status_label = _make_label("规则簿 Tab · 已收录 0/4", 12, Color(0.85, 0.90, 0.95), [706.0, 100.0, 974.0, 126.0], HORIZONTAL_ALIGNMENT_LEFT)
 	tipsy_bg = _make_rect(Color(0.09, 0.10, 0.12, 0.88), [478.0, 110.0, 696.0, 136.0])
 	tipsy_label = _make_label("醉意 0 · 清醒", 13, Color(0.92, 0.86, 0.72), [482.0, 109.0, 692.0, 128.0], HORIZONTAL_ALIGNMENT_LEFT)
 	tipsy_fill = _make_rect(Color(0.62, 0.48, 0.28, 0.92), [482.0, 130.0, 482.0, 134.0])
-	retrib_bg = _make_rect(Color(0.09, 0.10, 0.12, 0.88), [704.0, 96.0, 1000.0, 130.0])
-	retrib_label = _make_label("报应暗记：无", 13, Color(0.86, 0.86, 0.86), [710.0, 96.0, 994.0, 130.0], HORIZONTAL_ALIGNMENT_LEFT)
-	day_night_bg = _make_rect(Color(0.09, 0.10, 0.12, 0.88), [1010.0, 96.0, 1270.0, 130.0])
-	day_night_label = _make_label("时段：白天", 14, Color(0.98, 0.92, 0.70), [1016.0, 96.0, 1264.0, 130.0], HORIZONTAL_ALIGNMENT_RIGHT)
+	retrib_bg = _make_rect(Color(0.14, 0.07, 0.06, 0.82), [700.0, 130.0, 1244.0, 156.0])
+	retrib_label = _make_label("报应暗记：无", 12, Color(0.92, 0.72, 0.62), [708.0, 130.0, 1238.0, 156.0], HORIZONTAL_ALIGNMENT_LEFT)
+	day_night_bg = _make_rect(Color(0.09, 0.10, 0.12, 0.76), [1040.0, 100.0, 1244.0, 126.0])
+	day_night_label = _make_label("时段：白天", 12, Color(0.98, 0.92, 0.70), [1048.0, 100.0, 1238.0, 126.0], HORIZONTAL_ALIGNMENT_LEFT)
+	retrib_bg.visible = false
+	retrib_label.visible = false
 	narrator_bg = _make_rect(Color(0.05, 0.06, 0.08, 0.84), [300.0, 316.0, 980.0, 360.0])
 	narrator_label = _make_label("", 16, Color(0.92, 0.95, 0.98), [312.0, 318.0, 968.0, 358.0], HORIZONTAL_ALIGNMENT_CENTER, true)
 	narrator_bg.visible = false
@@ -261,9 +266,9 @@ func _build_ui() -> void:
 	wake_hint_label = _make_label("", 18, Color(1.0, 0.92, 0.62), [320.0, 574.0, 960.0, 616.0], HORIZONTAL_ALIGNMENT_CENTER, true)
 	wake_hint_label.visible = false
 
-	dialogue_panel = _make_rect(Color(0.04, 0.05, 0.07, 0.90), [190.0, 396.0, 1090.0, 562.0])
-	dialogue_label = _make_label("", 19, Color(0.95, 0.95, 0.95), [210.0, 404.0, 1070.0, 524.0], HORIZONTAL_ALIGNMENT_LEFT, true)
-	dialogue_hint_label = _make_label("", 14, Color(0.75, 0.82, 0.88), [210.0, 526.0, 1070.0, 554.0], HORIZONTAL_ALIGNMENT_RIGHT)
+	dialogue_panel = _make_rect(Color(0.04, 0.05, 0.07, 0.88), [260.0, 396.0, 1020.0, 562.0])
+	dialogue_label = _make_label("", 18, Color(0.95, 0.95, 0.95), [278.0, 404.0, 1002.0, 524.0], HORIZONTAL_ALIGNMENT_LEFT, true)
+	dialogue_hint_label = _make_label("", 14, Color(0.75, 0.82, 0.88), [278.0, 526.0, 1002.0, 554.0], HORIZONTAL_ALIGNMENT_RIGHT)
 	dialogue_panel.visible = false
 	dialogue_label.visible = false
 	dialogue_hint_label.visible = false
@@ -288,10 +293,10 @@ func _build_ui() -> void:
 	combat_bg = _make_rect(Color(0.08, 0.09, 0.11, 0.90), [1000.0, 136.0, 1270.0, 388.0])
 	combat_title = _make_label("战斗 · 未定流派", 13, Color(0.92, 0.94, 0.96), [1004.0, 138.0, 1266.0, 158.0], HORIZONTAL_ALIGNMENT_LEFT)
 	mp_label = _make_label("灵力 100 / 100", 12, Color(0.72, 0.86, 1.0), [1004.0, 159.0, 1266.0, 176.0], HORIZONTAL_ALIGNMENT_LEFT)
-	_make_rect(Color(0.14, 0.16, 0.20, 0.95), [1004.0, 176.0, 1266.0, 180.0])
+	_mp_bg = _make_rect(Color(0.14, 0.16, 0.20, 0.95), [1004.0, 176.0, 1266.0, 180.0])
 	mp_fill = _make_rect(Color(0.36, 0.62, 0.92, 0.92), [1004.0, 176.0, 1266.0, 180.0])
 	stam_label = _make_label("体力 100 / 100", 12, Color(0.80, 0.94, 0.90), [1004.0, 183.0, 1266.0, 200.0], HORIZONTAL_ALIGNMENT_LEFT)
-	_make_rect(Color(0.14, 0.16, 0.20, 0.95), [1004.0, 200.0, 1266.0, 204.0])
+	_stam_bg = _make_rect(Color(0.14, 0.16, 0.20, 0.95), [1004.0, 200.0, 1266.0, 204.0])
 	stam_fill = _make_rect(Color(0.60, 0.88, 0.82, 0.92), [1004.0, 200.0, 1266.0, 204.0])
 	block_label = _make_label("格挡值 0 / 5", 12, Color(0.86, 0.90, 0.94), [1004.0, 207.0, 1266.0, 224.0], HORIZONTAL_ALIGNMENT_LEFT)
 	block_pips.clear()
@@ -313,7 +318,7 @@ func _build_ui() -> void:
 		retrib_bg, retrib_label, day_night_bg, day_night_label,
 		expl_bg, expl_fill, expl_label, keys_label,
 		f_prompt_label, wake_hint_label,
-		combat_bg, combat_title, mp_label, mp_fill, stam_label, stam_fill,
+		combat_bg, combat_title, mp_label, mp_fill, _mp_bg, stam_label, stam_fill, _stam_bg,
 		block_label, combat_state_label,
 	]
 	_system_always_nodes.append_array(rec_pips)
@@ -326,7 +331,6 @@ func _build_ui() -> void:
 		frenzy_bg, frenzy_label, toast_bg, toast_label,
 		moon_bg, moon_label, moon_fill, pressure_bg, pressure_label,
 		reverse_bg, reverse_label, reverse_fill, reverse_edge_l, reverse_edge_r,
-		dialogue_panel, dialogue_label, dialogue_hint_label,
 		end_card_panel, end_card_label, death_panel, death_label,
 	]
 
@@ -367,22 +371,11 @@ func apply_hud_stage(stage: int) -> void:
 		keys_label.visible = false
 		guide_label.visible = guide_text != "" and hud_stage == GameConfig.HUD_STAGE_0
 		return
-	var s2: bool = hud_stage >= GameConfig.HUD_STAGE_2
 	var s3: bool = hud_stage >= GameConfig.HUD_STAGE_3
 	var s4: bool = hud_stage >= GameConfig.HUD_STAGE_4
-	for n in [hp_bg, hp_fill, hp_label, goal_bg, goal_label, day_night_bg, day_night_label, combat_bg, combat_title, mp_label, mp_fill, stam_label, stam_fill, block_label, combat_state_label]:
+	for n in [hp_bg, hp_fill, hp_label, goal_bg, goal_label, day_night_bg, day_night_label]:
 		if n != null:
 			n.visible = true
-	for n in block_pips:
-		n.visible = true
-	tipsy_bg.visible = s2
-	tipsy_label.visible = s2
-	if tipsy_fill != null:
-		tipsy_fill.visible = s2
-	for l in wine_labels:
-		l.visible = s2
-	for l in skill_labels:
-		l.visible = s3
 	rule_status_bg.visible = s3
 	rule_status_label.visible = s3
 	var show_role: bool = s3 and (duty_done > 0 or duty_in_role or recovery_pips > 0)
@@ -395,14 +388,16 @@ func apply_hud_stage(stage: int) -> void:
 		p.visible = show_role
 	if rec_water != null:
 		rec_water.visible = show_role and recovery_pips > 0
-	retrib_bg.visible = s4
-	retrib_label.visible = s4
+	retrib_bg.visible = s4 and (mark_layers > 0 or lost_soul_active)
+	retrib_label.visible = retrib_bg.visible
 	expl_bg.visible = false
 	expl_fill.visible = false
 	expl_label.visible = false
 	# VSlice-3D-8 去重：战斗数据统一由 CombatPresentation 单源显示
 	combat_bg.visible = false
 	combat_title.visible = false
+	_mp_bg.visible = false
+	_stam_bg.visible = false
 	mp_fill.visible = false
 	mp_label.visible = false
 	stam_fill.visible = false
@@ -411,6 +406,10 @@ func apply_hud_stage(stage: int) -> void:
 	combat_state_label.visible = false
 	for pip in block_pips:
 		pip.visible = false
+	for l in wine_labels:
+		l.visible = false
+	for l in skill_labels:
+		l.visible = false
 	tipsy_bg.visible = false
 	tipsy_label.visible = false
 	if tipsy_fill != null:
@@ -474,7 +473,7 @@ func set_goal(text: String) -> void:
 
 func set_f_prompt(text: String) -> void:
 	f_prompt_label.text = text
-	f_prompt_label.visible = text != "" and system_hud_enabled
+	f_prompt_label.visible = text != ""
 
 func set_wake_hint(text: String) -> void:
 	wake_hint_label.text = text
@@ -482,8 +481,6 @@ func set_wake_hint(text: String) -> void:
 
 func show_dialogue(speaker: String, text: String) -> void:
 	_ensure_gate()
-	if not system_hud_enabled:
-		return
 	dialogue_panel.visible = true
 	dialogue_label.visible = true
 	dialogue_label.text = "%s\n%s" % [speaker, text]
@@ -491,7 +488,7 @@ func show_dialogue(speaker: String, text: String) -> void:
 
 func show_dialogue_hint(hint: String) -> void:
 	dialogue_hint_label.text = hint
-	dialogue_hint_label.visible = hint != "" and system_hud_enabled
+	dialogue_hint_label.visible = hint != ""
 	_layout_dialogue()
 
 func _layout_dialogue() -> void:
@@ -904,6 +901,9 @@ func set_retribution_status(p_mark_layers: int, p_mark_timer: float, p_warn_stag
 	lost_soul_timer = p_lost_soul_timer
 	if retrib_label == null:
 		return
+	var show_retrib: bool = system_hud_enabled and hud_stage >= GameConfig.HUD_STAGE_4 and (p_mark_layers > 0 or p_lost_soul_active)
+	retrib_bg.visible = show_retrib
+	retrib_label.visible = show_retrib
 	if p_lost_soul_active:
 		retrib_label.text = "失魂 %.1fs ｜ 借皮客/哭丧傀/村民围攻" % maxf(p_lost_soul_timer, 0.0)
 		retrib_label.add_theme_color_override("font_color", Color(1.0, 0.62, 0.50))

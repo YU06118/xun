@@ -3,6 +3,8 @@ extends Node3D
 
 const GameConfig = preload("res://scripts/GameConfig.gd")
 const Chapter1Config = preload("res://scripts/Chapter1Config.gd")
+const Chapter1Props = preload("res://scripts/Chapter1Props.gd")
+const PropFactory = preload("res://scripts/PropFactory.gd")
 const ExplorationSystem = preload("res://scripts/ExplorationSystem.gd")
 const Chapter1Enemy = preload("res://scripts/Chapter1Enemy.gd")
 const PrologueConfig = preload("res://scripts/PrologueConfig.gd")
@@ -109,55 +111,43 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, emission: C
 	parent.add_child(mi)
 	return mi
 
+func _table_prop(id: String, node_name: String) -> Node3D:
+	var cfg: Dictionary = Chapter1Props.get_prop(id)
+	if cfg.is_empty():
+		push_error("Chapter1Props missing id: " + id)
+		return null
+	return PropFactory.build(self, cfg, node_name)
+
 func _build_props() -> void:
-	var tree := Node3D.new()
-	tree.name = "Ch1_OldTree"
-	tree.position = Chapter1Config.OLD_TREE_POS
-	add_child(tree)
-	_box(tree, Vector3(0.55, 3.2, 0.55), Vector3(0.0, 1.6, 0.0), Color(0.32, 0.24, 0.16))
-	_box(tree, Vector3(2.4, 1.1, 2.2), Vector3(0.0, 3.4, 0.0), Color(0.24, 0.34, 0.24))
-	_box(tree, Vector3(1.5, 0.8, 1.4), Vector3(0.6, 2.7, -0.5), Color(0.20, 0.30, 0.20))
+	var tree: Node3D = _table_prop("old_tree", "Ch1_OldTree")
 	_props["old_tree"] = tree
-	var tree_label := _world_label(tree, "村口老槐树", 3.9, Color(0.86, 0.90, 0.80))
-	_npc_labels["old_tree"] = tree_label
+	if tree != null:
+		var tree_label := _world_label(tree, "村口老槐树", 5.8, Color(0.86, 0.90, 0.80))
+		_npc_labels["old_tree"] = tree_label
 
-	var well := Node3D.new()
-	well.name = "Ch1_Well"
-	well.position = Chapter1Config.WELL_POS
-	add_child(well)
-	_box(well, Vector3(1.9, 0.9, 0.35), Vector3(0.0, 0.45, -0.8), Color(0.34, 0.30, 0.26))
-	_box(well, Vector3(1.9, 0.9, 0.35), Vector3(0.0, 0.45, 0.8), Color(0.34, 0.30, 0.26))
-	_box(well, Vector3(0.35, 0.9, 1.9), Vector3(-0.8, 0.45, 0.0), Color(0.34, 0.30, 0.26))
-	_box(well, Vector3(0.35, 0.9, 1.9), Vector3(0.8, 0.45, 0.0), Color(0.34, 0.30, 0.26))
-	var hole := _box(well, Vector3(1.4, 0.06, 1.4), Vector3(0.0, 0.06, 0.0), Color(0.04, 0.05, 0.07))
-	_well_mat = hole.material_override as StandardMaterial3D
+	var well: Node3D = _table_prop("well", "Ch1_Well")
 	_props["well"] = well
-	_npc_labels["well"] = _world_label(well, "枯井 · 木板钉死", 1.15, Color(0.86, 0.84, 0.72))
-	_npc_labels["well"].position.x = 2.6
-	_well_marker = _world_label(well, "← 村东枯井（已标记）", 3.15, Color(0.98, 0.86, 0.46))
-	_well_marker.position.x = -1.0
-	_well_marker.visible = false
+	if well != null:
+		for c in well.get_children():
+			if c.has_meta("part_tag") and str(c.get_meta("part_tag")) == "hole":
+				var hole_mi := c as MeshInstance3D
+				if hole_mi != null:
+					_well_mat = hole_mi.material_override as StandardMaterial3D
+		_npc_labels["well"] = _world_label(well, "枯井 · 木板钉死", 1.35, Color(0.86, 0.84, 0.72))
+		_npc_labels["well"].position.x = 2.6
+		_well_marker = _world_label(well, "← 村东枯井（已标记）", 3.15, Color(0.98, 0.86, 0.46))
+		_well_marker.position.x = -1.0
+		_well_marker.visible = false
 
-	var path := Node3D.new()
-	path.name = "Ch1_BackPath"
-	path.position = Chapter1Config.BACK_PATH_POS
-	add_child(path)
-	_box(path, Vector3(2.6, 0.06, 1.6), Vector3(0.4, 0.03, 0.0), Color(0.42, 0.38, 0.28))
-	_box(path, Vector3(0.24, 1.7, 0.24), Vector3(-0.6, 0.85, -0.7), Color(0.40, 0.30, 0.22))
-	_box(path, Vector3(0.24, 1.7, 0.24), Vector3(-0.6, 0.85, 0.7), Color(0.40, 0.30, 0.22))
+	var path: Node3D = _table_prop("back_path", "Ch1_BackPath")
 	_props["back_path"] = path
-	_npc_labels["back_path"] = _world_label(path, "后山小径（雾封）", 2.0, Color(0.80, 0.84, 0.88))
+	if path != null:
+		_npc_labels["back_path"] = _world_label(path, "后山小径（雾封）", 2.0, Color(0.80, 0.84, 0.88))
 
-	var yard := Node3D.new()
-	yard.name = "Ch1_ThreshingYard"
-	yard.position = Chapter1Config.YARD_POS
-	add_child(yard)
-	_box(yard, Vector3(4.2, 0.05, 4.2), Vector3(0.0, 0.03, 0.0), Color(0.36, 0.34, 0.24))
-	for i in range(4):
-		var ang: float = TAU * float(i) / 4.0
-		_box(yard, Vector3(0.24, 1.1, 0.24), Vector3(cos(ang) * 2.0, 0.55, sin(ang) * 2.0), Color(0.46, 0.38, 0.24))
+	var yard: Node3D = _table_prop("yard", "Ch1_ThreshingYard")
 	_props["yard"] = yard
-	_npc_labels["yard"] = _world_label(yard, "晒谷场 · 稻草大王", 2.4, Color(0.96, 0.82, 0.52))
+	if yard != null:
+		_npc_labels["yard"] = _world_label(yard, "晒谷场 · 稻草大王", 2.4, Color(0.96, 0.82, 0.52))
 
 func _world_label(parent: Node3D, text: String, y: float, color: Color) -> Label3D:
 	var l := Label3D.new()
@@ -180,6 +170,17 @@ func _npc_body(id: String, pos: Vector3, color: Color, head: Color, scale_y: flo
 	add_child(root)
 	_box(root, Vector3(0.56, 1.45 * scale_y, 0.44), Vector3(0.0, 0.725 * scale_y, 0.0), color)
 	_box(root, Vector3(0.40, 0.40, 0.38), Vector3(0.0, 1.66 * scale_y, 0.0), head)
+	var sb := StaticBody3D.new()
+	sb.name = "Collision"
+	sb.collision_layer = GameConfig.LAYER_WORLD
+	sb.collision_mask = GameConfig.LAYER_WORLD
+	root.add_child(sb)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.56, 1.9 * scale_y, 0.44)
+	cs.shape = bs
+	cs.position = Vector3(0.0, 0.95 * scale_y, 0.0)
+	sb.add_child(cs)
 	_npc_bodies[id] = root
 	_npc_labels[id] = _world_label(root, "", 2.0, Color(0.94, 0.92, 0.82))
 
@@ -259,13 +260,27 @@ func _build_cellar() -> void:
 	_box(altar, Vector3(0.30, 0.30, 0.30), Vector3(-0.7, 2.0, -0.2), Color(1.0, 0.72, 0.34), Color(1.0, 0.62, 0.24), 0.9)
 	var veil_label := _world_label(altar, "没送出去的红盖头（占位）", 2.5, Color(1.0, 0.72, 0.68))
 	veil_label.visible = true
+	var altar_body := StaticBody3D.new()
+	altar_body.name = "CellarAltarCollision"
+	altar_body.collision_layer = GameConfig.LAYER_WORLD
+	altar_body.collision_mask = GameConfig.LAYER_WORLD
+	altar.add_child(altar_body)
+	var altar_cs := CollisionShape3D.new()
+	var altar_bs := BoxShape3D.new()
+	altar_bs.size = Vector3(1.6, 1.1, 0.8)
+	altar_cs.shape = altar_bs
+	altar_cs.position = Vector3(0.0, 0.55, 0.0)
+	altar_body.add_child(altar_cs)
 	_props["cellar_altar"] = altar
 
+	var light_cfg: Dictionary = Chapter1Props.ISOLATED_REAL_LIGHTS[0]
 	var light := OmniLight3D.new()
-	light.position = Chapter1Config.CELLAR_ORIGIN + Vector3(0.0, 2.4, 0.0)
-	light.light_color = Color(0.82, 0.42, 0.36)
-	light.light_energy = 1.1
-	light.omni_range = 12.0
+	light.name = str(light_cfg["node_name"])
+	light.position = light_cfg["pos"]
+	light.light_color = light_cfg["color"]
+	light.light_energy = float(light_cfg["energy"])
+	light.omni_range = float(light_cfg["range"])
+	light.set_meta("isolated_zone", "cellar")
 	root.add_child(light)
 
 func _add_cellar_wall(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:

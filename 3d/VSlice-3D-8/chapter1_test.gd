@@ -136,8 +136,8 @@ func _run() -> void:
 	_check("权重逐项相加 = 100", pt_sum == 100)
 
 	print("--- 1 进入主线：探索度 0% ---")
-	var map_ok: bool = is_equal_approx(GameConfig.GROUND_SIZE_X, 80.0) and is_equal_approx(GameConfig.GROUND_SIZE_Z, 56.0) and is_equal_approx(GameConfig.BOUNDARY_X, 38.4) and is_equal_approx(GameConfig.BOUNDARY_Z, 26.4)
-	_check("地图扩到 80×56 / 边界 38.4×26.4", map_ok)
+	var map_ok: bool = is_equal_approx(GameConfig.GROUND_SIZE_X, 64.0) and is_equal_approx(GameConfig.GROUND_SIZE_Z, 44.0) and is_equal_approx(GameConfig.BOUNDARY_X, 30.4) and is_equal_approx(GameConfig.BOUNDARY_Z, 20.4)
+	_check("地图回收为 64×44 / 边界 30.4×20.4", map_ok)
 	var moon_hall: float = _rect_dist_xz(GameConfig.MOON_FALL_POS, GameConfig.HALL_CENTER, GameConfig.HALL_SIZE)
 	var moon_beam: float = _rect_dist_xz(GameConfig.MOON_FALL_POS, GameConfig.BEAM_POS, GameConfig.BEAM_SIZE)
 	_check("月亮落点避开祠堂屋顶与房梁", moon_hall > GameConfig.MOON_FALL_RADIUS and moon_beam > GameConfig.MOON_FALL_RADIUS)
@@ -189,7 +189,7 @@ func _run() -> void:
 	_check("25% 奖励：生命上限 +5 / 攻击 +1", main.player.max_hp == base_hp + 5 and ch1.attack_flat == 1)
 
 	print("--- 3 50%：枯井方向标记 ---")
-	await _tp(Chapter1Config.WELL_POS + Vector3(0.0, 0.0, 1.0))
+	await _tp(Chapter1Config.WELL_POS + Vector3(0.0, 0.0, 1.6))
 	await _key(KEY_F)
 	_check("枯井计入探索点但仍锁（未达 75%）", ch1.exploration.is_explored("well") and not ch1.well_unlocked and _pct() == 38)
 	await _tp(Chapter1Config.BACK_PATH_POS + Vector3(0.0, 0.0, 1.2))
@@ -269,7 +269,7 @@ func _run() -> void:
 	_check("稻草大王击败 → 探索点 straw_king", ch1.straw_king_defeated and ch1.exploration.is_explored("straw_king"))
 
 	print("--- 7 100%：糟魂酿正式打捞 ---")
-	await _tp(GameConfig.POOL_POS + Vector3(0.8, 0.0, 1.2))
+	await _tp(GameConfig.POOL_POS + Vector3(0.0, 0.0, 3.0))
 	await _key(KEY_F)
 	await _key(KEY_F)
 	_check("酒糟池查看计入探索点", ch1.exploration.is_explored("pool"))
@@ -278,7 +278,7 @@ func _run() -> void:
 	_check("祠堂供桌计入探索点 → 探索度 100%", ch1.exploration.is_explored("shrine_altar") and _pct() == 100)
 	_check("100% 奖励：糟魂酿可打捞", ch1.brew_ready and ch1.exploration.tier_level() == 4)
 	var hp_before: int = main.player.max_hp
-	await _tp(GameConfig.POOL_POS + Vector3(0.8, 0.0, 1.2))
+	await _tp(GameConfig.POOL_POS + Vector3(0.0, 0.0, 3.0))
 	await _key(KEY_F)
 	await _key(KEY_F)
 	_check("打捞成功：二段跳/守祠人/压祟句", main.recovered_broth_obtained and main.player.double_jump_unlocked and main.duty_unlocked and main.pressure_verse_unlocked)
@@ -288,7 +288,7 @@ func _run() -> void:
 	_check("已捞空不重复给（不重复发放）", main.recovered_broth_obtained and main.player.double_jump_unlocked)
 
 	print("--- 8 枯井地窖与无脸新郎 ---")
-	await _tp(Chapter1Config.WELL_POS + Vector3(0.0, 0.0, 1.0))
+	await _tp(Chapter1Config.WELL_POS + Vector3(0.0, 0.0, 1.6))
 	await _key(KEY_F)
 	await _wait_fade()
 	_check("75% 后可进地窖", ch1.in_cellar and main.player.global_position.distance_to(Chapter1Config.CELLAR_ENTRY_POS) < 0.6)

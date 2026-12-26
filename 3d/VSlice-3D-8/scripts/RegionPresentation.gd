@@ -99,8 +99,8 @@ func _build_regions() -> void:
 		label.name = "RegionLabel_" + id
 		label.text = str(entry["name"])
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.font_size = 20
-		label.pixel_size = 0.0036
+		label.font_size = 16
+		label.pixel_size = 0.0032
 		label.outline_size = 8
 		label.outline_modulate = Color(0.04, 0.04, 0.04, 0.92)
 		label.modulate = base.lightened(0.30)
@@ -134,10 +134,10 @@ func _build_entity_marks() -> void:
 	_mark_ring("altar", GameConfig.ALTAR_POS, 1.15, Color(0.90, 0.44, 0.40))
 	_mark_ring("boss_arena", GameConfig.BOSS_ARENA_POS, 2.40, Color(0.86, 0.36, 0.36))
 
-func tick(ready: bool) -> void:
+func tick(ready: bool, player_pos: Vector3 = Vector3(9999.0, 0.0, 9999.0)) -> void:
 	for n in _label_nodes:
 		if is_instance_valid(n):
-			n.visible = ready
+			n.visible = ready and n.global_position.distance_to(player_pos) < 34.0
 	for n in _plate_nodes:
 		if is_instance_valid(n):
 			n.visible = ready

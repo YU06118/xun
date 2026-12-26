@@ -787,6 +787,10 @@ func _on_select_confirmed(payload: Dictionary) -> void:
 	task_text = PrologueConfig.MAINLINE_TASK_TEXT
 	if player != null:
 		player.controls_locked = false
+		_ensure_name_label(body_scale)
+	if _name_label != null and is_instance_valid(_name_label):
+		_name_label.text = player_name
+		_name_label.visible = true
 	_set_camera_locked(false)
 	_update_markers()
 	if hud != null:
@@ -804,6 +808,9 @@ func load_run_character(payload: Dictionary) -> bool:
 	opening_active = false
 	confirmed = true
 	resumed_from_save = true
+	if _name_label != null and is_instance_valid(_name_label):
+		_name_label.text = player_name
+		_name_label.visible = true
 	_exit_wake_instant()
 	_update_markers()
 	if _opening_root != null:
@@ -816,7 +823,11 @@ func load_run_character(payload: Dictionary) -> bool:
 
 func apply_character(payload: Dictionary) -> void:
 	applied = payload.duplicate(true)
-	player_name = str(payload.get("name", "无名"))
+	var raw_name: String = str(payload.get("name", "")).strip_edges()
+	player_name = raw_name if raw_name != "" else "无名"
+	applied["name"] = player_name
+	if str(applied.get("name_source", "")) == "":
+		applied["name_source"] = PrologueConfig.NAME_SOURCE_LINES
 	gender = str(payload.get("gender", "男"))
 	origin_name = str(payload.get("origin", "标准"))
 	school_name = str(payload.get("school", "剑修"))
@@ -874,6 +885,7 @@ func _ensure_name_label(body_scale: float) -> void:
 	_name_label.text = player_name
 	_name_label.modulate = school_color
 	_name_label.position = Vector3(0.0, 2.05 + 0.1 * (body_scale - 1.0), 0.0)
+	_name_label.visible = true
 
 func attack_damage() -> int:
 	var mult: float = 1.0 + float(bonuses.get("attack_mult", 0.0))
@@ -967,6 +979,11 @@ func wipe_save_for_restart() -> void:
 	resumed_from_save = false
 	last_save_ok = false
 	save_payload.clear()
+	if _name_label != null and is_instance_valid(_name_label):
+		_name_label.text = ""
+		_name_label.visible = false
+		_name_label.queue_free()
+		_name_label = null
 	if select_ctrl != null and select_ctrl.has_method("reset_all"):
 		select_ctrl.reset_all()
 
@@ -1035,14 +1052,29 @@ func _build_wake_area() -> void:
 	_wake_box(root, Vector3(14.0, 6.0, 0.6), PrologueConfig.WAKE_CENTER + Vector3(0.0, 3.0, -9.5), Color(0.075, 0.09, 0.12), GameConfig.LAYER_WORLD)
 	_wake_box(root, Vector3(14.0, 6.0, 0.6), PrologueConfig.WAKE_CENTER + Vector3(0.0, 3.0, 9.5), Color(0.075, 0.09, 0.12), GameConfig.LAYER_WORLD)
 
+	var well_body := StaticBody3D.new()
+	well_body.name = "WakeWellCollision"
+	well_body.position = PrologueConfig.WAKE_WELL_POS + Vector3(0.0, GameConfig.WAKE_WELL_COLLISION_HEIGHT * 0.5, 0.0)
+	well_body.collision_layer = GameConfig.LAYER_WORLD
+	well_body.collision_mask = GameConfig.LAYER_WORLD
+	root.add_child(well_body)
+	var well_shape := CollisionShape3D.new()
+	well_shape.name = "WakeWellShape"
+	var well_cyl := CylinderShape3D.new()
+	well_cyl.radius = GameConfig.WAKE_WELL_COLLISION_RADIUS
+	well_cyl.height = GameConfig.WAKE_WELL_COLLISION_HEIGHT
+	well_shape.shape = well_cyl
+	well_body.add_child(well_shape)
+
 	var well := MeshInstance3D.new()
+	well.name = "WakeWellMesh"
 	var well_mesh := CylinderMesh.new()
-	well_mesh.top_radius = 1.25
-	well_mesh.bottom_radius = 1.35
-	well_mesh.height = 0.9
+	well_mesh.top_radius = GameConfig.WAKE_WELL_VISUAL_RADIUS_TOP
+	well_mesh.bottom_radius = GameConfig.WAKE_WELL_VISUAL_RADIUS_BOTTOM
+	well_mesh.height = GameConfig.WAKE_WELL_VISUAL_HEIGHT
 	well_mesh.radial_segments = 24
 	well.mesh = well_mesh
-	well.position = PrologueConfig.WAKE_WELL_POS + Vector3(0.0, 0.45, 0.0)
+	well.position = PrologueConfig.WAKE_WELL_POS + Vector3(0.0, GameConfig.WAKE_WELL_VISUAL_HEIGHT * 0.5, 0.0)
 	well.material_override = _wake_mat(Color(0.20, 0.22, 0.26))
 	root.add_child(well)
 
@@ -1178,7 +1210,7 @@ func _marker_world_pos(id: String) -> Vector3:
 		"hall":
 			return Vector3(GameConfig.HALL_CENTER.x, GameConfig.HALL_SIZE.y + 0.8, GameConfig.HALL_CENTER.z)
 		"well":
-			return PrologueConfig.WAKE_WELL_POS + Vector3(0.0, 1.75, 0.0)
+			return PrologueConfig.WAKE_WELL_POS + Vector3(0.0, PrologueConfig.WAKE_WELL_LABEL_HEIGHT, 0.0)
 		"exit_light":
 			return PrologueConfig.WAKE_EXIT_POS + Vector3(0.0, 2.95, 0.0)
 	return Vector3.ZERO
@@ -1186,7 +1218,7 @@ func _marker_world_pos(id: String) -> Vector3:
 func _marker_label_offset(id: String) -> Vector3:
 	match id:
 		"well":
-			return Vector3(-1.75, -0.70, 0.0)
+			return PrologueConfig.WAKE_WELL_LABEL_OFFSET
 		"exit_light":
 			return Vector3(-1.0, 0.60, 0.0)
 	return Vector3.ZERO
@@ -1388,7 +1420,42 @@ func _finish_transition() -> void:
 	_stuck_anchor_valid = false
 	stuck_seconds = 0.0
 
+func get_wake_well_info() -> Dictionary:
+	var well_pos: Vector3 = PrologueConfig.WAKE_WELL_POS
+	var col_center: Vector3 = well_pos + Vector3(0.0, GameConfig.WAKE_WELL_COLLISION_HEIGHT * 0.5, 0.0)
+	var spawn_pos: Vector3 = PrologueConfig.WAKE_SPAWN_POS
+	var center_dist: float = _dist_xz(spawn_pos, well_pos)
+	var edge_clearance: float = center_dist - GameConfig.WAKE_WELL_COLLISION_RADIUS
+	var capsule_clearance: float = edge_clearance - GameConfig.WAKE_PLAYER_CAPSULE_RADIUS
+	var label_pos: Vector3 = well_pos + Vector3(0.0, PrologueConfig.WAKE_WELL_LABEL_HEIGHT, 0.0) + PrologueConfig.WAKE_WELL_LABEL_OFFSET
+	var yaw_deg: float = PrologueConfig.WAKE_SPAWN_YAW_DEG
+	var fwd := Vector3(-sin(deg_to_rad(yaw_deg)), 0.0, -cos(deg_to_rad(yaw_deg)))
+	var v_center := well_pos + Vector3(0.0, GameConfig.WAKE_WELL_VISUAL_HEIGHT * 0.5, 0.0)
+	return {
+		"well_pos": [snappedf(well_pos.x, 0.001), snappedf(well_pos.y, 0.001), snappedf(well_pos.z, 0.001)],
+		"collision_center": [snappedf(col_center.x, 0.001), snappedf(col_center.y, 0.001), snappedf(col_center.z, 0.001)],
+		"collision_radius": GameConfig.WAKE_WELL_COLLISION_RADIUS,
+		"collision_height": GameConfig.WAKE_WELL_COLLISION_HEIGHT,
+		"collision_shape": "CylinderShape3D",
+		"collision_layer": GameConfig.LAYER_WORLD,
+		"visual_center": [snappedf(v_center.x, 0.001), snappedf(v_center.y, 0.001), snappedf(v_center.z, 0.001)],
+		"visual_radius_top": GameConfig.WAKE_WELL_VISUAL_RADIUS_TOP,
+		"visual_radius_bottom": GameConfig.WAKE_WELL_VISUAL_RADIUS_BOTTOM,
+		"visual_height": GameConfig.WAKE_WELL_VISUAL_HEIGHT,
+		"spawn_pos": [snappedf(spawn_pos.x, 0.001), snappedf(spawn_pos.y, 0.001), snappedf(spawn_pos.z, 0.001)],
+		"spawn_yaw_deg": yaw_deg,
+		"spawn_forward": [snappedf(fwd.x, 0.001), snappedf(fwd.y, 0.001), snappedf(fwd.z, 0.001)],
+		"spawn_well_center_distance": snappedf(center_dist, 0.001),
+		"spawn_well_edge_clearance": snappedf(edge_clearance, 0.001),
+		"spawn_well_capsule_clearance": snappedf(capsule_clearance, 0.001),
+		"spawn_well_clearance_min": GameConfig.WAKE_SPAWN_WELL_CLEARANCE_MIN,
+		"spawn_well_clearance_max": GameConfig.WAKE_SPAWN_WELL_CLEARANCE_MAX,
+		"label_pos": [snappedf(label_pos.x, 0.001), snappedf(label_pos.y, 0.001), snappedf(label_pos.z, 0.001)],
+		"path_avoid_point": [snappedf(GameConfig.WAKE_PATH_AVOID_POINT.x, 0.001), snappedf(GameConfig.WAKE_PATH_AVOID_POINT.y, 0.001), snappedf(GameConfig.WAKE_PATH_AVOID_POINT.z, 0.001)],
+	}
+
 func get_hooks() -> Dictionary:
+	var wake_well: Dictionary = get_wake_well_info()
 	return {
 		"phase": phase,
 		"phase_name": phase_name(),
@@ -1406,9 +1473,35 @@ func get_hooks() -> Dictionary:
 		"dummy_defeated": dummy_defeated,
 		"pool_bound": pool_bound,
 		"binding_active": binding_active,
+		"binding_completed": pool_bound and not binding_active,
 		"binding_line_index": binding_index,
 		"binding_line_count": binding_line_count(),
 		"binding_played_count": binding_played_count,
+		"memory_dialogue_stage": ("showing" if (main != null and bool(main.get("dialogue_open")) and str(main.get("dialogue_source")) == "memory_villager") else ("done" if memory_talked else "idle")),
+		"memory_dialogue_open": main != null and bool(main.get("dialogue_open")) and str(main.get("dialogue_source")) == "memory_villager",
+		"memory_dialogue_title": PrologueConfig.MEMORY_VILLAGER_TITLE,
+		"memory_dialogue_text": PrologueConfig.MEMORY_VILLAGER_TEXT,
+		"memory_dialogue_lines": PrologueConfig.MEMORY_VILLAGER_TEXT.split("\n"),
+		"system_panel_open": main != null and bool(main.get("rulebook_open")),
+		"system_panel_tab_index": int(main.system_panel.get("tab_index")) if main != null and main.get("system_panel") != null else -1,
+		"system_panel_tab_name": str(PrologueConfig.PANEL_TABS[int(main.system_panel.get("tab_index"))]) if main != null and main.get("system_panel") != null else "",
+		"system_panel_mouse_mode_required": "visible",
+		"name_gender_split": PrologueConfig.NAME_GENDER_SPLIT,
+		"name_presets": PrologueConfig.NAME_PRESETS.duplicate(),
+		"male_presets": [],
+		"female_presets": [],
+		"name_list_shared": true,
+		"name_list_source": "appendix_a_single_row",
+		"name_source_file": PrologueConfig.NAME_SOURCE_FILE,
+		"name_source_lines": PrologueConfig.NAME_SOURCE_LINES,
+		"name_appendix_raw": PrologueConfig.NAME_APPENDIX_RAW,
+		"name_gender_rule_status": PrologueConfig.NAME_RULE_STATUS,
+		"name_applied_source": str(applied.get("name_source", "")),
+		"selected_name": select_ctrl.name_text() if select_ctrl != null and select_ctrl.has_method("name_text") else "",
+		"selected_gender": str(PrologueConfig.GENDERS[select_ctrl.gender_index]) if select_ctrl != null and select_ctrl.gender_index >= 0 and select_ctrl.gender_index < PrologueConfig.GENDERS.size() else "",
+		"applied_name": player_name if confirmed else "",
+		"player_name_label_visible": _name_label != null and is_instance_valid(_name_label) and _name_label.visible,
+		"name_applied_ok": confirmed and player_name != "" and str(applied.get("name", "")) == player_name and _name_label != null and is_instance_valid(_name_label) and _name_label.visible and _name_label.text == player_name,
 		"panel_tabs": panel_tabs.duplicate(),
 		"panel_open": panel_open,
 		"panel_open_count": panel_open_count,
@@ -1465,7 +1558,16 @@ func get_hooks() -> Dictionary:
 		"wake_spawn_exit_distance": PrologueConfig.WAKE_SPAWN_EXIT_DISTANCE,
 		"wake_auto_transition": PrologueConfig.WAKE_AUTO_TRANSITION,
 		"wake_f_interact": PrologueConfig.WAKE_F_INTERACT,
-		"wake_spawn_pos": [PrologueConfig.WAKE_SPAWN_POS.x, PrologueConfig.WAKE_SPAWN_POS.y, PrologueConfig.WAKE_SPAWN_POS.z],
+		"wake_spawn_pos": [snappedf(PrologueConfig.WAKE_SPAWN_POS.x, 0.001), snappedf(PrologueConfig.WAKE_SPAWN_POS.y, 0.001), snappedf(PrologueConfig.WAKE_SPAWN_POS.z, 0.001)],
+		"wake_spawn_yaw_deg": PrologueConfig.WAKE_SPAWN_YAW_DEG,
+		"wake_spawn_forward": wake_well.get("spawn_forward", []),
+		"wake_well_pos": wake_well.get("well_pos", []),
+		"wake_well_collision_center": wake_well.get("collision_center", []),
+		"wake_well_collision_radius": wake_well.get("collision_radius", 0.0),
+		"wake_well_collision_height": wake_well.get("collision_height", 0.0),
+		"wake_well_label_pos": wake_well.get("label_pos", []),
+		"wake_spawn_well_clearance": wake_well.get("spawn_well_capsule_clearance", 0.0),
+		"wake_well": wake_well,
 		"wake_exit_pos": [PrologueConfig.WAKE_EXIT_POS.x, PrologueConfig.WAKE_EXIT_POS.y, PrologueConfig.WAKE_EXIT_POS.z],
 		"camera_input_locked": camera_input_locked,
 		"mouse_mode": int(Input.mouse_mode),

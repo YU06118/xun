@@ -74,9 +74,7 @@ func _run() -> void:
 	var gender_btn: Button = sel._content_buttons["gender_1"]
 	await _click_at(gender_btn.get_global_rect().get_center())
 	_check("真实鼠标点击性别按钮生效且不穿透攻击", sel.gender_index == 1 and main.player.attack_cd_timer <= 0.0)
-	sel.set_custom_name("青禾")
-	await _frames(1)
-	_check("自定义名输入框显示且在面板内", sel._name_edit.visible and panel.encloses(sel._name_edit.get_global_rect()))
+	_check("选角仅附录 A 五预设名，无自定义/随机入口", sel._name_edit == null and not sel._content_buttons.has("name_custom") and not sel._content_buttons.has("random_name"))
 	_check("第 1 步内容不截断", sel._content.get_minimum_size().y <= sel._content.size.y + 2.0)
 	sel.debug_press("next")
 	await _frames(1)

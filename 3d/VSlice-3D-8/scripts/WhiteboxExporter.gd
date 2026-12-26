@@ -7,6 +7,7 @@ const EXPORT_VERSION: String = "VSlice-3D-8"
 const ENTRY_SCENE_PATH: String = "res://scenes/vslice3d_ch1_slice.tscn"
 const PrologueConfig = preload("res://scripts/PrologueConfig.gd")
 const Chapter1Config = preload("res://scripts/Chapter1Config.gd")
+const Chapter1Props = preload("res://scripts/Chapter1Props.gd")
 const PRIMARY_EXPORT_DIR: String = "res://export"
 const FALLBACK_EXPORT_DIR: String = "user://export"
 const LAYOUT_FILENAME: String = "layout.json"
@@ -541,6 +542,19 @@ static func _build_config() -> Dictionary:
 			"dummy_damage": PrologueConfig.DUMMY_DAMAGE,
 			"dummy_windup": _r(PrologueConfig.DUMMY_WINDUP),
 			"dummy_cooldown": _r(PrologueConfig.DUMMY_COOLDOWN),
+			"wake_spawn_pos": _v3(PrologueConfig.WAKE_SPAWN_POS),
+			"wake_spawn_yaw_deg": _r(PrologueConfig.WAKE_SPAWN_YAW_DEG),
+			"wake_exit_pos": _v3(PrologueConfig.WAKE_EXIT_POS),
+			"wake_spawn_exit_distance": _r(PrologueConfig.WAKE_SPAWN_EXIT_DISTANCE),
+			"wake_well_pos": _v3(PrologueConfig.WAKE_WELL_POS),
+			"wake_well_visual_radius_top": _r(GameConfig.WAKE_WELL_VISUAL_RADIUS_TOP),
+			"wake_well_visual_radius_bottom": _r(GameConfig.WAKE_WELL_VISUAL_RADIUS_BOTTOM),
+			"wake_well_visual_height": _r(GameConfig.WAKE_WELL_VISUAL_HEIGHT),
+			"wake_well_collision_radius": _r(GameConfig.WAKE_WELL_COLLISION_RADIUS),
+			"wake_well_collision_height": _r(GameConfig.WAKE_WELL_COLLISION_HEIGHT),
+			"wake_spawn_well_clearance_min": _r(GameConfig.WAKE_SPAWN_WELL_CLEARANCE_MIN),
+			"wake_spawn_well_clearance_max": _r(GameConfig.WAKE_SPAWN_WELL_CLEARANCE_MAX),
+			"wake_path_avoid_point": _v3(GameConfig.WAKE_PATH_AVOID_POINT),
 		},
 		"selection": {
 			"point_total": PrologueConfig.POINT_TOTAL,
@@ -548,6 +562,18 @@ static func _build_config() -> Dictionary:
 			"genders": PrologueConfig.GENDERS.duplicate(),
 			"name_presets": PrologueConfig.NAME_PRESETS.duplicate(),
 			"name_random_pool": PrologueConfig.NAME_RANDOM_POOL.duplicate(),
+			"name_gender_split": PrologueConfig.NAME_GENDER_SPLIT,
+			"male_presets": [],
+			"female_presets": [],
+			"name_list_shared": true,
+			"name_list_source": "appendix_a_single_row",
+			"name_source_file": PrologueConfig.NAME_SOURCE_FILE,
+			"name_source_lines": PrologueConfig.NAME_SOURCE_LINES,
+			"name_appendix_raw": PrologueConfig.NAME_APPENDIX_RAW,
+			"name_gender_rule_status": PrologueConfig.NAME_RULE_STATUS,
+			"name_custom_enabled": PrologueConfig.NAME_CUSTOM_ENABLED,
+			"name_random_enabled": PrologueConfig.NAME_RANDOM_ENABLED,
+			"name_source": "v1.16 附录 A 第 2474 行原文单行五名；男女名单规则待作者确认；阿寿为附录 B NPC",
 			"origin_count": PrologueConfig.ORIGINS.size(),
 			"school_count": PrologueConfig.SCHOOLS.size(),
 			"talent_count": PrologueConfig.TALENTS.size(),
@@ -561,6 +587,7 @@ static func _build_config() -> Dictionary:
 			"prologue_wake_lock_actions": GameConfig.PROLOGUE_WAKE_LOCK_ACTIONS,
 			"block_hold_decay_time": _r(GameConfig.BLOCK_HOLD_DECAY_TIME),
 			"block_recover_time": _r(GameConfig.BLOCK_RECOVER_TIME),
+			"block_rearm_delay": _r(GameConfig.BLOCK_REARM_DELAY),
 			"block_min_effect": _r(GameConfig.BLOCK_MIN_EFFECT),
 			"block_feedback_time": _r(GameConfig.BLOCK_FEEDBACK_TIME),
 			"perfect_dodge_window": _r(GameConfig.PERFECT_DODGE_WINDOW),
@@ -576,6 +603,7 @@ static func _build_config() -> Dictionary:
 			"enemy_hp_debug_numbers": GameConfig.ENEMY_HP_LABEL_DEBUG_NUMBERS,
 		},
 	}
+	cfg["whitebox_foundation"] = _json_safe(Chapter1Props.foundation_config())
 	return cfg
 
 static func _build_combat7_config() -> Dictionary:
@@ -621,6 +649,9 @@ static func _build_combat7_config() -> Dictionary:
 		"block_decay_delay": _r(GameConfig.BLOCK_DECAY_DELAY),
 		"block_decay_interval": _r(GameConfig.BLOCK_DECAY_INTERVAL),
 		"block_break_time": _r(GameConfig.BLOCK_BREAK_TIME),
+		"block_hold_decay_time": _r(GameConfig.BLOCK_HOLD_DECAY_TIME),
+		"block_recover_time": _r(GameConfig.BLOCK_RECOVER_TIME),
+		"block_rearm_delay": _r(GameConfig.BLOCK_REARM_DELAY),
 		"block_front_dot": _r(GameConfig.BLOCK_FRONT_DOT),
 		"parry_damage_taken_mult": _r(GameConfig.PARRY_DAMAGE_TAKEN_MULT),
 		"defense_damage_taken_min": _r(GameConfig.DEFENSE_DAMAGE_TAKEN_MIN),
@@ -681,15 +712,36 @@ static func _build_combat7_config() -> Dictionary:
 static func _build_entities() -> Array:
 	var out: Array = []
 	out.append(_box_entity("ground_apron", "apron", Vector3(0.0, -0.6, 0.0), Vector3(GameConfig.GROUND_SIZE_X * 3.0, 0.4, GameConfig.GROUND_SIZE_Z * 3.0), Vector3.ZERO, Color(0.10, 0.135, 0.145), 0.0, 0, 0, "场外暗色底板（仅装饰，无碰撞；不可见边界）"))
-	out.append(_box_entity("ground", "ground", Vector3(0.0, -0.2, 0.0), Vector3(GameConfig.GROUND_SIZE_X, 0.4, GameConfig.GROUND_SIZE_Z), Vector3.ZERO, Color(0.18, 0.235, 0.245), 0.0, GameConfig.CAM_BLOCK_LAYER, GameConfig.LAYER_WORLD, "主场地地面 24m×16m，顶面 y=0；CAM_BLOCK 层供镜头避让；玩家活动边界 x±11.2 / z±7.2"))
-	out.append(_box_entity("wall_west", "wall", Vector3(-GameConfig.GROUND_SIZE_X * 0.5, 0.25, 0.0), Vector3(0.6, 0.5, GameConfig.GROUND_SIZE_Z), Vector3.ZERO, Color(0.105, 0.135, 0.145), 0.0, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "西侧矮墙；只挡玩家，不顶镜头"))
-	out.append(_box_entity("wall_east", "wall", Vector3(GameConfig.GROUND_SIZE_X * 0.5, 0.25, 0.0), Vector3(0.6, 0.5, GameConfig.GROUND_SIZE_Z), Vector3.ZERO, Color(0.105, 0.135, 0.145), 0.0, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "东侧矮墙；只挡玩家，不顶镜头"))
-	out.append(_box_entity("wall_north", "wall", Vector3(0.0, 0.25, -GameConfig.GROUND_SIZE_Z * 0.5), Vector3(GameConfig.GROUND_SIZE_X, 0.5, 0.6), Vector3.ZERO, Color(0.105, 0.135, 0.145), 0.0, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "北侧矮墙（祠堂后）；只挡玩家，不顶镜头"))
-	out.append(_box_entity("wall_south", "wall", Vector3(0.0, 0.25, GameConfig.GROUND_SIZE_Z * 0.5), Vector3(GameConfig.GROUND_SIZE_X, 0.5, 0.6), Vector3.ZERO, Color(0.105, 0.135, 0.145), 0.0, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "南侧矮墙；只挡玩家，不顶镜头"))
+	out.append(_box_entity("ground", "ground", Vector3(0.0, -0.2, 0.0), Vector3(GameConfig.GROUND_SIZE_X, 0.4, GameConfig.GROUND_SIZE_Z), Vector3.ZERO, Color(0.18, 0.235, 0.245), 0.0, GameConfig.CAM_BLOCK_LAYER, GameConfig.LAYER_WORLD, "主场地地面 64m×44m，顶面 y=0；CAM_BLOCK 层供镜头避让；玩家活动边界 x±30.4 / z±20.4；酒糟池处视觉挖洞但碰撞保留整面", {
+		"map_size": [_r(GameConfig.GROUND_SIZE_X), _r(GameConfig.GROUND_SIZE_Z)],
+		"pool_visual_hole": {"center": _v3(GameConfig.POOL_POS), "half_size": Chapter1Props.POOL_HOLE_HALF},
+	}))
+	var ww_size: Vector3 = Vector3(0.36, 3.0, GameConfig.GROUND_SIZE_Z + 0.36)
+	var we_size: Vector3 = Vector3(0.5, 3.0, GameConfig.GROUND_SIZE_Z + 0.5)
+	var wn_size: Vector3 = Vector3(GameConfig.GROUND_SIZE_X + 0.8, 3.0, 0.8)
+	var ws_size: Vector3 = Vector3(GameConfig.GROUND_SIZE_X + 0.4, 3.0, 0.4)
+	out.append(_box_entity("wall_west", "wall", Vector3(-GameConfig.GROUND_SIZE_X * 0.5, 1.5, 0.0), ww_size, Vector3.ZERO, Color(0.30, 0.36, 0.22), 0.0, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "西侧边界碰撞墙（竹篱伪装，视觉段 boundary_west_seg_* 高 1.5~2.1m）；碰撞高 3.0m 防掉出；只挡玩家，不顶镜头", {
+		"boundary_side": "west", "boundary_style": "bamboo_fence", "collision_height": 3.0, "visual_only_segments": "boundary_west_seg_*"}))
+	out.append(_box_entity("wall_east", "wall", Vector3(GameConfig.GROUND_SIZE_X * 0.5, 1.5, 0.0), we_size, Vector3.ZERO, Color(0.36, 0.35, 0.33), 0.0, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "东侧边界碰撞墙（断墙伪装，视觉段 boundary_east_seg_* 高 1.5~2.5m）；碰撞高 3.0m 防掉出；只挡玩家，不顶镜头", {
+		"boundary_side": "east", "boundary_style": "broken_wall", "collision_height": 3.0, "visual_only_segments": "boundary_east_seg_*"}))
+	out.append(_box_entity("wall_north", "wall", Vector3(0.0, 1.5, -GameConfig.GROUND_SIZE_Z * 0.5), wn_size, Vector3.ZERO, Color(0.28, 0.30, 0.20), 0.0, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "北侧边界碰撞墙（田埂伪装，视觉段 boundary_north_seg_* 高 0.95~1.3m）；碰撞高 3.0m 防掉出；只挡玩家，不顶镜头", {
+		"boundary_side": "north", "boundary_style": "field_ridge", "collision_height": 3.0, "visual_only_segments": "boundary_north_seg_*"}))
+	out.append(_box_entity("wall_south", "wall", Vector3(0.0, 1.5, GameConfig.GROUND_SIZE_Z * 0.5), ws_size, Vector3.ZERO, Color(0.62, 0.70, 0.76), 0.0, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "南侧边界碰撞墙（雾墙伪装，半透明视觉段 boundary_south_seg_* 高 2.4~3.0m）；碰撞高 3.0m 防掉出；只挡玩家，不顶镜头", {
+		"boundary_side": "south", "boundary_style": "fog_wall", "collision_height": 3.0, "visual_only_segments": "boundary_south_seg_*", "visual_alpha": 0.22}))
 
 	out.append(_capsule_entity("chen_laoshuang", "npc", GameConfig.CHEN_POS, 0.4, 1.9, GameConfig.INTERACT_RADIUS_CHEN, Color(0.62, 0.52, 0.36), 0, "陈老栓：门禁第 1 步；按 F 对话，确认后 chen_talked=true；无碰撞/无触发器（纯 F + 距离判定）"))
 	out.append(_box_entity("notice_board", "interactable", GameConfig.NOTICE_POS, Vector3(1.3, 1.4, 0.16), Vector3.ZERO, Color(0.76, 0.68, 0.50), GameConfig.INTERACT_RADIUS_NOTICE, 0, 0, "告示牌：门禁第 2 步（需 chen_talked）；确认后 notice_read=true；内容含三件事、忌讳吹灯、压祟句「脸不对，别看」"))
-	out.append(_box_entity("wine_pool", "interactable", GameConfig.POOL_POS, Vector3(2.4, 0.12, 2.0), Vector3.ZERO, Color(0.20, 0.30, 0.34), GameConfig.INTERACT_RADIUS_POOL, 0, 0, "酒糟池：门禁第 3/4 步（需 notice_read）；第一次 F 查看→pool_checked；第二次 F 打捞→recovered_broth_obtained，解锁二段跳/行当守祠人/压祟句"))
+	out.append(_box_entity("wine_pool", "interactable", GameConfig.POOL_POS, Vector3(4.4, 0.56, 4.4), Vector3.ZERO, Color(0.20, 0.30, 0.34), GameConfig.INTERACT_RADIUS_POOL, 0, 0, "酒糟池：门禁第 3/4 步（需 notice_read）；第一次 F 查看→pool_checked；第二次 F 打捞→recovered_broth_obtained，解锁二段跳/行当守祠人/压祟句；下沉池体+八边形石沿可站", {
+		"hollow_basin": true,
+		"surface_y": Chapter1Props.POOL_SURFACE_Y,
+		"surface_material_slot": Chapter1Props.POOL_SURFACE_MATERIAL_SLOT,
+		"rim_top_y": Chapter1Props.POOL_RIM_HEIGHT,
+		"rim_outer_radius": Chapter1Props.POOL_OUTER_RADIUS,
+		"rim_inner_radius": Chapter1Props.POOL_INNER_RADIUS,
+		"rim_segment_entity_prefix": "pool_rim_segment_",
+		"surface_entity_id": "pool_surface",
+		"future_model_path": "",
+	}))
 	out.append(_box_entity("seal_altar", "interactable", GameConfig.SEAL_ALTAR_POS, Vector3(1.3, 1.8, 0.9), Vector3.ZERO, Color(0.34, 0.30, 0.38), GameConfig.INTERACT_RADIUS_SEAL_ALTAR, 0, 0, "封坛台：需 recovered_broth_obtained；F 开对话→再 F 确认才开战（Esc 取消不开战）"))
 	out.append(_box_entity("offering_table", "duty_task", GameConfig.ALTAR_POS, Vector3(1.6, 0.9, 0.7), Vector3.ZERO, Color(0.44, 0.28, 0.20), GameConfig.INTERACT_RADIUS_ALTAR, 0, 0, "供桌：守祠人三件事 1「扫供桌」；需 duty_unlocked；每轮仅 F 结算一次（布尔标记+按键确认锁+同帧防重），计 1/3；3/3 入戏后重复 F 只提示不加戏份；仅出戏或祟醒清零后重置可重做"))
 	out.append(_box_entity("long_lamp", "duty_task", GameConfig.LAMP_POS, Vector3(0.46, 1.7, 0.46), Vector3.ZERO, Color(1.0, 0.76, 0.32), GameConfig.INTERACT_RADIUS_LAMP, 0, 0, "长明灯：守祠人三件事 2「添灯油」；需 duty_unlocked；每轮仅 F 结算一次，计 1/3；领取行当前不追溯；入戏后重复 F 只提示"))
@@ -710,9 +762,19 @@ static func _build_entities() -> Array:
 		"graze_y_tolerance": _r(GameConfig.MOON_GRAZE_Y_TOLERANCE),
 		"double_jump_reach_y": 3.25,
 	}))
-	out.append(_box_entity("hall", "hall_roof", GameConfig.HALL_CENTER, GameConfig.HALL_SIZE, Vector3.ZERO, Color(0.27, 0.20, 0.19), 0.0, GameConfig.CAM_BLOCK_LAYER, GameConfig.LAYER_WORLD, "祠堂（含屋顶）：顶面 y=3.6（HALL_TOP_Y）；阶段三 Boss 屋顶位在屋顶上；不可从正面穿入；CAM_BLOCK 层", {
+	out.append(_box_entity("hall", "hall_shell_bounds", GameConfig.HALL_CENTER, GameConfig.HALL_SIZE, Vector3.ZERO, Color(0.27, 0.20, 0.19), 0.0, GameConfig.CAM_BLOCK_LAYER, GameConfig.LAYER_WORLD, "祠堂空壳总包围：外尺寸 28×8×3.6；实心盒已拆为四面墙+屋顶+两侧屋檐（hall_shell_* 实体）；南门洞宽 6.4m（x 10.8~17.2）；可进室内，祭坛/长明灯/红纸人/吹灯点/封坛台均在室内或门内", {
+		"hollow": true,
+		"walkable_interior": true,
 		"top_y": _r(GameConfig.HALL_TOP_Y),
 		"boss_roof_pos": _v3(GameConfig.BOSS_ROOF_POS),
+		"door_center": _v3(Chapter1Props.HALL_DOOR_CENTER),
+		"door_width": Chapter1Props.HALL_DOOR_WIDTH,
+		"door_gap_x": [Chapter1Props.HALL_DOOR_GAP_MIN_X, Chapter1Props.HALL_DOOR_GAP_MAX_X],
+		"inner_center": _v3(Chapter1Props.HALL_INNER_CENTER),
+		"inner_size": _v3(Chapter1Props.HALL_INNER_SIZE),
+		"wall_thickness": Chapter1Props.HALL_WALL_THICKNESS,
+		"shell_entities": ["hall_shell_north", "hall_shell_south_w", "hall_shell_south_e", "hall_shell_west", "hall_shell_east", "hall_shell_roof", "hall_shell_eave_w", "hall_shell_eave_e"],
+		"future_model_path": "",
 	}))
 
 	var boss_extra: Dictionary = {
@@ -750,10 +812,26 @@ static func _build_entities() -> Array:
 	}))
 	out.append(_capsule_entity("player", "player", GameConfig.PLAYER_SPAWN_POS, 0.35, 1.6, 0.0, Color(0.28, 0.68, 0.82), GameConfig.LAYER_PLAYER, "玩家：层 LAYER_PLAYER(2)，遮罩 LAYER_WORLD(1)；双跳默认锁定，糟魂酿解锁；落到 y<-3 回 PLAYER_SPAWN_POS；禁 J/K", {"collision_mask": GameConfig.LAYER_WORLD}))
 
-	out.append(_box_entity("ch1_old_tree", "explore_point", Chapter1Config.OLD_TREE_POS, Vector3(2.4, 3.4, 2.2), Vector3.ZERO, Color(0.32, 0.24, 0.16), 2.0, 0, 0, "村口老槐树：按 F 查看 → 探索点 old_tree（权重 9）；无碰撞/无 body_entered", {"weight": 9, "region": "village_gate"}))
-	out.append(_box_entity("ch1_well", "explore_point", Chapter1Config.WELL_POS, Vector3(1.9, 0.9, 1.9), Vector3.ZERO, Color(0.34, 0.30, 0.26), Chapter1Config.WELL_INTERACT_RADIUS, 0, 0, "村东枯井：探索点 well（权重 10）；<75% 提示木板钉死；≥75% 按 F 淡入淡出下地窖；地窖出口按 F 返回", {"unlock_percent": Chapter1Config.WELL_UNLOCK_PERCENT, "region": "well_east"}))
-	out.append(_box_entity("ch1_back_path", "explore_point", Chapter1Config.BACK_PATH_POS, Vector3(2.6, 1.7, 1.6), Vector3.ZERO, Color(0.42, 0.38, 0.28), 2.2, 0, 0, "后山小径：按 F 查看 → 探索点 back_path（权重 9）；第2章暂未开放占位", {"weight": 9, "region": "back_path"}))
-	out.append(_box_entity("ch1_threshing_yard", "arena", Chapter1Config.YARD_POS, Vector3(4.2, 0.05, 4.2), Vector3.ZERO, Color(0.36, 0.34, 0.24), 0.0, 0, 0, "晒谷场：精英稻草大王场地（纯装饰，无碰撞）", {"region": "threshing_yard"}))
+	out.append(_box_entity("ch1_old_tree", "explore_point", Chapter1Config.OLD_TREE_POS, Vector3(3.0, 5.2, 2.8), Vector3.ZERO, Color(0.32, 0.24, 0.16), 2.0, GameConfig.CAM_BLOCK_LAYER, GameConfig.LAYER_WORLD, "村口老槐树：圆柱树干占位高 5m（底半径 0.62/顶半径 0.42），低面树冠；按 F 查看 → 探索点 old_tree（权重 9）；带碰撞并进 CAM_BLOCK 层防 SpringArm 穿树；无 body_entered", {
+		"weight": 9, "region": "village_gate", "landmark": true, "landmark_height": 5.0,
+		"collision_shape": "cyl", "collision_radius": 0.55, "collision_height": 5.0,
+		"trunk_radius_bottom": 0.62, "trunk_radius_top": 0.42, "trunk_height": 5.0,
+		"future_model_path": "",
+	}))
+	out.append(_box_entity("ch1_well", "explore_point", Chapter1Config.WELL_POS, Vector3(2.0, 0.56, 2.0), Vector3.ZERO, Color(0.34, 0.30, 0.26), Chapter1Config.WELL_INTERACT_RADIUS, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "村东枯井：井台高 0.56m 可站；探索点 well（权重 10）；<75% 提示木板钉死；≥75% 按 F 淡入淡出下地窖；地窖出口按 F 返回", {
+		"unlock_percent": Chapter1Config.WELL_UNLOCK_PERCENT, "region": "well_east",
+		"collision_parts": [[0.0, 0.28, -0.84, 2.0, 0.56, 0.32], [0.0, 0.28, 0.84, 2.0, 0.56, 0.32], [-0.84, 0.28, 0.0, 0.32, 0.56, 1.36], [0.84, 0.28, 0.0, 0.32, 0.56, 1.36]],
+		"standable": true, "top_y": 0.56, "height_merge_point": "height_well_rim", "future_model_path": "",
+	}))
+	out.append(_box_entity("ch1_back_path", "explore_point", Chapter1Config.BACK_PATH_POS, Vector3(2.6, 1.7, 1.6), Vector3.ZERO, Color(0.42, 0.38, 0.28), 2.2, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "后山小径：门柱带碰撞；按 F 查看 → 探索点 back_path（权重 9）；第2章暂未开放占位；小径口树桩 stump_back_path 当路标", {
+		"weight": 9, "region": "back_path", "collision_columns": [[-0.6, 0.85, -0.7, 0.24, 1.7, 0.24], [-0.6, 0.85, 0.7, 0.24, 1.7, 0.24]],
+		"future_model_path": "",
+	}))
+	out.append(_box_entity("ch1_threshing_yard", "arena", Chapter1Config.YARD_POS, Vector3(4.2, 0.05, 4.2), Vector3.ZERO, Color(0.36, 0.34, 0.24), 0.0, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "晒谷场：精英稻草大王场地；地面分区占位，四角立柱带碰撞；草垛堆并入高度玩法（0.56/1.12m）", {
+		"region": "threshing_yard", "ground_zone": true,
+		"collision_columns": [[1.46, 0.55, 1.46, 0.24, 1.1, 0.24], [-1.46, 0.55, 1.46, 0.24, 1.1, 0.24], [-1.46, 0.55, -1.46, 0.24, 1.1, 0.24], [1.46, 0.55, -1.46, 0.24, 1.1, 0.24]],
+		"future_model_path": "",
+	}))
 	out.append(_capsule_entity("ch1_npc_baiwu", "npc", Chapter1Config.NPCS[0]["pos"], 0.32, 1.85, 2.2, Color(0.58, 0.52, 0.40), 0, "白五：商店占位（本切片不开放买卖），按 F 给 1 条酒方线索；三个闲人全谈过才计探索点 three_npcs", {"npc_id": "baiwu", "region": "village_road"}))
 	out.append(_capsule_entity("ch1_npc_qingyang", "npc", Chapter1Config.NPCS[1]["pos"], 0.32, 1.85, 2.0, Color(0.44, 0.50, 0.58), 0, "青阳子：按 F 给 1 条规则线索（R1-02 别应名）", {"npc_id": "qingyang", "region": "village_road"}))
 	out.append(_capsule_entity("ch1_npc_laozhou", "npc", Chapter1Config.NPCS[2]["pos"], 0.32, 1.85, 2.0, Color(0.60, 0.44, 0.34), 0, "老周：按 F 给 1 条线索（酒糟池底沉东西，需先探完荒村）", {"npc_id": "laozhou", "region": "village_road"}))
@@ -782,7 +860,217 @@ static func _build_entities() -> Array:
 	out.append(_box_entity("boss_arena_eave", "boss_arena", GameConfig.BOSS_EAVE_POS, GameConfig.BOSS_EAVE_SIZE, Vector3.ZERO, Color(0.34, 0.26, 0.20), 0.0, GameConfig.CAM_BLOCK_LAYER, GameConfig.LAYER_WORLD, "Boss 内院北侧屋檐 2.0m：高台单跳可上，月砸免伤"))
 	out.append(_box_entity("boss_arena_house_n", "boss_arena", GameConfig.BOSS_ARENA_CENTER + Vector3(0.0, 1.8, 16.0), Vector3(30.0, 3.6, 4.0), Vector3.ZERO, Color(0.24, 0.18, 0.17), 0.0, GameConfig.CAM_BLOCK_LAYER, GameConfig.LAYER_WORLD, "内院北房；三面房子之一，南面留门"))
 	out.append(_box_entity("boss_arena_gate", "boss_arena", GameConfig.BOSS_ARENA_CENTER + Vector3(0.0, 1.5, -20.0), Vector3(8.0, 3.0, 0.5), Vector3.ZERO, Color(0.30, 0.22, 0.18), 0.0, GameConfig.LAYER_WORLD, GameConfig.LAYER_WORLD, "内院南门门楣（入口 0,184）"))
+	_apply_foundation_legacy_links(out)
+	_append_foundation_entities(out)
 	return out
+
+static func _apply_foundation_legacy_links(out: Array) -> void:
+	var links: Dictionary = {
+		"chen": "chen_laoshuang",
+		"notice": "notice_board",
+		"altar": "offering_table",
+		"lamp": "long_lamp",
+		"paper": "paper_figure",
+		"blow_lamp": "blow_lamp_point",
+		"seal_altar": "seal_altar",
+		"temple": "land_temple",
+		"bell": "day_night_bell",
+		"villager": "rule_trial_villager",
+		"fake": "rule_trial_fake",
+		"go_out": "rule_trial_go_out",
+		"call_name": "rule_trial_call_name",
+		"offering": "offering",
+		"memory_villager": "memory_villager",
+		"old_tree": "ch1_old_tree",
+		"well": "ch1_well",
+		"back_path": "ch1_back_path",
+		"yard": "ch1_threshing_yard",
+	}
+	var by_id: Dictionary = {}
+	for e in out:
+		by_id[str(e.get("id", ""))] = e
+	for prop in Chapter1Props.PROPS:
+		var pid: String = str(prop.get("id", ""))
+		if not links.has(pid):
+			continue
+		var eid: String = str(links[pid])
+		if not by_id.has(eid):
+			continue
+		var ent: Dictionary = by_id[eid]
+		ent["table_id"] = pid
+		ent["prop_name"] = str(prop.get("name", ""))
+		ent["future_model_path"] = str(prop.get("future_model_path", ""))
+		ent["material_slot"] = str(prop.get("material_slot", ""))
+		ent["verify_kind"] = str(prop.get("verify_kind", ""))
+		ent["light_mode"] = str(prop.get("light_mode", ""))
+		ent["cam_block"] = bool(prop.get("cam_block", false))
+		ent["standable"] = bool(prop.get("standable", false))
+		var layer: int = int(prop.get("collision_layer", GameConfig.LAYER_WORLD))
+		if eid != "ch1_threshing_yard":
+			ent["collision_layer"] = layer
+			ent["collision_mask"] = GameConfig.LAYER_WORLD
+		if prop.has("collision_size"):
+			ent["collision_size"] = _v3(prop["collision_size"])
+		if prop.has("collision_parts"):
+			var parts_out: Array = []
+			for cp in prop["collision_parts"]:
+				parts_out.append({
+					"shape": str(cp.get("shape", "box")),
+					"size": _v3(cp.get("size", Vector3.ZERO)),
+					"radius": _r(float(cp.get("radius", 0.0))),
+					"height": _r(float(cp.get("height", 0.0))),
+					"local_pos": _v3(cp.get("pos", Vector3.ZERO)),
+				})
+			ent["collision_parts"] = parts_out
+		elif prop.has("collision_radius"):
+			ent["collision_radius"] = _r(float(prop["collision_radius"]))
+			ent["collision_height"] = _r(float(prop.get("collision_height", 0.0)))
+		if prop.has("top_y"):
+			ent["top_y"] = _r(float(prop["top_y"]))
+
+static func _append_foundation_entities(out: Array) -> void:
+	var layer_world: int = GameConfig.LAYER_WORLD
+	var layer_cam: int = GameConfig.CAM_BLOCK_LAYER
+	for entry in Chapter1Props.HALL_SHELL:
+		out.append(_box_entity(str(entry["id"]), "hall_shell", entry["pos"], entry["size"], Vector3.ZERO, entry["color"], 0.0, int(entry["collision_layer"]), layer_world, "祠堂空壳构件：%s；CAM_BLOCK 层挡镜头防穿墙/穿屋顶" % str(entry["name"]), {
+			"hollow_shell": true,
+			"cam_block": true,
+			"standable": true,
+			"top_y": _r(float(entry["top_y"])),
+			"future_model_path": "",
+		}))
+	for beam_cfg in Chapter1Props.HALL_BEAMS:
+		out.append(_box_entity(str(beam_cfg["id"]), "hall_beam", beam_cfg["pos"], beam_cfg["size"], Vector3.ZERO, beam_cfg["color"], 0.0, 0, 0, "祠堂室内装饰梁（纯视觉，无碰撞）；不参与 Boss 月亮落点判定", {
+			"visual_only": true, "future_model_path": "",
+		}))
+	for seg in Chapter1Props.pool_rim_segments():
+		out.append(_box_entity("pool_rim_segment_%d" % int(seg["index"]), "pool_rim", seg["pos"], seg["size"], Vector3(0.0, float(seg["rot_y_deg"]), 0.0), seg["color"], 0.0, layer_world, layer_world, "酒糟池八边形石沿段 %d：顶面 y=0.56 可站，带 Box 碰撞；池水下沉 y=-0.35" % int(seg["index"]), {
+			"pool_center": _v3(GameConfig.POOL_POS),
+			"rim_top_y": Chapter1Props.POOL_RIM_HEIGHT,
+			"standable": true,
+			"cam_block": false,
+			"collision_shape": "box",
+			"future_model_path": "",
+		}))
+	out.append(_box_entity("pool_surface", "pool_surface", GameConfig.POOL_POS + Vector3(0.0, Chapter1Props.POOL_SURFACE_Y - 0.02, 0.0), Vector3(2.84, 0.04, 2.84), Vector3.ZERO, Color(0.17, 0.26, 0.28), 0.0, 0, 0, "酒糟池下沉池面：顶面 y=-0.35（低于地面 0.35m），独立材质槽 pool_surface，琥珀 emission 参与低强度 glow 与脉动；暂不做正式反光/涟漪", {
+		"surface_y": Chapter1Props.POOL_SURFACE_Y,
+		"material_slot": Chapter1Props.POOL_SURFACE_MATERIAL_SLOT,
+		"shape_note": "半径 1.42 圆盘",
+		"emission_color": [0.95, 0.55, 0.18],
+		"emission_energy": 0.30,
+		"pulse": true,
+		"future_model_path": "",
+	}))
+	out.append(_box_entity("pool_basin_wall", "pool_basin", GameConfig.POOL_POS + Vector3(0.0, -0.16, 0.0), Vector3(2.9, 0.38, 2.9), Vector3.ZERO, Color(0.11, 0.10, 0.10), 0.0, 0, 0, "酒糟池下沉池壁视觉（圆台壳，无碰撞）", {"visual_only": true, "future_model_path": ""}))
+	for prop in Chapter1Props.PROPS:
+		var eid: String = str(prop.get("export_id", ""))
+		if eid == "":
+			continue
+		var kind: String = str(prop.get("verify_kind", ""))
+		var pos: Vector3 = prop["pos"]
+		var col: Color = prop.get("color", Color(0.5, 0.5, 0.5))
+		if kind == "stump":
+			var rad: float = float(prop["model_diameter"]) * 0.5
+			out.append(_box_entity(eid, "verify_stump", pos, Vector3(float(prop["model_diameter"]), float(prop["height"]), float(prop["model_diameter"])), Vector3.ZERO, col, 0.0, layer_world, layer_world, "树桩验证件：高 %.2fm / 直径 %.2fm / CylinderMesh 10 边纯色占位；CylinderShape3D 碰撞半径=模型半径×0.85=%.4f，顶面可站立；不挂玩法逻辑" % [float(prop["height"]), float(prop["model_diameter"]), float(prop["collision_radius"])], {
+				"table_id": str(prop["id"]),
+				"verify_kind": "stump",
+				"model_radius": _r(rad),
+				"model_diameter": _r(float(prop["model_diameter"])),
+				"height": _r(float(prop["height"])),
+				"top_y": _r(float(prop["height"])),
+				"collision_shape": "cyl",
+				"collision_radius": _r(float(prop["collision_radius"])),
+				"collision_radius_factor": Chapter1Props.STUMP_COLLISION_RADIUS_FACTOR,
+				"collision_height": _r(float(prop["collision_height"])),
+				"collision_layer": layer_world,
+				"collision_mask": layer_world,
+				"standable": true,
+				"cam_block": false,
+				"material_slot": str(prop["material_slot"]),
+				"mesh_radial_segments": Chapter1Props.STUMP_MESH_RADIAL_SEGMENTS,
+				"future_model_path": str(prop.get("future_model_path", "")),
+			}))
+		elif kind == "lantern":
+			out.append(_box_entity(eid, "verify_lantern", pos, Vector3(0.36, 2.2, 0.36), Vector3.ZERO, col, 0.0, layer_world, layer_world, "灯笼验证件：%s；%s" % [str(prop["name"]), "真光（绑定 OmniLight %s）" % str(prop.get("light_id", "")) if str(prop.get("light_mode", "")) == "real" else "假光（仅 emission + glow）"], {
+				"table_id": str(prop["id"]),
+				"verify_kind": "lantern",
+				"light_mode": str(prop.get("light_mode", "")),
+				"light_id": str(prop.get("light_id", "")),
+				"collision_shape": "box",
+				"collision_size": _v3(prop.get("collision_size", Vector3(0.18, 2.3, 0.18))),
+				"collision_layer": layer_world,
+				"collision_mask": layer_world,
+				"cam_block": false,
+				"material_slot": str(prop["material_slot"]),
+				"future_model_path": str(prop.get("future_model_path", "")),
+			}))
+		elif kind == "scarecrow":
+			out.append(_box_entity(eid, "verify_scarecrow", pos, Vector3(1.2, 1.8, 0.6), Vector3.ZERO, col, 0.0, layer_world, layer_world, "稻草人验证件：%s；立柱 Box 碰撞（0.30×1.84×0.30），不可穿模" % str(prop["name"]), {
+				"table_id": str(prop["id"]),
+				"verify_kind": "scarecrow",
+				"collision_shape": "box",
+				"collision_size": _v3(prop.get("collision_size", Vector3(0.30, 1.84, 0.30))),
+				"collision_layer": layer_world,
+				"collision_mask": layer_world,
+				"cam_block": false,
+				"material_slot": str(prop["material_slot"]),
+				"future_model_path": str(prop.get("future_model_path", "")),
+			}))
+		elif eid.begins_with("haystack_"):
+			out.append(_box_entity(eid, "height_merge", pos, Vector3(1.72, float(prop.get("top_y", 0.56)), 1.72), Vector3.ZERO, col, 0.0, layer_world, layer_world, "晒谷场草垛高度并入点：%s；顶面 y=%.2f 可站；替代已退役的东北角高度测试台" % [str(prop["name"]), float(prop.get("top_y", 0.56))], {
+				"table_id": str(prop["id"]),
+				"height_merge": true,
+				"top_y": _r(float(prop.get("top_y", 0.56))),
+				"collision_shape": "cyl" if eid == "haystack_yard_low" else "multi_cyl",
+				"collision_radius": 0.80 if eid == "haystack_yard_low" else 0.82,
+				"collision_height": _r(float(prop.get("top_y", 0.56))),
+				"standable": true,
+				"collision_layer": layer_world,
+				"collision_mask": layer_world,
+				"cam_block": false,
+				"material_slot": str(prop["material_slot"]),
+				"future_model_path": str(prop.get("future_model_path", "")),
+			}))
+	for b in Chapter1Props.BOUNDARY_DISGUISE:
+		var side: String = str(b["side"])
+		var n: int = int(b["segments"])
+		var seg_len: float = float(b["length"]) / float(n)
+		var heights: Array = b["heights"]
+		var fixed: float = float(b["fixed"])
+		var axis_z: bool = str(b["axis"]) == "z"
+		var thick: float = float(b["collision_thickness"]) * 0.7
+		for i in range(n):
+			var h: float = float(heights[i % heights.size()])
+			var along: float = -float(b["length"]) * 0.5 + seg_len * (float(i) + 0.5)
+			var pos: Vector3 = Vector3(fixed, h * 0.5, along) if axis_z else Vector3(along, h * 0.5, fixed)
+			var size: Vector3 = Vector3(thick, h, seg_len * 0.98) if axis_z else Vector3(seg_len * 0.98, h, thick)
+			out.append(_box_entity("boundary_%s_seg_%02d" % [side, i], "boundary_disguise", pos, size, Vector3.ZERO, b["color"], 0.0, 0, 0, "边界伪装视觉段：%s（%s），高 %.2fm；碰撞由 %s 连续 3.0m 高碰撞墙负责防掉出" % [str(b["name"]), str(b["style"]), h, "wall_" + side], {
+				"boundary_side": side,
+				"boundary_style": str(b["style"]),
+				"segment_height": _r(h),
+				"alpha": _r(float(b["alpha"])),
+				"visual_only": true,
+				"collision_handled_by": "wall_" + side,
+				"future_model_path": "",
+			}))
+	for road in Chapter1Props.ROADS:
+		var pts: Array = road["points"]
+		for i in range(pts.size() - 1):
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var delta: Vector2 = b - a
+			var dist: float = delta.length()
+			if dist < 0.01:
+				continue
+			var yaw: float = rad_to_deg(atan2(delta.x, delta.y))
+			out.append(_box_entity("%s_seg_%02d" % [str(road["id"]), i], "road", Vector3((a.x + b.x) * 0.5, 0.0125, (a.y + b.y) * 0.5), Vector3(float(road["width"]), 0.025, dist + 0.35), Vector3(0.0, yaw, 0.0), road["color"], 0.0, 0, 0, "贴地土路占位段：%s；宽 %.1fm，无碰撞纯视觉；替代纯 Label3D 指路" % [str(road["name"]), float(road["width"])], {
+				"road_id": str(road["id"]),
+				"segment_index": i,
+				"width": _r(float(road["width"])),
+				"length": _r(dist + 0.35),
+				"visual_only": true,
+				"future_model_path": "",
+			}))
 
 static func _build_flow() -> Dictionary:
 	return {
@@ -893,7 +1181,31 @@ static func _flow_prologue() -> Dictionary:
 		"wake": {
 			"center": _v3(PrologueConfig.WAKE_CENTER),
 			"spawn": _v3(PrologueConfig.WAKE_SPAWN_POS),
+			"spawn_pos": _v3(PrologueConfig.WAKE_SPAWN_POS),
+			"spawn_yaw_deg": _r(PrologueConfig.WAKE_SPAWN_YAW_DEG),
+			"spawn_forward": [-sin(deg_to_rad(PrologueConfig.WAKE_SPAWN_YAW_DEG)), 0.0, -cos(deg_to_rad(PrologueConfig.WAKE_SPAWN_YAW_DEG))],
 			"well": _v3(PrologueConfig.WAKE_WELL_POS),
+			"well_center": _v3(PrologueConfig.WAKE_WELL_POS + Vector3(0.0, GameConfig.WAKE_WELL_COLLISION_HEIGHT * 0.5, 0.0)),
+			"well_visual_center": _v3(PrologueConfig.WAKE_WELL_POS + Vector3(0.0, GameConfig.WAKE_WELL_VISUAL_HEIGHT * 0.5, 0.0)),
+			"well_visual_radius_top": _r(GameConfig.WAKE_WELL_VISUAL_RADIUS_TOP),
+			"well_visual_radius_bottom": _r(GameConfig.WAKE_WELL_VISUAL_RADIUS_BOTTOM),
+			"well_visual_height": _r(GameConfig.WAKE_WELL_VISUAL_HEIGHT),
+			"well_collision_center": _v3(PrologueConfig.WAKE_WELL_POS + Vector3(0.0, GameConfig.WAKE_WELL_COLLISION_HEIGHT * 0.5, 0.0)),
+			"well_collision_radius": _r(GameConfig.WAKE_WELL_COLLISION_RADIUS),
+			"well_collision_height": _r(GameConfig.WAKE_WELL_COLLISION_HEIGHT),
+			"well_collision_shape": "CylinderShape3D",
+			"well_collision_layer": GameConfig.LAYER_WORLD,
+			"well_body_name": "WakeArea/WakeWellCollision",
+			"well_label_pos": _v3(PrologueConfig.WAKE_WELL_POS + Vector3(0.0, PrologueConfig.WAKE_WELL_LABEL_HEIGHT, 0.0) + PrologueConfig.WAKE_WELL_LABEL_OFFSET),
+			"well_label_anchor": _v3(PrologueConfig.WAKE_WELL_POS + Vector3(0.0, PrologueConfig.WAKE_WELL_LABEL_HEIGHT, 0.0)),
+			"well_label_offset": _v3(PrologueConfig.WAKE_WELL_LABEL_OFFSET),
+			"spawn_well_center_distance": _r(PrologueConfig.WAKE_SPAWN_POS.distance_to(PrologueConfig.WAKE_WELL_POS)),
+			"spawn_well_edge_clearance": _r(PrologueConfig.WAKE_SPAWN_POS.distance_to(PrologueConfig.WAKE_WELL_POS) - GameConfig.WAKE_WELL_COLLISION_RADIUS),
+			"spawn_well_capsule_clearance": _r(PrologueConfig.WAKE_SPAWN_POS.distance_to(PrologueConfig.WAKE_WELL_POS) - GameConfig.WAKE_WELL_COLLISION_RADIUS - GameConfig.WAKE_PLAYER_CAPSULE_RADIUS),
+			"spawn_well_clearance_min": _r(GameConfig.WAKE_SPAWN_WELL_CLEARANCE_MIN),
+			"spawn_well_clearance_max": _r(GameConfig.WAKE_SPAWN_WELL_CLEARANCE_MAX),
+			"path_avoid_point": _v3(GameConfig.WAKE_PATH_AVOID_POINT),
+			"path_stones_avoid_well": true,
 			"exit_light": _v3(PrologueConfig.WAKE_EXIT_POS),
 			"spawn_exit_distance": _r(PrologueConfig.WAKE_SPAWN_EXIT_DISTANCE),
 			"exit_radius": _r(PrologueConfig.WAKE_EXIT_RADIUS),
@@ -910,6 +1222,8 @@ static func _flow_prologue() -> Dictionary:
 			"exit_label": PrologueConfig.WAKE_EXIT_LABEL,
 			"separate_from_village": true,
 			"moon_in_well": true,
+			"no_body_entered": true,
+			"collision_note": "StaticBody3D + CylinderShape3D 实心井体（含顶面），玩家不可穿井/掉井/站上井面；无 body_entered 信号",
 		},
 		"transition": {
 			"from": "PROLOGUE_WAKE",
@@ -1002,7 +1316,7 @@ static func _flow_prologue() -> Dictionary:
 			"step_count": PrologueConfig.SELECT_STEP_COUNT,
 			"mouse_only": PrologueConfig.SELECT_MOUSE_ONLY,
 			"keyboard_navigation": false,
-			"line_edit_allowed": true,
+			"line_edit_allowed": false,
 			"step_flow": [
 				{"step": 1, "name": "名号出身", "fields": ["gender", "name", "origin"]},
 				{"step": 2, "name": "流派衣衫", "fields": ["school", "appearance"]},
@@ -1030,9 +1344,19 @@ static func _flow_prologue() -> Dictionary:
 			"genders": PrologueConfig.GENDERS.duplicate(),
 			"names": {
 				"presets": PrologueConfig.NAME_PRESETS.duplicate(),
-				"custom_index": PrologueConfig.NAME_CUSTOM_INDEX,
-				"custom_placeholder": true,
+				"gender_split": PrologueConfig.NAME_GENDER_SPLIT,
+				"male_presets": [],
+				"female_presets": [],
+				"shared_list": true,
+				"list_source": "appendix_a_single_row",
+				"source_file": PrologueConfig.NAME_SOURCE_FILE,
+				"source_lines": PrologueConfig.NAME_SOURCE_LINES,
+				"appendix_raw": PrologueConfig.NAME_APPENDIX_RAW,
+				"rule_status": PrologueConfig.NAME_RULE_STATUS,
+				"custom_enabled": PrologueConfig.NAME_CUSTOM_ENABLED,
+				"random_enabled": PrologueConfig.NAME_RANDOM_ENABLED,
 				"random_pool": PrologueConfig.NAME_RANDOM_POOL.duplicate(),
+				"source": "v1.16 附录 A 第 2474 行原文单行五名；男女名单规则待作者确认；阿寿为附录 B NPC",
 			},
 			"origins": origins,
 			"schools": schools,
@@ -1190,14 +1514,15 @@ static func _flow_chapter1() -> Dictionary:
 			"elite": bool(d.get("elite", false)),
 		})
 	return {
-		"scope": "第1章 荒村假人最小垂直切片 + 3D-7 战斗深度（VSlice-3D-7）：序章/井边/绑定/分步选角/启动清旧档、探索度 / 找阿寿 / 白盒NPC / 四类小怪+精英 / 枯井地窖 / 糟魂酿正式打捞 / 结束卡与重置、醉意/酒/格挡值/体力/高度带/QE技能；不含第2章、8区全量、40小怪、商店经济炼器、客座职业、四结局",
+		"scope": "第1章 荒村假人最小垂直切片 + 白盒地基补丁（VSlice-3D-8）：主场地 64×44、坐标回收、物件碰撞与数据化、树桩 5 处与五件验证件、酒糟池下沉石沿、祠堂空壳可入室、土路/边界伪装/地标、深度雾/glow/昼夜/真光预算；保留序章/井边/绑定/分步选角/探索度/找阿寿/白盒NPC/四类小怪+精英/枯井地窖/糟魂酿/结束卡与重置、醉意/酒/格挡值/体力/高度并入/QE技能；不含第2章、8区全量、40小怪、商店经济炼器、客座职业、四结局",
 		"map": {
 			"ground_size_x": _r(GameConfig.GROUND_SIZE_X),
 			"ground_size_z": _r(GameConfig.GROUND_SIZE_Z),
 			"boundary_x": _r(GameConfig.BOUNDARY_X),
 			"boundary_z": _r(GameConfig.BOUNDARY_Z),
 			"regions": _regions_export(),
-			"layout_note": "村口/村道（南）· 晒谷场（中）· 酒糟池（西）· 祠堂 Boss 场（东北）· 枯井（东南）· 后山小径（西北）· 地窖（z≈60 独立区）；交互半径互不重叠，小怪分散不堆中心",
+			"layout_note": "主场地缩为 64×44m（边界 ±30.4/±20.4）；村口/村道（南）· 晒谷场（中）· 酒糟池（西）· 祠堂空壳 Boss 场（东北，可进室内）· 枯井（东南）· 后山小径（西北）· 地窖（z≈60 独立区）；关键点按比例回收重排不堆叠，井边 WAKE_* 独立坐标保持不动",
+			"whitebox_foundation": _json_safe(Chapter1Props.foundation_config()),
 		},
 		"moon_fall": {
 			"pos": _v3(GameConfig.MOON_FALL_POS),
@@ -1823,27 +2148,78 @@ static func _flow_v8() -> Dictionary:
 		},
 		"prologue": {
 			"wake_spawn": _v3(PrologueConfig.WAKE_SPAWN_POS),
+			"wake_spawn_yaw_deg": _r(PrologueConfig.WAKE_SPAWN_YAW_DEG),
+			"wake_spawn_forward": [-sin(deg_to_rad(PrologueConfig.WAKE_SPAWN_YAW_DEG)), 0.0, -cos(deg_to_rad(PrologueConfig.WAKE_SPAWN_YAW_DEG))],
 			"wake_exit": _v3(PrologueConfig.WAKE_EXIT_POS),
 			"spawn_exit_distance": _r(PrologueConfig.WAKE_SPAWN_EXIT_DISTANCE),
+			"wake_well_pos": _v3(PrologueConfig.WAKE_WELL_POS),
+			"wake_well_collision_center": _v3(PrologueConfig.WAKE_WELL_POS + Vector3(0.0, GameConfig.WAKE_WELL_COLLISION_HEIGHT * 0.5, 0.0)),
+			"wake_well_collision_radius": _r(GameConfig.WAKE_WELL_COLLISION_RADIUS),
+			"wake_well_collision_height": _r(GameConfig.WAKE_WELL_COLLISION_HEIGHT),
+			"wake_well_label_pos": _v3(PrologueConfig.WAKE_WELL_POS + Vector3(0.0, PrologueConfig.WAKE_WELL_LABEL_HEIGHT, 0.0) + PrologueConfig.WAKE_WELL_LABEL_OFFSET),
+			"wake_spawn_well_capsule_clearance": _r(PrologueConfig.WAKE_SPAWN_POS.distance_to(PrologueConfig.WAKE_WELL_POS) - GameConfig.WAKE_WELL_COLLISION_RADIUS - GameConfig.WAKE_PLAYER_CAPSULE_RADIUS),
 			"slow_move_mult": _r(GameConfig.PROLOGUE_WAKE_MOVE_MULT),
 			"actions_locked_until_village": GameConfig.PROLOGUE_WAKE_LOCK_ACTIONS,
 			"progressive_lines": PrologueConfig.WAKE_GUIDE_LINES.duplicate(true),
 			"guide_only_before_binding": true,
+			"memory_villager": {
+				"pos": _v3(PrologueConfig.MEMORY_VILLAGER_POS),
+				"radius": _r(PrologueConfig.MEMORY_VILLAGER_RADIUS),
+				"prompt": PrologueConfig.MEMORY_VILLAGER_PROMPT,
+				"title": PrologueConfig.MEMORY_VILLAGER_TITLE,
+				"text": PrologueConfig.MEMORY_VILLAGER_TEXT,
+				"lines": PrologueConfig.MEMORY_VILLAGER_TEXT.split("\n"),
+				"hint": PrologueConfig.DIALOGUE_CONFIRM_HINT,
+				"no_auto_popup": true,
+				"input_locked_while_open": ["move", "attack", "dodge", "skills", "camera"],
+				"esc_closes_without_advance": true,
+				"confirm_advances_step": "memory_talked → village_step 0→1",
+			},
+			"binding_unlock": {
+				"pos": _v3(GameConfig.POOL_POS),
+				"lines": PrologueConfig.BIND_LINES.duplicate(),
+				"done_text": PrologueConfig.BIND_DONE_TEXT,
+				"pool_bound_field": "prologue.pool_bound",
+				"binding_completed_field": "prologue.pool_bound && !prologue.binding_active",
+				"post_binding": ["hud_stage=2", "system_panel(Tab)", "rulebook", "quickbar 1–4", "tipsy", "skills", "journal(M)", "codex", "exploration"],
+			},
 		},
 		"hud_stage": {
 			"stages": [
-				{"stage": 0, "name": "未绑定：仅小引导", "shows": ["guide_label"]},
-				{"stage": 1, "name": "绑定后基础", "shows": ["hp", "mp", "stamina", "block_pips", "goal", "time"]},
-				{"stage": 2, "name": "探索与酒", "shows": ["wine_short", "tipsy_pointer", "map_exploration"]},
-				{"stage": 3, "name": "战斗与行当", "shows": ["skills_short", "duty_on_change", "recovery_on_change", "rule_hint"]},
-				{"stage": 4, "name": "Boss/报应", "shows": ["boss_bar", "retribution", "moon_hint", "reverse"]},
+				{"stage": 0, "name": "未绑定：仅小引导与 F 提示", "shows": ["guide_label", "f_prompt"]},
+				{"stage": 1, "name": "保留未使用（绑定直接进入 Stage2）", "shows": []},
+				{"stage": 2, "name": "绑定后：基础+快捷栏/醉意/技能区+探索", "shows": ["hp", "mp", "stamina", "block_pips", "goal", "time", "wine_short", "tipsy_pointer", "skills_short", "default_locked_skill_icons", "map_exploration"]},
+				{"stage": 3, "name": "主线行当/酿酒/入戏", "shows": ["duty_on_change", "recovery_on_change", "rule_hint"]},
+				{"stage": 4, "name": "Boss/报应/祟醒", "shows": ["boss_bar", "retribution", "moon_hint", "reverse"]},
 			],
+			"mapping": "0 未绑定；2 绑定后立即；3 主线且行当/糟魂酿/入戏；4 Boss/暗记/失魂/祟醒",
 			"dedup": {
 				"wine": "combat.wine_counts 单一数据源；HUD 只短名+数量；详情在背包/图鉴",
-				"skills": "GameConfig.SKILLS 单一数据源；HUD 只 Q/E 名+CD；详情在系统面板",
+				"skills": "GameConfig.SKILLS 单一数据源；未选流派显示默认锁定图标，确认后显示当前流派 Q/E 名+CD；详情在系统面板",
 				"hp_mp_stamina_block": "HP 左上；MP/体力/格挡值只在右侧战斗面板",
 				"exploration": "常驻条移除，迁入 M 地图",
 			},
+		},
+		"system_panel": {
+			"key": "Tab/B",
+			"tabs": PrologueConfig.PANEL_TABS.duplicate(),
+			"mouse_mode_required": "visible",
+			"on_open": "Input.mouse_mode = MOUSE_MODE_VISIBLE; CameraRig.set_input_locked(true)",
+			"on_close": "Input.mouse_mode = MOUSE_MODE_CAPTURED; 相机解锁并带 0.18s 恢复保护，避免鼠标甩镜",
+			"close_keys": ["Esc", "Tab", "B", "关闭按钮"],
+			"esc_no_pause_no_stage_advance": true,
+			"real_data": {
+				"属性境界": ["名字/性别/出身/外貌/选角进度", "实时生命/灵力/体力/攻击/暴击/闪避", "初始加点", "天赋", "当前流派 Q/E 技能与冷却", "行当/探索/规则/阶段"],
+				"任务": ["当前序章阶段与目标", "序章①失忆村民 ②田埂假人 ③绑定/面板/选角", "第1章探索/规则/报应/守祠人"],
+				"成就": "10 条真实里程碑（done true/false，无占位）",
+				"图鉴": "8 个机制条目（报应暗记/失魂/祟醒/行当出戏/格挡渐衰/高度带/醉意与酒/流派技能，含实时数值）",
+				"规矩": "R1-01..R1-04 收集/标注/报应状态；1–4 标注按钮；不标真假；R1-04 黄字",
+			},
+			"hy_fields": ["is_open", "tab_index", "tab_name", "tab_names", "selected_entry_index", "selected_rule_index", "selected_detail", "scroll_vertical", "scroll_max", "scrollable", "mouse_mode_required", "mouse_mode", "clickable", "data", "tabs_data", "current_tab_data"],
+		},
+		"dialogue": {
+			"memory_villager": "Main.get_dialogue_hooks() / PrologueController.get_hooks().memory_dialogue_*",
+			"fields": ["open", "source", "title", "text", "hint", "stage", "memory_stage", "memory_talked", "memory_text", "memory_lines", "controls_locked", "camera_input_locked", "mouse_mode", "mouse_mode_intended", "mouse_mode_required"],
 		},
 		"quickbar": {
 			"wine_source": "combat.wine_counts",
@@ -1899,8 +2275,10 @@ static func _flow_v8() -> Dictionary:
 		"block": {
 			"hold_decay_time": _r(GameConfig.BLOCK_HOLD_DECAY_TIME),
 			"recover_time": _r(GameConfig.BLOCK_RECOVER_TIME),
+			"rearm_delay": _r(GameConfig.BLOCK_REARM_DELAY),
 			"damage_reduction_max": _r(GameConfig.BLOCK_DAMAGE_REDUCTION),
 			"min_effect": _r(GameConfig.BLOCK_MIN_EFFECT),
+			"forced_exit": "decay_exhausted_or_break_or_pause_requires_release_then_rearm",
 			"feedback_event": "CombatSystem.last_block_event / HudController block_effect",
 			"esc_releases": true,
 		},
@@ -1917,9 +2295,18 @@ static func _flow_v8() -> Dictionary:
 		"names": {
 			"presets": PrologueConfig.NAME_PRESETS.duplicate(),
 			"gender_split": PrologueConfig.NAME_GENDER_SPLIT,
+			"male_presets": [],
+			"female_presets": [],
+			"shared_list": true,
+			"list_source": "appendix_a_single_row",
+			"source_file": PrologueConfig.NAME_SOURCE_FILE,
+			"source_lines": PrologueConfig.NAME_SOURCE_LINES,
+			"appendix_raw": PrologueConfig.NAME_APPENDIX_RAW,
+			"rule_status": PrologueConfig.NAME_RULE_STATUS,
 			"custom_enabled": PrologueConfig.NAME_CUSTOM_ENABLED,
 			"random_enabled": PrologueConfig.NAME_RANDOM_ENABLED,
-			"source": "v1.16 附录 A：共用五名 + 自命名；本切片关闭自定义/随机入口",
+			"random_pool": PrologueConfig.NAME_RANDOM_POOL.duplicate(),
+			"source": "v1.16 附录 A 第 2474 行原文单行五名；男女名单规则待作者确认；阿寿为附录 B NPC",
 		},
 		"pause_settings_save": {
 			"pause_items": ["继续游戏", "存档", "读档", "设置", "退出游戏", "回到标题界面"],
@@ -2008,7 +2395,9 @@ static func _flow_ui_texts() -> Dictionary:
 
 static func _build_ue_notes() -> Dictionary:
 	return {
-		"purpose": "VSlice-3D-4 第1章规则怪谈 + 延迟报应 + 土地庙消账 + 最小规则簿核心闭环（继承 VSlice-3D-3 千面假人封坛与行当/复苏度边界）",
+		"purpose": "VSlice-3D-8 序章引导/失忆村民对话/绑定解锁/Tab 系统面板真实数据与鼠标/附录 A 共用预设名 + 第1章规则怪谈/延迟报应/土地庙/千面假人封坛",
+		"hy_ui_fields": "Main.get_ui_hooks() / get_dialogue_hooks() / get_system_panel_hooks()：memory_dialogue{open,source,title,text,hint,stage,memory_stage,memory_talked,memory_text,memory_lines,controls_locked,camera_input_locked,mouse_mode,mouse_mode_intended,mouse_mode_required}、binding_completed、pool_bound、panel_demo_done、system_panel_open、system_panel_tab_index/name、system_panel{is_open,tab_index,tab_name,tab_names,selected_detail,scrollable,data,tabs_data,current_tab_data,mouse_mode_required}、mouse_mode、mouse_mode_intended、mouse_mode_required、camera_input_locked、hud_stage、wake_well、selection{selected_name,selected_gender,name_list_source,name_source_file,name_source_lines,name_appendix_raw,name_gender_rule_status}、applied_name、name_applied_ok、prologue{player_name,selected_name,selected_gender,applied_name,player_name_label,player_name_label_visible,name_applied_ok,name_applied_source,name_gender_rule_status}、names{gender_split,presets,male_presets:[],female_presets:[],shared_list,list_source,source_file,source_lines,appendix_raw,rule_status,random_pool,custom_enabled,random_enabled}、journal、combat{quickbar,tipsy_value,tipsy_tier,tipsy_tier_name,tipsy_changing,tipsy_direction,tipsy_change_seq,tipsy_change_source,tipsy_changed_by_empty,empty_slot_events,skills,skills_unlocked,skills_display,hud_quickbar_labels,hud_tipsy_label,hud_skill_labels,hud_*_visible,blocking,block_pips,block_effect,block_requires_release,block_exhausted,block_can_restart,block_stop_reason,block_rearm_remaining,block_decay{hold_decay_time,recover_time,rearm_delay,effect,remaining_decay,requires_release,exhausted,can_restart,stop_reason,rearm_remaining}、hud_bars{block_section_visible,block_label_visible,block_pips_visible,shield_bg_visible,decay_bar_visible,decay_bar_width,decay_bar_bounds,extra_long_bar_visible,lt_bg_rect,lt_bg_height,tipsy_bar_bg_visible,tipsy_bar_fill_visible,gourd_fill_visible,tipsy_ticks_visible,tipsy_pointer_visible,empty_x_visible}}",
+		"hy_wake_fields": "PrologueController.get_hooks() / get_wake_well_info() / Main.get_ui_hooks().wake_well：wake_spawn_pos、wake_spawn_yaw_deg、wake_spawn_forward、wake_well_pos、wake_well_collision_center、wake_well_collision_radius、wake_well_collision_height、wake_well_label_pos、wake_spawn_well_clearance、wake_well{well_pos,collision_center,collision_radius,collision_height,collision_shape,collision_layer,visual_center,visual_radius_top,visual_radius_bottom,visual_height,spawn_pos,spawn_yaw_deg,spawn_forward,spawn_well_center_distance,spawn_well_edge_clearance,spawn_well_capsule_clearance,spawn_well_clearance_min,spawn_well_clearance_max,label_pos,path_avoid_point}；F10 layout.json 位于 flow.prologue.wake / flow.v8.prologue / config.prologue",
 		"presentation_out_of_scope": "复杂视觉排版/新美术由 Hy 接手；本白盒仅保证功能可用、文案正确、字段可读、1280×720 不重叠",
 		"telegraph": "telegraph_kind ∈ {none, lane, circle, sector, summon, moon}；lane 的 center 为线段中点、length 为全长、radius 为半宽、dir 为单位方向；circle/sector/summon 用 center+radius+dir（sector 另读 windup_arc_cos）；moon 的 center 为月光带中心、length=BEAM_SIZE.x、radius=BEAM_SIZE.z/2、dir=+X。telegraph 仅用于提示，真实判定按 flow.boss 中各招规则",
 		"hy_fields": "BossEnemy 可读字段：boss_state、phase、face_index/face_id/face_label、hp/max_hp、seal_max/seal_hp/seal_ratio、windup_*、flash_timer/flash_total、moon_phase/moon_rising/moon_windup_left/moon_progress/moon_slam_count、locked/face_lock_timer/face_lock_total、face_reverse_active/face_reverse_timer/reverse_mash_count/reverse_mash_required、offering_minions[{node,position,hp,progress}]、summon_minions、telegraph_*",
@@ -2109,6 +2498,27 @@ static func _color_array(values: Array) -> Array:
 	for c in values:
 		out.append(_color(c))
 	return out
+
+static func _json_safe(value: Variant) -> Variant:
+	if value is Vector3:
+		return _v3(value)
+	if value is Vector2:
+		return [_r(value.x), _r(value.y)]
+	if value is Color:
+		return _color(value)
+	if value is Array:
+		var out_arr: Array = []
+		for item in value:
+			out_arr.append(_json_safe(item))
+		return out_arr
+	if value is Dictionary:
+		var out_dict: Dictionary = {}
+		for k in value.keys():
+			out_dict[str(k)] = _json_safe(value[k])
+		return out_dict
+	if value is float:
+		return _r(value)
+	return value
 
 static func _preset_dict(preset: Dictionary) -> Dictionary:
 	var out: Dictionary = {}

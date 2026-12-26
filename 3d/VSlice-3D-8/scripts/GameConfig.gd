@@ -27,35 +27,35 @@ const ATTACK_RECOVERY_TIME: float = 0.14
 const ATTACK_RECOVERY_MOVE_MULT: float = 0.75
 const ATTACK_HIT_Y_TOLERANCE: float = 1.8
 
-const GROUND_SIZE_X: float = 80.0
-const GROUND_SIZE_Z: float = 56.0
-const BOUNDARY_X: float = 38.4
-const BOUNDARY_Z: float = 26.4
-const PLAYER_SPAWN_POS: Vector3 = Vector3(-30.0, 0.0, 21.0)
+const GROUND_SIZE_X: float = 64.0
+const GROUND_SIZE_Z: float = 44.0
+const BOUNDARY_X: float = 30.4
+const BOUNDARY_Z: float = 20.4
+const PLAYER_SPAWN_POS: Vector3 = Vector3(-24.0, 0.0, 16.5)
 const ENTRY_CAM_YAW_DEG: float = -90.0
 const SAFE_FALL_Y: float = -3.0
 
-# 村口/村道区（南侧，VSlice-3D-8 地图 ×2）
-const CHEN_POS: Vector3 = Vector3(-16.0, 0.0, 20.0)
-const NOTICE_POS: Vector3 = Vector3(-8.0, 0.0, 23.0)
+# 村口/村道区（南侧，64×44 回收坐标）
+const CHEN_POS: Vector3 = Vector3(-13.5, 0.0, 16.0)
+const NOTICE_POS: Vector3 = Vector3(-6.0, 0.0, 17.6)
 # 西侧独立酒糟池区
-const POOL_POS: Vector3 = Vector3(-30.0, 0.0, -10.0)
-# 祠堂前供桌/长明灯/红纸人/吹灯点（村内祠堂入口；Boss 内院独立场景）
-const ALTAR_POS: Vector3 = Vector3(10.0, 0.0, -13.0)
-const LAMP_POS: Vector3 = Vector3(18.0, 0.0, -13.6)
-const PAPER_FIGURE_POS: Vector3 = Vector3(24.0, 0.0, -13.0)
-const BLOW_LAMP_POS: Vector3 = Vector3(32.0, 0.0, -15.0)
-const SEAL_ALTAR_POS: Vector3 = Vector3(28.0, 0.0, -6.0)
+const POOL_POS: Vector3 = Vector3(-22.0, 0.0, -5.5)
+# 祠堂空壳内：供桌/长明灯/红纸人/吹灯点/封坛台（Boss 内院独立场景不变）
+const ALTAR_POS: Vector3 = Vector3(11.5, 0.0, -13.0)
+const LAMP_POS: Vector3 = Vector3(8.0, 0.0, -13.5)
+const PAPER_FIGURE_POS: Vector3 = Vector3(23.5, 0.0, -13.0)
+const BLOW_LAMP_POS: Vector3 = Vector3(18.5, 0.0, -17.0)
+const SEAL_ALTAR_POS: Vector3 = Vector3(14.0, 0.0, -16.2)
 const INTERACT_RADIUS_CHEN: float = 2.2
 const INTERACT_RADIUS_NOTICE: float = 2.2
-const INTERACT_RADIUS_POOL: float = 2.8
+const INTERACT_RADIUS_POOL: float = 3.4
 const INTERACT_RADIUS_ALTAR: float = 2.1
 const INTERACT_RADIUS_LAMP: float = 2.1
 const INTERACT_RADIUS_PAPER_FIGURE: float = 2.1
 const INTERACT_RADIUS_BLOW_LAMP: float = 2.0
 const INTERACT_RADIUS_SEAL_ALTAR: float = 2.4
 
-const HALL_CENTER: Vector3 = Vector3(22.0, 1.8, -20.0)
+const HALL_CENTER: Vector3 = Vector3(14.0, 1.8, -15.0)
 const HALL_SIZE: Vector3 = Vector3(28.0, 3.6, 8.0)
 const HALL_TOP_Y: float = 3.6
 const BEAM_POS: Vector3 = Vector3(0.0, 1.85, 210.0)
@@ -290,10 +290,11 @@ const HEIGHT_BANDS: Dictionary = {
 const HEIGHT_LAYER_TEST_1_POS: Vector3 = Vector3(34.0, 0.0, 23.0)
 const HEIGHT_LAYER_TEST_2_POS: Vector3 = Vector3(28.0, 0.0, 23.0)
 const HEIGHT_LAYER_TEST_SIZE: Vector3 = Vector3(2.2, 0.0, 2.2)
+const HEIGHT_LAYER_TEST_RETIRED: bool = true
 const HIDDEN_PLACEHOLDER_POSITIONS: Array[Vector3] = [
-	Vector3(-36.0, 1.2, -4.0),
-	Vector3(36.0, 1.2, 4.0),
-	Vector3(4.0, 1.2, -24.0),
+	Vector3(-28.0, 1.2, -2.0),
+	Vector3(28.5, 1.2, 12.0),
+	Vector3(3.0, 1.2, -4.0),
 ]
 
 # 四流派 Q/E 最小技能（名称取 v1.16 §6.4 首版技能池；耗蓝/冷却/倍率为白盒占位，需作者确认）
@@ -321,6 +322,7 @@ const SKILL3_EMPTY: bool = true
 const PROMPT_BLOCK: String = "鼠标右键 格挡（地面 · 正面 -70%）"
 const TOAST_BLOCKED: String = "格挡成功：正面伤害 -70%"
 const TOAST_BLOCK_BREAK: String = "格挡值满 5 格：破防喘气 2.5 秒"
+const TOAST_BLOCK_EXHAUSTED: String = "格挡耗尽：松开右键后重新长按"
 const TOAST_PARRY: String = "大醉霸体：免控 · 受到伤害 -30%"
 const TOAST_STAMINA_LOW: String = "体力不足"
 const TOAST_WINE_EMPTY: String = "这坛酒已经喝完了"
@@ -340,8 +342,9 @@ const TOAST_ULT_PLACEHOLDER: String = "酒引大招占位：切片验证，不�
 const TOAST_HEIGHT_MISS: String = "高度不匹配：这一击没有命中"
 
 # VSlice-3D-8：格挡渐衰 / 闪避成功 / 渐进 HUD / 序章慢走 / 技能手感 / 设置
-const BLOCK_HOLD_DECAY_TIME: float = 3.5
-const BLOCK_RECOVER_TIME: float = 2.5
+const BLOCK_HOLD_DECAY_TIME: float = 2.0
+const BLOCK_RECOVER_TIME: float = 2.0
+const BLOCK_REARM_DELAY: float = 0.30
 const BLOCK_MIN_EFFECT: float = 0.0
 const BLOCK_FEEDBACK_TIME: float = 0.35
 const PERFECT_DODGE_WINDOW: float = 0.18
@@ -358,6 +361,19 @@ const HUD_STAGE_FADE_TIME: float = 0.35
 
 const PROLOGUE_WAKE_MOVE_MULT: float = 0.38
 const PROLOGUE_WAKE_LOCK_ACTIONS: bool = true
+
+# ===== VSlice-3D-8 序章井边：井体碰撞与出生安全距离（集中 GameConfig） =====
+const WAKE_WELL_VISUAL_RADIUS_TOP: float = 1.25
+const WAKE_WELL_VISUAL_RADIUS_BOTTOM: float = 1.35
+const WAKE_WELL_VISUAL_HEIGHT: float = 0.9
+const WAKE_WELL_COLLISION_RADIUS: float = 1.45
+const WAKE_WELL_COLLISION_HEIGHT: float = 1.25
+const WAKE_PLAYER_CAPSULE_RADIUS: float = 0.35
+const WAKE_SPAWN_POS: Vector3 = Vector3(58.3, 0.0, 68.2)
+const WAKE_SPAWN_YAW_DEG: float = -5.8
+const WAKE_PATH_AVOID_POINT: Vector3 = Vector3(57.2, 0.0, 65.2)
+const WAKE_SPAWN_WELL_CLEARANCE_MIN: float = 1.0
+const WAKE_SPAWN_WELL_CLEARANCE_MAX: float = 1.5
 
 const JOURNAL_KEY: int = KEY_M
 const SETTINGS_DEFAULT_SHAKE: float = 1.0
@@ -433,13 +449,13 @@ const LOST_SOUL_SUMMON_ATTACK_RANGE: float = 1.5
 const LOST_SOUL_SUMMON_ATTACK_WINDUP: float = 0.45
 const LOST_SOUL_SUMMON_ATTACK_INTERVAL: float = 1.6
 
-const LAND_TEMPLE_POS: Vector3 = Vector3(-37.0, 0.0, 10.0)
-const DAY_NIGHT_BELL_POS: Vector3 = Vector3(-22.0, 0.0, 16.0)
-const RULE_VILLAGER_POS: Vector3 = Vector3(-4.0, 0.0, 16.0)
-const RULE_FAKE_POS: Vector3 = Vector3(2.0, 0.0, 12.0)
-const RULE_GO_OUT_POS: Vector3 = Vector3(-30.0, 0.0, 25.0)
-const RULE_CALL_NAME_POS: Vector3 = Vector3(-12.0, 0.0, 10.0)
-const RULE_OFFERING_POS: Vector3 = Vector3(4.0, 0.0, 24.0)
+const LAND_TEMPLE_POS: Vector3 = Vector3(-27.5, 0.0, 1.5)
+const DAY_NIGHT_BELL_POS: Vector3 = Vector3(-18.0, 0.0, 12.5)
+const RULE_VILLAGER_POS: Vector3 = Vector3(-3.5, 0.0, 12.8)
+const RULE_FAKE_POS: Vector3 = Vector3(2.5, 0.0, 9.5)
+const RULE_GO_OUT_POS: Vector3 = Vector3(-28.2, 0.0, 17.5)
+const RULE_CALL_NAME_POS: Vector3 = Vector3(-10.5, 0.0, 8.0)
+const RULE_OFFERING_POS: Vector3 = Vector3(4.0, 0.0, 17.5)
 const INTERACT_RADIUS_TEMPLE: float = 2.2
 const INTERACT_RADIUS_RULE_POINT: float = 1.8
 
@@ -461,12 +477,42 @@ const CAM_AIM_CONVERGE: float = 0.25
 const CAM_FOV: float = 62.0
 const CAM_LOOK_AHEAD: float = 1.1
 const CAM_IDLE_FACE_SPEED: float = 6.0
+const CAM_FAR: float = 120.0
 
 const LAYER_WORLD: int = 1
 const LAYER_PLAYER: int = 2
 const LAYER_CAM_BLOCK: int = 4
 const CAM_COLLISION_MASK: int = LAYER_CAM_BLOCK
 const CAM_BLOCK_LAYER: int = LAYER_WORLD | LAYER_CAM_BLOCK
+
+const FOG_DEPTH_BEGIN: float = 18.0
+const FOG_DEPTH_END: float = 55.0
+const GLOW_INTENSITY: float = 0.55
+const GLOW_STRENGTH: float = 0.85
+const GLOW_BLOOM: float = 0.06
+const GLOW_HDR_THRESHOLD: float = 0.95
+const GLOW_BLEND_MODE: int = 0
+const MAX_REAL_OMNI_LIGHTS: int = 6
+const MAIN_REAL_OMNI_LIGHT_BUDGET: int = 5
+const LIGHT_SHADOW_DISTANCE: float = 40.0
+const NIGHT_BG_COLOR: Color = Color(0.025, 0.035, 0.07)
+const NIGHT_FOG_COLOR: Color = Color(0.025, 0.035, 0.07)
+const NIGHT_AMBIENT_COLOR: Color = Color(0.29, 0.38, 0.60)
+const NIGHT_AMBIENT_ENERGY: float = 0.48
+const NIGHT_MOON_COLOR: Color = Color(0.66, 0.76, 1.0)
+const NIGHT_MOON_ENERGY: float = 0.62
+const NIGHT_MOON_PITCH_DEG: float = -32.0
+const NIGHT_FILL_COLOR: Color = Color(0.42, 0.54, 0.86)
+const NIGHT_FILL_ENERGY: float = 0.16
+const DAY_BG_COLOR: Color = Color(0.075, 0.10, 0.11)
+const DAY_FOG_COLOR: Color = Color(0.075, 0.10, 0.11)
+const DAY_AMBIENT_COLOR: Color = Color(0.58, 0.64, 0.66)
+const DAY_AMBIENT_ENERGY: float = 0.72
+const DAY_SUN_COLOR: Color = Color(1.0, 0.95, 0.86)
+const DAY_SUN_ENERGY: float = 1.15
+const DAY_SUN_PITCH_DEG: float = -52.0
+const DAY_FILL_COLOR: Color = Color(0.62, 0.76, 0.95)
+const DAY_FILL_ENERGY: float = 0.30
 
 const FACE_COLOR_XI: Color = Color(0.95, 0.62, 0.18)
 const FACE_COLOR_NU: Color = Color(0.88, 0.18, 0.16)

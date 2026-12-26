@@ -20,6 +20,11 @@ var blocking: bool = false
 var block_effect: float = 1.0
 var block_hold_timer: float = 0.0
 var block_feedback_timer: float = 0.0
+var block_requires_release: bool = false
+var block_exhausted: bool = false
+var block_exhaust_count: int = 0
+var block_break_count: int = 0
+var block_last_stop_reason: String = ""
 var last_block_event: Dictionary = {}
 var parry_timer: float = 0.0
 var parry_tier_armed: bool = false
@@ -48,6 +53,9 @@ var dodge_bonus_stat: float = 0.0
 var drunk_attack_bonus: float = 0.0
 var stunned_damage_bonus: float = 0.0
 var attack_mult_stat: float = 0.0
+var tipsy_revision: int = 0
+var tipsy_change_source: String = "none"
+var tipsy_last_delta: int = 0
 
 var last_attack_event: Dictionary = {}
 var last_damage_event: Dictionary = {}
@@ -84,6 +92,11 @@ func reset() -> void:
 	block_effect = 1.0
 	block_hold_timer = 0.0
 	block_feedback_timer = 0.0
+	block_requires_release = false
+	block_exhausted = false
+	block_exhaust_count = 0
+	block_break_count = 0
+	block_last_stop_reason = ""
 	last_block_event = {}
 	parry_timer = 0.0
 	parry_tier_armed = false
@@ -100,6 +113,9 @@ func reset() -> void:
 	stamina_regen_delay = 0.0
 	stamina_flash_requested = false
 	tipsy_decay_acc = 0.0
+	tipsy_revision = 0
+	tipsy_change_source = "none"
+	tipsy_last_delta = 0
 	last_attack_event = {}
 	last_damage_event = {}
 	last_height_event = {}
@@ -170,6 +186,7 @@ func hidden_reveal_level() -> int:
 
 func add_tipsy(points: int, ignore_gain_reduction: bool = false) -> Dictionary:
 	var before: int = tier()
+	var before_value: int = int(round(tipsy))
 	var amount: int = points
 	if not ignore_gain_reduction:
 		var reduction: float = clampf(liquor_capacity * GameConfig.LIQUOR_GAIN_REDUCTION_PER_POINT, 0.0, GameConfig.LIQUOR_GAIN_REDUCTION_CAP)
@@ -177,6 +194,11 @@ func add_tipsy(points: int, ignore_gain_reduction: bool = false) -> Dictionary:
 		amount = int(round(float(points) * mult))
 	amount = maxi(amount, 0)
 	tipsy = clampf(tipsy + float(amount), 0.0, float(GameConfig.TIPSINESS_MAX))
+	var after_value: int = int(round(tipsy))
+	if after_value != before_value:
+		tipsy_revision += 1
+		tipsy_change_source = "gain"
+		tipsy_last_delta = after_value - before_value
 	var after: int = tier()
 	var granted: bool = false
 	if after >= GameConfig.TIPSY_PARRY_TIER and before < GameConfig.TIPSY_PARRY_TIER and not parry_tier_armed:
@@ -191,12 +213,18 @@ func add_tipsy(points: int, ignore_gain_reduction: bool = false) -> Dictionary:
 		"tier_name": String(GameConfig.TIPSY_TIER_NAMES[after]),
 		"changed": after != before,
 		"parry_granted": granted,
-		"value": int(round(tipsy)),
+		"value": after_value,
 	}
 	return last_tipsy_event
 
 func set_tipsy(value: int) -> void:
+	var before_value: int = int(round(tipsy))
 	tipsy = clampf(float(value), 0.0, float(GameConfig.TIPSINESS_MAX))
+	var after_value: int = int(round(tipsy))
+	if after_value != before_value:
+		tipsy_revision += 1
+		tipsy_change_source = "set"
+		tipsy_last_delta = after_value - before_value
 	if tier() < GameConfig.TIPSY_PARRY_TIER:
 		parry_tier_armed = false
 
@@ -239,8 +267,20 @@ func on_block_success() -> Dictionary:
 	block_gain_cd = GameConfig.BLOCK_PIP_INTERVAL
 	if block_pips >= GameConfig.BLOCK_MAX_PIPS:
 		block_break_timer = GameConfig.BLOCK_BREAK_TIME
+		blocking = false
+		block_requires_release = true
+		block_exhausted = false
+		block_break_count += 1
+		block_last_stop_reason = "break"
 		return {"pip": block_pips, "break": true, "ignored": false}
 	return {"pip": block_pips, "break": false, "ignored": false}
+
+func ack_block_input_released() -> void:
+	block_requires_release = false
+	block_exhausted = false
+
+func block_can_start() -> bool:
+	return block_break_timer <= 0.0 and not block_requires_release and block_effect > 0.0001
 
 func block_effect_mult() -> float:
 	return clampf(block_effect, 0.0, 1.0)
@@ -495,6 +535,13 @@ func tick(delta: float, in_combat: bool, active: bool, _player: Node = null) -> 
 		else:
 			block_hold_timer = maxf(0.0, block_hold_timer - delta * (GameConfig.BLOCK_HOLD_DECAY_TIME / maxf(GameConfig.BLOCK_RECOVER_TIME, 0.01)))
 		block_effect = clampf(1.0 - block_hold_timer / maxf(GameConfig.BLOCK_HOLD_DECAY_TIME, 0.01), 0.0, 1.0)
+		if blocking and block_effect <= 0.0001:
+			block_effect = 0.0
+			blocking = false
+			block_requires_release = true
+			block_exhausted = true
+			block_exhaust_count += 1
+			block_last_stop_reason = "decay"
 		if block_pips > 0 and not blocking:
 			block_idle_timer += delta
 			if block_idle_timer >= GameConfig.BLOCK_DECAY_DELAY:
@@ -547,7 +594,13 @@ func tick(delta: float, in_combat: bool, active: bool, _player: Node = null) -> 
 		tipsy_decay_acc += delta
 		while tipsy_decay_acc >= interval and tipsy > 0.0:
 			tipsy_decay_acc -= interval
+			var before_decay_value: int = int(round(tipsy))
 			tipsy = maxf(0.0, tipsy - 1.0)
+			var after_decay_value: int = int(round(tipsy))
+			if after_decay_value != before_decay_value:
+				tipsy_revision += 1
+				tipsy_change_source = "decay"
+				tipsy_last_delta = after_decay_value - before_decay_value
 			if tier() < GameConfig.TIPSY_PARRY_TIER:
 				parry_tier_armed = false
 	return {"drink_finished": finished_slot, "tier": tier(), "hidden_level": hidden_reveal_level()}
@@ -595,8 +648,16 @@ func get_hud_state(school_id: String, player_max_hp: int, player_hp: int) -> Dic
 		"block_pips": block_pips,
 		"block_max": GameConfig.BLOCK_MAX_PIPS,
 		"block_break": block_break_timer,
-		"blocking": blocking,
+		"blocking": blocking and block_effect > 0.0001,
 		"block_effect": block_effect,
+		"block_requires_release": block_requires_release,
+		"block_exhausted": block_exhausted,
+		"block_can_restart": block_can_start(),
+		"block_stop_reason": block_last_stop_reason,
+		"tipsy_changing": false,
+		"tipsy_direction": 0,
+		"tipsy_change_seq": tipsy_revision,
+		"tipsy_change_source": tipsy_change_source,
 		"parry": parry_timer,
 		"drink_slot": drink_slot,
 		"drink_progress": drink_progress(),
@@ -628,10 +689,24 @@ func get_hooks() -> Dictionary:
 		"block_pips": block_pips,
 		"block_max": GameConfig.BLOCK_MAX_PIPS,
 		"block_break_timer": snappedf(block_break_timer, 0.01),
-		"blocking": blocking,
+		"blocking": blocking and block_effect > 0.0001,
 		"block_effect": snappedf(block_effect, 0.01),
+		"block_hold_decay_time": GameConfig.BLOCK_HOLD_DECAY_TIME,
+		"block_recover_time": GameConfig.BLOCK_RECOVER_TIME,
+		"block_rearm_delay": GameConfig.BLOCK_REARM_DELAY,
+		"block_effect_ratio": snappedf(block_effect, 0.0001),
+		"block_decay_remaining": snappedf(maxf(0.0, (1.0 - block_effect) * GameConfig.BLOCK_HOLD_DECAY_TIME) if blocking else 0.0, 0.01),
+		"block_requires_release": block_requires_release,
+		"block_exhausted": block_exhausted,
+		"block_can_restart": block_can_start(),
+		"block_last_stop_reason": block_last_stop_reason,
+		"block_exhaust_count": block_exhaust_count,
+		"block_break_count": block_break_count,
 		"block_feedback_timer": snappedf(block_feedback_timer, 0.01),
 		"last_block_event": last_block_event.duplicate(true),
+		"tipsy_revision": tipsy_revision,
+		"tipsy_change_source": tipsy_change_source,
+		"tipsy_last_delta": tipsy_last_delta,
 		"perfect_dodge_count": perfect_dodge_count,
 		"last_perfect_dodge": last_perfect_dodge.duplicate(true),
 		"last_hit_feedback": last_hit_feedback.duplicate(true),

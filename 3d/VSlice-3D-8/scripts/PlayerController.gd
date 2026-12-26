@@ -52,6 +52,8 @@ var dodge_requested: bool = false
 
 var blocking: bool = false
 var block_requested: bool = false
+var block_needs_release: bool = false
+var block_rearm_cd: float = 0.0
 var air_dodge_used: bool = false
 var actions_enabled: bool = true
 var move_speed_mult: float = 1.0
@@ -162,13 +164,17 @@ func _make_mat(albedo: Color, emission_color: Color = Color.BLACK, emission_ener
 	return m
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not actions_enabled:
+	if not actions_enabled or controls_locked:
 		if event is InputEventKey:
 			return
 		if event is InputEventMouseButton:
 			var mb0: InputEventMouseButton = event
 			if mb0.button_index == MOUSE_BUTTON_RIGHT:
 				block_requested = false
+				if not mb0.pressed:
+					block_needs_release = false
+					if combat != null:
+						combat.ack_block_input_released()
 			return
 	if event is InputEventKey:
 		var ke: InputEventKey = event
@@ -185,13 +191,43 @@ func _unhandled_input(event: InputEvent) -> void:
 				attack_used_dir = attack_dir
 				attack_requested = true
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			block_requested = mb.pressed
+			if not mb.pressed:
+				block_requested = false
+				block_needs_release = false
+				if combat != null:
+					combat.ack_block_input_released()
+			elif not block_needs_release and block_rearm_cd <= 0.0 and (combat == null or combat.block_can_start()):
+				block_requested = true
+			else:
+				block_requested = false
 
 func force_release_block() -> void:
+	var was_active: bool = blocking or block_requested or (combat != null and combat.blocking)
 	blocking = false
 	block_requested = false
 	if combat != null:
 		combat.blocking = false
+		if was_active and combat.block_break_timer <= 0.0:
+			combat.block_requires_release = true
+			if combat.block_last_stop_reason == "":
+				combat.block_last_stop_reason = "forced"
+	if was_active:
+		block_needs_release = true
+		block_rearm_cd = maxf(block_rearm_cd, GameConfig.BLOCK_REARM_DELAY)
+
+func _stop_block_for_rearm(reason: String) -> void:
+	var was_active: bool = blocking or block_requested or (combat != null and combat.blocking)
+	blocking = false
+	block_requested = false
+	if combat != null:
+		combat.blocking = false
+		if was_active and combat.block_break_timer <= 0.0 and not combat.block_requires_release:
+			combat.block_requires_release = true
+			if combat.block_last_stop_reason == "" or reason != "":
+				combat.block_last_stop_reason = reason if reason != "" else "decay"
+	if was_active or (combat != null and combat.block_requires_release):
+		block_needs_release = true
+		block_rearm_cd = maxf(block_rearm_cd, GameConfig.BLOCK_REARM_DELAY)
 
 func _camera_forward() -> Vector3:
 	if camera_rig != null and camera_rig.has_method("horizontal_forward"):
@@ -250,8 +286,19 @@ func _physics_process(delta: float) -> void:
 	if attack_pivot != null:
 		attack_pivot.rotation.y = atan2(-vis_dir.x, -vis_dir.z)
 
+	if block_rearm_cd > 0.0:
+		block_rearm_cd = maxf(0.0, block_rearm_cd - delta)
+	if block_needs_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		block_needs_release = false
+		if combat != null:
+			combat.ack_block_input_released()
+	if combat != null and (combat.block_break_timer > 0.0 or combat.block_requires_release or (blocking and combat.block_effect_mult() <= 0.0001)):
+		var stop_reason: String = "break" if combat.block_break_timer > 0.0 else ("decay" if combat.block_effect_mult() <= 0.0001 else combat.block_last_stop_reason)
+		_stop_block_for_rearm(stop_reason)
+
 	if auto_walk_active and hp > 0:
 		blocking = false
+		block_requested = false
 		if combat != null:
 			combat.blocking = false
 		jump_requested = false
@@ -278,10 +325,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if controls_locked or hp <= 0:
-		blocking = false
-		block_requested = false
-		if combat != null:
-			combat.blocking = false
+		_stop_block_for_rearm("")
 		velocity.x = 0.0
 		velocity.z = 0.0
 		if not is_on_floor():
@@ -296,8 +340,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if combat != null and combat.block_break_timer > 0.0:
-		blocking = false
-		combat.blocking = false
+		_stop_block_for_rearm("break")
 		velocity.x = 0.0
 		velocity.z = 0.0
 		if not is_on_floor():
@@ -315,10 +358,7 @@ func _physics_process(delta: float) -> void:
 		jump_requested = false
 		attack_requested = false
 		dodge_requested = false
-		block_requested = false
-		blocking = false
-		if combat != null:
-			combat.blocking = false
+		_stop_block_for_rearm("")
 
 	if hit_stun_timer > 0.0:
 		blocking = false
@@ -396,9 +436,12 @@ func _physics_process(delta: float) -> void:
 	if input_vec.length_squared() > 0.001:
 		move_dir = (cam_right * input_vec.x + cam_forward * input_vec.y).normalized()
 
-	blocking = block_requested and is_on_floor() and attack_recovery_timer <= 0.0
+	var block_allowed: bool = block_requested and not block_needs_release and block_rearm_cd <= 0.0 and (combat == null or combat.block_can_start())
+	blocking = block_allowed and is_on_floor() and attack_recovery_timer <= 0.0
 	if combat != null:
 		combat.blocking = blocking
+		if blocking:
+			combat.block_exhausted = false
 	if blocking:
 		attack_requested = false
 		dodge_requested = false
@@ -541,6 +584,10 @@ func take_damage(amount: int, knock_dir: Vector3, bypass_invuln: bool = false, s
 			if bool(result.get("break", false)):
 				blocking = false
 				block_requested = false
+				block_needs_release = true
+				block_rearm_cd = GameConfig.BLOCK_REARM_DELAY
+				if combat != null:
+					combat.blocking = false
 				block_broken.emit()
 	elif parried:
 		hit_stun_timer = 0.0

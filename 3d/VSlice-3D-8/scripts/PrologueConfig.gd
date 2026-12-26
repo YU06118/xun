@@ -38,14 +38,14 @@ const OPENING_PAGES: Array = [
 const OPENING_HINT: String = "F / Space 下一页 · B 上一页 · Esc 跳过"
 const OPENING_PAGE_FORMAT: String = "%d / %d"
 
-const MEMORY_VILLAGER_POS: Vector3 = Vector3(-24.0, 0.0, 22.0)
+const MEMORY_VILLAGER_POS: Vector3 = Vector3(-18.0, 0.0, 17.2)
 const MEMORY_VILLAGER_RADIUS: float = 2.0
 const MEMORY_VILLAGER_PROMPT: String = "按 F 和失忆村民说话"
 const MEMORY_VILLAGER_TITLE: String = "失忆村民"
 const MEMORY_VILLAGER_TEXT: String = "昨天吃了什么？……想不起来了。\n你也是村里人？我瞧你面生。"
 const DIALOGUE_CONFIRM_HINT: String = "按 F 确认 · Esc 关闭（不推进）"
 
-const PROLOGUE_DUMMY_POS: Vector3 = Vector3(-12.0, 0.0, 15.0)
+const PROLOGUE_DUMMY_POS: Vector3 = Vector3(-9.5, 0.0, 12.0)
 const PROLOGUE_DUMMY_RADIUS: float = 2.4
 const PROLOGUE_DUMMY_PROMPT: String = "按 F 挑战田埂假人（最弱）"
 const PROLOGUE_DUMMY_ACTIVE_PROMPT: String = "田埂假人（慢速近战 · 长前摇）"
@@ -95,7 +95,10 @@ const NAME_RANDOM_POOL: Array = ["青禾", "阿盏", "苏晚", "阿酩", "陆青
 const NAME_CUSTOM_INDEX: int = 5
 const NAME_CUSTOM_LABEL: String = "自定义…"
 const NAME_CUSTOM_DEFAULT: String = ""
-# v1.16 附录 A 只给共用五名，不分男女；VSlice-3D-8 起不再提供自定义/随机名入口
+const NAME_SOURCE_FILE: String = "游戏计划书_v1.16_3D权威版.md（附录 A；v1.15 同文）"
+const NAME_SOURCE_LINES: String = "v1.16 第 2474 行；v1.15 第 2469 行"
+const NAME_APPENDIX_RAW: String = "主角可选名 | 开头五名可选：沈酩 / 谢无咎 / 陆玄醺 / 顾长梦 / 江余，自命名保留；青禾 / 阿盏 / 苏晚（及旧名阿酩、陆青野）入随机起名池"
+const NAME_RULE_STATUS: String = "pending_author_confirmation"
 const NAME_GENDER_SPLIT: bool = false
 const NAME_CUSTOM_ENABLED: bool = false
 const NAME_RANDOM_ENABLED: bool = false
@@ -180,18 +183,21 @@ const TASK_BADGE: String = "序章"
 const MAINLINE_BADGE: String = "第1章"
 
 const WAKE_CENTER: Vector3 = Vector3(60.0, 0.0, 60.0)
-const WAKE_SPAWN_POS: Vector3 = Vector3(60.0, 0.0, 67.6)
+const WAKE_SPAWN_POS: Vector3 = GameConfig.WAKE_SPAWN_POS
 const WAKE_BOUNDS_HALF: Vector2 = Vector2(6.2, 8.6)
 const WAKE_WELL_POS: Vector3 = Vector3(60.0, 0.0, 65.6)
+const WAKE_WELL_LABEL_HEIGHT: float = 1.75
+const WAKE_WELL_LABEL_OFFSET: Vector3 = Vector3(0.0, 0.35, 0.0)
 const WAKE_EXIT_POS: Vector3 = Vector3(60.0, 0.0, 51.6)
-const WAKE_SPAWN_EXIT_DISTANCE: float = 16.0
+const WAKE_SPAWN_EXIT_DISTANCE: float = 16.69
 const WAKE_EXIT_RADIUS: float = 1.5
 const WAKE_EXIT_AUTO_RADIUS: float = 1.5
 const WAKE_TRIGGER_RADIUS: float = 1.5
 const WAKE_WAKEUP_BUFFER: float = 0.5
 const WAKE_AUTO_TRANSITION: bool = true
 const WAKE_F_INTERACT: bool = false
-const WAKE_CAM_YAW_DEG: float = 0.0
+const WAKE_CAM_YAW_DEG: float = GameConfig.WAKE_SPAWN_YAW_DEG
+const WAKE_SPAWN_YAW_DEG: float = GameConfig.WAKE_SPAWN_YAW_DEG
 const WAKE_LINE: String = "酒气先醒，人后醒。"
 const WAKE_GUIDE_LINES: Array[Dictionary] = [
 	{"dist": 0.0, "text": "井里没有水，只有一轮月亮。"},
@@ -292,4 +298,13 @@ const HY_FIELDS: Array = [
 	"entity_markers", "entity_labels_visible",
 	"select_step", "select_step_name", "select_step_count", "select_mouse_only",
 	"select_cancel_popup", "select_can_next", "select_next_block_reason",
+	"binding_completed", "memory_dialogue_stage", "memory_dialogue_open",
+	"memory_dialogue_title", "memory_dialogue_text", "memory_dialogue_lines",
+	"system_panel_open", "system_panel_tab_index", "system_panel_tab_name", "system_panel_mouse_mode_required",
+	"name_gender_split", "name_presets", "male_presets", "female_presets", "name_list_shared",
+	"name_list_source", "name_source_file", "name_source_lines", "name_appendix_raw", "name_gender_rule_status",
+	"selected_name", "selected_gender", "applied_name", "player_name", "player_name_label", "name_applied_ok",
+	"wake_spawn_yaw_deg", "wake_spawn_forward", "wake_well_pos",
+	"wake_well_collision_center", "wake_well_collision_radius", "wake_well_collision_height",
+	"wake_well_label_pos", "wake_spawn_well_clearance", "wake_well",
 ]

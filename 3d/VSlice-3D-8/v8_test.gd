@@ -96,8 +96,8 @@ func _run() -> void:
 	_check("进村后动作解锁", main.player.actions_enabled and is_equal_approx(main.player.move_speed_mult, 1.0))
 	pro.debug_complete_binding()
 	await _frames(2)
-	_check("绑定后进入 HUD Stage1（基础）", hud.system_hud_enabled and main.hud_stage == GameConfig.HUD_STAGE_1 and hud.hp_bg.visible and main.combat_pres._lt_bg.visible and not main.combat_pres._qb_bg.visible)
-	_check("绑定后技能/酒暂不显示", not main.combat_pres._qb_labels[0].visible and not main.combat_pres._sk_labels[0].visible)
+	_check("绑定后进入 HUD Stage2（基础+酒/醉意+技能区）", hud.system_hud_enabled and main.hud_stage == GameConfig.HUD_STAGE_2 and hud.hp_bg.visible and main.combat_pres._lt_bg.visible and main.combat_pres._qb_bg.visible and main.combat_pres._gourd_body.visible and main.combat_pres._sk_bg.visible)
+	_check("绑定后快捷栏/醉意/技能区均有真实文字内容", main.combat_pres._qb_labels[0].visible and main.combat_pres._qb_labels[0].text.contains("浊酒") and main.combat_pres._gourd_label.visible and main.combat_pres._gourd_label.text.contains("醉意") and main.combat_pres._sk_labels[0].visible and main.combat_pres._sk_labels[0].text.contains("待选流派") and main.combat_pres._sk_labels[2].text.contains("X 酒引"))
 
 	print("--- 2 选角仅附录 A 预设名 ---")
 	_check("附录 A 只给共用五名，不分男女", not PrologueConfig.NAME_GENDER_SPLIT and PrologueConfig.NAME_PRESETS.size() == 5)
@@ -108,7 +108,7 @@ func _run() -> void:
 	_check("选角无自定义按钮/输入框", not main.select_ui._content_buttons.has("name_custom") and main.select_ui._name_edit == null)
 	main.select_ui.try_confirm()
 	await _frames(3)
-	_check("确认后进入 HUD Stage2（探索/酒）", pro.mainline_started and main.hud_stage == GameConfig.HUD_STAGE_2 and main.combat_pres._qb_bg.visible and main.combat_pres._gourd_body.visible and not main.combat_pres._sk_bg.visible)
+	_check("确认后保持 HUD Stage2（酒/醉意/技能区真实可见）", pro.mainline_started and main.hud_stage == GameConfig.HUD_STAGE_2 and main.combat_pres._qb_bg.visible and main.combat_pres._gourd_body.visible and main.combat_pres._sk_bg.visible)
 	_check("常驻键位条删除、探索条隐藏", not hud.keys_label.visible and not hud.expl_bg.visible)
 	_check("酒快捷栏只显示短名与数量", main.combat_pres._qb_labels[0].text.contains("浊酒") and not main.combat_pres._qb_labels[0].text.contains("回复") and not main.combat_pres._qb_labels[0].text.contains("可用"))
 

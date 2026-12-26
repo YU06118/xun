@@ -191,7 +191,7 @@ func _build_backpack() -> void:
 			var w: Dictionary = GameConfig.WINES[i]
 			var n: int = int(main.combat.wine_counts[i]) if i < main.combat.wine_counts.size() else 0
 			text += "%d  %s ×%d\n" % [int(w.get("slot", i + 1)), str(w.get("name", "")), n]
-	text += "\n任务/材料占位：\n"
+	text += "\n任务/材料：\n"
 	if main != null:
 		text += "· 糟魂酿：" + ("已打捞" if bool(main.recovered_broth_obtained) else "未获得") + "\n"
 		if main.chapter1 != null:
@@ -247,6 +247,22 @@ func handle_key(ke: InputEventKey) -> bool:
 	return true
 
 func get_hooks() -> Dictionary:
+	var pct: int = 0
+	var point_count: int = 0
+	var explored_count: int = 0
+	if main != null and main.chapter1 != null and main.chapter1.exploration != null:
+		pct = int(round(main.chapter1.exploration_percent()))
+		var pts: Array = main.chapter1.exploration.built_points()
+		point_count = pts.size()
+		for p in pts:
+			if bool(p.get("explored", false)):
+				explored_count += 1
+	var wine_rows: Array = []
+	if main != null and main.combat != null:
+		for i in range(GameConfig.WINES.size()):
+			var w: Dictionary = GameConfig.WINES[i]
+			var n: int = int(main.combat.wine_counts[i]) if i < main.combat.wine_counts.size() else 0
+			wine_rows.append({"slot": int(w.get("slot", i + 1)), "name": str(w.get("name", "")), "count": n})
 	return {
 		"is_open": is_open,
 		"page": page,
@@ -255,6 +271,11 @@ func get_hooks() -> Dictionary:
 		"pages": ["地图", "背包", "图鉴"],
 		"map_2_5d": true,
 		"auto_pathfinding": false,
+		"exploration_percent": pct,
+		"map_point_count": point_count,
+		"map_explored_count": explored_count,
 		"wine_source": "combat.wine_counts / 快捷栏 1–4 同源",
+		"backpack_wines": wine_rows,
 		"codex_topics": ["报应暗记", "失魂", "祟醒", "行当出戏", "格挡渐衰", "高度带"],
+		"mouse_mode": int(Input.mouse_mode),
 	}

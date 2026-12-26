@@ -18,7 +18,7 @@
 | `skills/` | Agent 技能库，索引见 `skills/README.md` | 当前 |
 | `AGENTS.md` | AI 入口说明：干活前先读这一页 | 当前 |
 | `MEMORY.md` | 项目记忆：长期口径与决定 | 当前 |
-| `previews/` | 旧 2D 切片预览图 zip（VSlice 7.1/8/9） | 待整理 |
+| `previews/` | 旧 2D 切片预览图 zip（VSlice 7.1/8/9） | 已移除（2026-12-26，历史提交可找回） |
 | `project.godot`（根目录） | 旧 2D 切片工程配置 | 待归档 |
 | `vslice0.tscn` / `vslice0.gd` | 旧 2D 切片主场景与主脚本 | 待归档 |
 | `player.gd` | 旧 2D 玩家脚本 | 待归档 |

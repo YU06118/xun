@@ -646,9 +646,10 @@ func is_paused() -> bool:
 func restart_from_pause(reload: bool = true) -> void:
 	restart_run(reload)
 
-func restart_run(reload: bool = true) -> void:
+func restart_run(reload: bool = true, clear_save: bool = true) -> void:
 	pause_restart_pending = true
-	RunSave.clear()
+	if clear_save:
+		RunSave.clear()
 	get_tree().paused = false
 	if pause_menu != null:
 		pause_menu.is_open = false
@@ -830,7 +831,7 @@ func load_run() -> bool:
 	var selection: Dictionary = d.get("selection", {})
 	if selection.is_empty():
 		return false
-	restart_run(false)
+	restart_run(false, false)
 	pause_restart_pending = false
 	prologue.load_run_character(selection)
 	var prog: Dictionary = d.get("progress", {})

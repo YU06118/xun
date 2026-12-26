@@ -1,0 +1,21 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="VSlice-3D-8"
+config/description="《醺》3D 白盒微验证：VSlice-3D-8 序章节奏 / 2 倍地图 / HUD 去重与渐进 / 怪物与高度带修复 / 闪避格挡反馈 / Boss 四合院内院 / 暂停存读档设置 / 预设名锁定（承接 3D-7 醉意·格挡·体力·高度带·四流派）"
+run/main_scene="res://scenes/vslice3d_ch1_slice.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720

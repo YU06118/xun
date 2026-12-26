@@ -88,7 +88,7 @@ func _run() -> void:
 	main.player.global_position = PrologueConfig.WAKE_SPAWN_POS + Vector3(0.0, 0.0, -6.0)
 	await _frames(2)
 	_check("走近后出现第二句引导", pro._wake_guide_index >= 1)
-	_check("未绑定时系统 HUD 关闭", not hud.system_hud_enabled and not hud.hp_bg.visible and not hud.combat_bg.visible and not hud.keys_label.visible)
+	_check("未绑定时系统 HUD 关闭", not hud.system_hud_enabled and not hud.hp_bg.visible and (main.combat_pres == null or not main.combat_pres.visible) and not hud.keys_label.visible)
 	_check("未绑定时只显示小引导", hud.guide_label.visible and hud.guide_label.text.contains("引导"))
 	_check("未绑定时不显示已选名字/HP132", pro.player_name == "" and main.player.max_hp == GameConfig.PLAYER_MAX_HP)
 	pro.debug_complete_wake()
@@ -96,8 +96,8 @@ func _run() -> void:
 	_check("进村后动作解锁", main.player.actions_enabled and is_equal_approx(main.player.move_speed_mult, 1.0))
 	pro.debug_complete_binding()
 	await _frames(2)
-	_check("绑定后进入 HUD Stage1（基础）", hud.system_hud_enabled and main.hud_stage == GameConfig.HUD_STAGE_1 and hud.hp_bg.visible and not hud.tipsy_bg.visible)
-	_check("绑定后技能/酒暂不显示", not hud.wine_labels[0].visible and not hud.skill_labels[0].visible)
+	_check("绑定后进入 HUD Stage1（基础）", hud.system_hud_enabled and main.hud_stage == GameConfig.HUD_STAGE_1 and hud.hp_bg.visible and main.combat_pres._lt_bg.visible and not main.combat_pres._qb_bg.visible)
+	_check("绑定后技能/酒暂不显示", not main.combat_pres._qb_labels[0].visible and not main.combat_pres._sk_labels[0].visible)
 
 	print("--- 2 选角仅附录 A 预设名 ---")
 	_check("附录 A 只给共用五名，不分男女", not PrologueConfig.NAME_GENDER_SPLIT and PrologueConfig.NAME_PRESETS.size() == 5)
@@ -108,9 +108,9 @@ func _run() -> void:
 	_check("选角无自定义按钮/输入框", not main.select_ui._content_buttons.has("name_custom") and main.select_ui._name_edit == null)
 	main.select_ui.try_confirm()
 	await _frames(3)
-	_check("确认后进入 HUD Stage2（探索/酒）", pro.mainline_started and main.hud_stage == GameConfig.HUD_STAGE_2 and hud.tipsy_bg.visible and not hud.skill_labels[0].visible)
+	_check("确认后进入 HUD Stage2（探索/酒）", pro.mainline_started and main.hud_stage == GameConfig.HUD_STAGE_2 and main.combat_pres._qb_bg.visible and main.combat_pres._gourd_body.visible and not main.combat_pres._sk_bg.visible)
 	_check("常驻键位条删除、探索条隐藏", not hud.keys_label.visible and not hud.expl_bg.visible)
-	_check("酒快捷栏只显示短名与数量", hud.wine_labels[0].text.contains("浊酒") and not hud.wine_labels[0].text.contains("回复"))
+	_check("酒快捷栏只显示短名与数量", main.combat_pres._qb_labels[0].text.contains("浊酒") and not main.combat_pres._qb_labels[0].text.contains("回复") and not main.combat_pres._qb_labels[0].text.contains("可用"))
 
 	print("--- 3 地图/背包/图鉴与 HUD 去重 ---")
 	main.journal.open()
@@ -131,7 +131,7 @@ func _run() -> void:
 	main.emit_duty_changed()
 	main.recovered_broth_obtained = true
 	await _frames(2)
-	_check("行当/技能进入 HUD Stage3", main.hud_stage == GameConfig.HUD_STAGE_3 and hud.skill_labels[0].visible)
+	_check("行当/技能进入 HUD Stage3", main.hud_stage == GameConfig.HUD_STAGE_3 and main.combat_pres._sk_bg.visible)
 	_check("守祠人/复苏度默认隐形（未变化不加常驻）", not hud.duty_label.visible and not hud.rec_bg.visible)
 
 	print("--- 4 格挡渐衰 / Esc 释放 / 闪避成功 ---")

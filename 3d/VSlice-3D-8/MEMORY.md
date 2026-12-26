@@ -1,4 +1,22 @@
-# VSlice-3D-7 · 战斗深度最小闭环（长期约定，承接 VSlice-3D-6）
+# VSlice-3D-8 · 序章节奏 / 2 倍地图 / HUD 去重 / Boss 内院（长期约定，承接 VSlice-3D-7）
+
+- 工程：`第一章3D化\VSlice-3D-8`（Godot 4.8，主场景 `scenes/vslice3d_ch1_slice.tscn`，根节点 `VSlice3D8Village`）。3D-0…7 封版目录只读保留。
+- **序章**：井边出生→光亮处 16m（`WAKE_SPAWN_POS(60,0,67.6)` / `WAKE_EXIT_POS(60,0,51.6)`），场地 14×19；`PROLOGUE_WAKE_MOVE_MULT=0.38`，`PlayerController.actions_enabled=false` 直到进村；渐进引导 `WAKE_GUIDE_LINES`（0/5/10m 三句）；删除井边地面 trail 黑线；未绑定菸劇前 `HudController.system_hud_enabled=false`，只显示 `guide_label`。
+- **HUD 去重/渐进**：`Main.hud_stage` 0 未绑定→1 基础→2 酒/醉意→3 技能/行当→4 Boss/报应；`HudController.apply_hud_stage` + `CombatPresentation` 单源战斗 HUD（MP/体力/格挡值/快捷栏/葫芦醉意/Q/E）。`HudController.combat_bg` 与 `tipsy_bg` 常驻隐藏，避免与 CombatPresentation 重复；探索度条隐藏并迁入 M 面板；底部键位条隐藏，说明进暂停设置。
+- **M 面板**：`JournalController` 三页 地图/背包/图鉴；地图 2.5D、无自动寻路；背包与快捷栏同源；图鉴写报应暗记/失魂/祟醒/出戏/格挡渐衰/高度带解法。
+- **地图 ×2**：`GROUND_SIZE 80×56`、`BOUNDARY 38.4×26.4`；所有村内坐标 ×2；Boss 内院独立于 `(0,0,200)`；地窖移到 `z=120`。规则试探点/探索点/小怪/NPC 已随新坐标分散。
+- **怪物**：普通怪靠近/受击唤醒（`Chapter1Controller.handle_player_attack` 对非 `manual_only` 休眠怪先 activate），精英/Boss 仍 F/区域激活；`Chapter1Enemy._resolve_hit` 按高度带（field/skin ground_melee、lotus low_sweep、straw slam）过滤；血条只显示“完好/受伤/将碎”，`ENEMY_HP_LABEL_DEBUG_NUMBERS` 默认关；`get_hooks` 输出 hp_tier/label_priority/fake_chance。
+- **格挡渐衰**：`BLOCK_HOLD_DECAY_TIME=3.5`（按住线性衰减）、`BLOCK_RECOVER_TIME=2.5`（松开恢复）、`block_effect_mult()`；正面减伤 = 70%×effect；长按+Esc `PlayerController.force_release_block()` 并暂停；格挡成功 `last_block_event` + `CombatPresentation.flash_block_spark()`；闪避成功 `PlayerController.perfect_dodge` + `CombatSystem.last_perfect_dodge` + `flash_dodge()`。
+- **Boss 内院**：`BOSS_ARENA_CENTER(0,0,200)`，40×40，三面房子、南门、中央高台 1.12m、北侧屋檐 2.0m、屋顶 3.6m；`_enter_boss_arena` 把玩家放 `(0,0,184)`、Boss 放 `(0,0,196)`、相机 yaw 0；月砸 `MOON_FALL_POS(0,0,202)` r4，高台/屋檐/跳跃均免伤，地面受击；封禁条归零=封坛成功。
+- **选角**：v1.16 附录 A 只给共用五名，无男女分套；`NAME_GENDER_SPLIT=false`，`NAME_CUSTOM_ENABLED=false`，`NAME_RANDOM_ENABLED=false`；Step1 只显示 5 预设按钮，移除自定义输入/随机按钮；阿寿仍仅 NPC。
+- **暂停/存档/标题**：`RunSave` 单槽 `user://vslice3d8_run.json`（战斗中拒绝存档；R 清空；只有主动读档才恢复）；暂停新增 存档/读档/设置/回标题；设置含音量/灵敏度/窗口模式/画质/镜头晃动/键位说明；`TitleController` 开始/继续读档/设置/退出，启动仍直接进序章，不自动读档。
+- **导出**：`EXPORT_VERSION=VSlice-3D-8`，`flow_type=...vslice8`，`flow.combat7` 保留，新增 `flow.v8`（2 倍地图/序章/hud_stage/quickbar/tipsy/retribution/recovery/journal/boss_arena/monsters/block/dodge/skill_feedback/names/pause_settings_save/temple_composite_ids）与 `config.v8`；实体新增 `boss_arena_platform/eave/house_n/gate`。
+- **GitHub 新技能检查**：仓库 `游戏骨架` 的本地 `main` 落后 `origin/main` 3 个提交；远端存在 `origin/feat/agent-skills`（`da63eaf/0ac4e6e`），新增 7 个 **Agent 技能** SKILL.md（ai_media_prompting/color_palette_design/game_promo_storyboard/github_ci_fix/github_review_comments/short_video_editing/static_site_deploy）+ AGENTS.md，**不是游戏战斗技能/数据**；3D-8 未接入、未覆盖，建议需要时单独合并该分支。
+- **测试（2026-12-26）**：`v8_test.gd` 50/50、`combat_test.gd` 84/84、`chapter1_test` 82/82、`prologue_test` 112/112、`pause_test` 36/36、`restart_test` 30/30、真窗 `hy6_pres_check` 39/39、`hy6_flash_check` 37/37。hy7 旧 HUD 检查（快捷栏“可用/冷却”、HudController 重复面板）已被 3D-8 去重架构取代，不作为回归基线。
+- **踩坑**：① HUD 旧 `CombatPresentation` 与 HudController 右面板重复，3D-8 只保留 CombatPresentation；② `KEYS_TEXT` 变长会顶出 1280 屏，必须 `clip_text`+隐藏常驻条；③ 井边地板硬编码 14×14 会让新出生点 67.6 掉出地面，必须同步扩到 19m；④ Boss 内院入口不能放在北房实体里（曾用 z216 导致玩家落到 y=-0.6）。
+
+
+## 历史基线：VSlice-3D-7 · 战斗深度最小闭环
 
 - 工程：`第一章3D化\VSlice-3D-7`（Godot 4.8，主场景 `scenes/vslice3d_ch1_slice.tscn`，根节点 `VSlice3D7Combat`）。VSlice-3D-0…6 封版目录只读保留。
 - 新增脚本：`scripts/CombatSystem.gd`（醉意/酒/格挡值/破防/霸体/体力/灵力/技能冷却/暴击闪避/高度带，纯状态与数值，RefCounted）、`scripts/CombatFx.gd`（白盒圆环/毒瘴/斩击/命中闪点，纯占位）。`GameConfig.gd` 集中全部 3D-7 常量；`PlayerController` 负责右键格挡/体力消耗/0.45s 受击硬直/空中翻滚每轮 1 次/喝酒动作锁；`Main` 负责输入路由、技能命中、酒效果、醉意消退、隐藏物占位、HUD 与导出。

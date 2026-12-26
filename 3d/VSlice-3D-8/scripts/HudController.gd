@@ -400,6 +400,21 @@ func apply_hud_stage(stage: int) -> void:
 	expl_bg.visible = false
 	expl_fill.visible = false
 	expl_label.visible = false
+	# VSlice-3D-8 去重：战斗数据统一由 CombatPresentation 单源显示
+	combat_bg.visible = false
+	combat_title.visible = false
+	mp_fill.visible = false
+	mp_label.visible = false
+	stam_fill.visible = false
+	stam_label.visible = false
+	block_label.visible = false
+	combat_state_label.visible = false
+	for pip in block_pips:
+		pip.visible = false
+	tipsy_bg.visible = false
+	tipsy_label.visible = false
+	if tipsy_fill != null:
+		tipsy_fill.visible = false
 	keys_label.visible = false
 	guide_label.visible = guide_text != "" and hud_stage == GameConfig.HUD_STAGE_0
 

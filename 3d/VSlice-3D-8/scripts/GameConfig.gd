@@ -73,10 +73,10 @@ const BOSS_PLATFORM_SIZE: Vector3 = Vector3(8.0, 1.12, 8.0)
 const BOSS_EAVE_POS: Vector3 = Vector3(0.0, 1.85, 210.0)
 const BOSS_EAVE_SIZE: Vector3 = Vector3(20.0, 0.3, 3.0)
 const BOSS_HOUSE_TOP_Y: float = 3.6
-const BOSS_ARENA_MIN_X: float = -18.0
-const BOSS_ARENA_MAX_X: float = 18.0
-const BOSS_ARENA_MIN_Z: float = 183.0
-const BOSS_ARENA_MAX_Z: float = 219.0
+const BOSS_ARENA_MIN_X: float = -12.0
+const BOSS_ARENA_MAX_X: float = 12.0
+const BOSS_ARENA_MIN_Z: float = 184.0
+const BOSS_ARENA_MAX_Z: float = 208.0
 
 const MOON_SAFE_Y_TOLERANCE: float = 0.18
 const MOON_GRAZE_MARGIN: float = 0.24

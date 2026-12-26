@@ -28,6 +28,8 @@ var _qb_cells: Array[ColorRect] = []
 var _qb_labels: Array[Label] = []
 var _bl_bg: ColorRect
 var _bl_title: Label
+var _block_label: Label
+var _block_pips: Array[ColorRect] = []
 var _gourd_body: ColorRect
 var _gourd_neck: ColorRect
 var _gourd_fill: ColorRect
@@ -100,7 +102,7 @@ func _label(text: String, size: int, color: Color, x: float, y: float, r: float,
 	return l
 
 func _build() -> void:
-	_lt_bg = _rect(Color(0.08, 0.09, 0.11, 0.90), 18.0, 138.0, 288.0, 186.0)
+	_lt_bg = _rect(Color(0.08, 0.09, 0.11, 0.90), 18.0, 138.0, 288.0, 222.0)
 	_lt_level = _label("等级 1 · 未定流派", 12, Color(1.0, 0.92, 0.70), 22.0, 140.0, 284.0, 156.0)
 	_rect(Color(0.14, 0.16, 0.20, 0.95), 22.0, 158.0, 284.0, 163.0)
 	_lt_mp_fill = _rect(Color(0.36, 0.62, 0.92, 0.92), 22.0, 158.0, 22.0, 163.0)
@@ -111,6 +113,11 @@ func _build() -> void:
 	for i in range(1, 4):
 		var sx: float = 22.0 + 262.0 * float(i) / 4.0
 		_lt_stam_segs.append(_rect(Color(0.05, 0.06, 0.08, 0.85), sx, 172.0, sx + 2.0, 178.0))
+	_block_label = _label("格挡值 0 / 5", 11, Color(0.86, 0.90, 0.94), 22.0, 186.0, 284.0, 202.0)
+	_block_pips.clear()
+	for i in range(GameConfig.BLOCK_MAX_PIPS):
+		var bx: float = 22.0 + float(i) * 52.0
+		_block_pips.append(_rect(Color(0.18, 0.19, 0.21, 0.95), bx, 206.0, bx + 48.0, 214.0))
 
 	_qb_bg = _rect(Color(0.08, 0.09, 0.11, 0.90), 18.0, 396.0, 470.0, 440.0)
 	_label("快捷栏 1–4", 10, Color(0.92, 0.88, 0.72), 22.0, 396.0, 140.0, 408.0)
@@ -171,6 +178,9 @@ func flash_hit() -> void:
 func flash_block_spark() -> void:
 	_block_spark = 0.28
 
+func flash_dodge() -> void:
+	_dodge_pulse = 0.32
+
 func _process(delta: float) -> void:
 	var prev_hit: float = _hit_flash
 	var prev_spark: float = _block_spark
@@ -185,32 +195,46 @@ func _refresh() -> void:
 	if _lt_bg == null:
 		return
 	var show_panels: bool = hud == null or (not hud.dialogue_panel.visible and not hud.end_card_panel.visible and not hud.death_panel.visible)
-	_lt_bg.visible = show_panels
-	_lt_level.visible = show_panels
-	_qb_bg.visible = show_panels
-	_bl_bg.visible = show_panels
-	_sk_bg.visible = show_panels
+	var stage: int = 4
+	if hud != null:
+		stage = int(hud.get("hud_stage"))
+	var s1: bool = show_panels and stage >= GameConfig.HUD_STAGE_1
+	var s2: bool = show_panels and stage >= GameConfig.HUD_STAGE_2
+	var s3: bool = show_panels and stage >= GameConfig.HUD_STAGE_3
+	_lt_bg.visible = s1
+	_lt_level.visible = s1
+	_lt_mp_fill.visible = s1
+	_lt_stam_fill.visible = s1
+	for c in _lt_stam_segs:
+		c.visible = s1
+	_block_label.visible = s1
+	for c in _block_pips:
+		c.visible = s1
+	_qb_bg.visible = s2
+	_bl_bg.visible = s2
+	_sk_bg.visible = s3
 	for c in _qb_cells:
-		c.visible = show_panels
+		c.visible = s2
 	for l in _qb_labels:
-		l.visible = show_panels
+		l.visible = s2
 	for c in _tier_rows:
-		c.visible = show_panels
+		c.visible = s2
 	for l in _tier_labels:
-		l.visible = show_panels
+		l.visible = s2
 	for c in _gourd_ticks:
-		c.visible = show_panels
+		c.visible = s2
 	for c in _sk_labels:
-		c.visible = show_panels
+		c.visible = s3
 	for c in _sk_cd_bars:
-		c.visible = show_panels
-	_gourd_body.visible = show_panels
-	_gourd_neck.visible = show_panels
-	_gourd_fill.visible = show_panels
-	_bl_title.visible = show_panels
-	_gourd_label.visible = show_panels
-	_drink_label.visible = show_panels
-	_drink_bar.visible = show_panels
+		c.visible = s3
+	_gourd_body.visible = s2
+	_gourd_neck.visible = s2
+	_gourd_fill.visible = s2
+	_bl_title.visible = s2
+	_gourd_label.visible = s2
+	_drink_label.visible = s2
+	_drink_bar.visible = s2 and float(_state.get("drink_progress", 0.0)) > 0.0
+	_sk_title.visible = s3
 	_lt_level.text = "等级 1 · %s" % str(_state.get("school_name", "未定流派"))
 	var mp_now: int = int(_state.get("mp", 0))
 	var mp_max: int = maxi(int(_state.get("mp_max", 1)), 1)
@@ -219,6 +243,16 @@ func _refresh() -> void:
 	var st_max: float = maxf(float(_state.get("stamina_max", 100.0)), 1.0)
 	_lt_stam_fill.offset_right = 22.0 + 262.0 * clampf(st_now / st_max, 0.0, 1.0)
 	_lt_stam_fill.color = Color(1.0, 0.44, 0.30, 0.98) if float(_state.get("stamina_flash", 0.0)) > 0.0 else Color(0.60, 0.88, 0.82, 0.92)
+	var bp: int = int(_state.get("block_pips", 0))
+	for i in range(_block_pips.size()):
+		_block_pips[i].color = Color(0.88, 0.72, 0.26, 0.98) if i < bp else Color(0.18, 0.19, 0.21, 0.95)
+	var bbreak: float = float(_state.get("block_break", 0.0))
+	if bbreak > 0.0:
+		_block_label.text = "破防喘气 %.1fs" % bbreak
+		_block_label.add_theme_color_override("font_color", Color(1.0, 0.56, 0.42))
+	else:
+		_block_label.text = "格挡值 %d / %d · 减伤 %d%%" % [bp, GameConfig.BLOCK_MAX_PIPS, int(round(float(_state.get("block_effect", 1.0)) * GameConfig.BLOCK_DAMAGE_REDUCTION * 100.0))]
+		_block_label.add_theme_color_override("font_color", Color(0.86, 0.90, 0.94))
 
 	var drinks: bool = float(_state.get("drink_progress", 0.0)) > 0.0
 	var wines: Array = _state.get("wines", [])
@@ -228,14 +262,8 @@ func _refresh() -> void:
 			var cnt: int = int(w.get("count", 0))
 			var usable: bool = cnt > 0 or GameConfig.WINE_INFINITE
 			var text: String = "%d %s %s" % [int(w.get("slot", i + 1)), str(w.get("name", "")), "∞" if GameConfig.WINE_INFINITE else "×%d" % cnt]
-			if drinks:
-				text += " 冷却"
-			elif not usable:
-				text += " 空"
-			else:
-				text += " 可用"
 			_qb_labels[i].text = text
-			_qb_labels[i].add_theme_color_override("font_color", Color(0.94, 0.90, 0.76) if usable and not drinks else Color(0.54, 0.55, 0.58))
+			_qb_labels[i].add_theme_color_override("font_color", Color(0.94, 0.90, 0.76) if usable else Color(0.54, 0.55, 0.58))
 		else:
 			_qb_labels[i].text = ""
 

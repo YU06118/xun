@@ -104,7 +104,7 @@ func _run() -> void:
 	var hud = main.hud
 	_check("选角后战斗系统就绪", combat != null and player.combat == combat and hud != null)
 	_check("Q/E 已归还技能：初始无技能冷却且灵力满", combat.mp == combat.max_mp and combat.skill_cooldown("q") <= 0.0)
-	_check("HUD 战斗面板与 5 格格挡值可见", hud.combat_bg.visible and hud.block_pips.size() == GameConfig.BLOCK_MAX_PIPS and hud.wine_labels.size() == 4)
+	_check("HUD 战斗面板与 5 格格挡值可见", main.combat_pres != null and main.combat_pres._lt_bg.visible and main.combat_pres._block_pips.size() == GameConfig.BLOCK_MAX_PIPS and hud.wine_labels.size() == 4)
 	_check("醉意与体力/格挡分栏显示", hud.tipsy_label != null and hud.tipsy_label.text.contains("醉意") and hud.stam_label.text.contains("体力"))
 
 	print("--- 1 醉意五档：数值/档位/大醉霸体 ---")

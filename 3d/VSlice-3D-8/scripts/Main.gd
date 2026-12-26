@@ -2880,6 +2880,8 @@ func _on_damage_avoided() -> void:
 func _on_perfect_dodge() -> void:
 	if hud != null:
 		hud.show_toast("完美闪避！", 0.8)
+	if combat_pres != null:
+		combat_pres.flash_dodge()
 
 func _on_drink_interrupted() -> void:
 	if hud != null:

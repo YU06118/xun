@@ -1,2 +1,19 @@
 .godot/
 *.uid
+
+# Godot 导入缓存
+.import/
+export.cfg
+export_presets.cfg.bak
+
+# 导出产物
+export/
+exports/
+build/
+*.pck
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -14,6 +14,15 @@ const FName UXunDataSubsystem::TableKeyVisualPalette(TEXT("DT_VisualPalette"));
 const FName UXunDataSubsystem::TableKeyUIStyleTokens(TEXT("DT_UIStyleTokens"));
 const FName UXunDataSubsystem::TableKeyMovementCombat(TEXT("DT_MovementCombat"));
 const FName UXunDataSubsystem::TableKeyCombatMoves(TEXT("DT_CombatMoves"));
+const FName UXunDataSubsystem::TableKeyClasses(TEXT("DT_Classes"));
+const FName UXunDataSubsystem::TableKeyExplores(TEXT("DT_Explores"));
+const FName UXunDataSubsystem::TableKeyQuests(TEXT("DT_Quests"));
+const FName UXunDataSubsystem::TableKeyAchievements(TEXT("DT_Achievements"));
+const FName UXunDataSubsystem::TableKeyFaces(TEXT("DT_Faces"));
+const FName UXunDataSubsystem::TableKeyFireAspects(TEXT("DT_FireAspects"));
+const FName UXunDataSubsystem::TableKeySanity(TEXT("DT_Sanity"));
+const FName UXunDataSubsystem::TableKeyDialogues(TEXT("DT_Dialogues"));
+const FName UXunDataSubsystem::TableKeyDrunkennessTiers(TEXT("DT_DrunkennessTiers"));
 const FName UXunDataSubsystem::DefaultPrologueConfigRow(TEXT("Prologue_Default"));
 
 void UXunDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -162,6 +171,75 @@ bool UXunDataSubsystem::FindCombatMoveRow(FName RowName, FCombatMoveRow& OutRow)
 	return FindRow<FCombatMoveRow>(TableKeyCombatMoves, RowName, OutRow);
 }
 
+bool UXunDataSubsystem::FindClassRow(FName RowName, FClassRow& OutRow) const
+{
+	return FindRow<FClassRow>(TableKeyClasses, RowName, OutRow);
+}
+
+bool UXunDataSubsystem::FindExploreRow(FName RowName, FExploreRow& OutRow) const
+{
+	return FindRow<FExploreRow>(TableKeyExplores, RowName, OutRow);
+}
+
+bool UXunDataSubsystem::FindQuestRow(FName RowName, FQuestRow& OutRow) const
+{
+	return FindRow<FQuestRow>(TableKeyQuests, RowName, OutRow);
+}
+
+bool UXunDataSubsystem::FindAchievementRow(FName RowName, FAchievementRow& OutRow) const
+{
+	return FindRow<FAchievementRow>(TableKeyAchievements, RowName, OutRow);
+}
+
+bool UXunDataSubsystem::FindFaceRow(FName RowName, FFaceRow& OutRow) const
+{
+	return FindRow<FFaceRow>(TableKeyFaces, RowName, OutRow);
+}
+
+bool UXunDataSubsystem::FindFireAspectRow(FName RowName, FFireAspectRow& OutRow) const
+{
+	return FindRow<FFireAspectRow>(TableKeyFireAspects, RowName, OutRow);
+}
+
+bool UXunDataSubsystem::FindSanityRow(FName RowName, FSanityRow& OutRow) const
+{
+	return FindRow<FSanityRow>(TableKeySanity, RowName, OutRow);
+}
+
+bool UXunDataSubsystem::FindDialogueRow(FName RowName, FDialogueRow& OutRow) const
+{
+	return FindRow<FDialogueRow>(TableKeyDialogues, RowName, OutRow);
+}
+
+bool UXunDataSubsystem::FindDrunkennessTierRow(FName RowName, FDrunkennessTierRow& OutRow) const
+{
+	return FindRow<FDrunkennessTierRow>(TableKeyDrunkennessTiers, RowName, OutRow);
+}
+
+bool UXunDataSubsystem::FindDrunkennessTierForValue(float Drunkenness, FName& OutRowName, FDrunkennessTierRow& OutRow) const
+{
+	bool bFound = false;
+	float BestMinimum = -MAX_flt;
+	float GlobalMaximum = 0.0f;
+	for (const FName& RowName : GetRowNames(TableKeyDrunkennessTiers))
+	{
+		FDrunkennessTierRow Candidate;
+		if (!FindDrunkennessTierRow(RowName, Candidate))
+		{
+			continue;
+		}
+		GlobalMaximum = FMath::Max(GlobalMaximum, Candidate.MaxDrunkenness);
+		if (Drunkenness >= Candidate.MinDrunkenness && Candidate.MinDrunkenness >= BestMinimum)
+		{
+			BestMinimum = Candidate.MinDrunkenness;
+			OutRowName = RowName;
+			OutRow = Candidate;
+			bFound = true;
+		}
+	}
+	return bFound && Drunkenness <= GlobalMaximum;
+}
+
 FName UXunDataSubsystem::GetHeightBandRowName(EHeightBandTag HeightBandTag)
 {
 	switch (HeightBandTag)
@@ -205,6 +283,15 @@ TArray<FName> UXunDataSubsystem::GetDefaultTableKeys()
 		TableKeyVisualPalette,
 		TableKeyUIStyleTokens,
 		TableKeyMovementCombat,
-		TableKeyCombatMoves
+		TableKeyCombatMoves,
+		TableKeyClasses,
+		TableKeyExplores,
+		TableKeyQuests,
+		TableKeyAchievements,
+		TableKeyFaces,
+		TableKeyFireAspects,
+		TableKeySanity,
+		TableKeyDialogues,
+		TableKeyDrunkennessTiers
 	};
 }

@@ -283,6 +283,51 @@ struct FWineRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FString RecipeSource;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Notes;
+};
+
+USTRUCT(BlueprintType)
+struct FDrunkennessTierRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float MinDrunkenness = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float MaxDrunkenness = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float AttackBonus = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float MoveSpeedBonus = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float CritBonus = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float SuperArmorSeconds = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	bool bCanSeeHidden = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float DrinkCastSeconds = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float NaturalDecayPerSecond = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 DefaultQuickSlotStock = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Notes;
 };
 
 USTRUCT(BlueprintType)
@@ -313,6 +358,9 @@ struct FSkillRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	bool bAirCast = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 UnlockChapter = 0;
 };
 
 USTRUCT(BlueprintType)
@@ -502,6 +550,9 @@ struct FMovementCombatRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float StaminaRegenOutOfCombat = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float HeavyAttackHoldSeconds = 0.0f;
 };
 
 USTRUCT(BlueprintType)
@@ -733,4 +784,199 @@ struct FCombatMoveRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float MoveSpeedCm = 0.0f;
+};
+
+USTRUCT(BlueprintType)
+struct FClassRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Category;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString RoleDesc;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString ResourceName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 UnlockChapter = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString UnlockCondition;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString PassiveSummary;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Notes;
+};
+
+USTRUCT(BlueprintType)
+struct FExploreRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString EntryKind;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString SubArea;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString InteractType;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString RelatedDesc;
+};
+
+USTRUCT(BlueprintType)
+struct FQuestRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString TriggerNpc;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString NpcRole;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString StepSummary;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString RewardSummary;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString StateFlow;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString BranchFlags;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	bool bStateMachineImplemented = false;
+};
+
+USTRUCT(BlueprintType)
+struct FAchievementRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 Index = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Category;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString UnlockCondition;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	bool bHidden = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Notes;
+};
+
+USTRUCT(BlueprintType)
+struct FFaceRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString EnemyId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString BaseSkillId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString TrickPool;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	bool performable = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Notes;
+};
+
+USTRUCT(BlueprintType)
+struct FFireAspectRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString BaseSkillId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString KillMovePool;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	bool burnable = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Notes;
+};
+
+USTRUCT(BlueprintType)
+struct FSanityRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 BaseQingmingMax = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 BaixikeQingmingMax = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float SoulLossDurationSeconds = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 FaceChangeCost = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString RecoverySources;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Notes;
+};
+
+USTRUCT(BlueprintType)
+struct FDialogueRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Key;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FText Text_ZH_Hans;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FText Text_ZH_Hant;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FText Text_EN;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Speaker;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	FString Notes;
 };

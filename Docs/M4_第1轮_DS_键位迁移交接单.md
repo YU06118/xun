@@ -149,3 +149,73 @@ FINAL_PROBE_OK BP_PlayerCharacter new_actions=5 existing_bindings_kept=1
 5. 原 `Q` 不再触发格挡、原 `RightMouseButton` 不再触发重击、原 `LeftControl` 不再触发疾跑；
 6. `L_Ch01_Prologue` 序章输入（`IMC_Prologue`）与迁移前一致，不受本轮影响；
 7. 发布风险备注（沿用 M3）：`F2` 为 `#if !UE_BUILD_SHIPPING` 调试键，正式发布前复核移除。
+
+## 8. M4 第 2 轮：实机问题修复（Q/E/C/X 无日志 + Boss 停滞）
+
+- 开工核对：已读取 `Saved/Logs/probe_diagnose.log`、`probe_boss_detail.log`、`probe_game_boss.log` 与 `Saved/Logs/XunProject.log` 中的既有 DIAG / BOSSDIAG 结论，未从零重查。
+- 边界：只改输入绑定（`XunPlayerController.h/.cpp`、`XunPlayerCharacter.cpp`）与 Boss AI（`XunEnemyBase.h/.cpp`）；**未改** `AXunCombatHUD`、UI 表现层、`IMC_Prologue.uasset`、`DT_CombatMoves`、`DT_MovementCombat`、任何 `.umap`、任何 `.uasset`（`find Content -newermt "2026-12-29 15:02:00"` 为空）。
+
+### 8.1 根因
+
+1. **Q/E/Ctrl/C/X 无日志（输入映射上下文 + 编辑器状态）**
+   - `Source/XunGame/Character/XunPlayerController.cpp` 原第 62 行 `if (bUseCombatMapping && CombatMappingContext)`：`bUseCombatMapping` 默认 `false`（`probe_diagnose.log` 实测 `DIAG CTRL use_combat_mapping=False`），此前只有 `XunMovementTestGameMode::ApplyMovementTestSetup()` 调 `ApplyCombatMapping()` 才把它置真。凡是不经该测试 GameMode 进入 `Bound` 状态的流程，控制器 `ApplyMappingContextForState` 会落回 `IMC_Default`——它只有 8 条映射（Move / Look / Zoom / Interact / Pause），没有 `IA_Skill1/2/3`、`IA_PressLine`、`IA_Ultimate`、`IA_Block`，按 Q/E/Ctrl/C/X 不会有任何动作回调，自然没有日志。
+   - 次要原因 ①：`Output Log` 的 `Filters` / 搜索框若未包含 `LogTemp`（Warning），日志会被过滤隐藏。次要原因 ②：若编辑器在旧 DLL 编译前已打开，PIE 仍加载旧 `UnrealEditor-XunGame.dll`（旧代码无 5 个新绑定），需重启编辑器加载新 DLL。
+2. **Boss 停在原地不动、能被打（移动模式 + 阻挡无绕行）**
+   - `probe_boss_detail.log` 实测编辑器中敌人/Boss `movement_mode=<MovementMode.MOVE_NONE: 0>`。运行时依赖 `ACharacter::PostInitializeComponents / Restart` 把移动模式置为 Walking；一旦该路径未执行，`XunEnemyBase::MoveTowardPlayer` 的 `AddMovementInput` 不会推动角色，Boss 原地不动但仍可被 `PerformAttackHit` 的 2D 距离判定命中。
+   - `Source/XunGame/Combat/XunEnemyBase.cpp` 原 `MoveTowardPlayer`（原第 264–279 行）只有直线 `AddMovementInput`，没有阻挡检测与侧移绕障；被台阶、墙角或碰撞体挡住时只会持续顶墙原地，攻击也因超出 `HitRange` 打不到玩家，表现同样为“停在原地、能被打”。
+
+### 8.2 改动
+
+| 路径 | 改动 |
+| --- | --- |
+| `Source/XunGame/Character/XunPlayerController.h`（`:40-41`） | `GetXunInputSubsystem()` 提升为 public `UFUNCTION(BlueprintPure)`，供探针 / 蓝图查询当前输入子系统 |
+| `Source/XunGame/Character/XunPlayerController.cpp`（`:41-78`） | `ApplyMappingContextForState`：`bPreferCombat = CombatMappingContext != nullptr && (bUseCombatMapping \|\| NewState == EPrologueState::Bound)`（`:62`），`Bound` 状态且存在 `IMC_Combat` 时必定挂 `IMC_Combat`，不再依赖测试 GameMode 的 `bUseCombatMapping`；`Unbound` 仍挂 `IMC_Prologue`。新增日志 `[XunInput] mapping state=%d context=%s combat_flag=%d prefer_combat=%d`（`:77`） |
+| `Source/XunGame/Character/XunPlayerCharacter.cpp`（`:149-184`） | 新增 `#include "InputAction.h"`；`SetupPlayerInputComponent` 末尾输出 `[XunInput] bind ready skill1=... ultimate=... block=1 move=1 ...`（`:184`），确认 5 个新 Action 回调在运行时已绑定 |
+| `Source/XunGame/Combat/XunEnemyBase.h`（`:118-121`） | 新增 AI 绕障字段 `BlockedTimeSeconds`、`UnstuckTimeLeft`、`UnstuckDirection`、`UnstuckSideSign` |
+| `Source/XunGame/Combat/XunEnemyBase.cpp`（`:98-108`、`:224-236`、`:276-337`） | BeginPlay / MoveTowardPlayer 中若 `MovementMode == MOVE_None` 强制 `SetMovementMode(MOVE_Walking)`，并输出 `[XunEnemy] move ready row=%s mode=%d max_walk=%.0f max_step=%.0f run_no_ctrl=%d`；Idle→Chase 输出 `[XunEnemy] chase start row=%s dist=%.0f`；在攻击止步距离外且 2D 速度 < 5 cm/s 持续 0.35 s 判定受阻，左右交替 90° 侧移 0.45 s 并输出 `[XunEnemy] unstuck row=%s side=%.0f pos=%s`；`StartAttack` 重置阻挡 / 绕障计时 |
+
+未改动内容：`IA_*` / `IMC_*` / `BP_*` 资产、`AXunCombatHUD`、体力与格挡数值及结算、Boss 血量 / 攻击 / 前摇 / 高度带数据。
+
+### 8.3 编译结果
+
+- 命令：`D:\UE5\UE_5.9\Engine\Build\BatchFiles\Build.bat XunProjectEditor Win64 Development -Project="D:\XunProject\XunProject.uproject" -WaitMutex -NoHotReloadFromIDE`
+- 关键行：`Compile [x64] XunPlayerCharacter.cpp`、`Compile [x64] XunPlayerController.cpp`、`Compile [x64] XunEnemyBase.cpp`、`Link [x64] UnrealEditor-XunGame.dll`、**`Result: Succeeded`**（日志 `D:\XunProject\Saved\Logs\build_m4_fix2.log`）。
+
+### 8.4 运行期探针复测（无头 `UnrealEditor.exe -game` + Python 运行时注入）
+
+1. **输入映射修复（序章关卡 `L_Ch01_Prologue`，`use_combat_mapping=False`，日志 `Saved/Logs/rt_prologue_probe.log`）**
+   - 初始 `Unbound`：`active_keys` 仅序章键——Move=W,S,A,D、Look=Mouse2D、Zoom=MouseWheelAxis、Interact=F、Pause=Escape；`IA_Skill1/2/3`、`IA_PressLine`、`IA_Ultimate`、`IA_Block` 全部为空。
+   - 调用 `ApplyMappingContextForState(BOUND)`（`combat_flag=0`）后：`[XunInput] mapping state=2 context=IMC_Combat combat_flag=0 prefer_combat=1`；`active_keys IA_Skill1=Q`、`IA_Skill2=E`、`IA_Skill3=LeftControl`、`IA_PressLine=C`、`IA_Ultimate=X`、`IA_Block=RightMouseButton`、`IA_Jump=SpaceBar`、`IA_Dodge=LeftShift`、`IA_Retry=R`、`IA_DebugToggle=F1`、`IA_Move=W,S,A,D`、`IA_Look=Mouse2D`、`IA_Zoom=MouseWheelAxis`、`IA_Interact=F`、`IA_Pause=Escape`、`IA_Sprint=`（空）。
+   - 再调用 `UNBOUND` 后回到 `IMC_Prologue`，技能键重新为空。`IMC_Prologue.uasset` SHA-256 未变（`b0bb2d25...`）。
+2. **Q/E/C/X 日志（`L_Test_M3_Enemies`，日志 `Saved/Logs/rt_input_probe.log`）**
+   - `[RTI] setup pc=True subsystem=True assets=17/17`；`active_keys` 与上表一致（Combat 上下文：Skill1=Q、Skill2=E、Skill3=LeftControl、PressLine=C、Ultimate=X、Block=RightMouseButton、Sprint 为空）。
+   - 通过 `UEnhancedInputLocalPlayerSubsystem::InjectInputVectorForAction` 逐个注入 5 个 Action 后，日志出现：
+     - `[XunSkill] Skill1 pressed (stub)`
+     - `[XunSkill] Skill2 pressed (stub)`
+     - `[XunSkill] Skill3 pressed (stub)`
+     - `[XunPressLine] PressLine pressed (stub)`
+     - `[XunUltimate] Ultimate pressed (stub)`
+   - 同轮日志 `[XunInput] bind ready skill1=IA_Skill1 skill2=IA_Skill2 skill3=IA_Skill3 pressline=IA_PressLine ultimate=IA_Ultimate block=1 move=1 look=1 zoom=1 interact=1`，证明回调绑定存在。
+3. **Boss 移动与攻击（`L_Test_M3_Enemies`，日志 `Saved/Logs/rt_fix_verify.log`）**
+   - `[XunEnemy] move ready row=Monster_Default mode=1 max_walk=180 max_step=45 run_no_ctrl=1`（Walking）。
+   - `[XunEnemy] chase start row=Monster_Default dist=1389`。
+   - 位置采样：t=1.0 `(-58.7, 1099.4, 153.2)` CHASE → t=5.0 `(-300.6, 684.6, 153.2)` CHASE → t=9.0 `(-521.3, 306.4, 152.4)` WINDUP → t=10.0 RECOVER → t=13.0 `(-652.6, 81.2, 152.4)` CHASE（距玩家 94.0 cm），持续向玩家逼近。
+   - `[XunEnemy] attack windup row=Boss_Slam windup=1.20 band=slam`、`[XunEnemy] attack resolve dist=355 band=slam support=0 playerFoot=2 bandHit=1`、`[XunCombat] incoming attack 45 from 千面假人`、`[XunCombat] player damaged 45 hp=207/300`。
+4. **平台阻挡绕行（日志 `Saved/Logs/rt_platform_after.log`）**
+   - 玩家传送到 112 cm 平台后，Boss 从 `(-51.1, 1049.6, 153.2)` 追到 `(978.8, 97.7, 264.0)`（登上平台），进入 WINDUP / RECOVER 并发动 `Boss_Slam`；`田埂假人A` 与 `糟池藕鬼` 在平台边缘触发 `[XunEnemy] unstuck row=... side=...` 交替侧移绕障（平台 `support_h+0~36` 与玩家 `playerFoot=114` 高度带不重叠，Boss 砸地按高度带规则 `bandHit=0` 落空属于既定高度机制，不是停滞）。
+
+### 8.5 受保护文件校验与 0 注释
+
+- 受保护文件 SHA-256 与本轮开始前一致：`IMC_Prologue.uasset`（`b0bb2d25...`）、`IMC_Combat.uasset`（`c7be2324...`）、`BP_PlayerCharacter.uasset`（`2f1f4ed4...`）、`DT_CombatMoves.uasset`（`dfda28ac...`）、`DT_MovementCombat.uasset`（`027f4590...`）、`L_Ch01_Prologue.umap`（`8f5941b4...`）、`L_Test_M2_Movement.umap`（`582f327b...`）、`L_Test_M3_Enemies.umap`（`b8ae7e22...`）、`XunCombatHUD.h`（`2208a6b3...`）、`XunCombatHUD.cpp`（`e0ec793b...`）。
+- 0 注释：`XunPlayerController.h`、`XunPlayerController.cpp`、`XunPlayerCharacter.cpp`、`XunEnemyBase.h`、`XunEnemyBase.cpp` 扫描 `//`、`/*`、`*/` 命中 0；本轮探针脚本放在系统临时目录、未入工程，跑完已清理。
+
+### 8.6 请作者配合
+
+1. **重启 UE 编辑器**（确保加载 `build_m4_fix2.log` 新编的 `UnrealEditor-XunGame.dll`），再进 `L_Test_M3_Enemies` PIE。
+2. **Output Log 过滤**：清空搜索框，点 `Filters` 确认 `LogTemp` 已勾选（或选 `All`），Verbosity 至少 `Warning`；可直接搜索 `[XunInput]`、`[XunSkill]`、`[XunPressLine]`、`[XunUltimate]`、`[XunEnemy]`。
+3. 进 PIE 先看 `[XunInput] bind ready ...` 与 `[XunInput] mapping state=... context=IMC_Combat ...` 两行；按 Q/E/Ctrl/C/X 应分别出现 5 条 stub 日志；Boss 应在数秒内出现 `chase start` 并向玩家移动后出现 `attack windup row=Boss_Slam`。
+4. 保留口径与待拍板提醒不变：体力 / 格挡数值表未改；`IA_HeavyAttack` 与 `IA_Sprint` 仍待作者拍板新键；`F2` 仅非 Shipping 调试键。
+
+---
+
+> 后续轮次指针：本单后续左键长按重击、停用独立疾跑与 M4 全量核心 CSV/DataTable 落地见 `D:\XunProject\Docs\M4_第2轮_DS_操控收口与全量数据表交接单.md`。

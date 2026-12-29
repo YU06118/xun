@@ -44,6 +44,7 @@ void AXunPlayerController::ApplyMappingContextForState(EPrologueState NewState)
 	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = GetXunInputSubsystem();
 	if (!InputSubsystem)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[XunInput] mapping skipped state=%d local_player_input_missing=1"), static_cast<int32>(NewState));
 		return;
 	}
 	if (PrologueMappingContext)
@@ -58,8 +59,9 @@ void AXunPlayerController::ApplyMappingContextForState(EPrologueState NewState)
 	{
 		InputSubsystem->RemoveMappingContext(CombatMappingContext);
 	}
+	const bool bPreferCombat = CombatMappingContext != nullptr && (bUseCombatMapping || NewState == EPrologueState::Bound);
 	const UInputMappingContext* DesiredContext = nullptr;
-	if (bUseCombatMapping && CombatMappingContext)
+	if (bPreferCombat)
 	{
 		DesiredContext = CombatMappingContext.Get();
 	}
@@ -71,6 +73,8 @@ void AXunPlayerController::ApplyMappingContextForState(EPrologueState NewState)
 	{
 		InputSubsystem->AddMappingContext(DesiredContext, 0);
 	}
+	const FString ContextName = DesiredContext ? DesiredContext->GetName() : FString(TEXT("None"));
+	UE_LOG(LogTemp, Warning, TEXT("[XunInput] mapping state=%d context=%s combat_flag=%d prefer_combat=%d"), static_cast<int32>(NewState), *ContextName, bUseCombatMapping ? 1 : 0, bPreferCombat ? 1 : 0);
 }
 
 void AXunPlayerController::ApplyCombatMapping()

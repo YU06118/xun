@@ -26,6 +26,15 @@ public:
 	static const FName TableKeyUIStyleTokens;
 	static const FName TableKeyMovementCombat;
 	static const FName TableKeyCombatMoves;
+	static const FName TableKeyClasses;
+	static const FName TableKeyExplores;
+	static const FName TableKeyQuests;
+	static const FName TableKeyAchievements;
+	static const FName TableKeyFaces;
+	static const FName TableKeyFireAspects;
+	static const FName TableKeySanity;
+	static const FName TableKeyDialogues;
+	static const FName TableKeyDrunkennessTiers;
 	static const FName DefaultPrologueConfigRow;
 
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -66,6 +75,16 @@ public:
 	bool FindUIStyleTokenRow(FName RowName, FUIStyleTokenRow& OutRow) const;
 	bool FindMovementCombatRow(FName RowName, FMovementCombatRow& OutRow) const;
 	bool FindCombatMoveRow(FName RowName, FCombatMoveRow& OutRow) const;
+	bool FindClassRow(FName RowName, FClassRow& OutRow) const;
+	bool FindExploreRow(FName RowName, FExploreRow& OutRow) const;
+	bool FindQuestRow(FName RowName, FQuestRow& OutRow) const;
+	bool FindAchievementRow(FName RowName, FAchievementRow& OutRow) const;
+	bool FindFaceRow(FName RowName, FFaceRow& OutRow) const;
+	bool FindFireAspectRow(FName RowName, FFireAspectRow& OutRow) const;
+	bool FindSanityRow(FName RowName, FSanityRow& OutRow) const;
+	bool FindDialogueRow(FName RowName, FDialogueRow& OutRow) const;
+	bool FindDrunkennessTierRow(FName RowName, FDrunkennessTierRow& OutRow) const;
+	bool FindDrunkennessTierForValue(float Drunkenness, FName& OutRowName, FDrunkennessTierRow& OutRow) const;
 
 	static FName GetHeightBandRowName(EHeightBandTag HeightBandTag);
 

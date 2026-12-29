@@ -1,11 +1,22 @@
 《醺》UE 工程脚本目录说明
-更新时间：2026-12-29（M4 第 1 轮）
+更新时间：2026-12-29（M4 第 3 轮）
 
-一、根目录：只放当前轮次待执行的主脚本（英文文件名，避免中文路径兼容风险）
+一、根目录：只放当前轮次主脚本与说明文件
 
-本轮 setup_m4_imc_v23.py 已执行并归档，根目录当前无待执行脚本。
+setup_m4_wine_system.py
+  用途：M4 第 3 轮酒与醉意五档系统导表与快捷栏输入配置。
+  导入清单：
+  1. drunkenness_tiers.csv → /Game/Data/DT_DrunkennessTiers（DrunkennessTierRow，5 行，醉意区间/覆盖加成/读条/衰减/大醉霸体全部数据化）
+  2. wines.csv → /Game/Data/DT_Wines（WineRow，10 行，新增 Notes 列；仅 Wine_Zhuojiu 使用【默认测试值】回血20/醉意25，其余酒数值保持0）
+  输入配置：新建 IA_QuickSlot1..4（BOOLEAN），在 IMC_Combat 追加键盘1–4并绑定 BP_PlayerCharacter 的 quick_slot1_action..quick_slot4_action；旧映射保留后共24条。
+  执行特性：校验五档数值与纯数字列、检查测试值仅写在数值列且【默认测试值】仅在 Notes；校验既有 RowStruct，失败即停止；校验 IMC_Prologue 哈希未变；不读取/写入任何 .umap 或 HUD 文件。
+  校验状态：0 注释、0 docstring、AST解析通过；已执行并保存，日志见 Saved/Logs/setup_m4_wine_system.log。
+  运行方式：UnrealEditor-Cmd.exe D:/XunProject/XunProject.uproject -unattended -nosplash -ExecutePythonScript="D:/XunProject/Docs/Scripts/setup_m4_wine_system.py" -Abslog="D:/XunProject/Saved/Logs/setup_m4_wine_system.log"（勿加 -nullrhi / -NoShaderCompile）。
 
 二、archive\：已完成轮次的历史脚本，仅归档不删除，保留重建能力
+
+setup_m4_batch_datatables.py
+  用途：M4 第 2 轮一键导入/覆盖 DT_MovementCombat 与新增10张核心 DataTable（共11张），已于 M4 第 3 轮完成后从根目录归档，原文件 SHA-256=6D2D92BA80166DCA73501424F1B7982C000C7AF116D0316C80B1A46E027D2106。
 
 setup_m4_imc_v23.py
   用途：M4 第 1 轮 IMC_Combat 迁至 v2.3 键位基线 + 5 个技能/压祟句/大招输入空入口资产脚本。
@@ -33,30 +44,31 @@ setup_m3_debug_f2.py
   3. 在 /Game/Blueprints/BP_PlayerCharacter CDO 绑定 debug_damage_boss_action = IA_DebugDamageBoss。
   4. 探针校验 IMC_Combat 共 17 条、IA_DebugDamageBoss=F2、BP_PlayerCharacter 已绑定、IMC_Prologue 未包含该动作。
 
-build_prologue_blockout.py
-  M1 序章白盒搭建：序章地形、牌坊、栅栏、枯井、祠堂、交互道具等白盒几何体与关卡目录结构。
-
-import_all_datatables.py
-  M1 数据资产导入：把 Docs/CSV 下 10 张表批量导入 /Game/Data 并校验行数与 RowStruct。
-
-setup_m1_prologue_playable.py
-  M1 序章可玩化：创建 IA_Move/Look/Zoom/Interact/Pause、IMC_Prologue/IMC_Default、BP_PlayerCharacter/BP_PlayerController/BP_GameMode、序章 5 个交互点与关卡默认 GameMode。
-
-fix_noticeboard_blockout.py
-  M1 告示牌白盒修正：告示牌与交互点位置/朝向对齐，修复与地面、栅栏穿插。
-
-setup_m2_movement.py
-  M2 第 1 轮基础移动手感：IA_Jump/Dodge/Sprint/Retry、IMC_Combat 初版、BP_PlayerCharacter 挂 ABP_Unarmed、导入 DT_MovementCombat、新建 L_Test_M2_Movement 与 BP_TestGameMode。
+setup_m3_hud.py
+  用途：M3 第 1 轮玩家血量与 HUD：IA_DebugToggle(F1)、BP_XunHUD、BP_TestGameMode 挂 HUD、导入 DT_UIStyleTokens 54 行、探针校验双关卡状态。
 
 setup_m2_combat.py
-  M2 第 2 轮战斗闭包：IA_LightAttack/HeavyAttack/Block、IMC_Combat 15 条、导入 DT_CombatMoves 与 DT_Monsters（含 Monster_Default）、在测试关卡放置两个木桩。
+  用途：M2 第 2 轮战斗闭包：IA_LightAttack/HeavyAttack/Block、IMC_Combat 15 条、导入 DT_CombatMoves 与 DT_Monsters（含 Monster_Default）、在测试关卡放置两个木桩。
 
-setup_m3_hud.py
-  M3 第 1 轮玩家血量与 HUD：IA_DebugToggle(F1)、BP_XunHUD、BP_TestGameMode 挂 HUD、导入 DT_UIStyleTokens 54 行、探针校验双关卡状态。
+setup_m2_movement.py
+  用途：M2 第 1 轮基础移动手感：IA_Jump/Dodge/Sprint/Retry、IMC_Combat 初版、BP_PlayerCharacter 挂 ABP_Unarmed、导入 DT_MovementCombat、新建 L_Test_M2_Movement 与 BP_TestGameMode。
+
+setup_m1_prologue_playable.py
+  用途：M1 序章可玩化：创建 IA_Move/Look/Zoom/Interact/Pause、IMC_Prologue/IMC_Default、BP_PlayerCharacter/BP_PlayerController/BP_GameMode、序章 5 个交互点与关卡默认 GameMode。
+
+fix_noticeboard_blockout.py
+  用途：M1 告示牌白盒修正：告示牌与交互点位置/朝向对齐，修复与地面、栅栏穿插。
+
+import_all_datatables.py
+  用途：M1 数据资产导入：把 Docs/CSV 下 10 张表批量导入 /Game/Data 并校验行数与 RowStruct。
+
+build_prologue_blockout.py
+  用途：M1 序章白盒搭建：序章地形、牌坊、栅栏、枯井、祠堂、交互道具等白盒几何体与关卡目录结构。
 
 三、其他说明
 
 1. 旧脚本 fix_noticeboard_alignment.py 已被 fix_noticeboard_blockout.py 取代，按约定直接删除，不在 archive 中保留。
-2. 以后每轮流程：根目录只保留本轮主脚本 → 执行并验证 → 移入 archive\ → 更新本文件。
+2. 以后每轮流程：根目录只保留本轮主脚本与 脚本说明.txt → 执行并验证 → 用户确认后按需归档；当前 M4 第 3 轮主脚本 setup_m4_wine_system.py 保留在根目录，第 2 轮主脚本已移入 archive。
 3. 所有 .py 一律英文文件名、0 注释（文件内不含 # 与 docstring）。
 4. 运行日志统一写入 D:\XunProject\Saved\Logs\，脚本目录内不保留日志。
+5. 验证探针脚本与结果目录：D:\XunProject\Saved\Temp\m4_r3_kimi\；对应日志见 Saved\Logs\probe_m4_r3_static.log、probe_m4_r3_runtime.log、probe_m4_r3_fs.out.log。

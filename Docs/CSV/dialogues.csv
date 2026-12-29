@@ -1,0 +1,4 @@
+---,Key,Text_ZH_Hans,Text_ZH_Hant,Text_EN,Speaker,Notes
+Rule_R1_01,Rule_R1_01,白天别信活人，晚上别信假人。,待补,待补,None,占位：引用 rules_ch1.csv 已验收原文；繁/英译文待补
+PressLine_SwapFace,PressLine_SwapFace,脸不对，别看,待补,待补,守祠人,占位：引用 ghosts_ch1.csv 已验收压祟句；繁/英译文待补
+Interact_IP_NoticeBoard,Interact_IP_NoticeBoard,[F] 查看告示板,待补,待补,None,占位：引用 interact_points_prologue.csv 已验收提示文案；繁/英译文待补

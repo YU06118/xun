@@ -86,6 +86,8 @@ private:
 	void LoadTokens();
 	void DrawPlayerVitals(AXunPlayerCharacter* Player, float DpiScale);
 	void DrawGuardStatus(AXunPlayerCharacter* Player, float DpiScale);
+	void DrawRecoveryAndWine(float DpiScale);
+	void DrawQuestTracker(float DpiScale);
 	void DrawEnemyBars(float DeltaSeconds, float DpiScale);
 	void DrawEnemyBarsForEnemies(float DeltaSeconds, float DpiScale);
 	void DrawBossBar(float DeltaSeconds, float DpiScale);

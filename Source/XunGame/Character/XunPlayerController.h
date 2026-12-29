@@ -37,6 +37,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Xun|Input")
 	void ApplyMappingContextForState(EPrologueState NewState);
 
+	UFUNCTION(BlueprintPure, Category = "Xun|Input")
+	UEnhancedInputLocalPlayerSubsystem* GetXunInputSubsystem() const;
+
 	UFUNCTION(BlueprintCallable, Category = "Xun|UI")
 	void EnterCharCreateInputMode();
 
@@ -47,7 +50,6 @@ public:
 	void HandlePrologueStateChanged(EPrologueState NewState);
 
 private:
-	UEnhancedInputLocalPlayerSubsystem* GetXunInputSubsystem() const;
 	UXunPrologueSubsystem* GetPrologueSubsystem() const;
 	EPrologueState ResolveCurrentPrologueState() const;
 	void ApplyPrologueStateToPawn(EPrologueState NewState);

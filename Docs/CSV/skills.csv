@@ -1,0 +1,3 @@
+---,DisplayName,OwnerId,Kind,DamageMultiplier,SpiritCost,CooldownSeconds,HeightBandTag,bAirCast,UnlockChapter
+Skill_Placeholder_Active,测试占位·主动,SwordCultivator,Active,0,0,0,legacy_all,False,0
+Skill_Placeholder_Ultimate,测试占位·大招,WineCultivator,Ultimate,0,0,0,legacy_all,False,0

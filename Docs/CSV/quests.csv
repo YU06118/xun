@@ -1,0 +1,6 @@
+---,DisplayName,TriggerNpc,NpcRole,StepSummary,RewardSummary,StateFlow,BranchFlags,bStateMachineImplemented
+Quest_ChenLaoshu,陈老栓支线,陈老栓,老村长,绑系统后自动对话→找村中3处阿寿踪迹→祠堂发现孙子早已成假人,双分支：如实告知（浮生钱+村长房钥匙，阿寿仍为假人）；瞒着（好感提升+浮生钱+浊酒）,NotStarted>InProgress>BranchResolved,如实告知;瞒着,False
+Quest_AShou,阿寿支线,阿寿,诡异小孩,村口/晒谷场/村东3次捉迷藏交互（需依次找到）,第3次引到枯井边提示隐藏洞府（封坛后阿寿保持假人状态，不变活人）,NotStarted>InProgress>Completed,None,False
+Quest_BaiWu,白五支线,白五,外来人,破败作坊对话→找一坛未被酒糟泡过的酒→交付,1条规则验证旁证+浮生钱+青梅酿×2,NotStarted>InProgress>Completed,None,False
+Quest_Qingyangzi,青阳子支线,青阳子,游方道人,祠堂石阶对话→学会辨认墙上纸条→清除村西2只借皮客完成“驱邪”,解锁规则簿标注教学+素品/青品护符+经验,NotStarted>InProgress>Completed,None,False
+Quest_LaoZhou,老周支线,老周,货郎,村东货摊接单→把酒货送到后山石龛旁旧木箱（避开夜里唤名）,开启第一章商店常驻+浮生钱+浊酒,NotStarted>InProgress>Completed,None,False

@@ -41,7 +41,7 @@ WBP_HUD / CanvasPanel_PostBind
 │  │     ├─ ProgressBar_Stamina (常态 #9AA3A3 / 低精力 #C48A3A / 破防 #8C2F32)
 │  │     ├─ Border_RecoveryDelayMask (#5A5248 斜纹, Opacity 0.35, 恢复延迟 0.8 s 内可见)
 │  │     └─ TextBlock_StaminaWarning (#1F1C18 on #E8DEC8 小签: "精力不足" / "回气中" / "破防")
-│  └─ [原有酒葫芦、复苏三格、任务追踪、快捷栏不变]
+│  └─ [M4 实装：灵力条接 HP/Stamina 下方；左下复苏三格+酒葫芦+醉意读数+饮酒读条+1–4 酒名/库存角标；右侧任务追踪简栏]
 │
 ├─ CanvasPanel_GuardStatus (Anchor 0.03,0.19, 宽 360 px)
 │  ├─ Border_GuardStateTag (#E8DEC8 + 2px #1F1C18 边, 22 px #1F1C18)
@@ -76,8 +76,8 @@ WBP_HUD / CanvasPanel_PostBind
 | --- | --- | --- | --- | --- |
 | `CanvasPanel_CombatVitals` | `(0.03, 0.04)` | `(58, 43)`；宽 360；HP/灵/体力各高 18，行距 6 | 10 | `Bound` 且非死亡 |
 | `CanvasPanel_GuardStatus` | `(0.03, 0.19)` | `(58, 205)`；宽 360，高 56 | 20 | `Bound` 且非死亡 |
-| `HorizontalBox_BottomLeft_Gourd` | `(0.03, 0.88)` | 沿用现有 UI 规范 | 10 | `Bound` |
-| `Border_RightQuestTracker` | `(0.78, 0.05)` | 沿用现有 UI 规范，宽 380 | 10 | `Bound` |
+| `HorizontalBox_BottomLeft_Gourd` | `(0.03, 0.64)` | 左下 `X = min(58*D, 视口宽 3%)`，宽 `min(320*D, 视口宽 15%)`；复苏三格 → 酒葫芦+醉意档位/数值+霸体签 → 饮酒读条 → 1–4 酒名/库存角标 | 10 | `Bound` 且非死亡 |
+| `Border_RightQuestTracker` | 右上靠右 | `X = 视口宽 - 宽 - min(58*D, 视口宽 3%)`、`Y = min(43*D, 视口高 4%)`；宽 `min(380*D, 视口宽 18%)`；纸底 + 墨边 + 朱砂顶线 | 10 | `Bound` 且非死亡 |
 | `Overlay_EnemyBar_#N` | 动态屏幕投影 | 相对敌人头顶投影点偏移 `(0, -40)`；240×22 | 30 | 敌人在视口内且距离 ≤ 4000 cm |
 | `Border_BossBar` | `(0.5, 0.92)` | Alignment `(0.5, 1.0)`；底边距视口 8% 高；宽 `min(860, 视口宽 60%)`×30；中文名在条正上方，阶段标签在条右侧 | 30 | Boss 激活且未死亡 |
 | `CanvasPanel_DamageFloatLayer` | `(0, 0) - (1, 1)` | 全屏；HitTestInvisible | 40 | 有存活飘字时 |

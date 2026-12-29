@@ -1,0 +1,33 @@
+---,EntryKind,DisplayName,SubArea,InteractType,RelatedDesc
+E01,ExplorationPoint,村外破石碑,荒坡,调查,序章环境叙事、村名线索
+E02,ExplorationPoint,村口老槐树,村口,调查/高处,挂红布条；R1-04 逃生高处点之一
+E03,ExplorationPoint,村口告示板,村口,规则载体,收录 R1-01（实体文字）
+E04,ExplorationPoint,村口土地庙,村口,存档/传送,回满生命、消未爆暗记、供酒降复苏 1 格
+E05,ExplorationPoint,晒谷场谷垛,晒谷场,调查/高处,R1-04 逃生高处点、R1-04 提示线索
+E06,ExplorationPoint,晒谷场东户民居,晒谷场,主线/对话,失忆三户之一，发现碎红纸
+E07,ExplorationPoint,晒谷场西户民居,晒谷场,主线/对话,失忆三户之一，发现发霉酒糟
+E08,ExplorationPoint,晒谷场北户民居,晒谷场,主线/对话,失忆三户之一，触发 R1-02 夜里唤名线索
+E09,ExplorationPoint,田埂假人训练坪,田埂,交互战斗,田埂假人 A 教学点（F 触发）
+E10,ExplorationPoint,稻草棚,田埂,宝箱 B01（普通）,浮生钱 + 基础耗材
+E11,ExplorationPoint,酒糟池北岸,酒糟池,绑系统/调查,绑菸劇点；可闻 R1-03 线索
+E12,ExplorationPoint,酒糟池水眼,酒糟池,主线/残酿,探索 100% 后捞取糟魂酿
+E13,ExplorationPoint,祠堂石阶,祠堂,探索/触发,遇青阳子教认墙上纸条
+E14,ExplorationPoint,祠堂大殿供桌,祠堂,锚点/行当,真实锚点；守祠人“扫供桌”交互点
+E15,ExplorationPoint,祠堂长明灯,祠堂,忌讳/行当,守祠人“添灯油”交互点；忌讳“吹灭灯”
+E16,ExplorationPoint,祠堂偏角纸人,祠堂,行当/调查,守祠人“摆正红纸人”交互点
+E17,ExplorationPoint,祠堂香炉底,祠堂,隐藏条文,查得 G1-H：“别下池底”
+E18,ExplorationPoint,祠堂阁楼,祠堂,能力锁（二段跳）,二段跳上屋顶进入，藏宝箱 B07（隐藏）
+E19,ExplorationPoint,村东老周货摊,村东,商店/支线,货郎老周，接送货支线与买基础酒
+E20,ExplorationPoint,村东枯井口,村东,隐藏入口,75% 探索后解锁地窖；阿寿捉迷藏终点
+E21,ExplorationPoint,后山小径石龛,后山,调查/宝箱 B05,上锁宝箱，钥匙在精英稻草大王掉落
+E22,ExplorationPoint,后山高坡观景点,后山,观景/高处,R1-04 逃生高处点之一
+E23,ExplorationPoint,破败酿酒作坊,村西,支线/宝箱 B03,白五寻未糟之酒线索
+E24,ExplorationPoint,枯井地窖前厅,地窖,隐藏洞府,进入隐藏 Boss 无脸新郎场地
+B01,Chest,普通宝箱 B01,稻草棚,宝箱/普通,浮生钱/浊酒
+B02,Chest,普通宝箱 B02,晒谷场西户后院,宝箱/普通,素品防具
+B03,Chest,普通宝箱 B03,破败酿酒作坊,宝箱/普通,高粱烧/青梅酿
+B04,Chest,普通宝箱 B04,村东篱笆角落,宝箱/普通,基础炼器材料
+B05,Chest,上锁宝箱 B05,后山石龛,宝箱/上锁,青品饰品；钥匙由稻草大王掉落
+B06,Chest,上锁宝箱 B06,祠堂侧厢,宝箱/上锁,浊酒酒方/青品武器；钥匙由陈老栓支线或村长房获得
+B07,Chest,隐藏宝箱 B07,祠堂阁楼,宝箱/隐藏,蓝品装备/酒器材料；需二段跳
+B08,Chest,隐藏宝箱 B08,枯井地窖夹层,宝箱/隐藏,紫品饰品素材；击败无脸新郎后开启

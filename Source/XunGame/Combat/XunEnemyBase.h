@@ -115,6 +115,10 @@ protected:
 	float StateElapsed = 0.0f;
 	float CooldownLeft = 0.0f;
 	float TelegraphRadiusCm = 0.0f;
+	float BlockedTimeSeconds = 0.0f;
+	float UnstuckTimeLeft = 0.0f;
+	FVector UnstuckDirection = FVector::ZeroVector;
+	float UnstuckSideSign = 1.0f;
 	FColor BodyTint = FColor(154, 163, 163);
 	FColor TelegraphTint = FColor(140, 47, 50);
 };

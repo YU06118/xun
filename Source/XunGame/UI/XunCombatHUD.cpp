@@ -7,6 +7,8 @@
 #include "Combat/XunTrainingDummy.h"
 #include "Core/XunDataSubsystem.h"
 #include "Core/XunPlayerStatsComponent.h"
+#include "Systems/XunWineSubsystem.h"
+#include "Systems/XunGhostSubsystem.h"
 #include "Engine/Canvas.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
@@ -97,6 +99,8 @@ void AXunCombatHUD::DrawHUD()
 	const float DpiScale = FMath::Clamp(Canvas->ClipY / 1080.0f, 0.5f, 2.5f);
 	DrawPlayerVitals(Player, DpiScale);
 	DrawGuardStatus(Player, DpiScale);
+	DrawRecoveryAndWine(DpiScale);
+	DrawQuestTracker(DpiScale);
 	DrawEnemyBars(DeltaSeconds, DpiScale);
 	DrawEnemyBarsForEnemies(DeltaSeconds, DpiScale);
 	DrawBossBar(DeltaSeconds, DpiScale);
@@ -181,7 +185,7 @@ void AXunCombatHUD::DrawPlayerVitals(AXunPlayerCharacter* Player, float DpiScale
 	const float BarHeight = Token(FName(TEXT("HUD_BarHeight")), 18.0f) * DpiScale;
 	const float BarGap = Token(FName(TEXT("HUD_BarGap")), 6.0f) * DpiScale;
 	const float HealthRatio = Stats->GetHealthRatio();
-	DrawRect(PaperBase, OffsetX - 8.0f, OffsetY - 8.0f, BarWidth + 16.0f, BarHeight * 2.0f + BarGap + 16.0f);
+	DrawRect(PaperBase, OffsetX - 8.0f, OffsetY - 8.0f, BarWidth + 16.0f, BarHeight * 3.0f + BarGap * 2.0f + 16.0f);
 	DrawBar(OffsetX, OffsetY, BarWidth, BarHeight, HealthRatio, WineRed, true);
 	const float HealthTextX = OffsetX + BarWidth + 10.0f * DpiScale;
 	if (GEngine)
@@ -243,6 +247,15 @@ void AXunCombatHUD::DrawPlayerVitals(AXunPlayerCharacter* Player, float DpiScale
 			DrawText(WarningText, InkText, TagX, StaminaY - TextHeight - 4.0f * DpiScale, Font, TagScale);
 		}
 	}
+	const float SpiritY = StaminaY + BarHeight + BarGap;
+	const float SpiritRatio = Stats->GetSpiritRatio();
+	DrawBar(OffsetX, SpiritY, BarWidth, BarHeight, SpiritRatio, SkyCold, true);
+	if (GEngine)
+	{
+		UFont* Font = GEngine->GetMediumFont();
+		const float TextScale = (18.0f * DpiScale) / 14.0f;
+		DrawText(FString::Printf(TEXT("%.0f/%.0f"), Stats->GetCurrentSpirit(), Stats->GetMaxSpirit()), InkText, HealthTextX, SpiritY - 1.0f * DpiScale, Font, TextScale);
+	}
 }
 
 void AXunCombatHUD::DrawGuardStatus(AXunPlayerCharacter* Player, float DpiScale)
@@ -290,6 +303,145 @@ void AXunCombatHUD::DrawGuardStatus(AXunPlayerCharacter* Player, float DpiScale)
 	DrawRect(InkText, OffsetX - 2.0f, OffsetY - 2.0f, TagWidth + 4.0f, TagHeight + 4.0f);
 	DrawRect(TagFill, OffsetX, OffsetY, TagWidth, TagHeight);
 	DrawText(Label, TextColor, OffsetX + 12.0f * DpiScale, OffsetY + (TagHeight - TextHeight) * 0.5f, Font, TextScale);
+}
+
+void AXunCombatHUD::DrawRecoveryAndWine(float DpiScale)
+{
+	if (!Canvas || !GEngine)
+	{
+		return;
+	}
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UXunWineSubsystem* Wine = GameInstance ? GameInstance->GetSubsystem<UXunWineSubsystem>() : nullptr;
+	const UXunGhostSubsystem* Ghost = GameInstance ? GameInstance->GetSubsystem<UXunGhostSubsystem>() : nullptr;
+	const UXunDataSubsystem* DataSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunDataSubsystem>() : nullptr;
+	const float MarginX = FMath::Min(58.0f * DpiScale, Canvas->ClipX * 0.03f);
+	const float PanelWidth = FMath::Min(420.0f * DpiScale, Canvas->ClipX * 0.19f);
+	const float PanelX = MarginX;
+	const float BaseY = Canvas->ClipY * 0.64f;
+	const float SlotSize = FMath::Max(10.0f, FMath::Min(22.0f * DpiScale, PanelWidth * 0.16f));
+	const float SlotGap = FMath::Max(4.0f, 6.0f * DpiScale);
+	const int32 RecoveryMax = Ghost ? FMath::Max(0, Ghost->GetMaxRecovery()) : 0;
+	const int32 RecoveryLevel = Ghost && RecoveryMax > 0 ? FMath::Clamp(Ghost->GetRecoveryLevel(), 0, RecoveryMax) : 0;
+	const int32 SlotCount = RecoveryMax > 0 ? FMath::Max(3, RecoveryMax) : 3;
+	UFont* Font = GEngine->GetMediumFont();
+	const float LabelScale = (18.0f * DpiScale) / 14.0f;
+	const float ValueScale = (20.0f * DpiScale) / 14.0f;
+	float LabelWidth = 0.0f;
+	float LabelHeight = 0.0f;
+	GetTextSize(TEXT("复苏"), LabelWidth, LabelHeight, Font, LabelScale);
+	const float RowY = BaseY;
+	DrawRect(PaperBase, PanelX - 6.0f * DpiScale, RowY - 4.0f * DpiScale, PanelWidth + 12.0f * DpiScale, SlotSize + LabelHeight + 24.0f * DpiScale);
+	DrawRect(InkText, PanelX - 6.0f * DpiScale, RowY - 4.0f * DpiScale, PanelWidth + 12.0f * DpiScale, 2.0f * DpiScale);
+	DrawText(TEXT("复苏"), InkText, PanelX, RowY, Font, LabelScale);
+	const float SlotsX = PanelX + LabelWidth + 10.0f * DpiScale;
+	for (int32 Index = 0; Index < SlotCount; ++Index)
+	{
+		const float X = SlotsX + Index * (SlotSize + SlotGap);
+		if (X + SlotSize > PanelX + PanelWidth)
+		{
+			break;
+		}
+		const bool bFilled = RecoveryMax > 0 && Index < RecoveryLevel;
+		DrawRect(InkText, X - 2.0f * DpiScale, RowY - 2.0f * DpiScale, SlotSize + 4.0f * DpiScale, SlotSize + 4.0f * DpiScale);
+		DrawRect(bFilled ? WineRed : PaperDim, X, RowY, SlotSize, SlotSize);
+	}
+	const float GourdY = RowY + SlotSize + 10.0f * DpiScale;
+	const float GourdSize = FMath::Max(18.0f, FMath::Min(40.0f * DpiScale, PanelWidth * 0.28f));
+	DrawRect(InkText, PanelX - 2.0f * DpiScale, GourdY - 2.0f * DpiScale, GourdSize + 4.0f * DpiScale, GourdSize + 4.0f * DpiScale);
+	DrawRect(WarmAmber, PanelX, GourdY, GourdSize, GourdSize);
+	DrawRect(PaperBase, PanelX + GourdSize * 0.25f, GourdY + GourdSize * 0.12f, GourdSize * 0.5f, GourdSize * 0.76f);
+	DrawRect(InkText, PanelX + GourdSize * 0.42f, GourdY + GourdSize * 0.12f, GourdSize * 0.16f, GourdSize * 0.76f);
+	const float InfoX = PanelX + GourdSize + 12.0f * DpiScale;
+	const float Drunkenness = Wine ? Wine->GetDrunkenness() : 0.0f;
+	FString TierName = Wine ? Wine->GetDrunkennessTierName() : FString();
+	if (TierName.IsEmpty())
+	{
+		TierName = TEXT("清醒");
+	}
+	DrawText(FString::Printf(TEXT("%s %.0f"), *TierName, Drunkenness), InkText, InfoX, GourdY, Font, ValueScale);
+	if (Wine && Wine->IsSuperArmorActive())
+	{
+		const FString ArmorText = FString::Printf(TEXT("霸体 %.1fs"), Wine->GetSuperArmorTimeRemaining());
+		const float ArmorY = GourdY + GourdSize * 0.55f;
+		float ArmorWidth = 0.0f;
+		float ArmorHeight = 0.0f;
+		GetTextSize(ArmorText, ArmorWidth, ArmorHeight, Font, LabelScale);
+		DrawRect(WineRed, InfoX - 4.0f * DpiScale, ArmorY - 2.0f * DpiScale, ArmorWidth + 8.0f * DpiScale, ArmorHeight + 4.0f * DpiScale);
+		DrawText(ArmorText, OnAccentText, InfoX, ArmorY, Font, LabelScale);
+	}
+	const float SlotY = GourdY + GourdSize + 10.0f * DpiScale;
+	const float QuickSlotGap = FMath::Max(5.0f, 8.0f * DpiScale);
+	const float CellPadX = FMath::Max(4.0f, 6.0f * DpiScale);
+	const float CellPadY = FMath::Max(4.0f, 6.0f * DpiScale);
+	const float CellHeight = FMath::Max(26.0f, 48.0f * DpiScale);
+	const float CellWidth = (PanelWidth - 3.0f * QuickSlotGap) * 0.25f;
+	const float WineNameScale = (16.0f * DpiScale) / 14.0f;
+	for (int32 SlotIndex = 0; SlotIndex < 4; ++SlotIndex)
+	{
+		const float X = PanelX + SlotIndex * (CellWidth + QuickSlotGap);
+		const FName WineId = Wine ? Wine->GetQuickSlotWineId(SlotIndex) : NAME_None;
+		const int32 Count = Wine ? Wine->GetQuickSlotCount(SlotIndex) : 0;
+		FString WineName = TEXT("空");
+		if (DataSubsystem && !WineId.IsNone())
+		{
+			FWineRow WineRow;
+			if (DataSubsystem->FindWineRow(WineId, WineRow))
+			{
+				WineName = WineRow.DisplayName;
+			}
+		}
+		const FString CountText = FString::Printf(TEXT("x%d"), Count);
+		float CountWidth = 0.0f;
+		float CountHeight = 0.0f;
+		GetTextSize(CountText, CountWidth, CountHeight, Font, LabelScale);
+		float WineNameWidth = 0.0f;
+		float WineNameHeight = 0.0f;
+		GetTextSize(WineName, WineNameWidth, WineNameHeight, Font, WineNameScale);
+		const float TopY = SlotY + CellPadY;
+		const float BottomY = FMath::Max(TopY + CountHeight + 2.0f * DpiScale, SlotY + CellHeight - CellPadY - WineNameHeight);
+		const float NameX = X + FMath::Min(CellPadX, FMath::Max(0.0f, CellWidth - WineNameWidth - CellPadX));
+		DrawRect(InkText, X - 2.0f * DpiScale, SlotY - 2.0f * DpiScale, CellWidth + 4.0f * DpiScale, CellHeight + 4.0f * DpiScale);
+		DrawRect(PaperBase, X, SlotY, CellWidth, CellHeight);
+		DrawText(FString::Printf(TEXT("%d"), SlotIndex + 1), InkText, X + CellPadX, TopY, Font, LabelScale);
+		DrawText(CountText, InkText, X + CellWidth - CountWidth - CellPadX, TopY, Font, LabelScale);
+		DrawText(WineName, InkText, NameX, BottomY, Font, WineNameScale);
+	}
+}
+
+void AXunCombatHUD::DrawQuestTracker(float DpiScale)
+{
+	if (!Canvas || !GEngine)
+	{
+		return;
+	}
+	const float MarginX = FMath::Min(58.0f * DpiScale, Canvas->ClipX * 0.03f);
+	const float PanelWidth = FMath::Min(380.0f * DpiScale, Canvas->ClipX * 0.18f);
+	const float PanelX = Canvas->ClipX - PanelWidth - MarginX;
+	const float PanelY = FMath::Min(43.0f * DpiScale, Canvas->ClipY * 0.04f);
+	const float TitleScale = (22.0f * DpiScale) / 14.0f;
+	const float BodyScale = (18.0f * DpiScale) / 14.0f;
+	UFont* Font = GEngine->GetMediumFont();
+	const TArray<FString> Lines = { TEXT("当前追踪"), TEXT("第一章 · 荒村假人"), TEXT("进村寻陈老栓"), TEXT("留意告示板 R1-01") };
+	float LineHeight = 0.0f;
+	for (int32 Index = 0; Index < Lines.Num(); ++Index)
+	{
+		float Width = 0.0f;
+		float Height = 0.0f;
+		GetTextSize(Lines[Index], Width, Height, Font, Index == 0 ? TitleScale : BodyScale);
+		LineHeight = FMath::Max(LineHeight, Height);
+	}
+	const float Pad = 8.0f * DpiScale;
+	const float LineGap = 6.0f * DpiScale;
+	const float PanelHeight = Pad * 2.0f + Lines.Num() * (LineHeight + LineGap);
+	DrawRect(InkText, PanelX - 2.0f * DpiScale, PanelY - 2.0f * DpiScale, PanelWidth + 4.0f * DpiScale, PanelHeight + 4.0f * DpiScale);
+	DrawRect(PaperBase, PanelX, PanelY, PanelWidth, PanelHeight);
+	DrawRect(CinnabarAccent, PanelX, PanelY, PanelWidth, 3.0f * DpiScale);
+	for (int32 Index = 0; Index < Lines.Num(); ++Index)
+	{
+		const float Scale = Index == 0 ? TitleScale : BodyScale;
+		DrawText(Lines[Index], Index == 0 ? InkText : InkMuted, PanelX + Pad, PanelY + Pad + Index * (LineHeight + LineGap), Font, Scale);
+	}
 }
 
 void AXunCombatHUD::DrawEnemyBars(float DeltaSeconds, float DpiScale)

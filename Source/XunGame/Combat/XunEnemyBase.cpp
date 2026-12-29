@@ -97,6 +97,14 @@ AXunEnemyBase::AXunEnemyBase()
 void AXunEnemyBase::BeginPlay()
 {
 	Super::BeginPlay();
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		if (Movement->MovementMode == MOVE_None)
+		{
+			Movement->SetMovementMode(MOVE_Walking);
+		}
+		UE_LOG(LogTemp, Warning, TEXT("[XunEnemy] move ready row=%s mode=%d max_walk=%.0f max_step=%.0f run_no_ctrl=%d"), *MonsterRowName.ToString(), Movement->MovementMode.GetIntValue(), Movement->MaxWalkSpeed, Movement->MaxStepHeight, Movement->bRunPhysicsWithNoController ? 1 : 0);
+	}
 	if (HealthComponent)
 	{
 		HealthComponent->MonsterRowName = MonsterRowName;
@@ -219,6 +227,10 @@ void AXunEnemyBase::UpdateEnemyState(float DeltaSeconds)
 		if (Distance <= AggroRadiusCm)
 		{
 			EnemyState = EXunEnemyState::Chase;
+			BlockedTimeSeconds = 0.0f;
+			UnstuckTimeLeft = 0.0f;
+			UnstuckDirection = FVector::ZeroVector;
+			UE_LOG(LogTemp, Warning, TEXT("[XunEnemy] chase start row=%s dist=%.0f"), *MonsterRowName.ToString(), Distance);
 		}
 		break;
 	case EXunEnemyState::Chase:
@@ -267,6 +279,13 @@ void AXunEnemyBase::MoveTowardPlayer(APawn* PlayerPawn, float DeltaSeconds)
 	{
 		return;
 	}
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		if (Movement->MovementMode == MOVE_None)
+		{
+			Movement->SetMovementMode(MOVE_Walking);
+		}
+	}
 	FVector ToPlayer = PlayerPawn->GetActorLocation() - GetActorLocation();
 	ToPlayer.Z = 0.0f;
 	if (ToPlayer.SizeSquared() < 4.0f)
@@ -274,6 +293,34 @@ void AXunEnemyBase::MoveTowardPlayer(APawn* PlayerPawn, float DeltaSeconds)
 		return;
 	}
 	const FVector Direction = ToPlayer.GetSafeNormal();
+	if (UnstuckTimeLeft > 0.0f)
+	{
+		UnstuckTimeLeft = FMath::Max(0.0f, UnstuckTimeLeft - DeltaSeconds);
+		SetActorRotation(FRotator(0.0f, UnstuckDirection.Rotation().Yaw, 0.0f));
+		AddMovementInput(UnstuckDirection, 1.0f);
+		return;
+	}
+	const float AttackStopDistance = bAttackRowLoaded ? AttackRow.HitRadiusCm : 100.0f;
+	const bool bOutsideAttackStop = ToPlayer.SizeSquared() > AttackStopDistance * AttackStopDistance;
+	if (bOutsideAttackStop && GetVelocity().SizeSquared2D() < 25.0f)
+	{
+		BlockedTimeSeconds += DeltaSeconds;
+		if (BlockedTimeSeconds >= 0.35f)
+		{
+			BlockedTimeSeconds = 0.0f;
+			UnstuckSideSign = -UnstuckSideSign;
+			UnstuckDirection = Direction.RotateAngleAxis(90.0f * UnstuckSideSign, FVector::UpVector);
+			UnstuckTimeLeft = 0.45f;
+			UE_LOG(LogTemp, Warning, TEXT("[XunEnemy] unstuck row=%s side=%.0f pos=%s"), *MonsterRowName.ToString(), UnstuckSideSign, *GetActorLocation().ToCompactString());
+			SetActorRotation(FRotator(0.0f, UnstuckDirection.Rotation().Yaw, 0.0f));
+			AddMovementInput(UnstuckDirection, 1.0f);
+			return;
+		}
+	}
+	else
+	{
+		BlockedTimeSeconds = 0.0f;
+	}
 	SetActorRotation(FRotator(0.0f, Direction.Rotation().Yaw, 0.0f));
 	AddMovementInput(Direction, 1.0f);
 }
@@ -282,6 +329,9 @@ void AXunEnemyBase::StartAttack()
 {
 	EnemyState = EXunEnemyState::Windup;
 	StateElapsed = 0.0f;
+	BlockedTimeSeconds = 0.0f;
+	UnstuckTimeLeft = 0.0f;
+	UnstuckDirection = FVector::ZeroVector;
 	TelegraphRadiusCm = AttackRow.HitRadiusCm;
 	SetTelegraphVisible(true);
 	UE_LOG(LogTemp, Warning, TEXT("[XunEnemy] attack windup row=%s windup=%.2f band=%s"), *AttackRowName.ToString(), AttackRow.WindupSeconds, *UXunDataSubsystem::GetHeightBandRowName(AttackRow.HeightBandTag).ToString());

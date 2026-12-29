@@ -1,0 +1,6 @@
+---,DisplayName,MinDrunkenness,MaxDrunkenness,AttackBonus,MoveSpeedBonus,CritBonus,SuperArmorSeconds,bCanSeeHidden,DrinkCastSeconds,NaturalDecayPerSecond,DefaultQuickSlotStock,Notes
+Tier_Sober,清醒,0,19,0,0,0,0,False,0.6,1.0,1,【默认测试值】读条0.6秒；自然衰减1.0每秒；快捷栏初始库存1瓶
+Tier_Tipsy,微醺,20,39,0.08,0.05,0,0,False,0.6,1.0,1,【默认测试值】读条0.6秒；自然衰减1.0每秒；快捷栏初始库存1瓶
+Tier_HalfDrunk,半醉,40,59,0.18,0,0.10,0,False,0.6,1.0,1,【默认测试值】读条0.6秒；自然衰减1.0每秒；快捷栏初始库存1瓶
+Tier_Drunk,大醉,60,84,0.30,0,0,3.0,False,0.6,1.0,1,【默认测试值】读条0.6秒；自然衰减1.0每秒；快捷栏初始库存1瓶
+Tier_DrunkenDream,醉生,85,100,0.50,0,0.20,0,True,0.6,1.0,1,【默认测试值】读条0.6秒；自然衰减1.0每秒；快捷栏初始库存1瓶

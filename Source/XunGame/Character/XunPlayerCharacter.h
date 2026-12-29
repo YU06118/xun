@@ -12,6 +12,7 @@ class UAnimMontage;
 class UXunInteractableComponent;
 class UXunPlayerStatsComponent;
 class UXunStaminaComponent;
+class UXunWineSubsystem;
 struct FInputActionValue;
 
 UCLASS(Blueprintable)
@@ -91,6 +92,18 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Xun|Input")
 	TObjectPtr<UInputAction> DebugDamageBossAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Xun|Input")
+	TObjectPtr<UInputAction> QuickSlot1Action;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Xun|Input")
+	TObjectPtr<UInputAction> QuickSlot2Action;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Xun|Input")
+	TObjectPtr<UInputAction> QuickSlot3Action;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Xun|Input")
+	TObjectPtr<UInputAction> QuickSlot4Action;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Xun|Stats")
 	FName InitialRealmRowName = FName(TEXT("Realm_Yizhuo"));
@@ -287,6 +300,8 @@ private:
 	void TickMovementAbilities(float DeltaSeconds);
 	FVector ResolveDodgeDirection() const;
 	void HandleLightAttackInput(const FInputActionValue& Value);
+	void HandleLightAttackCompleted(const FInputActionValue& Value);
+	void HandleLightAttackCanceled(const FInputActionValue& Value);
 	void HandleHeavyAttackInput(const FInputActionValue& Value);
 	void HandleBlockStart(const FInputActionValue& Value);
 	void HandleBlockStop(const FInputActionValue& Value);
@@ -297,7 +312,15 @@ private:
 	void HandleUltimateInput(const FInputActionValue& Value);
 	void HandleDebugToggleInput(const FInputActionValue& Value);
 	void HandleDebugDamageBossInput(const FInputActionValue& Value);
+	void HandleQuickSlot1Input(const FInputActionValue& Value);
+	void HandleQuickSlot2Input(const FInputActionValue& Value);
+	void HandleQuickSlot3Input(const FInputActionValue& Value);
+	void HandleQuickSlot4Input(const FInputActionValue& Value);
+	void HandleQuickSlotInput(int32 SlotIndex);
+	UXunWineSubsystem* GetWineSubsystem() const;
 	void TickCombat(float DeltaSeconds);
+	void TickLightAttackHold(float DeltaSeconds);
+	void ClearLightAttackHold();
 	void StartAttack(FName RowName);
 	void PerformAttackHit();
 	void TriggerGuardBreak();
@@ -309,6 +332,8 @@ private:
 	FVector GetInteractionOrigin() const;
 	FVector GetInteractableLocation(const UXunInteractableComponent* Interactable) const;
 	FName LastPromptPointId;
+	FName LastWineTierRowName;
+	FString LastWineTierName;
 	FMovementCombatRow MovementConfig;
 	bool bMovementConfigLoaded = false;
 	bool bChapterMovementMode = false;
@@ -330,6 +355,8 @@ private:
 	FCombatMoveRow BlockConfig;
 	float AttackElapsed = 0.0f;
 	FName BufferedComboRow;
+	bool bLightAttackHeld = false;
+	float LightAttackHoldElapsed = 0.0f;
 	bool bBlocking = false;
 	float BlockElapsed = 0.0f;
 	bool bGuardBroken = false;

@@ -1,0 +1,11 @@
+---,DisplayName,Category,EffectValue,EffectDesc,DrunkennessDelta,Price,RecipeSource,Notes
+Wine_Zhuojiu,浊酒,SelfBrewed,20,首版占位：基础效果与数值待作者细化,25,0,自酿基础,【默认测试值】回血20；醉意增加25
+Wine_Qingmeiniang,青梅酿,SelfBrewed,0,首版占位：基础效果与数值待作者细化,0,0,自酿基础,
+Wine_Gaoliangshao,高粱烧,SelfBrewed,0,首版占位：基础效果与数值待作者细化,0,0,自酿基础,
+Wine_Shaodaozi,烧刀子,Shop,0,首版占位：基础效果与数值待作者细化,0,0,商店购买；酒方待细化,
+Wine_Zhuyeqing,竹叶青,Shop,0,首版占位：基础效果与数值待作者细化,0,0,商店购买；双生竹灵酒方,
+Wine_Nuerhong,女儿红,Shop,0,首版占位：基础效果与数值待作者细化,0,0,商店购买；副将残魂酒方,
+Wine_Zuixianniang,醉仙酿,Shop,0,首版占位：基础效果与数值待作者细化,0,0,商店购买；梦外斥候酒方,
+Wine_Leiyinjiu,雷音酒,DropOrRecipe,0,首版占位：基础效果与数值待作者细化,0,0,掉落/酒方；无眼天尊酒方,
+Wine_Huangquanniang,黄泉酿,DropOrRecipe,0,首版占位：基础效果与数值待作者细化,0,0,掉落/酒方；鬼市骰翁酒方,
+Wine_Wangchuanlao,忘川醪,StoryLimited,0,首版占位：基础效果与数值待作者细化,0,0,第8章剧情限定2瓶；二周目可酿；守梦人·无脸酒方,

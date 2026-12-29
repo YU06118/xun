@@ -18,10 +18,12 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "InputAction.h"
 #include "InputActionValue.h"
 #include "Kismet/GameplayStatics.h"
 #include "Systems/XunInteractableComponent.h"
 #include "Systems/XunPrologueSubsystem.h"
+#include "Systems/XunWineSubsystem.h"
 
 AXunPlayerCharacter::AXunPlayerCharacter()
 {
@@ -82,6 +84,21 @@ void AXunPlayerCharacter::Tick(float DeltaSeconds)
 		CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, BaseArmLength, DeltaSeconds, CameraArmInterpSpeed);
 	}
 	TickMovementAbilities(DeltaSeconds);
+	if (UXunWineSubsystem* WineSubsystem = GetWineSubsystem())
+	{
+		if (WineSubsystem->IsDrinking())
+		{
+			const UCharacterMovementComponent* Movement = GetCharacterMovement();
+			if (Movement && (Movement->IsFalling() || Movement->MovementMode != MOVE_Walking))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[XunWine] drink interrupted reason=jump_airborne"));
+				WineSubsystem->InterruptDrinking();
+			}
+		}
+		WineSubsystem->TickWineSystem(DeltaSeconds);
+	}
+	ApplyMovementState();
+	TickLightAttackHold(DeltaSeconds);
 	TickCombat(DeltaSeconds);
 	RefreshInteractionPrompt();
 	if (GEngine && bShowDebugText)
@@ -135,6 +152,8 @@ void AXunPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	if (LightAttackAction)
 	{
 		EnhancedInputComponent->BindAction(LightAttackAction, ETriggerEvent::Started, this, &AXunPlayerCharacter::HandleLightAttackInput);
+		EnhancedInputComponent->BindAction(LightAttackAction, ETriggerEvent::Completed, this, &AXunPlayerCharacter::HandleLightAttackCompleted);
+		EnhancedInputComponent->BindAction(LightAttackAction, ETriggerEvent::Canceled, this, &AXunPlayerCharacter::HandleLightAttackCanceled);
 	}
 	if (HeavyAttackAction)
 	{
@@ -169,12 +188,34 @@ void AXunPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	{
 		EnhancedInputComponent->BindAction(DebugToggleAction, ETriggerEvent::Started, this, &AXunPlayerCharacter::HandleDebugToggleInput);
 	}
+	if (QuickSlot1Action)
+	{
+		EnhancedInputComponent->BindAction(QuickSlot1Action, ETriggerEvent::Started, this, &AXunPlayerCharacter::HandleQuickSlot1Input);
+	}
+	if (QuickSlot2Action)
+	{
+		EnhancedInputComponent->BindAction(QuickSlot2Action, ETriggerEvent::Started, this, &AXunPlayerCharacter::HandleQuickSlot2Input);
+	}
+	if (QuickSlot3Action)
+	{
+		EnhancedInputComponent->BindAction(QuickSlot3Action, ETriggerEvent::Started, this, &AXunPlayerCharacter::HandleQuickSlot3Input);
+	}
+	if (QuickSlot4Action)
+	{
+		EnhancedInputComponent->BindAction(QuickSlot4Action, ETriggerEvent::Started, this, &AXunPlayerCharacter::HandleQuickSlot4Input);
+	}
 #if !UE_BUILD_SHIPPING
 	if (DebugDamageBossAction)
 	{
 		EnhancedInputComponent->BindAction(DebugDamageBossAction, ETriggerEvent::Started, this, &AXunPlayerCharacter::HandleDebugDamageBossInput);
 	}
 #endif
+	const FString Skill1Name = Skill1Action ? Skill1Action->GetName() : FString(TEXT("None"));
+	const FString Skill2Name = Skill2Action ? Skill2Action->GetName() : FString(TEXT("None"));
+	const FString Skill3Name = Skill3Action ? Skill3Action->GetName() : FString(TEXT("None"));
+	const FString PressLineName = PressLineAction ? PressLineAction->GetName() : FString(TEXT("None"));
+	const FString UltimateName = UltimateAction ? UltimateAction->GetName() : FString(TEXT("None"));
+	UE_LOG(LogTemp, Warning, TEXT("[XunInput] bind ready skill1=%s skill2=%s skill3=%s pressline=%s ultimate=%s block=%d move=%d look=%d zoom=%d interact=%d qs1=%d qs2=%d qs3=%d qs4=%d"), *Skill1Name, *Skill2Name, *Skill3Name, *PressLineName, *UltimateName, BlockAction ? 1 : 0, MoveAction ? 1 : 0, LookAction ? 1 : 0, ZoomAction ? 1 : 0, InteractAction ? 1 : 0, QuickSlot1Action ? 1 : 0, QuickSlot2Action ? 1 : 0, QuickSlot3Action ? 1 : 0, QuickSlot4Action ? 1 : 0);
 }
 
 void AXunPlayerCharacter::SetPrologueState(EPrologueState NewState)
@@ -415,14 +456,29 @@ void AXunPlayerCharacter::ApplyMovementState()
 	const float ChapterSpeed = bMovementConfigLoaded ? MovementConfig.ChapterMoveSpeed : ChapterMoveSpeed;
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
-		float TargetSpeed = bChapterMovementMode ? ChapterSpeed : PrologueSpeed;
-		if (bSprinting && bBound && bMovementConfigLoaded)
-		{
-			TargetSpeed *= MovementConfig.SprintMultiplier;
-		}
+		bSprinting = false;
+		const UXunWineSubsystem* WineSubsystem = GetWineSubsystem();
+		const float WineSpeedMultiplier = WineSubsystem ? WineSubsystem->GetCurrentMoveSpeedMultiplier() : 1.0f;
+		const float TargetSpeed = (bChapterMovementMode ? ChapterSpeed : PrologueSpeed) * WineSpeedMultiplier;
+		const float PreviousMaxSpeed = Movement->MaxWalkSpeed;
 		Movement->MaxWalkSpeed = TargetSpeed;
+		const FName CurrentTierRowName = WineSubsystem ? WineSubsystem->GetCurrentTierRowName() : NAME_None;
+		if (CurrentTierRowName != LastWineTierRowName)
+		{
+			const FString CurrentTierName = WineSubsystem ? WineSubsystem->GetDrunkennessTierName() : FString();
+			UE_LOG(LogTemp, Warning, TEXT("[XunWine] tier change old=%s new=%s drunkenness=%.3f max_speed=%.1f->%.1f"), LastWineTierName.IsEmpty() ? TEXT("None") : *LastWineTierName, CurrentTierName.IsEmpty() ? TEXT("None") : *CurrentTierName, WineSubsystem ? WineSubsystem->GetDrunkenness() : 0.0f, PreviousMaxSpeed, TargetSpeed);
+			LastWineTierName = CurrentTierName;
+			LastWineTierRowName = CurrentTierRowName;
+		}
 	}
 	JumpMaxCount = (bBound && bDoubleJumpUnlocked) ? 2 : 1;
+}
+
+UXunWineSubsystem* AXunPlayerCharacter::GetWineSubsystem() const
+{
+	const UWorld* World = GetWorld();
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	return GameInstance ? GameInstance->GetSubsystem<UXunWineSubsystem>() : nullptr;
 }
 
 void AXunPlayerCharacter::LoadMovementConfig()
@@ -533,6 +589,10 @@ void AXunPlayerCharacter::HandleDodgeInput(const FInputActionValue&)
 		DodgeElapsed = 0.0f;
 		bDodging = true;
 		bDodgeInAir = false;
+		if (UXunWineSubsystem* WineSubsystem = GetWineSubsystem())
+		{
+			WineSubsystem->InterruptDrinking();
+		}
 		LaunchCharacter(DodgeDirection * MovementConfig.DodgeSpeed, true, false);
 		if (DodgeMontage)
 		{
@@ -565,6 +625,10 @@ void AXunPlayerCharacter::HandleDodgeInput(const FInputActionValue&)
 		bDodging = true;
 		bDodgeInAir = true;
 		bAirDodgeUsed = true;
+		if (UXunWineSubsystem* WineSubsystem = GetWineSubsystem())
+		{
+			WineSubsystem->InterruptDrinking();
+		}
 		FVector Velocity = DodgeDirection * MovementConfig.AirDodgeSpeed;
 		Velocity.Z = 0.0f;
 		LaunchCharacter(Velocity, true, true);
@@ -582,15 +646,7 @@ void AXunPlayerCharacter::HandleDodgeInput(const FInputActionValue&)
 
 void AXunPlayerCharacter::HandleSprintStart(const FInputActionValue&)
 {
-	if (!bChapterMovementMode || !bMovementConfigLoaded)
-	{
-		return;
-	}
-	if (!StaminaComponent || StaminaComponent->GetCurrentStamina() <= 0.0f)
-	{
-		return;
-	}
-	bSprinting = true;
+	bSprinting = false;
 	ApplyMovementState();
 }
 
@@ -608,6 +664,10 @@ void AXunPlayerCharacter::HandleRetryInput(const FInputActionValue&)
 		return;
 	}
 	const FString CurrentLevelName = UGameplayStatics::GetCurrentLevelName(World, true);
+	if (UXunWineSubsystem* WineSubsystem = GetWineSubsystem())
+	{
+		WineSubsystem->ResetWineState();
+	}
 	UE_LOG(LogTemp, Warning, TEXT("[XunMovement] retry level=%s"), *CurrentLevelName);
 	if (!CurrentLevelName.IsEmpty())
 	{
@@ -658,14 +718,7 @@ void AXunPlayerCharacter::TickMovementAbilities(float DeltaSeconds)
 		bDodgeInAir = false;
 		bInvulnerable = false;
 	}
-	if (bSprinting)
-	{
-		if (!StaminaComponent || !StaminaComponent->TryConsumeSprint(DeltaSeconds))
-		{
-			bSprinting = false;
-			ApplyMovementState();
-		}
-	}
+	bSprinting = false;
 }
 
 FVector AXunPlayerCharacter::ResolveDodgeDirection() const
@@ -790,9 +843,15 @@ bool AXunPlayerCharacter::LoadCombatRow(FName RowName, FCombatMoveRow& OutRow) c
 	return DataSubsystem->FindCombatMoveRow(RowName, OutRow);
 }
 
+void AXunPlayerCharacter::ClearLightAttackHold()
+{
+	bLightAttackHeld = false;
+	LightAttackHoldElapsed = 0.0f;
+}
+
 void AXunPlayerCharacter::HandleLightAttackInput(const FInputActionValue&)
 {
-	if (!IsAttackAllowed() || bGuardBroken || IsDead())
+	if (!IsAttackAllowed() || bGuardBroken || IsDead() || bBlocking || !bMovementConfigLoaded)
 	{
 		return;
 	}
@@ -810,15 +869,68 @@ void AXunPlayerCharacter::HandleLightAttackInput(const FInputActionValue&)
 		UE_LOG(LogTemp, Warning, TEXT("[XunCombat] combo buffered next=%s at %.2fs"), *BufferedComboRow.ToString(), AttackElapsed);
 		return;
 	}
+	bLightAttackHeld = true;
+	LightAttackHoldElapsed = 0.0f;
+	UE_LOG(LogTemp, Warning, TEXT("[XunCombat] light press hold_threshold=%.3f"), MovementConfig.HeavyAttackHoldSeconds);
+}
+
+void AXunPlayerCharacter::HandleLightAttackCompleted(const FInputActionValue&)
+{
+	if (!bLightAttackHeld)
+	{
+		return;
+	}
+	const float HeldSeconds = LightAttackHoldElapsed;
+	ClearLightAttackHold();
+	if (!IsAttackAllowed() || bGuardBroken || IsDead() || bBlocking || AttackPhase != EXunAttackPhase::None || !bMovementConfigLoaded)
+	{
+		return;
+	}
+	if (HeldSeconds >= MovementConfig.HeavyAttackHoldSeconds)
+	{
+		return;
+	}
+	UE_LOG(LogTemp, Warning, TEXT("[XunCombat] light tap held=%.3fs"), HeldSeconds);
 	StartAttack(FirstLightAttackRow);
+}
+
+void AXunPlayerCharacter::HandleLightAttackCanceled(const FInputActionValue&)
+{
+	if (bLightAttackHeld)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[XunCombat] light hold canceled held=%.3fs"), LightAttackHoldElapsed);
+	}
+	ClearLightAttackHold();
+}
+
+void AXunPlayerCharacter::TickLightAttackHold(float DeltaSeconds)
+{
+	if (!bLightAttackHeld)
+	{
+		return;
+	}
+	if (!IsAttackAllowed() || bGuardBroken || IsDead() || bBlocking || AttackPhase != EXunAttackPhase::None || !bMovementConfigLoaded)
+	{
+		ClearLightAttackHold();
+		return;
+	}
+	LightAttackHoldElapsed += DeltaSeconds;
+	if (LightAttackHoldElapsed >= MovementConfig.HeavyAttackHoldSeconds)
+	{
+		const float HeldSeconds = LightAttackHoldElapsed;
+		ClearLightAttackHold();
+		UE_LOG(LogTemp, Warning, TEXT("[XunCombat] heavy hold triggered held=%.3fs"), HeldSeconds);
+		StartAttack(HeavyAttackRow);
+	}
 }
 
 void AXunPlayerCharacter::HandleHeavyAttackInput(const FInputActionValue&)
 {
-	if (!IsAttackAllowed() || bGuardBroken || IsDead() || AttackPhase != EXunAttackPhase::None)
+	if (!IsAttackAllowed() || bGuardBroken || IsDead() || bBlocking || AttackPhase != EXunAttackPhase::None)
 	{
 		return;
 	}
+	ClearLightAttackHold();
 	StartAttack(HeavyAttackRow);
 }
 
@@ -828,6 +940,7 @@ void AXunPlayerCharacter::HandleBlockStart(const FInputActionValue&)
 	{
 		return;
 	}
+	ClearLightAttackHold();
 	bBlocking = true;
 	BlockElapsed = 0.0f;
 	if (BlockMontage)
@@ -865,6 +978,50 @@ void AXunPlayerCharacter::HandlePressLineInput(const FInputActionValue&)
 void AXunPlayerCharacter::HandleUltimateInput(const FInputActionValue&)
 {
 	UE_LOG(LogTemp, Warning, TEXT("[XunUltimate] Ultimate pressed (stub)"));
+}
+
+void AXunPlayerCharacter::HandleQuickSlot1Input(const FInputActionValue&)
+{
+	HandleQuickSlotInput(0);
+}
+
+void AXunPlayerCharacter::HandleQuickSlot2Input(const FInputActionValue&)
+{
+	HandleQuickSlotInput(1);
+}
+
+void AXunPlayerCharacter::HandleQuickSlot3Input(const FInputActionValue&)
+{
+	HandleQuickSlotInput(2);
+}
+
+void AXunPlayerCharacter::HandleQuickSlot4Input(const FInputActionValue&)
+{
+	HandleQuickSlotInput(3);
+}
+
+void AXunPlayerCharacter::HandleQuickSlotInput(int32 SlotIndex)
+{
+	UE_LOG(LogTemp, Warning, TEXT("[XunWine] key slot=%d pressed"), SlotIndex + 1);
+	if (IsDead())
+	{
+		return;
+	}
+	if (bDodging)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[XunWine] drink rejected slot=%d reason=dodging"), SlotIndex + 1);
+		return;
+	}
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (Movement && (Movement->IsFalling() || Movement->MovementMode != MOVE_Walking))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[XunWine] drink rejected slot=%d reason=airborne"), SlotIndex + 1);
+		return;
+	}
+	if (UXunWineSubsystem* WineSubsystem = GetWineSubsystem())
+	{
+		WineSubsystem->RequestUseQuickSlot(SlotIndex);
+	}
 }
 
 void AXunPlayerCharacter::TickCombat(float DeltaSeconds)
@@ -925,6 +1082,7 @@ void AXunPlayerCharacter::TickCombat(float DeltaSeconds)
 
 void AXunPlayerCharacter::StartAttack(FName RowName)
 {
+	ClearLightAttackHold();
 	FCombatMoveRow Row;
 	if (!LoadCombatRow(RowName, Row))
 	{
@@ -962,6 +1120,8 @@ void AXunPlayerCharacter::PerformAttackHit()
 		return;
 	}
 	const FVector HitOrigin = GetActorLocation() + GetActorForwardVector() * CurrentAttack.HitForwardOffsetCm;
+	const UXunWineSubsystem* WineSubsystem = GetWineSubsystem();
+	const float AttackDamage = CurrentAttack.Damage * (WineSubsystem ? WineSubsystem->GetCurrentAttackMultiplier() : 1.0f);
 	int32 HitCount = 0;
 	for (TActorIterator<AXunTrainingDummy> It(World); It; ++It)
 	{
@@ -980,7 +1140,7 @@ void AXunPlayerCharacter::PerformAttackHit()
 		{
 			continue;
 		}
-		const float Applied = Dummy->ApplyHitDamage(CurrentAttack.Damage, CurrentAttack.PoiseDamage, CurrentAttackRow);
+		const float Applied = Dummy->ApplyHitDamage(AttackDamage, CurrentAttack.PoiseDamage, CurrentAttackRow);
 		if (Applied > 0.0f)
 		{
 			HitCount += 1;
@@ -1009,7 +1169,7 @@ void AXunPlayerCharacter::PerformAttackHit()
 		{
 			continue;
 		}
-		const float Applied = Enemy->ApplyHitDamage(CurrentAttack.Damage, CurrentAttack.PoiseDamage, CurrentAttackRow);
+		const float Applied = Enemy->ApplyHitDamage(AttackDamage, CurrentAttack.PoiseDamage, CurrentAttackRow);
 		if (Applied > 0.0f)
 		{
 			HitCount += 1;
@@ -1021,11 +1181,12 @@ void AXunPlayerCharacter::PerformAttackHit()
 			PushDamageFloat(Enemy->GetActorLocation() + FVector(0.0f, 0.0f, 160.0f), FString::Printf(TEXT("%.0f"), Applied), FloatStyle);
 		}
 	}
-	UE_LOG(LogTemp, Warning, TEXT("[XunCombat] hit resolve %s targets=%d dmg=%.0f"), *CurrentAttackRow.ToString(), HitCount, CurrentAttack.Damage);
+	UE_LOG(LogTemp, Warning, TEXT("[XunCombat] hit resolve %s targets=%d dmg=%.0f"), *CurrentAttackRow.ToString(), HitCount, AttackDamage);
 }
 
 void AXunPlayerCharacter::TriggerGuardBreak()
 {
+	ClearLightAttackHold();
 	bBlocking = false;
 	bGuardBroken = true;
 	GuardBreakTimeLeft = BlockConfig.GuardBreakSeconds;
@@ -1052,6 +1213,10 @@ void AXunPlayerCharacter::ReceiveEnemyAttack(float IncomingDamage, const FString
 	if (IsDead())
 	{
 		return;
+	}
+	if (UXunWineSubsystem* WineSubsystem = GetWineSubsystem())
+	{
+		WineSubsystem->InterruptDrinking();
 	}
 	const FVector HeadLocation = GetActorLocation() + FVector(0.0f, 0.0f, 120.0f);
 	UE_LOG(LogTemp, Warning, TEXT("[XunCombat] incoming attack %.0f from %s blocking=%d parry=%d guardbroken=%d iframe=%d"), IncomingDamage, *SourceLabel, bBlocking ? 1 : 0, IsInParryWindow() ? 1 : 0, bGuardBroken ? 1 : 0, IsInvulnerable() ? 1 : 0);
@@ -1163,6 +1328,11 @@ void AXunPlayerCharacter::HandlePlayerDeath()
 	bDeathHandled = true;
 	bBlocking = false;
 	bSprinting = false;
+	if (UXunWineSubsystem* WineSubsystem = GetWineSubsystem())
+	{
+		WineSubsystem->ResetWineState();
+	}
+	ClearLightAttackHold();
 	AttackPhase = EXunAttackPhase::None;
 	BufferedComboRow = NAME_None;
 	PushCombatStatus(EXunCombatStatusTag::Defeated, 9999.0f);

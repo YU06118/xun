@@ -9,7 +9,7 @@
 3. 最新交接单：`Docs/M5_第1轮_Hy_Mixamo动画与ABP_Xun交接单.md`（更早见 M0–M4 交接单）。
 4. 唯一权威计划书：`Docs/计划书/游戏计划书_v2.4_UE5版.md`。
 5. 相关规范：`Docs/UE5_*.md`（工程配置、EnhancedInput、HUD、UI、敌人与 Boss 白盒、摄像机 9 模式评估等）。
-6. 相关技能：`.agents/skills/*/SKILL.md`（目前有 `xun-ue5-camera-follow`）。
+6. 相关技能：`.agents/skills/*/SKILL.md`（目前有 `xun-ue5-camera-follow`、`xun-ue5-sculta-props`）。
 7. 任务对应的 `Source/`、`Content/` 现状。
 
 ## 每次开工必发

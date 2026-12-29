@@ -1,0 +1,7 @@
+---,DisplayName,ChapterId,Tier,MaxHP,Attack,Defense,HeightBandTag,bRanged,AttackWindupSeconds,SpecialtyWineRow,SpecialtyDamageBonus,bInflictsPoison,bDisguisesAsVillager,bFInteractInvincibleGate,DropItemIds
+Monster_Default,默认测试靶,1,Tutorial,500,30,20,ground_melee,False,0.8,None,0.0,False,False,False,None
+Monster_Ch1_FieldDummyA,田埂假人A,1,Tutorial,650,45,25,ground_melee,False,0.8,None,0.0,False,False,True,None
+Monster_Ch1_LotusRootGhost,糟池藕鬼,1,Normal,780,55,30,ground_melee,False,0.0,None,0.0,True,False,False,None
+Monster_Ch1_SkinBorrower,借皮客,1,Normal,820,60,32,ground_melee,False,0.0,None,0.0,False,True,False,None
+Monster_Ch1_MourningPuppet,哭丧傀,1,Normal,560,40,20,ground_melee,True,0.0,None,0.0,False,False,False,None
+Monster_Ch1_StrawKing,稻草大王,1,Elite,3800,110,55,ground_melee,False,0.0,Wine_Zhuojiu,0.5,False,False,False,Key_B05

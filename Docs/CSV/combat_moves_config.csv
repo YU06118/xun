@@ -1,0 +1,11 @@
+---,DisplayName,Damage,StaminaCost,WindupSeconds,ActiveSeconds,RecoverySeconds,ComboWindowStart,ComboWindowEnd,NextComboRow,HitRadiusCm,HitForwardOffsetCm,PoiseDamage,BlockDamageScale,BlockStaminaPerHit,ParryWindowSeconds,GuardBreakSeconds,TelegraphIntervalSeconds,TelegraphWindupSeconds,TelegraphDamage,TelegraphRadiusCm,PoiseMax,StaggerSeconds,HeightBandTag,CooldownSeconds,MoveSpeedCm
+Light1,轻击一段,22,8,0.12,0.10,0.22,0.10,0.44,Light2,120,90,10,0.25,10,0.18,1.2,0,0,0,0,0,0,legacy_all,0,0
+Light2,轻击二段,26,8,0.12,0.10,0.24,0.10,0.46,Light3,120,95,12,0.25,10,0.18,1.2,0,0,0,0,0,0,legacy_all,0,0
+Light3,轻击三段,38,12,0.18,0.12,0.38,0,0,None,140,110,20,0.25,12,0.18,1.2,0,0,0,0,0,0,legacy_all,0,0
+Heavy,重击,65,22,0.45,0.16,0.55,0,0,None,150,120,35,0.40,16,0.18,1.5,0,0,0,0,0,0,legacy_all,0,0
+Block,格挡,0,0,0,0,0,0,0,None,0,0,0,0.25,10,0.18,1.2,0,0,0,0,0,0,legacy_all,0,0
+DummyTelegraph,木桩模拟出招,0,0,0,0,0,0,0,None,0,0,0,0.25,10,0.18,1.2,3.0,1.2,30,260,0,0,legacy_all,0,0
+DummyProfile,木桩耐久档案,0,0,0,0,0,0,0,None,0,0,0,0,0,0,0,0,0,0,0,45,0.35,legacy_all,0,0
+Enemy_Melee,小怪近战,18,0,0.8,0.15,0.55,0,0,None,150,90,0,0.25,10,0.18,1.2,0,0,0,0,0,0,ground_melee,1.6,180
+Enemy_LowSweep,小怪低扫,24,0,0.9,0.18,0.6,0,0,None,180,90,0,0.25,10,0.18,1.2,0,0,0,0,0,0,low_sweep,2.0,150
+Boss_Slam,千面假人砸地,45,0,1.2,0.2,0.9,0,0,None,420,0,0,0.40,14,0.18,1.2,0,0,0,0,0,0,slam,4.0,120

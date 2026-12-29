@@ -1,0 +1,13 @@
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+Backup/
+Build/
+*.sln
+*.slnx
+.vsconfig
+UpgradeLog*.htm
+*.VC.db
+*.VC.opendb

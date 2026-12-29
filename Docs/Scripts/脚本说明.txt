@@ -1,0 +1,62 @@
+《醺》UE 工程脚本目录说明
+更新时间：2026-12-29（M4 第 1 轮）
+
+一、根目录：只放当前轮次待执行的主脚本（英文文件名，避免中文路径兼容风险）
+
+本轮 setup_m4_imc_v23.py 已执行并归档，根目录当前无待执行脚本。
+
+二、archive\：已完成轮次的历史脚本，仅归档不删除，保留重建能力
+
+setup_m4_imc_v23.py
+  用途：M4 第 1 轮 IMC_Combat 迁至 v2.3 键位基线 + 5 个技能/压祟句/大招输入空入口资产脚本。
+  执行内容：
+  1. 新建 5 个 BOOLEAN InputAction：/Game/Input/IA_Skill1、IA_Skill2、IA_Skill3、IA_PressLine、IA_Ultimate。
+  2. 更新 /Game/Input/IMC_Combat：IA_Block 由 Q 改绑 RightMouseButton；移除 IA_HeavyAttack（原 RightMouseButton）与 IA_Sprint（原 LeftControl）映射，资产与 C++ 逻辑保留；追加 IA_Skill1 → Q、IA_Skill2 → E、IA_Skill3 → LeftControl、IA_PressLine → C、IA_Ultimate → X；其余 14 条映射（Move W/S/A/D、Look Mouse2D、Zoom MouseWheelAxis、Interact F、Pause Escape、Jump SpaceBar、Dodge LeftShift、Retry R、LightAttack LeftMouseButton、DebugToggle F1、DebugDamageBoss F2、Block RightMouseButton）保持不变，共 20 条。
+  3. 在 /Game/Blueprints/BP_PlayerCharacter CDO 绑定 skill1_action / skill2_action / skill3_action / press_line_action / ultimate_action；既有 13 项输入绑定保留不动。
+  4. 探针校验 IMC_Combat 共 20 条且无 IA_HeavyAttack / IA_Sprint、IMC_Prologue 8 条未变、BP_PlayerCharacter 新 5 项已绑定且既有绑定保留。
+  5. 未触碰 IMC_Prologue、AXunCombatHUD、DT_CombatMoves、DT_MovementCombat 与任何 .umap 关卡。
+
+setup_m3_enemies.py
+  用途：M3 第 2 轮「第一章白盒敌人 + 千面假人 Boss 雏形」资产搭建脚本。
+  执行内容：
+  1. 重新导入 Docs/CSV/combat_moves_config.csv → /Game/Data/DT_CombatMoves（新增 Enemy_Melee / Enemy_LowSweep / Boss_Slam 三行与 HeightBandTag / CooldownSeconds / MoveSpeedCm 列）。
+  2. 新建测试关卡 /Game/L_Test_M3_Enemies：5000×5000 平地、56 cm 台阶、112 cm 高台、Boss 竞技台、PlayerStart、平行光/天光/大气，WorldSettings 默认 GameMode = BP_TestGameMode。
+  3. 放置 2 只白盒小怪：M3_Enemy_FieldDummy（田埂假人A，Enemy_Melee）、M3_Enemy_LotusGhost（糟池藕鬼，Enemy_LowSweep）。
+  4. 放置 M3_Boss_ThousandFace（千面假人，Boss_Slam）。
+  5. 探针输出关卡 Actor 清单、GameMode、敌人/Boss 行引用。
+
+setup_m3_debug_f2.py
+  用途：M3 第 3 轮 F2 调试扣血键资产脚本。
+  执行内容：
+  1. 新建 /Game/Input/IA_DebugDamageBoss（BOOLEAN）。
+  2. 向 /Game/Input/IMC_Combat 追加 F2 映射，保留原有 16 条；不触碰 /Game/Input/IMC_Prologue。
+  3. 在 /Game/Blueprints/BP_PlayerCharacter CDO 绑定 debug_damage_boss_action = IA_DebugDamageBoss。
+  4. 探针校验 IMC_Combat 共 17 条、IA_DebugDamageBoss=F2、BP_PlayerCharacter 已绑定、IMC_Prologue 未包含该动作。
+
+build_prologue_blockout.py
+  M1 序章白盒搭建：序章地形、牌坊、栅栏、枯井、祠堂、交互道具等白盒几何体与关卡目录结构。
+
+import_all_datatables.py
+  M1 数据资产导入：把 Docs/CSV 下 10 张表批量导入 /Game/Data 并校验行数与 RowStruct。
+
+setup_m1_prologue_playable.py
+  M1 序章可玩化：创建 IA_Move/Look/Zoom/Interact/Pause、IMC_Prologue/IMC_Default、BP_PlayerCharacter/BP_PlayerController/BP_GameMode、序章 5 个交互点与关卡默认 GameMode。
+
+fix_noticeboard_blockout.py
+  M1 告示牌白盒修正：告示牌与交互点位置/朝向对齐，修复与地面、栅栏穿插。
+
+setup_m2_movement.py
+  M2 第 1 轮基础移动手感：IA_Jump/Dodge/Sprint/Retry、IMC_Combat 初版、BP_PlayerCharacter 挂 ABP_Unarmed、导入 DT_MovementCombat、新建 L_Test_M2_Movement 与 BP_TestGameMode。
+
+setup_m2_combat.py
+  M2 第 2 轮战斗闭包：IA_LightAttack/HeavyAttack/Block、IMC_Combat 15 条、导入 DT_CombatMoves 与 DT_Monsters（含 Monster_Default）、在测试关卡放置两个木桩。
+
+setup_m3_hud.py
+  M3 第 1 轮玩家血量与 HUD：IA_DebugToggle(F1)、BP_XunHUD、BP_TestGameMode 挂 HUD、导入 DT_UIStyleTokens 54 行、探针校验双关卡状态。
+
+三、其他说明
+
+1. 旧脚本 fix_noticeboard_alignment.py 已被 fix_noticeboard_blockout.py 取代，按约定直接删除，不在 archive 中保留。
+2. 以后每轮流程：根目录只保留本轮主脚本 → 执行并验证 → 移入 archive\ → 更新本文件。
+3. 所有 .py 一律英文文件名、0 注释（文件内不含 # 与 docstring）。
+4. 运行日志统一写入 D:\XunProject\Saved\Logs\，脚本目录内不保留日志。

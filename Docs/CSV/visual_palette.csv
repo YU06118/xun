@@ -1,0 +1,21 @@
+---,Group,HexRGB,LinearR,LinearG,LinearB,Usage
+ENV_SkyColdCyanGrey,Environment,5C7A80,0.107023,0.194618,0.215861,天色冷青灰 主光色温与大气散射
+ENV_FogGrey,Environment,9AA3A3,0.323143,0.366253,0.366253,远景雾灰 指数高度雾与体积雾反照率
+ENV_InkBlack,Environment,141414,0.006995,0.006995,0.006995,暗部墨黑 阴影与暗部基色
+ENV_LanternWarmAmber,Environment,C48A3A,0.552011,0.254152,0.042311,暖黄灯笼与酒糟池微光 半径不超过900cm
+ENV_WineRedDanger,Environment,8C2F32,0.262251,0.028426,0.031896,酒红危险与纸条 牌坊左破洞灯笼
+ENV_GroundMudDark,EnvironmentDerived,3C4A4C,0.045186,0.068478,0.072272,冷青灰暗阶 荒坡地面与树冠
+ENV_GroundSoil,EnvironmentDerived,6B6A63,0.147027,0.144128,0.124772,雾灰暖阶 村口土坪与核心坪
+ENV_WoodDark,EnvironmentDerived,2A2724,0.023153,0.020289,0.017642,墨黑提亮 木桥牌坊树干与篱笆
+ENV_PaperDim,EnvironmentDerived,D8CEB8,0.686685,0.617207,0.479320,宣纸暗阶 半干纸人残片
+UI_PaperBase,UI,E8DEC8,0.806952,0.730461,0.577580,宣纸底 所有面板与提示条底色
+UI_PaperDim,UI,D5C9B0,0.665387,0.584078,0.434154,宣纸暗阶 次级分区与进度条槽
+UI_InkText,UI,1F1C18,0.013702,0.011612,0.009134,墨色正文 标题与数值
+UI_InkMuted,UI,5A5248,0.102242,0.084376,0.064803,次要文字 说明与灰态文案
+UI_CinnabarAccent,UI,A8322D,0.391572,0.031896,0.026241,朱砂强调 焦点框确认按钮与血条
+UI_WineRed,UI,8C2F32,0.262251,0.028426,0.031896,酒红危险 敌人血条延迟红尾槽
+UI_WarmAmber,UI,C48A3A,0.552011,0.254152,0.042311,暖黄点缀 仅图形图标禁止作文字色
+UI_SkyCold,UI,5C7A80,0.107023,0.194618,0.215861,灵力条填充与冷色分隔线
+UI_FogGrey,UI,9AA3A3,0.323143,0.366253,0.366253,体力条填充与表格线
+UI_OnAccentText,UI,FFFFFF,1.000000,1.000000,1.000000,仅朱砂与酒红实底按钮白字 严禁白字贴浅米底
+UI_ColdBlack,UI,141414,0.006995,0.006995,0.006995,环境暗部与分隔阴影 不铺满UI背景

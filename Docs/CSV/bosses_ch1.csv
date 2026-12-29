@@ -1,0 +1,3 @@
+---,DisplayName,ChapterId,bHiddenBoss,MaxHP,Attack,Defense,PrimaryHeightBandTag,Phase2HPPercent,Phase3HPPercent,MechanicDesc,RuleLockGhostRow,DropItemIds
+Boss_Ch1_ThousandFaceDummy,千面假人,1,False,16000,135,65,slam,0.66,0.33,显形换脸、定则献脸、封坛第二个月亮砸地 slam,Ghost_Ch1_SwapFace,Item_SoulSkin;Item_DummyMask;Item_BlankMask
+Boss_Ch1_FacelessGroom,无脸新郎,1,True,12500,145,60,low_sweep,0.66,0.33,高机动斩击 + 低扫 low_sweep,None,Item_UnsentRedVeil

@@ -1,0 +1,6 @@
+---,PromptText,InteractRadiusCm,InteractKind,bAllowPreBind,bAllowPostBind,ClueRuleRow
+IP_NoticeBoard,[F] 查看告示板,180.0,Clue,True,True,R1-01
+IP_OldTree,[F] 查看老槐树,220.0,Clue,True,True,R1-01
+IP_FieldDummyA,[F] 查看田埂假人A,220.0,FieldDummyGate,True,True,None
+IP_ZaojiPool,[F] 触碰酒糟池,220.0,BindPrologue,True,False,None
+IP_ShrineApproach,[F] 进入祠堂,250.0,Shrine,True,True,None

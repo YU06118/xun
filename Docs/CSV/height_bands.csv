@@ -1,0 +1,7 @@
+---,HeightBandTag,Reference,MinOffsetCm,MaxOffsetCm
+legacy_all,legacy_all,AllHeight,0.0,0.0
+ground_melee,ground_melee,AttackerHeight,0.0,52.0
+slam,slam,SupportHeight,0.0,36.0
+low_sweep,low_sweep,AttackerHeight,0.0,88.0
+anti_air,anti_air,SupportHeight,80.0,180.0
+air_attack,air_attack,AttackerHeight,-36.0,24.0

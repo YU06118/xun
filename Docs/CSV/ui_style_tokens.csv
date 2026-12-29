@@ -1,0 +1,55 @@
+---,Category,Value,Unit,AppliesTo
+Font_Title,Font,SourceHanSerifCN-Bold,Asset,思源宋体标题 主菜单与章节标题
+Font_Heading,Font,SourceHanSerifCN-SemiBold,Asset,思源宋体二级标题与页签
+Font_Body,Font,LXGWWenKai-Regular,Asset,霞鹜文楷正文与数值 可替代思源宋体Regular
+Font_Latin,Font,Inter-Regular,Asset,西文与数字
+Size_Title,FontSize,96,px,WBP_MainMenu 主标题
+Size_ChapterTitle,FontSize,64,px,WBP_DemoEnd 章节标题
+Size_Header,FontSize,36,px,WBP_CharCreate 面板标题
+Size_Tab,FontSize,32,px,WBP_SystemPanel 页签
+Size_Body,FontSize,22,px,正文与选项
+Size_Hint,FontSize,18,px,辅助说明与提示 最小字号
+Panel_CornerRadius,Geometry,8,px,所有面板
+Button_CornerRadius,Geometry,6,px,所有按钮
+Panel_BorderWidth,Geometry,2,px,墨色细边框
+Focus_BorderWidth,Geometry,3,px,朱砂焦点框
+Panel_Padding,Geometry,16,px,面板内边距
+Widget_Gap,Geometry,12,px,控件间距
+Menu_VeilOpacity,Alpha,0.86,float,WBP_MainMenu 宣纸遮罩 无黑屏启动
+HUD_PromptOpacity,Alpha,0.92,float,WBP_HUD 极简F提示底
+HUD_BarWidth,Geometry,360,px,WBP_HUD 左上血灵体力条宽
+HUD_BarHeight,Geometry,18,px,WBP_HUD 单条高度
+HUD_EnemyBarWidth,Geometry,240,px,WBP_HUD 敌人2D血条宽
+HUD_EnemyBarHeight,Geometry,22,px,WBP_HUD 敌人2D血条高
+HUD_EnemyDelayHold,Time,0.45,s,敌人血条延迟红尾槽保持时长
+HUD_EnemyDelayShrink,Time,0.35,s,敌人血条延迟红尾槽收缩时长
+HUD_RecoverySlots,Count,3,int,WBP_HUD 复苏三格
+CharCreate_PresetCount,Count,10,int,固定预设名10选1 无输入框无骰子
+CharCreate_GenderCount,Count,2,int,性别2选1
+CharCreate_OriginCount,Count,4,int,出身4选1
+CharCreate_SchoolCount,Count,4,int,初始流派4选1
+CharCreate_TalentPickCount,Count,3,int,天赋10选3
+CharCreate_FreeAttributePoints,Count,10,int,10点自由属性
+SystemPanel_TabCount,Count,5,int,属性境界任务成就图鉴规矩 行当嵌规矩底部
+BaseResolution,Resolution,1920x1080,px,基准分辨率 DPI Scale Curve适配
+HUD_VitalsOffsetX,Geometry,58,px,WBP_HUD 左上状态区距屏幕左偏移
+HUD_VitalsOffsetY,Geometry,43,px,WBP_HUD 左上状态区距屏幕顶偏移
+HUD_BarGap,Geometry,6,px,WBP_HUD 血条与精力条行距
+HUD_StatusTagHeight,Geometry,26,px,WBP_HUD 格挡状态签高度
+HUD_StatusTagFontSize,FontSize,22,px,WBP_HUD 格挡状态签字号
+HUD_LowHPFrameWidth,Geometry,3,px,WBP_HUD 低血朱砂呼吸边框宽度
+HUD_LowHPPulsePeriod,Time,1.2,s,WBP_HUD 低血边框呼吸周期
+HUD_LowHPPulseAlphaMin,Alpha,0.45,float,WBP_HUD 低血边框呼吸最低透明度
+HUD_LowStaminaTailWidth,Geometry,6,px,WBP_HUD 低精力条尾警示段宽度
+HUD_StaminaDelayMaskOpacity,Alpha,0.35,float,WBP_HUD 恢复延迟遮罩透明度
+HUD_GuardStatusOffsetY,Geometry,205,px,WBP_HUD 格挡状态区距屏幕顶偏移
+HUD_EnemyBarOffsetY,Geometry,-40,px,WBP_HUD 敌人头顶血条相对投影点垂直偏移
+Float_LightFontSize,FontSize,26,px,命中飘字 轻击数字
+Float_HeavyFontSize,FontSize,32,px,命中飘字 重击与大招数字
+Float_GuardBreakFontSize,FontSize,34,px,命中飘字 破防字样
+Float_DodgeFontSize,FontSize,20,px,命中飘字 无敌闪避字样
+Float_OutlineWidth,Geometry,2,px,命中飘字宣纸色描边宽度
+Float_RiseDistance,Geometry,40,px,命中飘字基础上浮距离
+Float_LightLifetime,Time,0.8,s,命中飘字 轻击存活时长
+Float_HeavyLifetime,Time,1.0,s,命中飘字 重击与破防存活时长
+Float_MaxConcurrent,Count,12,int,命中飘字最大并发数

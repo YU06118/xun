@@ -69,6 +69,6 @@ build_prologue_blockout.py
 
 1. 旧脚本 fix_noticeboard_alignment.py 已被 fix_noticeboard_blockout.py 取代，按约定直接删除，不在 archive 中保留。
 2. 以后每轮流程：根目录只保留本轮主脚本与 脚本说明.txt → 执行并验证 → 用户确认后按需归档；当前 M4 第 3 轮主脚本 setup_m4_wine_system.py 保留在根目录，第 2 轮主脚本已移入 archive。
-3. 所有 .py 一律英文文件名、0 注释（文件内不含 # 与 docstring）。
+3. 所有 .py 一律英文文件名、仅保留首行 1 条「# 阶段：...」职责注释，删除其他 # 注释与 docstring。
 4. 运行日志统一写入 D:\XunProject\Saved\Logs\，脚本目录内不保留日志。
 5. 验证探针脚本与结果目录：D:\XunProject\Saved\Temp\m4_r3_kimi\；对应日志见 Saved\Logs\probe_m4_r3_static.log、probe_m4_r3_runtime.log、probe_m4_r3_fs.out.log。

@@ -4,11 +4,24 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 
+void UXunRuleSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	OnRetributionDue.AddDynamic(this, &UXunRuleSubsystem::HandleRetributionDueLog);
+	if (UWorld* World = GetGameWorld())
+	{
+		FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UXunRuleSubsystem::TickRuleTriggers, 0.1f);
+		World->GetTimerManager().SetTimer(RuleTriggerTickHandle, Delegate, 0.1f, true);
+	}
+}
+
 void UXunRuleSubsystem::Deinitialize()
 {
+	OnRetributionDue.RemoveDynamic(this, &UXunRuleSubsystem::HandleRetributionDueLog);
 	if (UWorld* World = GetGameWorld())
 	{
 		FTimerManager& TimerManager = World->GetTimerManager();
+		TimerManager.ClearTimer(RuleTriggerTickHandle);
 		for (FTimerHandle& Handle : ActiveMarkTimers)
 		{
 			TimerManager.ClearTimer(Handle);
@@ -62,6 +75,7 @@ bool UXunRuleSubsystem::RegisterViolation(FName RuleRowName, float DelaySeconds)
 	World->GetTimerManager().SetTimer(Handle, Delegate, Mark.DelaySeconds, false);
 	ActiveMarks.Add(Mark);
 	ActiveMarkTimers.Add(Handle);
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] violation registered row=%s remaining=%.3f"), *RuleRowName.ToString(), Mark.DelaySeconds);
 	return true;
 }
 
@@ -80,6 +94,7 @@ bool UXunRuleSubsystem::RegisterViolationByRuleRow(FName RuleRowName)
 	}
 	if (!RuleRow.bEnforceable || RuleRow.RetributionDelaySeconds <= 0.0f)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[XunRule] violation rejected row=%s reason=not_enforceable_or_delay value=%.3f"), *RuleRowName.ToString(), RuleRow.RetributionDelaySeconds);
 		return false;
 	}
 	return RegisterViolation(RuleRowName, RuleRow.RetributionDelaySeconds);
@@ -223,6 +238,7 @@ void UXunRuleSubsystem::ResetAll()
 	GhostDomainRowName = NAME_None;
 	bRecoveryTwoHalvingActive = false;
 	CollectedRuleRowNames.Reset();
+	ResetTriggerStates();
 }
 
 void UXunRuleSubsystem::HandleRetributionTimer(FName RuleRowName)
@@ -247,4 +263,194 @@ UWorld* UXunRuleSubsystem::GetGameWorld() const
 {
 	const UGameInstance* GameInstance = GetGameInstance();
 	return GameInstance ? GameInstance->GetWorld() : nullptr;
+}
+
+bool UXunRuleSubsystem::TryRegisterRuleTrigger(FName RuleRowName)
+{
+	if (HasActiveMark(RuleRowName))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[XunRule] duplicate trigger ignored row=%s"), *RuleRowName.ToString());
+		return false;
+	}
+	return RegisterViolationByRuleRow(RuleRowName);
+}
+
+float UXunRuleSubsystem::GetTriggerNumericValue(FName RuleRowName) const
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UXunDataSubsystem* DataSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunDataSubsystem>() : nullptr;
+	FRuleRow Row;
+	if (!DataSubsystem || !DataSubsystem->FindRuleRow(RuleRowName, Row))
+	{
+		return 0.0f;
+	}
+	bool bNumberStarted = false;
+	FString Number;
+	for (const TCHAR Character : Row.TriggerDesc)
+	{
+		if (FChar::IsDigit(Character) || (Character == '.' && bNumberStarted))
+		{
+			Number.AppendChar(Character);
+			bNumberStarted = true;
+		}
+		else if (bNumberStarted)
+		{
+			break;
+		}
+	}
+	return Number.IsEmpty() ? 0.0f : FCString::Atof(*Number);
+}
+
+void UXunRuleSubsystem::ResetTriggerStates()
+{
+	VillagerFollowDistanceCm = 0.0f;
+	bVillagerFollowTriggered = false;
+	bSecondMoonActive = false;
+	SecondMoonElapsed = 0.0f;
+	SecondMoonGraceSeconds = 0.0f;
+}
+
+bool UXunRuleSubsystem::NotifyVillagerFollowMovement(float DistanceDeltaCm, bool bDaytime)
+{
+	if (!bDaytime)
+	{
+		VillagerFollowDistanceCm = 0.0f;
+		bVillagerFollowTriggered = false;
+		return false;
+	}
+	if (bVillagerFollowTriggered)
+	{
+		return false;
+	}
+	VillagerFollowDistanceCm += FMath::Max(0.0f, DistanceDeltaCm);
+	const float ThresholdCm = GetTriggerNumericValue(FName(TEXT("R1-01"))) * 100.0f;
+	if (ThresholdCm <= 0.0f || VillagerFollowDistanceCm <= ThresholdCm)
+	{
+		return false;
+	}
+	bVillagerFollowTriggered = true;
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] trigger row=R1-01 follow_distance=%.3f threshold=%.3f"), VillagerFollowDistanceCm, ThresholdCm);
+	return TryRegisterRuleTrigger(FName(TEXT("R1-01")));
+}
+
+void UXunRuleSubsystem::NotifyVillagerFollowStopped()
+{
+	VillagerFollowDistanceCm = 0.0f;
+	bVillagerFollowTriggered = false;
+}
+
+bool UXunRuleSubsystem::NotifyPuppetDialogueCompleted(bool bNighttime)
+{
+	if (!bNighttime)
+	{
+		return false;
+	}
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] trigger row=R1-01 puppet_dialogue"));
+	return TryRegisterRuleTrigger(FName(TEXT("R1-01")));
+}
+
+bool UXunRuleSubsystem::NotifyPlayerLeftShelterAtNight(int32 StepCount)
+{
+	const int32 ThresholdSteps = FMath::RoundToInt(GetTriggerNumericValue(FName(TEXT("R1-02"))));
+	if (ThresholdSteps <= 0 || StepCount < ThresholdSteps)
+	{
+		return false;
+	}
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] trigger row=R1-02 shelter_steps=%d threshold=%d"), StepCount, ThresholdSteps);
+	return TryRegisterRuleTrigger(FName(TEXT("R1-02")));
+}
+
+void UXunRuleSubsystem::NotifyPlayerEnteredShelter()
+{
+	UE_LOG(LogTemp, Log, TEXT("[XunRule] shelter entered"));
+}
+
+bool UXunRuleSubsystem::NotifyNameCalledAndAnsweredAtNight()
+{
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] trigger row=R1-02 name_answered"));
+	return TryRegisterRuleTrigger(FName(TEXT("R1-02")));
+}
+
+bool UXunRuleSubsystem::NotifyVillageConsumableUsed(EXunVillageConsumableType ConsumableType)
+{
+	if (ConsumableType == EXunVillageConsumableType::OwnWine)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[XunRule] own wine ignored row=R1-03"));
+		return false;
+	}
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] trigger row=R1-03 consumable=%d"), static_cast<int32>(ConsumableType));
+	return TryRegisterRuleTrigger(FName(TEXT("R1-03")));
+}
+
+bool UXunRuleSubsystem::NotifySecondMoonRaised()
+{
+	if (bSecondMoonActive)
+	{
+		return false;
+	}
+	SecondMoonGraceSeconds = GetTriggerNumericValue(FName(TEXT("R1-04")));
+	if (SecondMoonGraceSeconds <= 0.0f)
+	{
+		return false;
+	}
+	bSecondMoonActive = true;
+	SecondMoonElapsed = 0.0f;
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] second moon raised grace=%.3f"), SecondMoonGraceSeconds);
+	return true;
+}
+
+bool UXunRuleSubsystem::NotifyPlayerReachedHighGround()
+{
+	if (!bSecondMoonActive)
+	{
+		return false;
+	}
+	bSecondMoonActive = false;
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] second moon countered by high ground"));
+	return true;
+}
+
+float UXunRuleSubsystem::GetSecondMoonRemainingSeconds() const
+{
+	return bSecondMoonActive ? FMath::Max(0.0f, SecondMoonGraceSeconds - SecondMoonElapsed) : -1.0f;
+}
+
+float UXunRuleSubsystem::GetVillagerFollowDistanceCm() const
+{
+	return VillagerFollowDistanceCm;
+}
+
+void UXunRuleSubsystem::TickRuleTriggers(float DeltaSeconds)
+{
+	if (!bSecondMoonActive)
+	{
+		return;
+	}
+	SecondMoonElapsed += DeltaSeconds;
+	if (SecondMoonElapsed < SecondMoonGraceSeconds)
+	{
+		return;
+	}
+	bSecondMoonActive = false;
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] trigger row=R1-04 no_high_ground elapsed=%.3f"), SecondMoonElapsed);
+	TryRegisterRuleTrigger(FName(TEXT("R1-04")));
+}
+
+bool UXunRuleSubsystem::NotifyG1HFound()
+{
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] hidden rule found row=G1-H enforceable=false"));
+	return CollectRule(FName(TEXT("G1-H")));
+}
+
+void UXunRuleSubsystem::HandleRetributionDueLog(FName RuleRowName)
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UXunDataSubsystem* DataSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunDataSubsystem>() : nullptr;
+	FRuleRow Row;
+	if (DataSubsystem && DataSubsystem->FindRuleRow(RuleRowName, Row))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[XunRule] retribution received row=%s effect=%s counterplay=%s"), *RuleRowName.ToString(), *Row.RetributionDesc, *Row.CounterplayDesc);
+		return;
+	}
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] retribution received row=%s"), *RuleRowName.ToString());
 }

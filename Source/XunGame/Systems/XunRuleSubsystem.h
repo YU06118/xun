@@ -8,6 +8,15 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FXunRetributionDueSignature, FName, RuleRowName);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FXunRuleCollectedSignature, FName, RuleRowName);
 
+UENUM(BlueprintType)
+enum class EXunVillageConsumableType : uint8
+{
+	LeesPoolWater,
+	Offering,
+	VillagerFood,
+	OwnWine
+};
+
 USTRUCT(BlueprintType)
 struct FXunRetributionMark
 {
@@ -29,6 +38,7 @@ class XUNGAME_API UXunRuleSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
 	UFUNCTION(BlueprintCallable, Category = "Xun|Rule")
@@ -82,6 +92,45 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Xun|Rule")
 	void ResetAll();
 
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	bool NotifyVillagerFollowMovement(float DistanceDeltaCm, bool bDaytime);
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	void NotifyVillagerFollowStopped();
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	bool NotifyPuppetDialogueCompleted(bool bNighttime);
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	bool NotifyPlayerLeftShelterAtNight(int32 StepCount);
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	void NotifyPlayerEnteredShelter();
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	bool NotifyNameCalledAndAnsweredAtNight();
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	bool NotifyVillageConsumableUsed(EXunVillageConsumableType ConsumableType);
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	bool NotifySecondMoonRaised();
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	bool NotifyPlayerReachedHighGround();
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	bool NotifyG1HFound();
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	void TickRuleTriggers(float DeltaSeconds);
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Rule|Trigger")
+	float GetSecondMoonRemainingSeconds() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Rule|Trigger")
+	float GetVillagerFollowDistanceCm() const;
+
 	UPROPERTY(BlueprintAssignable, Category = "Xun|Rule")
 	FXunRetributionDueSignature OnRetributionDue;
 
@@ -89,8 +138,22 @@ public:
 	FXunRuleCollectedSignature OnRuleCollected;
 
 private:
+	bool TryRegisterRuleTrigger(FName RuleRowName);
+	float GetTriggerNumericValue(FName RuleRowName) const;
+	void ResetTriggerStates();
 	void HandleRetributionTimer(FName RuleRowName);
+
+	UFUNCTION()
+	void HandleRetributionDueLog(FName RuleRowName);
+
 	UWorld* GetGameWorld() const;
+
+	FTimerHandle RuleTriggerTickHandle;
+	float VillagerFollowDistanceCm = 0.0f;
+	bool bVillagerFollowTriggered = false;
+	bool bSecondMoonActive = false;
+	float SecondMoonElapsed = 0.0f;
+	float SecondMoonGraceSeconds = 0.0f;
 
 	UPROPERTY(Transient)
 	FName GhostDomainRowName;

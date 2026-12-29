@@ -207,3 +207,182 @@ Result: Succeeded
 10. 对话 Key 全量来源、简繁英译文、`Speaker=None` 语义、缺 key/缺语言回退策略。
 
 本轮未实现 `UXunRuleSubsystem`、`UXunGhostSubsystem`、Quest/Explore/Dialogue 状态机，也未编造或修改任何剧情、触发器或规则数值。
+
+## 7. R1-01～04 触发器增量（2026-12-29）
+
+### 7.1 边界与实现方式
+
+- 仅增量修改现有 `UXunRuleSubsystem`，保留规则收集、暗记、180 秒延迟、复苏二减半和土地庙消账逻辑。
+- 未修改 `UXunWineSubsystem`、`AXunPlayerCharacter`、`AXunCombatHUD`、战斗/体力/格挡数值、`IMC_Prologue`、`IMC_Combat`、蓝图输入资产或任何 `.umap`。
+- 由于本轮禁止增加关卡触发体积，场景感知以正式 UFUNCTION 接口接入：跟走距离、夜间假人对话、离檐步数、唤名应答、村落消费、第二月与高处。探针调用的是同一组业务入口，不是另写演示函数。
+- 触发阈值从 `DT_Rules.TriggerDesc` 读取数字（5m、3步、15秒），延迟从 `RetributionDelaySeconds` 读取 180 秒，未在 C++ 硬编码这些业务值。
+- `EXunVillageConsumableType::OwnWine` 明确忽略 R1-03；池水、供果、村民食物分别登记 R1-03。
+- `OnRetributionDue` 在 `Initialize` 绑定接收日志，在 `Deinitialize` 解绑；接收后按规则行读取 `RetributionDesc` 与 `CounterplayDesc` 原文。
+- 本轮未跨白名单实现 HUD 变灰、敌潮生成或伤害结算改动；到期事件与原文效果/破法已接通，后续执行端仍由相应系统消费。
+
+### 7.2 改动文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `Source\XunGame\Systems\XunRuleSubsystem.h` | 新增消费类型枚举和 12 个场景触发/计时/状态接口。 |
+| `Source\XunGame\Systems\XunRuleSubsystem.cpp` | 实现跟走累计、夜间对话、离檐/应答、村落食物、第二月计时与高处破法、G1-H 收录、重复暗记拦截和到期接收日志。 |
+| `Docs\CSV\rules_ch1.csv` | G1-H `TriggerDesc` 改为「刻在E17祠堂香炉底（香灰下），不参与判罚（bEnforceable = false）」。 |
+| `Content\Data\DT_Rules.uasset` | 仅重导该表，E17 文本与 `bEnforceable=false` 已核验。 |
+| `Docs\Scripts\setup_m4_rule_triggers.py` | 新增单表导入与 G1-H 校验脚本，未触碰其他数据表。 |
+| `Saved\Temp\m4_r3_kimi\probe_rule_triggers.py` | 新增独立运行期探针。 |
+| `Saved\Temp\m4_r3_kimi\probe_rule_enum.py` | 新增枚举名诊断探针。 |
+| `Docs\M4_第5轮_Kimi_空中禁喝与规则盘点交接单.md` | 追加本节。 |
+
+新增主要接口（`XunRuleSubsystem.h:96-132`）：
+
+```cpp
+bool NotifyVillagerFollowMovement(float DistanceDeltaCm, bool bDaytime);
+void NotifyVillagerFollowStopped();
+bool NotifyPuppetDialogueCompleted(bool bNighttime);
+bool NotifyPlayerLeftShelterAtNight(int32 StepCount);
+void NotifyPlayerEnteredShelter();
+bool NotifyNameCalledAndAnsweredAtNight();
+bool NotifyVillageConsumableUsed(EXunVillageConsumableType ConsumableType);
+bool NotifySecondMoonRaised();
+bool NotifyPlayerReachedHighGround();
+bool NotifyG1HFound();
+void TickRuleTriggers(float DeltaSeconds);
+float GetSecondMoonRemainingSeconds() const;
+float GetVillagerFollowDistanceCm() const;
+```
+
+消费类型：`LeesPoolWater / Offering / VillagerFood / OwnWine`。
+
+### 7.3 原始编译与导表结果
+
+构建日志：`Saved\Logs\build_m4_rule_triggers.out.log`
+
+```text
+[2/5] Compile [x64] XunRuleSubsystem.cpp
+[4/5] Link [x64] UnrealEditor-XunGame.dll
+[5/5] WriteMetadata XunProjectEditor.target [NoUba]
+Total time in Unreal Build Accelerator local executor: 76.03 seconds
+Result: Succeeded
+```
+
+导表日志：`Saved\Logs\setup_m4_rule_triggers.log`
+
+```text
+[2026.12.29-13.26.16:984][  2]LogPython: RULE_SETUP SUCCESS rows=5 G1-H enforceable=False carrier=E17祠堂香炉底
+```
+
+### 7.4 运行期探针原始关键日志
+
+日志：`Saved\Logs\probe_m4_rule_triggers.log`
+
+R1-01 跟走超过 5m 与夜间假人对话：
+
+```text
+[2026.12.29-13.35.26:252][  2]LogTemp: Warning: [XunRule] trigger row=R1-01 follow_distance=550.000 threshold=500.000
+[2026.12.29-13.35.26:252][  2]LogTemp: Warning: [XunRule] violation registered row=R1-01 remaining=180.000
+[2026.12.29-13.35.26:254][  2]LogTemp: Warning: [XunRule] trigger row=R1-01 puppet_dialogue
+[2026.12.29-13.35.26:254][  2]LogTemp: Warning: [XunRule] violation registered row=R1-01 remaining=180.000
+```
+
+R1-02 离檐 3 步与唤名应答：
+
+```text
+[2026.12.29-13.35.26:256][  2]LogTemp: Warning: [XunRule] trigger row=R1-02 shelter_steps=3 threshold=3
+[2026.12.29-13.35.26:256][  2]LogTemp: Warning: [XunRule] violation registered row=R1-02 remaining=180.000
+[2026.12.29-13.35.26:258][  2]LogTemp: Warning: [XunRule] trigger row=R1-02 name_answered
+[2026.12.29-13.35.26:258][  2]LogTemp: Warning: [XunRule] violation registered row=R1-02 remaining=180.000
+```
+
+R1-03 三种村落消费、快捷栏自有酒不违规：
+
+```text
+[2026.12.29-13.35.26:260][  2]LogTemp: Warning: [XunRule] trigger row=R1-03 consumable=0
+[2026.12.29-13.35.26:260][  2]LogTemp: Warning: [XunRule] violation registered row=R1-03 remaining=180.000
+[2026.12.29-13.35.26:260][  2]LogTemp: Warning: [XunRule] trigger row=R1-03 consumable=1
+[2026.12.29-13.35.26:260][  2]LogTemp: Warning: [XunRule] violation registered row=R1-03 remaining=180.000
+[2026.12.29-13.35.26:262][  2]LogTemp: Warning: [XunRule] trigger row=R1-03 consumable=2
+[2026.12.29-13.35.26:262][  2]LogTemp: Warning: [XunRule] violation registered row=R1-03 remaining=180.000
+[2026.12.29-13.35.27:071][627]LogTemp: [XunRule] own wine ignored row=R1-03
+[2026.12.29-13.35.27:071][627]LogPython: RULE PASS quickslot drink heals and increases drunkenness without R1-03 drunk=24.731252670288086
+```
+
+G1-H 不判罚：
+
+```text
+[2026.12.29-13.35.26:262][  2]LogTemp: Warning: [XunRule] hidden rule found row=G1-H enforceable=false
+[2026.12.29-13.35.26:262][  2]LogPython: RULE PASS G1-H collected without mark 
+[2026.12.29-13.35.26:264][  2]LogTemp: Warning: [XunRule] violation rejected row=G1-H reason=not_enforceable_or_delay value=0.000
+[2026.12.29-13.35.26:264][  2]LogPython: RULE PASS G1-H registration rejected 
+```
+
+R1-04 第二月、提前高处破法与超时触发：
+
+```text
+[2026.12.29-13.35.26:264][  2]LogTemp: Warning: [XunRule] second moon raised grace=15.000
+[2026.12.29-13.35.26:265][  2]LogTemp: Warning: [XunRule] second moon countered by high ground
+[2026.12.29-13.35.26:269][  2]LogTemp: Warning: [XunRule] second moon raised grace=15.000
+[2026.12.29-13.35.26:269][  2]LogTemp: Warning: [XunRule] trigger row=R1-04 no_high_ground elapsed=15.100
+[2026.12.29-13.35.26:269][  2]LogTemp: Warning: [XunRule] violation registered row=R1-04 remaining=180.000
+```
+
+`OnRetributionDue` 四类原文效果与破法接收：
+
+```text
+[2026.12.29-13.35.27:212][917]LogTemp: Warning: [XunRule] retribution received row=R1-01 effect=被引至假人堆或围困 60 s counterplay=不跟走、不接陌生东西
+[2026.12.29-13.35.27:565][628]LogTemp: Warning: [XunRule] retribution received row=R1-02 effect=刷出借皮客追猎；应答后假人变主角外貌 60 s counterplay=躲屋檐、不应答
+[2026.12.29-13.35.27:910][325]LogTemp: Warning: [XunRule] retribution received row=R1-03 effect=画面变灰、醉意 +15、受伤 +20% counterplay=主线仅装瓶取样
+[2026.12.29-13.35.28:266][ 41]LogTemp: Warning: [XunRule] retribution received row=R1-04 effect=全屏“月照”伤害 + 假人围猎 counterplay=提前记高处或二段跳上祠堂顶
+[2026.12.29-13.35.28:473][443]LogPython: RULE_TOTAL pass=23 fail=0
+```
+
+结果文件：`Saved\Temp\m4_r3_kimi\rule_trigger_results.json`。
+
+### 7.5 0 注释与保护边界
+
+- `XunRuleSubsystem.h/.cpp` 的 `//`、`/*`、`*/` 命中均为 `0`。
+- `setup_m4_rule_triggers.py`：`HASH 0 DOCSTRINGS 0`。
+- `probe_rule_triggers.py`、`probe_rule_enum.py`：均 `HASH 0 DOCSTRINGS 0`。
+- `IMC_Prologue`、`IMC_Combat`、`DT_CombatMoves`、三张保护关卡、HUD 与酒子系统文件未修改。
+- 探针只验证触发、暗记、计时与到期事件，不替代作者对实际场景跟走、离檐、第二月和食物交互的实机复核。
+
+---
+
+## 8. M5 第 1 轮 DS：动画导入与状态机（阻塞交接，2026-12-29 晚）
+
+### 8.1 本轮已落地（已验证）
+
+- 新增 `Source\XunGame\Character\XunAnimInstance.h`、`XunAnimInstance.cpp`：`UXunAnimInstance : UAnimInstance`，`NativeUpdateAnimation` 从 Owner `AXunPlayerCharacter` 读 `GetVelocity().Size2D()` 与 `IsBlocking()`，暴露只读属性 `Speed`、`bBlocking` 给 AnimBP。0 注释。
+- 新增资产 `Content\Animations\ABP_Xun.uasset`：AnimBlueprint，target skeleton = `/Game/Characters/Mannequins/Meshes/SK_Mannequin`，父类 = `/Script/XunGame.XunAnimInstance`（已核验 uasset 内同时含 `XunAnimInstance` 与 `SK_Mannequin` 引用）。尚未写 AnimGraph / 状态机 / 变量读取节点。
+- 编译：`D:\UE5\UE_5.9\Engine\Build\BatchFiles\Build.bat XunProjectEditor Win64 Development -Project=D:\XunProject\XunProject.uproject -WaitMutex -FromMsBuild` → `Result: Succeeded`（`[2/5] Compile XunAnimInstance.cpp`、`[3/5] Link UnrealEditor-XunGame.dll`）。
+- 未改：`XunPlayerCharacter.h/.cpp`、规则子系统、HUD 数值、IMC_Prologue、体力/格挡数值表、BP_PlayerCharacter（AnimClass 仍是 ABP_Unarmed，未切到 ABP_Xun）。
+
+### 8.2 阻塞：8 个 Mixamo FBX 无法以纯脚本方式导入成 Skeleton + AnimSequence
+
+8 个文件在 `Content\Animations\mixamo\`（Idle / Walking / Running / Stand_To_Roll / Sword_And_Shield_Attack / Blocking / Hit_Reaction / Dying），Binary FBX、无 Geometry/Deformer（无皮肤、无 mesh）、130 个 LimbNode、371 条 AnimCurve。两条导入路径都验证失败：
+
+- Interchange（UE5.9 默认）：`AssetImportTask` 空 options 走默认栈，`Saved\Logs\probe_m5_ic.log` 报 `Error: [...Idle.fbx...] 使用所选的管线选项，提供的源数据中没有要导入的内容`。原因（引擎源码）：
+  - `InterchangeGenericAnimationPipeline.cpp` `AdjustSettingsForContext` 对“纯关节动画（无蒙皮 mesh 节点）”强制 `bImportOnlyAnimations = true`；
+  - 同文件 `ExecutePipeline` L559 起：`bImportOnlyAnimations && !IsSkeletonValid()` 直接 return；`bImportOnlyAnimations` 为 true 时若没有 SkeletonFactoryNode，也不会走到 L723 的“按指定骨架建 SkeletonFactoryNode”分支；没有 SkeletonFactoryNode 就不会生成 AnimSequence factory node（L609/L738）。
+  - 结论：Interchange 的纯动画导入必须显式指定一个已存在的 Skeleton，而工程里只有 SK_Mannequin，骨骼名（pelvis/spine_01…）与 mixamorig:* 零匹配，过不了 `DoesSkeletalAnimationTargetSkeleton`。
+- 旧 FbxFactory（`Interchange.FeatureFlags.Import.FBX 0`）：
+  - `FBXIT_SKELETAL_MESH`：`FbxFactory.cpp` L449 `InterestingNodeCount = SkelMeshArray.Num()`，无 mesh 节点为 0 → 报“未能找到任何骨骼层级”，不会建骨架。
+  - `FBXIT_Animation`：`FbxFactory.cpp` L875-880 必须已有 `ImportOptions->SkeletonForAnimation` 才调用 `ImportFbxAnimation`，不能从无骨架 FBX 新建 Skeleton。
+- 已探过 API（`Saved\Temp\m5_ds\probe_*.py|json`）：IKRig/IKRetargeter/IKRetargetBatchOperation、AnimBlueprintToolset Graph DSL 可用；`USkeletonModifier` 需要带 MeshDescription 的 SkeletalMesh，不能凭空造骨架。
+
+### 8.3 未完成（全部依赖 8.2 先解阻）
+
+- 8 个 `AM_Idle / AM_Walking / AM_Running / AM_Roll / AM_LightAttack / AM_Block / AM_HitReaction / AM_Dying` 序列与重定向到 SK_Mannequin（IK Rig + IK Retargeter / 批量重定向）。
+- `BS_XunLocomotion`（0/220/520 速度轴）、4 个蒙太奇（Roll/LightAttack/HitReaction/Dying）、`ABP_Xun` 状态机（Idle/Walk/Run 混合、Block 状态、蒙太奇触发、过渡时间）、BP_PlayerCharacter 指派蒙太奇槽位与 AnimClass、探针验证、编译后实机验手感。
+
+### 8.4 解阻选项（需作者定）
+
+1. 作者补 1 个**带皮肤的 Mixamo 角色 / T-pose FBX**（或任意一个 Mixamo 角色下载包里的 `*.fbx` 皮肤版）放进 `Content\Animations\mixamo\`：Interchange 可一次生成 Mixamo Skeleton + SkeletalMesh，再把 8 个动画导入该 Skeleton，之后 DS 用 IK Retargeter 重定向到 SK_Mannequin。
+2. 作者在 UE 编辑器手动导入 8 个 FBX：若导入对话框允许 Skeleton 留空自动新建 Mixamo 骨架，就直接得到 8 个序列（命名对齐 AM_*），DS 接着做重定向 + AnimBP 状态机 + 蒙太奇 + 探针。
+3. 接受降级：先用工程自带 Manny 的模板动画（`/Game/Characters/Mannequins/Anims/...`）做状态机 + 蒙太奇 + C++ 绑定与探针，Mixamo 动画到位后再替换资产。
+
+### 8.5 本轮产物索引
+
+- 代码：`Source\XunGame\Character\XunAnimInstance.h/.cpp`
+- 资产：`Content\Animations\ABP_Xun.uasset`
+- 探针：`Saved\Temp\m5_ds\probe_abp.py`、`probe_abp_save.py`、`probe_abp_make.py` 及对应 json；日志 `Saved\Logs\probe_m5_abp*.log`、`probe_m5_ic.log`
+- 探针结果（已实测）：`unreal.XunAnimInstance` 可加载；`AnimBlueprintFactory` 设 `target_skeleton` + `parent_class` 后 `AssetTools.create_asset` 可生成并保存 AnimBlueprint。

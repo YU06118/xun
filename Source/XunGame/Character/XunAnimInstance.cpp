@@ -11,6 +11,14 @@ void UXunAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		return;
 	}
 
-	Speed = Character->GetVelocity().Size2D();
+	const float RawSpeed = Character->GetVelocity().Size2D();
+	const float DeadZone = FMath::Max(0.0f, SpeedDeadZone);
+	const float TargetSpeed = RawSpeed <= DeadZone ? 0.0f : RawSpeed;
+	const float Smoothing = FMath::Max(0.001f, SpeedSmoothing);
+	Speed = FMath::FInterpTo(Speed, TargetSpeed, DeltaSeconds, Smoothing);
+	if (Speed <= DeadZone)
+	{
+		Speed = 0.0f;
+	}
 	bBlocking = Character->IsBlocking();
 }

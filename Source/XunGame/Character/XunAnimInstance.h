@@ -17,4 +17,10 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, Category = "Xun|Anim")
 	bool bBlocking = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Xun|Anim")
+	float SpeedSmoothing = 14.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Xun|Anim")
+	float SpeedDeadZone = 5.0f;
 };

@@ -1,3 +1,4 @@
+# 阶段：M4 第 3 轮酒与醉意系统，导入数据表并配置快捷栏输入。
 import csv
 import hashlib
 import os

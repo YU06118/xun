@@ -1,3 +1,4 @@
+// 模块：XunRuleSubsystem，处理规则领域、违规登记与报应流程。
 #pragma once
 
 #include "CoreMinimal.h"

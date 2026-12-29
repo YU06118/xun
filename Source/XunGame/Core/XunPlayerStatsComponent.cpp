@@ -1,3 +1,4 @@
+// 模块：XunPlayerStatsComponent 实现，处理玩家生命、伤害与恢复。
 #include "Core/XunPlayerStatsComponent.h"
 #include "Core/XunDataSubsystem.h"
 #include "Engine/GameInstance.h"

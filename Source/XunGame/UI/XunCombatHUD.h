@@ -1,3 +1,4 @@
+// 模块：XunCombatHUD，绘制战斗 HUD、血条、醉意与提示信息。
 #pragma once
 
 #include "CoreMinimal.h"

@@ -1,3 +1,4 @@
+// 模块：XunHeightBandLibrary，提供身高分级判定与查询的蓝图函数库。
 #pragma once
 
 #include "CoreMinimal.h"

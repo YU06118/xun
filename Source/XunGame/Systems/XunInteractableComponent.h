@@ -1,3 +1,4 @@
+// 模块：XunInteractableComponent，提供交互半径、提示与交互点数据加载。
 #pragma once
 
 #include "CoreMinimal.h"

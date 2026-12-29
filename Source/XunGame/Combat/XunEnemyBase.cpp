@@ -1,3 +1,4 @@
+// 模块：XunEnemyBase 实现，驱动敌人状态、攻击、受击与死亡。
 #include "Combat/XunEnemyBase.h"
 #include "Character/XunPlayerCharacter.h"
 #include "Combat/XunEnemyHealthComponent.h"

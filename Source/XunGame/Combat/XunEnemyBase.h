@@ -1,3 +1,4 @@
+// 模块：XunEnemyBase，普通敌人的状态机、索敌、攻击与受击行为。
 #pragma once
 
 #include "CoreMinimal.h"

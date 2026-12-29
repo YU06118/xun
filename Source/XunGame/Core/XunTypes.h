@@ -1,3 +1,4 @@
+// 模块：XunTypes，集中定义全局枚举、数据结构与数据表行类型。
 #pragma once
 
 #include "CoreMinimal.h"

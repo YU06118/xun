@@ -1,3 +1,4 @@
+// 模块：XunBossBase 实现，处理 Boss 阶段、血量阈值与技能节奏。
 #include "Combat/XunBossBase.h"
 #include "Combat/XunEnemyHealthComponent.h"
 #include "Components/CapsuleComponent.h"

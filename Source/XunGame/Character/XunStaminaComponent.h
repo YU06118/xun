@@ -1,3 +1,4 @@
+// 模块：XunStaminaComponent，管理体力消耗、恢复与力竭状态。
 #pragma once
 
 #include "CoreMinimal.h"

@@ -1,3 +1,4 @@
+// 模块：XunDataSubsystem，统一加载、注册与查询 DataTable 数据。
 #pragma once
 
 #include "CoreMinimal.h"

@@ -1,3 +1,4 @@
+# 阶段：M5 第 1 轮动画资产，导入 Mixamo FBX、重定向并构建 ABP_Xun。
 import unreal
 import json
 import asyncio

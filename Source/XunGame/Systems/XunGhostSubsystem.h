@@ -1,3 +1,4 @@
+// 模块：XunGhostSubsystem，管理诡祟身份、禁忌与差事进度。
 #pragma once
 
 #include "CoreMinimal.h"

@@ -1,3 +1,4 @@
+// 模块：XunDataSubsystem 实现，管理 DataTable 路径、注册与行查询。
 #include "Core/XunDataSubsystem.h"
 
 const FName UXunDataSubsystem::TableKeyRealms(TEXT("DT_Realms"));

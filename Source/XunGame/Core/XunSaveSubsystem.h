@@ -1,3 +1,4 @@
+// 模块：XunSaveSubsystem，管理手动/自动存档槽的保存与读取。
 #pragma once
 
 #include "CoreMinimal.h"

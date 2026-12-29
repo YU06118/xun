@@ -1,3 +1,4 @@
+// 模块：XunCombatHUD 实现，绘制血量、体力、醉意与战斗提示。
 #include "UI/XunCombatHUD.h"
 #include "Character/XunPlayerCharacter.h"
 #include "Character/XunStaminaComponent.h"

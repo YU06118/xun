@@ -1,3 +1,4 @@
+// 模块：XunGameInstanceSubsystem，保存选角预设、出身与序章绑定状态。
 #pragma once
 
 #include "CoreMinimal.h"

@@ -1,3 +1,4 @@
+// 模块：XunEnemyHealthComponent，管理敌人血量、伤害结算与死亡事件。
 #pragma once
 
 #include "CoreMinimal.h"

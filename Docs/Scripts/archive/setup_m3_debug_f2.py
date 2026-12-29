@@ -1,3 +1,4 @@
+# 阶段：M3 第 3 轮调试扣血键，追加 F2 输入动作与绑定。
 import unreal
 
 INPUT_PATH = "/Game/Input"

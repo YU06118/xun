@@ -1,3 +1,4 @@
+// 模块：XunBossBase，章节 Boss 的阶段切换、血量阈值与战斗行为。
 #pragma once
 
 #include "CoreMinimal.h"

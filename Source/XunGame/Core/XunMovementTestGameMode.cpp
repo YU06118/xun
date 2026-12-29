@@ -1,3 +1,4 @@
+// 模块：XunMovementTestGameMode 实现，初始化移动测试场景与玩家设置。
 #include "Core/XunMovementTestGameMode.h"
 #include "Character/XunPlayerCharacter.h"
 #include "Character/XunPlayerController.h"

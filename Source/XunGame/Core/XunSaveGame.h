@@ -1,3 +1,4 @@
+// 模块：XunSaveGame，定义存档对象中保存的角色与进度字段。
 #pragma once
 
 #include "CoreMinimal.h"

@@ -1,3 +1,4 @@
+// 模块：XunPrologueSubsystem 实现，处理序章绑定、线索与状态推进。
 #include "Systems/XunPrologueSubsystem.h"
 #include "Core/XunDataSubsystem.h"
 #include "Core/XunGameInstanceSubsystem.h"

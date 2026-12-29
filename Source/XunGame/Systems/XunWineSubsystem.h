@@ -1,3 +1,4 @@
+// 模块：XunWineSubsystem，管理饮酒、醉意档位与醉意增益衰减。
 #pragma once
 
 #include "CoreMinimal.h"

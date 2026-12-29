@@ -1,3 +1,4 @@
+// 模块：XunInteractableComponent 实现，处理交互点数据、可用性与提示显示。
 #include "Systems/XunInteractableComponent.h"
 #include "Core/XunDataSubsystem.h"
 #include "Engine/GameInstance.h"

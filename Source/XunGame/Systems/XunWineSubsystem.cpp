@@ -1,3 +1,4 @@
+// 模块：XunWineSubsystem 实现，处理饮酒读条、醉意档位与增益衰减。
 #include "Systems/XunWineSubsystem.h"
 #include "Core/XunDataSubsystem.h"
 #include "Core/XunPlayerStatsComponent.h"

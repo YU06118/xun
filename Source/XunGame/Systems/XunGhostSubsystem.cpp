@@ -1,3 +1,4 @@
+// 模块：XunGhostSubsystem 实现，处理诡祟绑定、禁忌与差事完成。
 #include "Systems/XunGhostSubsystem.h"
 #include "Core/XunDataSubsystem.h"
 #include "Engine/GameInstance.h"

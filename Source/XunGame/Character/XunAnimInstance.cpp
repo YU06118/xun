@@ -1,3 +1,4 @@
+// 模块：XunAnimInstance 实现，同步速度与格挡状态到动画实例。
 #include "Character/XunAnimInstance.h"
 #include "Character/XunPlayerCharacter.h"
 

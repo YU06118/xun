@@ -1,3 +1,4 @@
+# 阶段：M1 告示牌白盒修正，对齐告示牌与交互点位置和朝向。
 import unreal
 
 PREFIX = "Xun_"

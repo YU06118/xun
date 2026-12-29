@@ -1,3 +1,4 @@
+// 模块：XunTrainingDummy，训练木桩的血量、受击反馈与重置逻辑。
 #pragma once
 
 #include "CoreMinimal.h"

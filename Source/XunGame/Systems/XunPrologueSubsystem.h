@@ -1,3 +1,4 @@
+// 模块：XunPrologueSubsystem，驱动序章状态流转、规则线索与角色绑定。
 #pragma once
 
 #include "CoreMinimal.h"

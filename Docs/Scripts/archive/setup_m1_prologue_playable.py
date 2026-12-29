@@ -1,3 +1,4 @@
+# 阶段：M1 序章可玩化，创建输入、蓝图、交互点与关卡配置。
 import unreal
 
 LEVEL_PATH = "/Game/L_Ch01_Prologue"

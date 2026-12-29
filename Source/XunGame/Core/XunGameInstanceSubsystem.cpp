@@ -1,4 +1,5 @@
-﻿#include "Core/XunGameInstanceSubsystem.h"
+﻿// 模块：XunGameInstanceSubsystem 实现，校验选角并维护序章绑定状态。
+#include "Core/XunGameInstanceSubsystem.h"
 #include "Core/XunSaveGame.h"
 #include "Core/XunSaveSubsystem.h"
 #include "Engine/GameInstance.h"

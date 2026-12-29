@@ -1,3 +1,4 @@
+// 模块：XunAnimInstance，向 AnimBP 暴露移动速度与格挡状态。
 #pragma once
 
 #include "CoreMinimal.h"

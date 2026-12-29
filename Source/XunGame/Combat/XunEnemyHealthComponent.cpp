@@ -1,3 +1,4 @@
+// 模块：XunEnemyHealthComponent 实现，处理敌人血量、伤害与死亡广播。
 #include "Combat/XunEnemyHealthComponent.h"
 #include "Core/XunDataSubsystem.h"
 #include "Core/XunTypes.h"

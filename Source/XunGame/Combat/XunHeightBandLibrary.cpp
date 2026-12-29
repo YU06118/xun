@@ -1,3 +1,4 @@
+// 模块：XunHeightBandLibrary 实现，计算身高分级与参考范围。
 #include "Combat/XunHeightBandLibrary.h"
 
 bool UXunHeightBandLibrary::ResolveHeightBandWorldRange(const FHeightBandRow& Band, float AttackerHeightCm, float SupportHeightCm, float& OutMinWorldHeightCm, float& OutMaxWorldHeightCm)

@@ -1,3 +1,4 @@
+// 模块：XunRuleSubsystem 实现，处理规则领域、违规计时与报应触发。
 #include "Systems/XunRuleSubsystem.h"
 #include "Core/XunDataSubsystem.h"
 #include "Engine/GameInstance.h"

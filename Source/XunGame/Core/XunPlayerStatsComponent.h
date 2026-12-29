@@ -1,3 +1,4 @@
+// 模块：XunPlayerStatsComponent，管理玩家生命、受伤、恢复与死亡状态。
 #pragma once
 
 #include "CoreMinimal.h"

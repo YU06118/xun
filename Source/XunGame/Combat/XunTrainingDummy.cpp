@@ -1,4 +1,5 @@
-﻿#include "Combat/XunTrainingDummy.h"
+﻿// 模块：XunTrainingDummy 实现，处理木桩血量、受击反馈与重置。
+#include "Combat/XunTrainingDummy.h"
 #include "Character/XunPlayerCharacter.h"
 #include "Combat/XunEnemyHealthComponent.h"
 #include "Components/PointLightComponent.h"

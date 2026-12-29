@@ -1,3 +1,4 @@
+// 模块：XunGameMode 实现，处理游戏流程与序章重置。
 #include "Core/XunGameMode.h"
 #include "Character/XunPlayerCharacter.h"
 #include "Character/XunPlayerController.h"

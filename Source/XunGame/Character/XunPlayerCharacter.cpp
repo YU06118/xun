@@ -1,3 +1,4 @@
+// 模块：XunPlayerCharacter 实现，处理玩家移动、攻击、格挡、闪避与交互。
 #include "Character/XunPlayerCharacter.h"
 #include "Camera/CameraComponent.h"
 #include "Character/XunStaminaComponent.h"

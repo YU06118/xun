@@ -1,3 +1,4 @@
+# 阶段：M4 规则触发配置，校验并更新 DT_Rules 规则触发数据。
 import csv
 import unreal
 

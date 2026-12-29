@@ -1,3 +1,4 @@
+// 模块：XunStaminaComponent 实现，处理体力配置、消耗与恢复。
 #include "Character/XunStaminaComponent.h"
 #include "Core/XunDataSubsystem.h"
 #include "Engine/GameInstance.h"

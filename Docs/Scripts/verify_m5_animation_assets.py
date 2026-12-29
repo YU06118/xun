@@ -1,3 +1,4 @@
+# 阶段：M5 第 1 轮动画资产校验，检查动画序列、蒙太奇与 ABP 引用。
 import unreal
 import json
 import asyncio

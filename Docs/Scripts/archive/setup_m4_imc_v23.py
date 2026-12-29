@@ -1,3 +1,4 @@
+# 阶段：M4 第 1 轮 IMC 键位迁移，更新 IMC_Combat 与技能输入入口。
 import unreal
 
 INPUT_PATH = "/Game/Input"

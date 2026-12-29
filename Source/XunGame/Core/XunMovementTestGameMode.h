@@ -1,3 +1,4 @@
+// 模块：XunMovementTestGameMode，移动测试关卡的专属 GameMode 配置。
 #pragma once
 
 #include "CoreMinimal.h"

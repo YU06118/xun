@@ -85,13 +85,35 @@
 
 ## 4. UE5 编译
 
-未执行：本轮执行环境为云主机，没有 UE5 5.9 与 `D:\XunProject`。请在本地执行：
+已在本机 Windows + UE 5.9 执行（2026-12-30，分支 `chore/comment-standard` @ `a29e32a`）：
 
 ```text
 D:\UE5\UE_5.9\Engine\Build\BatchFiles\Build.bat XunProjectEditor Win64 Development -Project="D:\XunProject\XunProject.uproject" -WaitMutex -FromMsBuild
 ```
 
-把 `Result: Succeeded` 原文补入本节后再合并 `main`。
+日志：`D:\XunProject\Saved\Logs\build_comment_standard_m5_r2.log`，原文节选：
+
+```text
+[1/4] Compile [x64] Module.XunGame.cpp
+[2/4] Link [x64] UnrealEditor-XunGame.lib
+[3/4] Link [x64] UnrealEditor-XunGame.dll
+[4/4] WriteMetadata XunProjectEditor.target [NoUba]
+
+Total time in Unreal Build Accelerator local executor: 50.23 seconds
+Output binary: D:\UE5\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe
+
+Result: Succeeded
+```
+
+2 个 UTF-8 BOM `.cpp` 核验：
+
+- BOM 保留：`Source/XunGame/Combat/XunTrainingDummy.cpp`、`Source/XunGame/Core/XunGameInstanceSubsystem.cpp` 构建前后均为 `EF BB BF`。
+- Unity 构建：`Intermediate/Build/Win64/x64/UnrealEditor/Development/XunGame/Module.XunGame.cpp` 同时 `#include` 上述两个文件；`Module.XunGame.cpp.obj` 于 2026-12-30 12:14:35 更新（11,310,638 字节）。
+- 补充单文件独立编译核验（`-SingleFile=`，产物在 `SingleFile/`）：
+  - `XunGameInstanceSubsystem.cpp`：`Result: Succeeded`，`SingleFile/XunGameInstanceSubsystem.cpp.obj` 于 12:16:01 更新（3,875,759 字节），日志 `Saved/Logs/build_comment_standard_bom_singlefile_subsystem.log`。
+  - `XunTrainingDummy.cpp`：单文件非 unity 编译 `Result: Failed (OtherCompilationError)`，报 `ConstructorHelpers.h(88): error C2664`（`TObjectPtr<UStaticMesh>` 无法转 `UObject*`）；该文件 include 与父提交一致，非注释改动引入，单文件模式暴露既有 include 完整性问题（疑似缺少 `Engine/StaticMesh.h` 直接 include，待确认）。独立 `.cpp.obj` 未更新（仍为 2026-12-29 15:00:20）；按 DS 停工边界未改源码，日志 `Saved/Logs/build_comment_standard_bom_singlefile.log`，待作者/Gatekeeper 决定后续处理。
+
+结论：默认 UE5 Editor 目标整包编译 `Result: Succeeded`；2 个 BOM 文件已随 unity 构建通过。单文件编译 `XunTrainingDummy.cpp` 暴露的既有 include 问题需单独拍板，未改任何源码；未实机验收。
 
 ## 5. 后续
 

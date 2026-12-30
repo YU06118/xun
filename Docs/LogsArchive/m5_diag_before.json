@@ -1,0 +1,1005 @@
+{
+ "static": {
+  "abp_dsl": "(animgraph `AnimGraph`\n  (bind StateMachine_0 (`StateMachine` :`Machine` `Locomotion`))\n  (bind Slot_0 (`Slot` :`Source` StateMachine_0))\n  (bind Root_0 (`Root` :`Result` Slot_0)))\n\n(statemachine `Locomotion`\n  (entry `Idle`)\n  (state `Blocking`\n    (bind SequencePlayer_1 (`SequencePlayer` :`Sequence` /Game/Animations/MixamoAssets/Retargeted/AM_Blocking.AM_Blocking :`bLoopAnimation` false))\n    (bind StateResult_0 (`StateResult` :`Result` SequencePlayer_1)))\n  (state `Idle`\n    (bind SequencePlayer_0 (`SequencePlayer` :`Sequence` /Game/Animations/MixamoAssets/Retargeted/AM_Idle.AM_Idle))\n    (bind StateResult_0 (`StateResult` :`Result` SequencePlayer_0)))\n  (state `Move`\n    (bind BlendSpacePlayer_0 (`BlendSpacePlayer` :`X` (`self.Speed`) :`BlendSpace` /Game/Animations/BS_XunLocomotion.BS_XunLocomotion))\n    (bind StateResult_0 (`StateResult` :`Result` BlendSpacePlayer_0)))\n  (transition `Blocking` `Idle` :`CrossfadeDuration` 0.25 (rule (and (not (`self.bBlocking`)) (< (`self.Speed`) 5.0))))\n  (transition `Blocking` `Move` :`CrossfadeDuration` 0.25 (rule (and (not (`self.bBlocking`)) (>= (`self.Speed`) 5.0))))\n  (transition `Idle` `Blocking` :`CrossfadeDuration` 0.15 (rule (`self.bBlocking`)))\n  (transition `Idle` `Move` (rule (> (`self.Speed`) 25.0)))\n  (transition `Move` `Blocking` :`CrossfadeDuration` 0.15 (rule (`self.bBlocking`)))\n  (transition `Move` `Idle` :`CrossfadeDuration` 0.25 (rule (< (`self.Speed`) 5.0))))\n",
+  "blendspace": {
+   "axis": "<Struct 'BlendParameter' (0x00000001F279C500) {display_name: \"Speed\", min: 0.000000, max: 600.000000, grid_num: 4, snap_to_grid: False, wrap_input: False}>",
+   "num_samples": 3,
+   "samples": [
+    "<Struct 'BlendSample' (0x00000001F2820B80) {animation: \"/Script/Engine.AnimSequence'/Game/Animations/MixamoAssets/Retargeted/AM_Idle.AM_Idle'\", sample_value: {x: 0.000000, y: 0.000000, z: 0.000000}, rate_scale: 1.000000, mirror: False, use_single_frame_for_blending: False, frame_index_to_sample: 0}>",
+    "<Struct 'BlendSample' (0x00000001F2820BC0) {animation: \"/Script/Engine.AnimSequence'/Game/Animations/MixamoAssets/Retargeted/AM_Walking.AM_Walking'\", sample_value: {x: 220.000000, y: 0.000000, z: 0.000000}, rate_scale: 1.000000, mirror: False, use_single_frame_for_blending: False, frame_index_to_sample: 0}>",
+    "<Struct 'BlendSample' (0x00000001F2822040) {animation: \"/Script/Engine.AnimSequence'/Game/Animations/MixamoAssets/Retargeted/AM_Running.AM_Running'\", sample_value: {x: 520.000000, y: 0.000000, z: 0.000000}, rate_scale: 1.000000, mirror: False, use_single_frame_for_blending: False, frame_index_to_sample: 0}>"
+   ],
+   "target_weight_interpolation_speed_per_sec": "0.0"
+  },
+  "sequences": [
+   {
+    "name": "Idle",
+    "bForceRootLock": true,
+    "is_root_motion_lock_forced": true,
+    "bEnableRootMotion": false,
+    "RateScale": 1.0,
+    "length": 8.3333,
+    "frames": 250,
+    "root_delta_mid_cm": 0.802,
+    "root_delta_end_cm": 0.183,
+    "hips_delta_mid_cm": 0.0,
+    "hips_delta_end_cm": 0.0,
+    "hips_translation_0": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_mid": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_end": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Walking",
+    "bForceRootLock": true,
+    "is_root_motion_lock_forced": true,
+    "bEnableRootMotion": false,
+    "RateScale": 1.0,
+    "length": 1.0333,
+    "frames": 31,
+    "root_delta_mid_cm": 89.078,
+    "root_delta_end_cm": 173.856,
+    "hips_delta_mid_cm": 0.0,
+    "hips_delta_end_cm": 0.0,
+    "hips_translation_0": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_mid": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_end": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Running",
+    "bForceRootLock": true,
+    "is_root_motion_lock_forced": true,
+    "bEnableRootMotion": false,
+    "RateScale": 1.0,
+    "length": 0.7,
+    "frames": 21,
+    "root_delta_mid_cm": 147.742,
+    "root_delta_end_cm": 288.46,
+    "hips_delta_mid_cm": 0.0,
+    "hips_delta_end_cm": 0.0,
+    "hips_translation_0": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_mid": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_end": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Blocking",
+    "bForceRootLock": true,
+    "is_root_motion_lock_forced": true,
+    "bEnableRootMotion": false,
+    "RateScale": 1.0,
+    "length": 1.2,
+    "frames": 36,
+    "root_delta_mid_cm": 7.948,
+    "root_delta_end_cm": 0.635,
+    "hips_delta_mid_cm": 0.0,
+    "hips_delta_end_cm": 0.0,
+    "hips_translation_0": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_mid": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_end": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Hit_Reaction",
+    "bForceRootLock": true,
+    "is_root_motion_lock_forced": true,
+    "bEnableRootMotion": false,
+    "RateScale": 1.0,
+    "length": 0.4333,
+    "frames": 299,
+    "root_delta_mid_cm": 2.626,
+    "root_delta_end_cm": 0.007,
+    "hips_delta_mid_cm": 0.0,
+    "hips_delta_end_cm": 0.0,
+    "hips_translation_0": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_mid": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_end": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Stand_To_Roll",
+    "bForceRootLock": true,
+    "is_root_motion_lock_forced": true,
+    "bEnableRootMotion": false,
+    "RateScale": 1.0,
+    "length": 2.3667,
+    "frames": 71,
+    "root_delta_mid_cm": 327.697,
+    "root_delta_end_cm": 434.626,
+    "hips_delta_mid_cm": 0.0,
+    "hips_delta_end_cm": 0.0,
+    "hips_translation_0": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_mid": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_end": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Sword_And_Shield_Attack",
+    "bForceRootLock": true,
+    "is_root_motion_lock_forced": true,
+    "bEnableRootMotion": false,
+    "RateScale": 1.0,
+    "length": 1.3,
+    "frames": 2496,
+    "root_delta_mid_cm": 205.001,
+    "root_delta_end_cm": 279.112,
+    "hips_delta_mid_cm": 0.0,
+    "hips_delta_end_cm": 0.0,
+    "hips_translation_0": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_mid": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_end": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Dying",
+    "bForceRootLock": true,
+    "is_root_motion_lock_forced": true,
+    "bEnableRootMotion": false,
+    "RateScale": 1.0,
+    "length": 4.4,
+    "frames": 1716,
+    "root_delta_mid_cm": 69.262,
+    "root_delta_end_cm": 92.037,
+    "hips_delta_mid_cm": 0.0,
+    "hips_delta_end_cm": 0.0,
+    "hips_translation_0": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_mid": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "hips_translation_end": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "bp_anim_class": [
+   {
+    "comp": "/Game/Blueprints/BP_PlayerCharacter.Default__BP_PlayerCharacter_C:CharacterMesh0",
+    "anim_class": "<Object '/Game/Animations/ABP_Xun.ABP_Xun_C' (0x00000001ABBE1C00) Class 'AnimBlueprintGeneratedClass'>"
+   }
+  ],
+  "anim_instance_cpp": "#include \"Character/XunAnimInstance.h\"\n#include \"Character/XunPlayerCharacter.h\"\n\nvoid UXunAnimInstance::NativeUpdateAnimation(float DeltaSeconds)\n{\n\tSuper::NativeUpdateAnimation(DeltaSeconds);\n\n\tconst AXunPlayerCharacter* Character = Cast<AXunPlayerCharacter>(TryGetPawnOwner());\n\tif (!Character)\n\t{\n\t\treturn;\n\t}\n\n\tconst float RawSpeed = Character->GetVelocity().Size2D();\n\tconst float DeadZone = FMath::Max(0.0f, SpeedDeadZone);\n\tconst float TargetSpeed = RawSpeed <= DeadZone ? 0.0f : RawSpeed;\n\tconst float Smoothing = FMath::Max(0.001f, SpeedSmoothing);\n\tSpeed = FMath::FInterpTo(Speed, TargetSpeed, DeltaSeconds, Smoothing);\n\tif (Speed <= DeadZone)\n\t{\n\t\tSpeed = 0.0f;\n\t}\n\tbBlocking = Character->IsBlocking();\n}",
+  "anim_instance_h": "#pragma once\n\n#include \"CoreMinimal.h\"\n#include \"Animation/AnimInstance.h\"\n#include \"XunAnimInstance.generated.h\"\n\nUCLASS(BlueprintType, Blueprintable)\nclass XUNGAME_API UXunAnimInstance : public UAnimInstance\n{\n\tGENERATED_BODY()\n\npublic:\n\tvirtual void NativeUpdateAnimation(float DeltaSeconds) override;\n\n\tUPROPERTY(BlueprintReadOnly, Category = \"Xun|Anim\")\n\tfloat Speed = 0.0f;\n\n\tUPROPERTY(BlueprintReadOnly, Category = \"Xun|Anim\")\n\tbool bBlocking = false;\n\n\tUPROPERTY(EditAnywhere, BlueprintReadOnly, Category = \"Xun|Anim\")\n\tfloat SpeedSmoothing = 14.0f;\n\n\tUPROPERTY(EditAnywhere, BlueprintReadOnly, Category = \"Xun|Anim\")\n\tfloat SpeedDeadZone = 5.0f;\n};",
+  "iav_export": "()"
+ },
+ "timeline": [
+  {
+   "t": 0.25,
+   "phase": "idle",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 0.12,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 0.37,
+   "phase": "idle",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 0.24,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 0.5,
+   "phase": "idle",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 0.37,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 0.62,
+   "phase": "idle",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 0.49,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 0.75,
+   "phase": "idle",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 0.62,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 0.87,
+   "phase": "idle",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 0.74,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 1.0,
+   "phase": "idle",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 0.87,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 1.2,
+   "phase": "idle",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 1.07,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 1.31,
+   "phase": "forward",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 1.18,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 1.46,
+   "phase": "forward",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 1.33,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 1.63,
+   "phase": "forward",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 1.51,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 1.76,
+   "phase": "forward",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 1.63,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 1.88,
+   "phase": "forward",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 1.76,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 2.01,
+   "phase": "forward",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 1.88,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 2.13,
+   "phase": "forward",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 2.01,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 2.26,
+   "phase": "forward",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 2.13,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 2.38,
+   "phase": "forward",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 2.26,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 2.53,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 2.41,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 2.66,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 2.53,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 2.78,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 2.66,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 2.91,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 2.78,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 3.02,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 2.89,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 3.14,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 3.01,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 3.27,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 3.14,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 3.39,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 3.27,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 3.53,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 3.4,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 3.66,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 3.53,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 3.79,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 3.66,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 3.91,
+   "phase": "stop",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 3.78,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 4.03,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 3.9,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 4.16,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 4.03,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 4.29,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 4.16,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 4.42,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 4.29,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 4.54,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 4.41,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 4.67,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 4.54,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 4.8,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 4.67,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 4.91,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 4.78,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 5.04,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 4.91,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 5.17,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 5.04,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 5.35,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 5.22,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 5.48,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 5.35,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 5.61,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 5.48,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 5.75,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 5.62,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 5.87,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 5.74,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 6.0,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 5.87,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 6.12,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 5.99,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 6.26,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 6.13,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 6.38,
+   "phase": "block",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 6.26,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 6.56,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 6.43,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 6.69,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 6.56,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 6.82,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 6.69,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 6.95,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 6.82,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 7.06,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 6.94,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 7.2,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 7.07,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 7.33,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 7.2,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 7.47,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 7.34,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 7.6,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 7.47,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 7.72,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 7.6,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  },
+  {
+   "t": 7.84,
+   "phase": "unblock",
+   "ActorSpeed2D": 0.0,
+   "AnimSpeed": 0.0,
+   "bBlocking": false,
+   "StateName": "Idle",
+   "ActiveAsset": "AM_Idle",
+   "PlayPos": 7.71,
+   "PlayLength": 8.333,
+   "HipsDeltaCm": -1.0
+  }
+ ],
+ "events": [
+  {
+   "t": 0.13,
+   "phase": "init",
+   "event": "pie_ready",
+   "pawn": "BP_PlayerCharacter_C",
+   "anim": "ABP_Xun_C"
+  },
+  {
+   "t": 0.13,
+   "phase": "idle",
+   "event": "phase_start"
+  },
+  {
+   "t": 1.2,
+   "event": "ia_move_value",
+   "export": "()"
+  },
+  {
+   "t": 1.2,
+   "phase": "forward",
+   "event": "phase_start"
+  },
+  {
+   "t": 2.41,
+   "phase": "stop",
+   "event": "phase_start"
+  },
+  {
+   "t": 3.91,
+   "event": "ia_block_value",
+   "export": "()"
+  },
+  {
+   "t": 3.91,
+   "phase": "block",
+   "event": "phase_start"
+  },
+  {
+   "t": 6.43,
+   "phase": "unblock",
+   "event": "phase_start"
+  }
+ ],
+ "errors": []
+}

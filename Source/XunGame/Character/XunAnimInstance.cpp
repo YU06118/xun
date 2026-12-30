@@ -1,3 +1,4 @@
+// 模块：角色动画实例每帧速度平滑与格挡状态同步
 #include "Character/XunAnimInstance.h"
 #include "Character/XunPlayerCharacter.h"
 

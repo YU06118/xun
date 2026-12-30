@@ -1,3 +1,4 @@
+# 阶段：M5 ABP_Xun 根锁与状态机迟滞修复
 import unreal
 import asyncio
 import json
@@ -25,11 +26,11 @@ DSL = """(animgraph `AnimGraph`
     (bind SequencePlayer_1 (`SequencePlayer` :`Sequence` /Game/Animations/MixamoAssets/Retargeted/AM_Blocking.AM_Blocking :`bLoopAnimation` false))
     (bind StateResult_0 (`StateResult` :`Result` SequencePlayer_1)))
   (transition `Idle` `Move` :`CrossfadeDuration` 0.2 (rule (> (`self.Speed`) 25.0)))
-  (transition `Move` `Idle` :`CrossfadeDuration` 0.25 (rule (< (`self.Speed`) 5.0)))
+  (transition `Move` `Idle` :`CrossfadeDuration` 0.25 (rule (<= (`self.Speed`) 10.0)))
   (transition `Idle` `Blocking` :`CrossfadeDuration` 0.15 (rule (`self.bBlocking`)))
   (transition `Move` `Blocking` :`CrossfadeDuration` 0.15 (rule (`self.bBlocking`)))
-  (transition `Blocking` `Idle` :`CrossfadeDuration` 0.25 (rule (and (not (`self.bBlocking`)) (< (`self.Speed`) 5.0))))
-  (transition `Blocking` `Move` :`CrossfadeDuration` 0.25 (rule (and (not (`self.bBlocking`)) (>= (`self.Speed`) 5.0)))))
+  (transition `Blocking` `Idle` :`CrossfadeDuration` 0.25 (rule (and (not (`self.bBlocking`)) (<= (`self.Speed`) 10.0))))
+  (transition `Blocking` `Move` :`CrossfadeDuration` 0.25 (rule (and (not (`self.bBlocking`)) (> (`self.Speed`) 10.0)))))
 """
 out = {"root_lock": [], "dsl": {}}
 

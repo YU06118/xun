@@ -1,0 +1,34 @@
+Using bundled DotNet SDK version: 10.0 win-x64
+Running UnrealBuildTool: dotnet "..\..\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" XunProjectEditor Win64 Development -Project=D:/XunProject/XunProject.uproject -WaitMutex -NoHotReloadFromIDE
+Log file: C:\Users\TDavid\AppData\Local\UnrealBuildTool\Log.txt
+Determining max actions to execute in parallel (14 physical cores, 20 logical cores)
+  Executing up to 14 processes, one per physical core
+  Requested 1.5 GB memory per action, 5.53 GB available: limiting max parallel actions to 3
+Using 'git status' to determine working set for adaptive non-unity build (D:\XunProject).
+UbaServer - Listening on 0.0.0.0:1345
+Warning: Plugin 'Fab' does not list plugin 'ToolsetRegistry' as a dependency, but module 'FabToolset' depends on module 'ToolsetRegistry'.
+UHT compiled-in object format Default
+UHT processed XunProjectEditor in 6.7309276 seconds (2 generated files written)
+Building XunProjectEditor...
+===== Toolchain Information =====
+Using ISPC compiler (D:\UE5\UE_5.9\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+  Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2) 
+Using Visual Studio 14.44.35230 toolchain (C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207) and Windows 10.0.26100.0 SDK (D:\Windows Kits\10).
+[Adaptive Build] Excluded from XunGame unity file: XunAnimInstance.cpp, XunRuleSubsystem.cpp
+===== End Toolchain Information =====
+Using Unreal Build Accelerator local executor to run 5 action(s)
+  CPU 14 physical cores, 20 logical cores
+  Memory 15.8 GB physical, 21 GB/32.8 GB committed
+  UBA Storage capacity 40 GB
+[1/5] Compile [x64] XunAnimInstance.cpp
+[2/5] Compile [x64] Module.XunGame.cpp
+[3/5] Link [x64] UnrealEditor-XunGame.lib
+  ?????????©V D:/XunProject/Intermediate/Build/Win64/x64/UnrealEditor/Development/XunGame/UnrealEditor-XunGame.lib ?????? D:/XunProject/Intermediate/Build/Win64/x64/UnrealEditor/Development/XunGame/UnrealEditor-XunGame.exp
+[4/5] Link [x64] UnrealEditor-XunGame.dll
+[5/5] WriteMetadata XunProjectEditor.target [NoUba]
+
+Total time in Unreal Build Accelerator local executor: 24.48 seconds
+Output binary: D:\UE5\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe
+
+Result: Succeeded
+Trace written to file C:\Users\TDavid\AppData\Local\UnrealBuildTool\Trace.uba with size 12.4kb

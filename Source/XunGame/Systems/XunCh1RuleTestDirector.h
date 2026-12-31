@@ -6,6 +6,8 @@
 #include "XunCh1RuleTestDirector.generated.h"
 
 class ADirectionalLight;
+class UFont;
+class UXunInteractableComponent;
 
 UCLASS()
 class XUNGAME_API AXunCh1RuleTestDirector : public AActor
@@ -32,6 +34,18 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Xun|Test")
 	float NightLightIntensityScale = 0.15f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Xun|Test")
+	bool bShowPointLabels = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Xun|Test")
+	float PointLabelHeightCm = 220.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Xun|Test")
+	float PointBeaconHeightCm = 500.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Xun|Test")
+	float PointLabelFontScale = 1.3f;
 
 	UFUNCTION(BlueprintCallable, Category = "Xun|Test")
 	void SetNight(bool bNewNight);
@@ -72,11 +86,53 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Xun|Test")
 	bool HandleTestSwitch(FName PointId);
 
+	UFUNCTION(BlueprintCallable, Category = "Xun|Test")
+	void SetShowPointLabels(bool bNewShowPointLabels);
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Test")
+	void TogglePointLabels();
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Test")
+	bool IsShowPointLabels() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Test")
+	int32 GetPointLabelCount() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Test")
+	TArray<FString> GetPointLabelTexts() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Test")
+	TArray<FVector> GetPointLabelLocations() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Test")
+	TArray<FColor> GetPointLabelColors() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Test")
+	TArray<AActor*> GetPointLabelActors() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Test")
+	UFont* GetPointLabelFont() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Test")
+	int32 GetHudPointLabelEntryCount() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Test")
+	bool VerifyHudPointLabelFontsAndTexts() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Test")
+	bool VerifyPointLabelFontHasCjkFallback() const;
+
 private:
 	void ApplyNightLighting();
 	void TickNightShelterSteps();
 	void TickVillagerFollow(float DeltaSeconds);
 	void ShowMessage(const FString& Message) const;
+	void CollectPointLabelTargets();
+	void UpdatePointLabels();
+	void ClearPublishedPointLabels();
+	FString ResolvePointLabelText(const AActor* TargetActor, const UXunInteractableComponent* InteractComponent) const;
+	FColor ResolvePointLabelColor(const AActor* TargetActor, const UXunInteractableComponent* InteractComponent) const;
+	float ResolvePointLabelRadius(const UXunInteractableComponent* InteractComponent) const;
 
 	UPROPERTY()
 	TObjectPtr<ADirectionalLight> DirectionalLightActor;
@@ -86,6 +142,19 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<AActor> SecondMoonActor;
+
+	UPROPERTY()
+	TObjectPtr<UFont> LabelFont;
+
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> PointLabelTargets;
+
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> LastPointLabelActors;
+
+	TArray<FString> LastPointLabelTexts;
+	TArray<FVector> LastPointLabelLocations;
+	TArray<FColor> LastPointLabelColors;
 
 	bool bHasOriginalLightIntensity = false;
 	float OriginalLightIntensity = 0.0f;

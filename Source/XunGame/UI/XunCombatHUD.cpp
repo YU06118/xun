@@ -18,6 +18,12 @@
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 
+static float HUDTextScale(float FontSize, float DpiScale)
+{
+	const float Scale = (FontSize * DpiScale) / 18.0f;
+	return FMath::Abs(Scale - 1.0f) <= 0.25f ? 1.0f : Scale;
+}
+
 AXunCombatHUD::AXunCombatHUD()
 {
 	PrimaryActorTick.bCanEverTick = false;
@@ -117,15 +123,19 @@ void AXunCombatHUD::DrawBar(float X, float Y, float Width, float Height, float R
 	{
 		return;
 	}
+	const float PX = FMath::RoundToFloat(X);
+	const float PY = FMath::RoundToFloat(Y);
+	const float PW = FMath::RoundToFloat(Width);
+	const float PH = FMath::RoundToFloat(Height);
 	if (bDrawBorder)
 	{
-		DrawRect(InkText, X - 2.0f, Y - 2.0f, Width + 4.0f, Height + 4.0f);
+		DrawRect(InkText, PX - 2.0f, PY - 2.0f, PW + 4.0f, PH + 4.0f);
 	}
-	DrawRect(PaperDim, X, Y, Width, Height);
-	const float FillWidth = Width * FMath::Clamp(Ratio, 0.0f, 1.0f);
+	DrawRect(PaperDim, PX, PY, PW, PH);
+	const float FillWidth = FMath::RoundToFloat(PW * FMath::Clamp(Ratio, 0.0f, 1.0f));
 	if (FillWidth > 0.0f)
 	{
-		DrawRect(FillColor, X, Y, FillWidth, Height);
+		DrawRect(FillColor, PX, PY, FillWidth, PH);
 	}
 }
 
@@ -136,7 +146,7 @@ void AXunCombatHUD::DrawOutlinedText(const FString& Text, const FVector2D& Posit
 		return;
 	}
 	UFont* Font = GEngine->GetMediumFont();
-	const float Scale = (FontSize * DpiScale) / 14.0f;
+	const float Scale = HUDTextScale(FontSize, DpiScale);
 	const float OutlineWidth = FMath::Max(1.0f, Token(FName(TEXT("Float_OutlineWidth")), 2.0f) * DpiScale);
 	const FLinearColor Outline = OutlineColor;
 	DrawText(Text, Outline, Position.X - OutlineWidth, Position.Y, Font, Scale);
@@ -191,7 +201,7 @@ void AXunCombatHUD::DrawPlayerVitals(AXunPlayerCharacter* Player, float DpiScale
 	if (GEngine)
 	{
 		UFont* Font = GEngine->GetMediumFont();
-		const float TextScale = (18.0f * DpiScale) / 14.0f;
+		const float TextScale = HUDTextScale(18.0f, DpiScale);
 		DrawText(FString::Printf(TEXT("%.0f/%.0f"), Stats->GetCurrentHealth(), Stats->GetMaxHealth()), InkText, HealthTextX, OffsetY - 1.0f * DpiScale, Font, TextScale);
 	}
 	if (HealthRatio <= LowHealthThreshold)
@@ -233,18 +243,19 @@ void AXunCombatHUD::DrawPlayerVitals(AXunPlayerCharacter* Player, float DpiScale
 	if (GEngine)
 	{
 		UFont* Font = GEngine->GetMediumFont();
-		const float TextScale = (18.0f * DpiScale) / 14.0f;
+		const float TextScale = HUDTextScale(18.0f, DpiScale);
 		DrawText(FString::Printf(TEXT("%.0f/%.0f"), Stamina->GetCurrentStamina(), Stamina->GetMaxStamina()), InkText, HealthTextX, StaminaY - 1.0f * DpiScale, Font, TextScale);
 		const FString WarningText = Player->IsGuardBroken() ? FString(TEXT("破防")) : (StaminaRatio < LowStaminaThreshold ? FString(TEXT("精力不足")) : (Stamina->GetRemainingRecoveryDelay() > 0.0f ? FString(TEXT("回气中")) : FString()));
 		if (!WarningText.IsEmpty())
 		{
-			const float TagScale = (18.0f * DpiScale) / 14.0f;
+			const float TagScale = HUDTextScale(18.0f, DpiScale);
 			float TextWidth = 0.0f;
 			float TextHeight = 0.0f;
 			GetTextSize(WarningText, TextWidth, TextHeight, Font, TagScale);
-			const float TagX = OffsetX + BarWidth - TextWidth - 10.0f * DpiScale;
-			DrawRect(PaperBase, TagX - 6.0f * DpiScale, StaminaY - TextHeight - 6.0f * DpiScale, TextWidth + 12.0f * DpiScale, TextHeight + 6.0f * DpiScale);
-			DrawText(WarningText, InkText, TagX, StaminaY - TextHeight - 4.0f * DpiScale, Font, TagScale);
+			const float TagX = OffsetX + BarWidth - TextWidth;
+			const float TagY = OffsetY - TextHeight - 8.0f * DpiScale;
+			DrawRect(PaperBase, FMath::RoundToFloat(TagX - 6.0f * DpiScale), FMath::RoundToFloat(TagY - 6.0f * DpiScale), FMath::RoundToFloat(TextWidth + 12.0f * DpiScale), FMath::RoundToFloat(TextHeight + 6.0f * DpiScale));
+			DrawText(WarningText, InkText, FMath::RoundToFloat(TagX), FMath::RoundToFloat(TagY), Font, TagScale);
 		}
 	}
 	const float SpiritY = StaminaY + BarHeight + BarGap;
@@ -253,7 +264,7 @@ void AXunCombatHUD::DrawPlayerVitals(AXunPlayerCharacter* Player, float DpiScale
 	if (GEngine)
 	{
 		UFont* Font = GEngine->GetMediumFont();
-		const float TextScale = (18.0f * DpiScale) / 14.0f;
+		const float TextScale = HUDTextScale(18.0f, DpiScale);
 		DrawText(FString::Printf(TEXT("%.0f/%.0f"), Stats->GetCurrentSpirit(), Stats->GetMaxSpirit()), InkText, HealthTextX, SpiritY - 1.0f * DpiScale, Font, TextScale);
 	}
 }
@@ -293,7 +304,7 @@ void AXunCombatHUD::DrawGuardStatus(AXunPlayerCharacter* Player, float DpiScale)
 	const float TagHeight = Token(FName(TEXT("HUD_StatusTagHeight")), 26.0f) * DpiScale;
 	const float FontSize = Token(FName(TEXT("HUD_StatusTagFontSize")), 22.0f) * DpiScale;
 	UFont* Font = GEngine->GetMediumFont();
-	const float TextScale = FontSize / 14.0f;
+	const float TextScale = HUDTextScale(FontSize, 1.0f);
 	float TextWidth = 0.0f;
 	float TextHeight = 0.0f;
 	GetTextSize(Label, TextWidth, TextHeight, Font, TextScale);
@@ -325,8 +336,8 @@ void AXunCombatHUD::DrawRecoveryAndWine(float DpiScale)
 	const int32 RecoveryLevel = Ghost && RecoveryMax > 0 ? FMath::Clamp(Ghost->GetRecoveryLevel(), 0, RecoveryMax) : 0;
 	const int32 SlotCount = RecoveryMax > 0 ? FMath::Max(3, RecoveryMax) : 3;
 	UFont* Font = GEngine->GetMediumFont();
-	const float LabelScale = (18.0f * DpiScale) / 14.0f;
-	const float ValueScale = (20.0f * DpiScale) / 14.0f;
+	const float LabelScale = HUDTextScale(18.0f, DpiScale);
+	const float ValueScale = HUDTextScale(20.0f, DpiScale);
 	float LabelWidth = 0.0f;
 	float LabelHeight = 0.0f;
 	GetTextSize(TEXT("复苏"), LabelWidth, LabelHeight, Font, LabelScale);
@@ -376,7 +387,7 @@ void AXunCombatHUD::DrawRecoveryAndWine(float DpiScale)
 	const float CellPadY = FMath::Max(4.0f, 6.0f * DpiScale);
 	const float CellHeight = FMath::Max(26.0f, 48.0f * DpiScale);
 	const float CellWidth = (PanelWidth - 3.0f * QuickSlotGap) * 0.25f;
-	const float WineNameScale = (16.0f * DpiScale) / 14.0f;
+	const float WineNameScale = HUDTextScale(16.0f, DpiScale);
 	for (int32 SlotIndex = 0; SlotIndex < 4; ++SlotIndex)
 	{
 		const float X = PanelX + SlotIndex * (CellWidth + QuickSlotGap);
@@ -419,8 +430,8 @@ void AXunCombatHUD::DrawQuestTracker(float DpiScale)
 	const float PanelWidth = FMath::Min(380.0f * DpiScale, Canvas->ClipX * 0.18f);
 	const float PanelX = Canvas->ClipX - PanelWidth - MarginX;
 	const float PanelY = FMath::Min(43.0f * DpiScale, Canvas->ClipY * 0.04f);
-	const float TitleScale = (22.0f * DpiScale) / 14.0f;
-	const float BodyScale = (18.0f * DpiScale) / 14.0f;
+	const float TitleScale = HUDTextScale(22.0f, DpiScale);
+	const float BodyScale = HUDTextScale(18.0f, DpiScale);
 	UFont* Font = GEngine->GetMediumFont();
 	const TArray<FString> Lines = { TEXT("当前追踪"), TEXT("第一章 · 荒村假人"), TEXT("进村寻陈老栓"), TEXT("留意告示板 R1-01") };
 	float LineHeight = 0.0f;
@@ -526,7 +537,7 @@ void AXunCombatHUD::DrawEnemyBars(float DeltaSeconds, float DpiScale)
 		if (GEngine)
 		{
 			UFont* Font = GEngine->GetMediumFont();
-			const float TextScale = (18.0f * DpiScale) / 14.0f;
+			const float TextScale = HUDTextScale(18.0f, DpiScale);
 			const FString EnemyName = !Health->GetDisplayName().IsEmpty() ? Health->GetDisplayName() : (Health->GetResolvedMonsterRowName().IsNone() ? Dummy->GetName() : Health->GetResolvedMonsterRowName().ToString());
 			float TextWidth = 0.0f;
 			float TextHeight = 0.0f;
@@ -697,7 +708,7 @@ void AXunCombatHUD::DrawEnemyBarsForEnemies(float DeltaSeconds, float DpiScale)
 		if (GEngine)
 		{
 			UFont* Font = GEngine->GetMediumFont();
-			const float TextScale = (18.0f * DpiScale) / 14.0f;
+			const float TextScale = HUDTextScale(18.0f, DpiScale);
 			const FString EnemyName = !Health->GetDisplayName().IsEmpty() ? Health->GetDisplayName() : Enemy->GetName();
 			float TextWidth = 0.0f;
 			float TextHeight = 0.0f;
@@ -801,7 +812,7 @@ void AXunCombatHUD::DrawBossBar(float DeltaSeconds, float DpiScale)
 			DrawRect(CinnabarAccent, BarX + BarWidth, BarY, FrameWidth, BarHeight);
 		}
 		UFont* Font = GEngine->GetMediumFont();
-		const float NameScale = (28.0f * DpiScale) / 14.0f;
+		const float NameScale = HUDTextScale(28.0f, DpiScale);
 		const FString BossName = Boss->GetBossDisplayName();
 		float NameWidth = 0.0f;
 		float NameHeight = 0.0f;
@@ -815,7 +826,7 @@ void AXunCombatHUD::DrawBossBar(float DeltaSeconds, float DpiScale)
 		if (Phase > 1)
 		{
 			const FString PhaseLabel = Phase >= 3 ? FString(TEXT("三阶段")) : FString(TEXT("二阶段"));
-			const float PhaseScale = (20.0f * DpiScale) / 14.0f;
+			const float PhaseScale = HUDTextScale(20.0f, DpiScale);
 			float PhaseWidth = 0.0f;
 			float PhaseHeight = 0.0f;
 			GetTextSize(PhaseLabel, PhaseWidth, PhaseHeight, Font, PhaseScale);
@@ -842,12 +853,12 @@ void AXunCombatHUD::DrawDeathOverlay(float DpiScale)
 	const FString Hint = TEXT("按 R 重开");
 	float TitleWidth = 0.0f;
 	float TitleHeight = 0.0f;
-	const float TitleScale = (36.0f * DpiScale) / 14.0f;
+	const float TitleScale = HUDTextScale(36.0f, DpiScale);
 	GetTextSize(Title, TitleWidth, TitleHeight, Font, TitleScale);
 	DrawText(Title, PaperBase, Canvas->ClipX * 0.5f - TitleWidth * 0.5f, Canvas->ClipY * 0.42f, Font, TitleScale);
 	float HintWidth = 0.0f;
 	float HintHeight = 0.0f;
-	const float HintScale = (22.0f * DpiScale) / 14.0f;
+	const float HintScale = HUDTextScale(22.0f, DpiScale);
 	GetTextSize(Hint, HintWidth, HintHeight, Font, HintScale);
 	DrawText(Hint, PaperBase, Canvas->ClipX * 0.5f - HintWidth * 0.5f, Canvas->ClipY * 0.42f + TitleHeight + 18.0f * DpiScale, Font, HintScale);
 }

@@ -1,3 +1,4 @@
+// 模块：酒与醉意子系统
 #pragma once
 
 #include "CoreMinimal.h"
@@ -75,6 +76,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Xun|Wine")
 	bool AddWineStock(FName WineId, int32 Amount);
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Wine")
+	void AddDrunkenness(float Delta);
 
 #if WITH_EDITORONLY_DATA
 	UFUNCTION(BlueprintCallable, Category = "Xun|Wine|Debug")

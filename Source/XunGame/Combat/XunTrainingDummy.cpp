@@ -1,4 +1,5 @@
-﻿#include "Combat/XunTrainingDummy.h"
+﻿// 模块：训练假人
+#include "Combat/XunTrainingDummy.h"
 #include "Character/XunPlayerCharacter.h"
 #include "Combat/XunEnemyHealthComponent.h"
 #include "Components/PointLightComponent.h"
@@ -6,6 +7,7 @@
 #include "Core/XunDataSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"

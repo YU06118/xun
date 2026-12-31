@@ -1,3 +1,4 @@
+// 模块：规则暗记与判罚子系统
 #pragma once
 
 #include "CoreMinimal.h"
@@ -92,6 +93,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Xun|Rule")
 	void ResetAll();
 
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule")
+	void ClearR1Penalty();
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Rule")
+	bool IsR1PenaltyActive() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Rule")
+	float GetDamageTakenMultiplier() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Rule")
+	bool IsR1ScreenGreyActive() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Rule")
+	float GetScreenGreyFactor() const;
+
 	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
 	bool NotifyVillagerFollowMovement(float DistanceDeltaCm, bool bDaytime);
 
@@ -142,6 +158,7 @@ private:
 	float GetTriggerNumericValue(FName RuleRowName) const;
 	void ResetTriggerStates();
 	void HandleRetributionTimer(FName RuleRowName);
+	void ApplyRetributionEffect(FName RuleRowName);
 
 	UFUNCTION()
 	void HandleRetributionDueLog(FName RuleRowName);
@@ -163,6 +180,9 @@ private:
 
 	UPROPERTY(Transient)
 	bool bRecoveryTwoHalvingActive = false;
+
+	UPROPERTY(Transient)
+	bool bR1PenaltyActive = false;
 
 	UPROPERTY(Transient)
 	TArray<FName> CollectedRuleRowNames;

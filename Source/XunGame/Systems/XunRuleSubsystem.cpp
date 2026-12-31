@@ -1,8 +1,16 @@
+// 模块：规则暗记与判罚子系统
 #include "Systems/XunRuleSubsystem.h"
 #include "Core/XunDataSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Systems/XunWineSubsystem.h"
 #include "TimerManager.h"
+
+namespace
+{
+	constexpr float R1RetributionDrunkenness = 15.0f;
+	constexpr float R1RetributionDamageMultiplier = 1.2f;
+}
 
 void UXunRuleSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -31,6 +39,7 @@ void UXunRuleSubsystem::Deinitialize()
 	ActiveMarks.Reset();
 	GhostDomainRowName = NAME_None;
 	bRecoveryTwoHalvingActive = false;
+	ClearR1Penalty();
 	CollectedRuleRowNames.Reset();
 	Super::Deinitialize();
 }
@@ -237,8 +246,35 @@ void UXunRuleSubsystem::ResetAll()
 	ClearAllMarksAtShrine();
 	GhostDomainRowName = NAME_None;
 	bRecoveryTwoHalvingActive = false;
+	ClearR1Penalty();
 	CollectedRuleRowNames.Reset();
 	ResetTriggerStates();
+}
+
+void UXunRuleSubsystem::ClearR1Penalty()
+{
+	bR1PenaltyActive = false;
+	UE_LOG(LogTemp, Log, TEXT("[XunRule] R1 penalty cleared"));
+}
+
+bool UXunRuleSubsystem::IsR1PenaltyActive() const
+{
+	return bR1PenaltyActive;
+}
+
+float UXunRuleSubsystem::GetDamageTakenMultiplier() const
+{
+	return bR1PenaltyActive ? R1RetributionDamageMultiplier : 1.0f;
+}
+
+bool UXunRuleSubsystem::IsR1ScreenGreyActive() const
+{
+	return bR1PenaltyActive;
+}
+
+float UXunRuleSubsystem::GetScreenGreyFactor() const
+{
+	return bR1PenaltyActive ? 1.0f : 0.0f;
 }
 
 void UXunRuleSubsystem::HandleRetributionTimer(FName RuleRowName)
@@ -256,7 +292,24 @@ void UXunRuleSubsystem::HandleRetributionTimer(FName RuleRowName)
 	{
 		ActiveMarkTimers.RemoveAt(MarkIndex);
 	}
+	ApplyRetributionEffect(RuleRowName);
 	OnRetributionDue.Broadcast(RuleRowName);
+}
+
+void UXunRuleSubsystem::ApplyRetributionEffect(FName RuleRowName)
+{
+	if (RuleRowName != FName(TEXT("R1-03")))
+	{
+		return;
+	}
+	bR1PenaltyActive = true;
+	const UGameInstance* GameInstance = GetGameInstance();
+	UXunWineSubsystem* WineSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunWineSubsystem>() : nullptr;
+	if (WineSubsystem)
+	{
+		WineSubsystem->AddDrunkenness(R1RetributionDrunkenness);
+	}
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] retribution applied row=R1-03 drunk_delta=%.1f damage_mult=%.2f grey=%d wine=%d"), R1RetributionDrunkenness, R1RetributionDamageMultiplier, IsR1ScreenGreyActive() ? 1 : 0, WineSubsystem ? 1 : 0);
 }
 
 UWorld* UXunRuleSubsystem::GetGameWorld() const

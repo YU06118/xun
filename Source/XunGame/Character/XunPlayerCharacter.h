@@ -1,8 +1,10 @@
+// 模块：玩家角色移动与战斗控制
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Core/XunTypes.h"
+#include "InputActionValue.h"
 #include "XunPlayerCharacter.generated.h"
 
 class USpringArmComponent;
@@ -238,6 +240,12 @@ public:
 	bool IsBlocking() const;
 
 	UFUNCTION(BlueprintPure, Category = "Xun|Combat")
+	float GetBlockCooldownRemaining() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Combat")
+	float GetCurrentBlockDamageScale() const;
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Combat")
 	bool IsGuardBroken() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Xun|Combat")
@@ -303,7 +311,10 @@ private:
 	void HandleLightAttackCompleted(const FInputActionValue& Value);
 	void HandleLightAttackCanceled(const FInputActionValue& Value);
 	void HandleHeavyAttackInput(const FInputActionValue& Value);
+	UFUNCTION(BlueprintCallable, Category = "Xun|Combat")
 	void HandleBlockStart(const FInputActionValue& Value);
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Combat")
 	void HandleBlockStop(const FInputActionValue& Value);
 	void HandleSkill1Input(const FInputActionValue& Value);
 	void HandleSkill2Input(const FInputActionValue& Value);
@@ -318,6 +329,7 @@ private:
 	void HandleQuickSlot4Input(const FInputActionValue& Value);
 	void HandleQuickSlotInput(int32 SlotIndex);
 	UXunWineSubsystem* GetWineSubsystem() const;
+	UFUNCTION(BlueprintCallable, Category = "Xun|Combat")
 	void TickCombat(float DeltaSeconds);
 	void TickLightAttackHold(float DeltaSeconds);
 	void ClearLightAttackHold();
@@ -359,6 +371,7 @@ private:
 	float LightAttackHoldElapsed = 0.0f;
 	bool bBlocking = false;
 	float BlockElapsed = 0.0f;
+	float BlockCooldownLeft = 0.0f;
 	bool bGuardBroken = false;
 	float GuardBreakTimeLeft = 0.0f;
 	float LastHitDamage = 0.0f;

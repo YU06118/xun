@@ -1,3 +1,4 @@
+// 模块：玩家角色移动与战斗控制
 #include "Character/XunPlayerCharacter.h"
 #include "Camera/CameraComponent.h"
 #include "Character/XunStaminaComponent.h"
@@ -19,10 +20,10 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "InputAction.h"
-#include "InputActionValue.h"
 #include "Kismet/GameplayStatics.h"
 #include "Systems/XunInteractableComponent.h"
 #include "Systems/XunPrologueSubsystem.h"
+#include "Systems/XunRuleSubsystem.h"
 #include "Systems/XunWineSubsystem.h"
 
 AXunPlayerCharacter::AXunPlayerCharacter()
@@ -163,6 +164,7 @@ void AXunPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	{
 		EnhancedInputComponent->BindAction(BlockAction, ETriggerEvent::Started, this, &AXunPlayerCharacter::HandleBlockStart);
 		EnhancedInputComponent->BindAction(BlockAction, ETriggerEvent::Completed, this, &AXunPlayerCharacter::HandleBlockStop);
+		EnhancedInputComponent->BindAction(BlockAction, ETriggerEvent::Canceled, this, &AXunPlayerCharacter::HandleBlockStop);
 	}
 	if (Skill1Action)
 	{
@@ -348,12 +350,23 @@ bool AXunPlayerCharacter::TryInteract()
 		{
 		case EXunInteractKind::Clue:
 			PrologueSubsystem->ReadRuleClue(Interactable->GetClueRuleRow());
+			if (Interactable->GetClueRuleRow() == FName(TEXT("G1-H")))
+			{
+				if (UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr)
+				{
+					RuleSubsystem->NotifyG1HFound();
+				}
+			}
 			break;
 		case EXunInteractKind::BindPrologue:
 			PrologueSubsystem->BeginBindSequence();
 			break;
 		case EXunInteractKind::Shrine:
 			PrologueSubsystem->NotifyShrineEntered();
+			if (UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr)
+			{
+				RuleSubsystem->ClearAllMarksAtShrine();
+			}
 			break;
 		case EXunInteractKind::FieldDummyGate:
 			PrologueSubsystem->TryOpenFieldDummyGate(Interactable->GetLinkedMonsterRowName());
@@ -664,6 +677,13 @@ void AXunPlayerCharacter::HandleRetryInput(const FInputActionValue&)
 		return;
 	}
 	const FString CurrentLevelName = UGameplayStatics::GetCurrentLevelName(World, true);
+	BlockCooldownLeft = 0.0f;
+	bBlocking = false;
+	const UGameInstance* GameInstance = World->GetGameInstance();
+	if (UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr)
+	{
+		RuleSubsystem->ClearR1Penalty();
+	}
 	if (UXunWineSubsystem* WineSubsystem = GetWineSubsystem())
 	{
 		WineSubsystem->ResetWineState();
@@ -936,8 +956,9 @@ void AXunPlayerCharacter::HandleHeavyAttackInput(const FInputActionValue&)
 
 void AXunPlayerCharacter::HandleBlockStart(const FInputActionValue&)
 {
-	if (!IsAttackAllowed() || bGuardBroken || IsDead() || AttackPhase != EXunAttackPhase::None)
+	if (!IsAttackAllowed() || BlockCooldownLeft > 0.0f || bBlocking || bGuardBroken || IsDead() || AttackPhase != EXunAttackPhase::None)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[XunCombat] block start rejected cooldown=%.3f blocking=%d guardbroken=%d"), BlockCooldownLeft, bBlocking ? 1 : 0, bGuardBroken ? 1 : 0);
 		return;
 	}
 	ClearLightAttackHold();
@@ -953,6 +974,7 @@ void AXunPlayerCharacter::HandleBlockStart(const FInputActionValue&)
 void AXunPlayerCharacter::HandleBlockStop(const FInputActionValue&)
 {
 	bBlocking = false;
+	UE_LOG(LogTemp, Warning, TEXT("[XunCombat] block stop elapsed=%.3f cooldown=%.3f"), BlockElapsed, BlockCooldownLeft);
 }
 
 void AXunPlayerCharacter::HandleSkill1Input(const FInputActionValue&)
@@ -1034,9 +1056,20 @@ void AXunPlayerCharacter::TickCombat(float DeltaSeconds)
 			CombatStatusTag = EXunCombatStatusTag::None;
 		}
 	}
+	if (BlockCooldownLeft > 0.0f)
+	{
+		BlockCooldownLeft = FMath::Max(0.0f, BlockCooldownLeft - DeltaSeconds);
+	}
 	if (bBlocking)
 	{
 		BlockElapsed += DeltaSeconds;
+		const float MaxHoldSeconds = MovementConfig.MaxBlockHoldSeconds;
+		if (MaxHoldSeconds > 0.0f && BlockElapsed >= MaxHoldSeconds)
+		{
+			bBlocking = false;
+			BlockCooldownLeft = FMath::Max(0.0f, MovementConfig.BlockCooldownSeconds);
+			UE_LOG(LogTemp, Warning, TEXT("[XunCombat] block timeout force stop elapsed=%.3f cooldown=%.2f"), BlockElapsed, BlockCooldownLeft);
+		}
 	}
 	if (bGuardBroken)
 	{
@@ -1203,6 +1236,18 @@ bool AXunPlayerCharacter::IsInParryWindow() const
 	return bBlocking && BlockElapsed <= BlockConfig.ParryWindowSeconds;
 }
 
+float AXunPlayerCharacter::GetBlockCooldownRemaining() const
+{
+	return BlockCooldownLeft;
+}
+
+float AXunPlayerCharacter::GetCurrentBlockDamageScale() const
+{
+	const float MaxHoldSeconds = MovementConfig.MaxBlockHoldSeconds;
+	const float Alpha = MaxHoldSeconds > 0.0f ? FMath::Clamp(BlockElapsed / MaxHoldSeconds, 0.0f, 1.0f) : 1.0f;
+	return FMath::Lerp(BlockConfig.BlockDamageScale, MovementConfig.BlockDamageScaleMax, Alpha);
+}
+
 void AXunPlayerCharacter::ReceiveDummyAttack(float IncomingDamage, const FString& SourceLabel)
 {
 	ReceiveEnemyAttack(IncomingDamage, SourceLabel);
@@ -1228,15 +1273,15 @@ void AXunPlayerCharacter::ReceiveEnemyAttack(float IncomingDamage, const FString
 	}
 	if (bGuardBroken)
 	{
-		ApplyPlayerDamage(IncomingDamage);
+		const float AppliedDamage = ApplyPlayerDamage(IncomingDamage);
 		PushCombatStatus(EXunCombatStatusTag::GuardBreak, 1.5f);
-		PushDamageFloat(HeadLocation, FString::Printf(TEXT("%.0f"), IncomingDamage), EXunDamageFloatStyle::Heavy);
+		PushDamageFloat(HeadLocation, FString::Printf(TEXT("%.0f"), AppliedDamage), EXunDamageFloatStyle::Heavy);
 		return;
 	}
 	if (!bBlocking)
 	{
-		ApplyPlayerDamage(IncomingDamage);
-		PushDamageFloat(HeadLocation, FString::Printf(TEXT("%.0f"), IncomingDamage), EXunDamageFloatStyle::Heavy);
+		const float AppliedDamage = ApplyPlayerDamage(IncomingDamage);
+		PushDamageFloat(HeadLocation, FString::Printf(TEXT("%.0f"), AppliedDamage), EXunDamageFloatStyle::Heavy);
 		return;
 	}
 	if (IsInParryWindow())
@@ -1248,14 +1293,14 @@ void AXunPlayerCharacter::ReceiveEnemyAttack(float IncomingDamage, const FString
 	if (!StaminaComponent || !StaminaComponent->TryConsumeCost(BlockConfig.BlockStaminaPerHit))
 	{
 		TriggerGuardBreak();
-		ApplyPlayerDamage(IncomingDamage);
+		const float AppliedDamage = ApplyPlayerDamage(IncomingDamage);
 		PushDamageFloat(HeadLocation, TEXT("破防"), EXunDamageFloatStyle::GuardBreak);
 		return;
 	}
-	const float ReducedDamage = IncomingDamage * BlockConfig.BlockDamageScale;
-	ApplyPlayerDamage(ReducedDamage);
+	const float ReducedDamage = IncomingDamage * GetCurrentBlockDamageScale();
+	const float AppliedBlockDamage = ApplyPlayerDamage(ReducedDamage);
 	PushCombatStatus(EXunCombatStatusTag::Blocking, 1.0f);
-	PushDamageFloat(HeadLocation, FString::Printf(TEXT("%.0f"), ReducedDamage), EXunDamageFloatStyle::Block);
+	PushDamageFloat(HeadLocation, FString::Printf(TEXT("%.0f"), AppliedBlockDamage), EXunDamageFloatStyle::Block);
 }
 
 bool AXunPlayerCharacter::IsDead() const
@@ -1310,23 +1355,29 @@ void AXunPlayerCharacter::PushCombatStatus(EXunCombatStatusTag Tag, float Durati
 
 float AXunPlayerCharacter::ApplyPlayerDamage(float Amount)
 {
-	if (!PlayerStatsComponent || Amount <= 0.0f)
+	const UWorld* World = GetWorld();
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	const UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr;
+	const float DamageMultiplier = RuleSubsystem ? RuleSubsystem->GetDamageTakenMultiplier() : 1.0f;
+	const float FinalDamage = Amount * DamageMultiplier;
+	if (!PlayerStatsComponent || FinalDamage <= 0.0f)
 	{
 		return 0.0f;
 	}
-	PlayerStatsComponent->ApplyDamage(Amount);
-	UE_LOG(LogTemp, Warning, TEXT("[XunCombat] player damaged %.0f hp=%.0f/%.0f"), Amount, PlayerStatsComponent->GetCurrentHealth(), PlayerStatsComponent->GetMaxHealth());
+	PlayerStatsComponent->ApplyDamage(FinalDamage);
+	UE_LOG(LogTemp, Warning, TEXT("[XunCombat] player damaged %.3f base=%.3f mult=%.3f hp=%.0f/%.0f"), FinalDamage, Amount, DamageMultiplier, PlayerStatsComponent->GetCurrentHealth(), PlayerStatsComponent->GetMaxHealth());
 	if (PlayerStatsComponent->IsDead() && !bDeathHandled)
 	{
 		HandlePlayerDeath();
 	}
-	return Amount;
+	return FinalDamage;
 }
 
 void AXunPlayerCharacter::HandlePlayerDeath()
 {
 	bDeathHandled = true;
 	bBlocking = false;
+	BlockCooldownLeft = 0.0f;
 	bSprinting = false;
 	if (UXunWineSubsystem* WineSubsystem = GetWineSubsystem())
 	{

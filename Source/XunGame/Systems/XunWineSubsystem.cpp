@@ -1,3 +1,4 @@
+// 模块：酒与醉意子系统
 #include "Systems/XunWineSubsystem.h"
 #include "Core/XunDataSubsystem.h"
 #include "Core/XunPlayerStatsComponent.h"
@@ -371,6 +372,14 @@ void UXunWineSubsystem::TickWineSystem(float DeltaSeconds)
 		Drunkenness = FMath::Clamp(Drunkenness - CurrentTier.NaturalDecayPerSecond * DeltaSeconds, 0.0f, GetMaxDrunkenness());
 		RefreshTier();
 	}
+}
+
+void UXunWineSubsystem::AddDrunkenness(float Delta)
+{
+	EnsureDefaults();
+	Drunkenness = FMath::Clamp(Drunkenness + Delta, 0.0f, GetMaxDrunkenness());
+	RefreshTier();
+	UE_LOG(LogTemp, Warning, TEXT("[XunWine] add drunkenness delta=%.3f drunkenness=%.3f"), Delta, Drunkenness);
 }
 
 #if WITH_EDITORONLY_DATA

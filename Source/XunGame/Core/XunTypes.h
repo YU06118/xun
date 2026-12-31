@@ -1,3 +1,4 @@
+// 模块：核心数据表行结构定义
 #pragma once
 
 #include "CoreMinimal.h"
@@ -553,6 +554,15 @@ struct FMovementCombatRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float HeavyAttackHoldSeconds = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float MaxBlockHoldSeconds = 2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float BlockDamageScaleMax = 0.75f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	float BlockCooldownSeconds = 1.0f;
 };
 
 USTRUCT(BlueprintType)

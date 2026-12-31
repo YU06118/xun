@@ -97,7 +97,11 @@ enum class EXunInteractKind : uint8
 	Clue,
 	BindPrologue,
 	Shrine,
-	FieldDummyGate
+	FieldDummyGate,
+	HighGround,
+	VillageConsumable,
+	AffairAnchor,
+	TestSwitch
 };
 
 USTRUCT(BlueprintType)

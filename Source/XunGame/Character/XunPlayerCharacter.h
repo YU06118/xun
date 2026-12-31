@@ -284,6 +284,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Xun|Interact")
 	void RefreshInteractionPrompt();
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Xun|Interact")
+	bool bPersistSaveOnShrine = false;
+
 protected:
 	virtual bool CanJumpInternal_Implementation() const override;
 

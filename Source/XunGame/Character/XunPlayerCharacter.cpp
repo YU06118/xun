@@ -11,6 +11,7 @@
 #include "Core/XunDataSubsystem.h"
 #include "Core/XunGameInstanceSubsystem.h"
 #include "Core/XunPlayerStatsComponent.h"
+#include "Core/XunSaveSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -21,6 +22,8 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "InputAction.h"
 #include "Kismet/GameplayStatics.h"
+#include "Systems/XunCh1RuleTestDirector.h"
+#include "Systems/XunGhostSubsystem.h"
 #include "Systems/XunInteractableComponent.h"
 #include "Systems/XunPrologueSubsystem.h"
 #include "Systems/XunRuleSubsystem.h"
@@ -341,21 +344,30 @@ bool AXunPlayerCharacter::TryInteract()
 	{
 		return false;
 	}
-	const UWorld* World = GetWorld();
+	UWorld* World = GetWorld();
 	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
 	UXunPrologueSubsystem* PrologueSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunPrologueSubsystem>() : nullptr;
+	UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr;
+	UXunGhostSubsystem* GhostSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunGhostSubsystem>() : nullptr;
+	UXunDataSubsystem* DataSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunDataSubsystem>() : nullptr;
+	AXunCh1RuleTestDirector* Director = nullptr;
+	if (World)
+	{
+		for (TActorIterator<AXunCh1RuleTestDirector> DirectorIt(World); DirectorIt; ++DirectorIt)
+		{
+			Director = *DirectorIt;
+			break;
+		}
+	}
 	if (PrologueSubsystem)
 	{
 		switch (Interactable->GetInteractKind())
 		{
 		case EXunInteractKind::Clue:
 			PrologueSubsystem->ReadRuleClue(Interactable->GetClueRuleRow());
-			if (Interactable->GetClueRuleRow() == FName(TEXT("G1-H")))
+			if (RuleSubsystem && Interactable->GetClueRuleRow() == FName(TEXT("G1-H")))
 			{
-				if (UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr)
-				{
-					RuleSubsystem->NotifyG1HFound();
-				}
+				RuleSubsystem->NotifyG1HFound();
 			}
 			break;
 		case EXunInteractKind::BindPrologue:
@@ -363,13 +375,85 @@ bool AXunPlayerCharacter::TryInteract()
 			break;
 		case EXunInteractKind::Shrine:
 			PrologueSubsystem->NotifyShrineEntered();
-			if (UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr)
+			if (RuleSubsystem)
 			{
 				RuleSubsystem->ClearAllMarksAtShrine();
+			}
+			if (PlayerStatsComponent)
+			{
+				PlayerStatsComponent->RestoreHealth(PlayerStatsComponent->GetMaxHealth());
+			}
+			if (GhostSubsystem && GhostSubsystem->HasActiveGhostRole() && GhostSubsystem->GetRecoveryLevel() > 0)
+			{
+				GhostSubsystem->ReduceRecovery(1);
+			}
+			if (bPersistSaveOnShrine)
+			{
+				if (UXunSaveSubsystem* SaveSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunSaveSubsystem>() : nullptr)
+				{
+					SaveSubsystem->SaveStateToAutoSlot();
+				}
 			}
 			break;
 		case EXunInteractKind::FieldDummyGate:
 			PrologueSubsystem->TryOpenFieldDummyGate(Interactable->GetLinkedMonsterRowName());
+			if (RuleSubsystem)
+			{
+				RuleSubsystem->NotifyPuppetDialogueCompleted(Director ? Director->IsNight() : false);
+			}
+			break;
+		case EXunInteractKind::HighGround:
+			PrologueSubsystem->ReadRuleClue(Interactable->GetClueRuleRow());
+			if (RuleSubsystem)
+			{
+				RuleSubsystem->NotifyPlayerReachedHighGround();
+			}
+			break;
+		case EXunInteractKind::VillageConsumable:
+			if (RuleSubsystem)
+			{
+				RuleSubsystem->NotifyVillageConsumableUsed(EXunVillageConsumableType::LeesPoolWater);
+			}
+			break;
+		case EXunInteractKind::AffairAnchor:
+			if (GhostSubsystem && DataSubsystem)
+			{
+				const FName PointId = Interactable->GetInteractPointId();
+				FGhostRow GhostRow;
+				if (DataSubsystem->FindGhostRow(FName(TEXT("Ghost_Ch1_SwapFace")), GhostRow))
+				{
+					if (GhostSubsystem->HasActiveGhostRole() && GhostSubsystem->GetActiveGhostRowName() == FName(TEXT("Ghost_Ch1_SwapFace")))
+					{
+						int32 AffairIndex = INDEX_NONE;
+						if (PointId == GhostRow.Affair1PointId)
+						{
+							AffairIndex = 0;
+						}
+						else if (PointId == GhostRow.Affair2PointId)
+						{
+							AffairIndex = 1;
+						}
+						else if (PointId == GhostRow.Affair3PointId)
+						{
+							AffairIndex = 2;
+						}
+						if (AffairIndex != INDEX_NONE)
+						{
+							GhostSubsystem->CompleteAffair(AffairIndex);
+						}
+					}
+					if (PointId == GhostRow.TrueAnchorPointId && Director)
+					{
+						Director->MarkTrueAnchor(PointId);
+					}
+				}
+			}
+			break;
+		case EXunInteractKind::TestSwitch:
+			if (Director)
+			{
+				Director->HandleTestSwitch(Interactable->GetInteractPointId());
+			}
 			break;
 		default:
 			break;

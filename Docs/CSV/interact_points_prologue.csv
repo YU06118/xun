@@ -4,3 +4,8 @@ IP_OldTree,[F] 查看老槐树,220.0,Clue,True,True,R1-01
 IP_FieldDummyA,[F] 查看田埂假人A,220.0,FieldDummyGate,True,True,None
 IP_ZaojiPool,[F] 触碰酒糟池,220.0,BindPrologue,True,False,None
 IP_ShrineApproach,[F] 进入祠堂,250.0,Shrine,True,True,None
+E05,[F] 查看谷垛刻痕,220.0,HighGround,True,True,R1-04
+E09,[F] 与田埂假人搭话,220.0,FieldDummyGate,True,True,None
+E11,[F] 喝一口池水,220.0,VillageConsumable,True,True,None
+E14,[F] 清扫供桌,220.0,AffairAnchor,True,True,None
+E17,[F] 查看香炉底,220.0,Clue,True,True,G1-H

@@ -1,3 +1,4 @@
+// 模块：战斗 HUD 绘制
 #include "UI/XunCombatHUD.h"
 #include "Character/XunPlayerCharacter.h"
 #include "Character/XunStaminaComponent.h"
@@ -9,6 +10,7 @@
 #include "Core/XunPlayerStatsComponent.h"
 #include "Systems/XunWineSubsystem.h"
 #include "Systems/XunGhostSubsystem.h"
+#include "Systems/XunRuleSubsystem.h"
 #include "Engine/Canvas.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
@@ -104,6 +106,7 @@ void AXunCombatHUD::DrawHUD()
 	LastDrawTimeSeconds = Now;
 	const float DpiScale = FMath::Clamp(Canvas->ClipY / 1080.0f, 0.5f, 2.5f);
 	DrawPlayerVitals(Player, DpiScale);
+	DrawPenaltyTag(DpiScale);
 	DrawGuardStatus(Player, DpiScale);
 	DrawRecoveryAndWine(DpiScale);
 	DrawQuestTracker(DpiScale);
@@ -861,4 +864,93 @@ void AXunCombatHUD::DrawDeathOverlay(float DpiScale)
 	const float HintScale = HUDTextScale(22.0f, DpiScale);
 	GetTextSize(Hint, HintWidth, HintHeight, Font, HintScale);
 	DrawText(Hint, PaperBase, Canvas->ClipX * 0.5f - HintWidth * 0.5f, Canvas->ClipY * 0.42f + TitleHeight + 18.0f * DpiScale, Font, HintScale);
+}
+
+static float EstimatePenaltyTextWidth(const FString& Text)
+{
+	float Width = 0.0f;
+	for (const TCHAR Char : Text)
+	{
+		const bool bWide = (Char >= 0x2E80 && Char <= 0x9FFF) || (Char >= 0xF900 && Char <= 0xFAFF) || (Char >= 0xFF00 && Char <= 0xFFEF);
+		Width += bWide ? 13.0f : 7.0f;
+	}
+	return Width;
+}
+
+FString AXunCombatHUD::BuildR1PenaltyText(const UObject* WorldContext)
+{
+	if (!GEngine || !WorldContext)
+	{
+		return FString();
+	}
+	const UWorld* World = GEngine->GetWorldFromContextObject(WorldContext, EGetWorldErrorMode::ReturnNull);
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	const UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr;
+	if (!RuleSubsystem || (!RuleSubsystem->IsR1PenaltyActive() && RuleSubsystem->GetDamageTakenMultiplier() <= 1.0f + KINDA_SMALL_NUMBER))
+	{
+		return FString();
+	}
+	const int32 Percent = FMath::RoundToInt((RuleSubsystem->GetDamageTakenMultiplier() - 1.0f) * 100.0f);
+	return FString::Printf(TEXT("忌·受罚（受伤+%d%%）"), Percent);
+}
+
+FString AXunCombatHUD::GetR1PenaltyHudText(const UObject* WorldContext)
+{
+	return BuildR1PenaltyText(WorldContext);
+}
+
+void AXunCombatHUD::GetR1PenaltyHudRect(const UObject* WorldContext, bool& bOutVisible, FVector2D& OutPosition, FVector2D& OutSize)
+{
+	bOutVisible = false;
+	OutPosition = FVector2D::ZeroVector;
+	OutSize = FVector2D::ZeroVector;
+	const FString PenaltyText = BuildR1PenaltyText(WorldContext);
+	if (PenaltyText.IsEmpty())
+	{
+		return;
+	}
+	const float DpiScale = 1.0f;
+	const float OffsetX = 58.0f * DpiScale;
+	const float OffsetY = 43.0f * DpiScale;
+	const float BarHeight = 18.0f * DpiScale;
+	const float BarGap = 6.0f * DpiScale;
+	const float TagScale = HUDTextScale(18.0f, DpiScale);
+	const float TextWidth = EstimatePenaltyTextWidth(PenaltyText) * TagScale;
+	const float TextHeight = 15.0f * TagScale;
+	const float VitalsPaperBottom = OffsetY - 8.0f * DpiScale + BarHeight * 3.0f + BarGap * 2.0f + 16.0f;
+	const float TextTop = VitalsPaperBottom + 16.0f * DpiScale;
+	const float PaperLeft = OffsetX - 8.0f * DpiScale;
+	const float PaperTop = TextTop - 8.0f * DpiScale;
+	bOutVisible = true;
+	OutPosition = FVector2D(PaperLeft, PaperTop);
+	OutSize = FVector2D(TextWidth + 16.0f * DpiScale, TextHeight + 16.0f * DpiScale);
+}
+
+void AXunCombatHUD::DrawPenaltyTag(float DpiScale)
+{
+	const FString PenaltyText = BuildR1PenaltyText(this);
+	if (PenaltyText.IsEmpty() || !GEngine)
+	{
+		return;
+	}
+	UFont* Font = GEngine->GetMediumFont();
+	const float TagScale = HUDTextScale(18.0f, DpiScale);
+	float TextWidth = 0.0f;
+	float TextHeight = 0.0f;
+	GetTextSize(PenaltyText, TextWidth, TextHeight, Font, TagScale);
+	const float OffsetX = Token(FName(TEXT("HUD_VitalsOffsetX")), 58.0f) * DpiScale;
+	const float OffsetY = Token(FName(TEXT("HUD_VitalsOffsetY")), 43.0f) * DpiScale;
+	const float BarHeight = Token(FName(TEXT("HUD_BarHeight")), 18.0f) * DpiScale;
+	const float BarGap = Token(FName(TEXT("HUD_BarGap")), 6.0f) * DpiScale;
+	const float VitalsPaperBottom = OffsetY - 8.0f * DpiScale + BarHeight * 3.0f + BarGap * 2.0f + 16.0f;
+	const float TextTop = VitalsPaperBottom + 16.0f * DpiScale;
+	const float PaperLeft = OffsetX - 8.0f * DpiScale;
+	const float PaperTop = TextTop - 8.0f * DpiScale;
+	const float PaperW = TextWidth + 16.0f * DpiScale;
+	const float PaperH = TextHeight + 16.0f * DpiScale;
+	DrawRect(InkText, FMath::RoundToFloat(PaperLeft - 2.0f), FMath::RoundToFloat(PaperTop - 2.0f), FMath::RoundToFloat(PaperW + 4.0f), FMath::RoundToFloat(PaperH + 4.0f));
+	DrawRect(PaperBase, FMath::RoundToFloat(PaperLeft), FMath::RoundToFloat(PaperTop), FMath::RoundToFloat(PaperW), FMath::RoundToFloat(PaperH));
+	DrawRect(CinnabarAccent, FMath::RoundToFloat(PaperLeft), FMath::RoundToFloat(PaperTop), FMath::RoundToFloat(4.0f * DpiScale), FMath::RoundToFloat(PaperH));
+	DrawText(PenaltyText, InkText, FMath::RoundToFloat(OffsetX), FMath::RoundToFloat(PaperTop + 8.0f * DpiScale), Font, TagScale);
+	PenaltyTagDpiScaleCache = DpiScale;
 }

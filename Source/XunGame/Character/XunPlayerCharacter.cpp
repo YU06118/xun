@@ -110,6 +110,7 @@ void AXunPlayerCharacter::Tick(float DeltaSeconds)
 		GEngine->AddOnScreenDebugMessage(0x5201, 0.0f, FColor::Cyan, FString::Printf(TEXT("[M2] %s"), *GetMovementDebugState()));
 		GEngine->AddOnScreenDebugMessage(0x5203, 0.0f, FColor::Magenta, FString::Printf(TEXT("[M2C] %s"), *GetCombatDebugState()));
 	}
+	TickGreyPostProcess(DeltaSeconds);
 }
 
 void AXunPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -1588,4 +1589,61 @@ FVector AXunPlayerCharacter::GetInteractableLocation(const UXunInteractableCompo
 		return OwnerActor->GetActorLocation();
 	}
 	return Interactable->GetComponentLocation();
+}
+
+float AXunPlayerCharacter::GetCurrentGreyPostProcessAlpha() const
+{
+	return GreyPostProcessAlpha;
+}
+
+void AXunPlayerCharacter::TickGreyPostProcess(float DeltaSeconds)
+{
+	UCameraComponent* Camera = FollowCamera;
+	if (!Camera)
+	{
+		return;
+	}
+	const UWorld* World = GetWorld();
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	const UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr;
+	const float TargetFactor = RuleSubsystem ? FMath::Clamp(RuleSubsystem->GetScreenGreyFactor(), 0.0f, 1.0f) : 0.0f;
+	FPostProcessSettings& PostProcess = Camera->PostProcessSettings;
+	if (!GreyBaselineCaptured)
+	{
+		GreyBaselineColorSaturation = PostProcess.ColorSaturation;
+		GreyBaselineColorContrast = PostProcess.ColorContrast;
+		GreyBaselineVignetteIntensity = PostProcess.VignetteIntensity;
+		GreyBaselineOverrideColorSaturation = PostProcess.bOverride_ColorSaturation != 0;
+		GreyBaselineOverrideColorContrast = PostProcess.bOverride_ColorContrast != 0;
+		GreyBaselineOverrideVignetteIntensity = PostProcess.bOverride_VignetteIntensity != 0;
+		GreyBaselineCaptured = true;
+	}
+	GreyPostProcessAlpha = FMath::FInterpConstantTo(GreyPostProcessAlpha, TargetFactor, DeltaSeconds, 2.5f);
+	if (GreyPostProcessAlpha > 0.001f)
+	{
+		PostProcess.bOverride_ColorSaturation = true;
+		PostProcess.bOverride_ColorContrast = true;
+		PostProcess.bOverride_VignetteIntensity = true;
+		PostProcess.ColorSaturation = FVector4(
+			FMath::Lerp(GreyBaselineColorSaturation.X, 0.35, GreyPostProcessAlpha),
+			FMath::Lerp(GreyBaselineColorSaturation.Y, 0.38, GreyPostProcessAlpha),
+			FMath::Lerp(GreyBaselineColorSaturation.Z, 0.45, GreyPostProcessAlpha),
+			1.0);
+		PostProcess.ColorContrast = FVector4(
+			FMath::Lerp(GreyBaselineColorContrast.X, 0.95, GreyPostProcessAlpha),
+			FMath::Lerp(GreyBaselineColorContrast.Y, 0.95, GreyPostProcessAlpha),
+			FMath::Lerp(GreyBaselineColorContrast.Z, 0.95, GreyPostProcessAlpha),
+			1.0);
+		PostProcess.VignetteIntensity = FMath::Lerp(GreyBaselineVignetteIntensity, 0.55f, GreyPostProcessAlpha);
+	}
+	else
+	{
+		PostProcess.ColorSaturation = GreyBaselineColorSaturation;
+		PostProcess.ColorContrast = GreyBaselineColorContrast;
+		PostProcess.VignetteIntensity = GreyBaselineVignetteIntensity;
+		PostProcess.bOverride_ColorSaturation = GreyBaselineOverrideColorSaturation;
+		PostProcess.bOverride_ColorContrast = GreyBaselineOverrideColorContrast;
+		PostProcess.bOverride_VignetteIntensity = GreyBaselineOverrideVignetteIntensity;
+		GreyPostProcessAlpha = 0.0f;
+	}
 }

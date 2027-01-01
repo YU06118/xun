@@ -215,6 +215,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Xun|Camera")
 	bool IsNarrowSceneCamera() const;
 
+	UFUNCTION(BlueprintPure, Category = "Xun|Camera")
+	float GetCurrentGreyPostProcessAlpha() const;
+
 	UFUNCTION(BlueprintCallable, Category = "Xun|Movement")
 	void SetChapterMovementMode(bool bEnabled);
 
@@ -332,6 +335,7 @@ private:
 	void HandleQuickSlot4Input(const FInputActionValue& Value);
 	void HandleQuickSlotInput(int32 SlotIndex);
 	UXunWineSubsystem* GetWineSubsystem() const;
+	void TickGreyPostProcess(float DeltaSeconds);
 	UFUNCTION(BlueprintCallable, Category = "Xun|Combat")
 	void TickCombat(float DeltaSeconds);
 	void TickLightAttackHold(float DeltaSeconds);
@@ -386,4 +390,12 @@ private:
 	float CombatStatusTimeLeft = 0.0f;
 	bool bShowDebugText = false;
 	bool bDeathHandled = false;
+	float GreyPostProcessAlpha = 0.0f;
+	FVector4 GreyBaselineColorSaturation = FVector4(1.0, 1.0, 1.0, 1.0);
+	FVector4 GreyBaselineColorContrast = FVector4(1.0, 1.0, 1.0, 1.0);
+	float GreyBaselineVignetteIntensity = 0.4f;
+	bool GreyBaselineOverrideColorSaturation = false;
+	bool GreyBaselineOverrideColorContrast = false;
+	bool GreyBaselineOverrideVignetteIntensity = false;
+	bool GreyBaselineCaptured = false;
 };

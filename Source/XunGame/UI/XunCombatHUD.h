@@ -1,3 +1,4 @@
+// 模块：战斗 HUD 绘制
 #pragma once
 
 #include "CoreMinimal.h"
@@ -60,6 +61,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Xun|HUD", meta = (WorldContext = "WorldContext"))
 	static bool IsDebugTextEnabled(const UObject* WorldContext);
 
+	UFUNCTION(BlueprintPure, Category = "Xun|HUD", meta = (WorldContext = "WorldContext"))
+	static FString GetR1PenaltyHudText(const UObject* WorldContext);
+
+	UFUNCTION(BlueprintPure, Category = "Xun|HUD", meta = (WorldContext = "WorldContext"))
+	static void GetR1PenaltyHudRect(const UObject* WorldContext, bool& bOutVisible, FVector2D& OutPosition, FVector2D& OutSize);
+
 private:
 	struct FEnemyBarState
 	{
@@ -93,6 +100,8 @@ private:
 	void DrawBossBar(float DeltaSeconds, float DpiScale);
 	void DrawDamageFloats(float DeltaSeconds, float DpiScale);
 	void DrawDeathOverlay(float DpiScale);
+	void DrawPenaltyTag(float DpiScale);
+	static FString BuildR1PenaltyText(const UObject* WorldContext);
 	void DrawBar(float X, float Y, float Width, float Height, float Ratio, const FLinearColor& FillColor, bool bDrawBorder);
 	void DrawOutlinedText(const FString& Text, const FVector2D& Position, const FLinearColor& Color, const FLinearColor& OutlineColor, float FontSize, float DpiScale);
 	FVector2D ProjectToScreen(const FVector& WorldLocation, bool& bOutVisible) const;
@@ -101,4 +110,5 @@ private:
 	TMap<TWeakObjectPtr<AActor>, FEnemyBarState> EnemyBarStates;
 	TArray<FHUDFloat> Floats;
 	float LastDrawTimeSeconds = 0.0f;
+	float PenaltyTagDpiScaleCache = 1.0f;
 };

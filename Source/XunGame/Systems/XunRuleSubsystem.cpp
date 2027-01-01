@@ -410,6 +410,42 @@ void UXunRuleSubsystem::ClearR1Penalty()
 	UE_LOG(LogTemp, Log, TEXT("[XunRule] R1 penalty cleared"));
 }
 
+int32 UXunRuleSubsystem::DebugTriggerAllActiveMarksNow()
+{
+#if !UE_BUILD_SHIPPING
+	const TArray<int32> Serials = ActiveMarkSerials;
+	if (Serials.Num() <= 0)
+	{
+		return 0;
+	}
+	if (UWorld* TimerWorld = GetTimerWorld())
+	{
+		FTimerManager& TimerManager = TimerWorld->GetTimerManager();
+		for (FTimerHandle& Handle : ActiveMarkTimers)
+		{
+			if (Handle.IsValid())
+			{
+				TimerManager.ClearTimer(Handle);
+			}
+		}
+	}
+	int32 TriggeredCount = 0;
+	for (const int32 Serial : Serials)
+	{
+		const bool bHadMark = ActiveMarkSerials.Contains(Serial);
+		HandleRetributionTimer(Serial);
+		if (bHadMark)
+		{
+			TriggeredCount += 1;
+		}
+	}
+	UE_LOG(LogTemp, Warning, TEXT("[XunRule] debug trigger all active marks now count=%d"), TriggeredCount);
+	return TriggeredCount;
+#else
+	return 0;
+#endif
+}
+
 bool UXunRuleSubsystem::IsR1PenaltyActive() const
 {
 	return bR1PenaltyActive;

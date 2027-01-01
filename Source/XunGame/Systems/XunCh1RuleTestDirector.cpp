@@ -429,6 +429,13 @@ bool AXunCh1RuleTestDirector::HandleTestSwitch(FName PointId)
 		}
 		return true;
 	}
+	if (SwitchId == TEXT("TEST_TriggerMarksNow"))
+	{
+		UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr;
+		const int32 TriggeredCount = RuleSubsystem ? RuleSubsystem->DebugTriggerAllActiveMarksNow() : 0;
+		ShowMessage(TriggeredCount > 0 ? FString::Printf(TEXT("白盒：立即结算暗记 %d 条"), TriggeredCount) : FString(TEXT("白盒：当前没有待结算暗记")));
+		return true;
+	}
 	return false;
 }
 
@@ -530,6 +537,10 @@ FString AXunCh1RuleTestDirector::ResolvePointLabelText(const AActor* TargetActor
 	if (PointId == TEXT("TEST_BindGhostRole"))
 	{
 		return TEXT("测 绑定行当");
+	}
+	if (PointId == TEXT("TEST_TriggerMarksNow"))
+	{
+		return TEXT("测 立即结算暗记");
 	}
 	return PointId;
 }

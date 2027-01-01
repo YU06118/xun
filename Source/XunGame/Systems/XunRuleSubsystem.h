@@ -99,6 +99,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Xun|Rule")
 	void ClearR1Penalty();
 
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Debug")
+	int32 DebugTriggerAllActiveMarksNow();
+
 	UFUNCTION(BlueprintPure, Category = "Xun|Rule")
 	bool IsR1PenaltyActive() const;
 

@@ -1,3 +1,4 @@
+// 模块：主祟行当与复苏子系统
 #include "Systems/XunGhostSubsystem.h"
 #include "Core/XunDataSubsystem.h"
 #include "Engine/GameInstance.h"
@@ -113,6 +114,109 @@ int32 UXunGhostSubsystem::GetMaxAffairProgress() const
 bool UXunGhostSubsystem::IsInRole() const
 {
 	return bInRole;
+}
+
+bool UXunGhostSubsystem::InteractGhostRolePoint(FName PointId)
+{
+	FGhostRow Row;
+	FName RowName;
+	if (!FindGhostRowForPoint(PointId, RowName, Row))
+	{
+		return false;
+	}
+	bool bMatched = false;
+	if (PointId == Row.TrueAnchorPointId)
+	{
+		RecordTrueAnchorPoint(PointId);
+		bMatched = true;
+	}
+	if (bHasActiveGhostRow && RowName == ActiveGhostRowName)
+	{
+		int32 AffairIndex = INDEX_NONE;
+		if (PointId == ActiveGhostRow.Affair1PointId)
+		{
+			AffairIndex = 0;
+		}
+		else if (PointId == ActiveGhostRow.Affair2PointId)
+		{
+			AffairIndex = 1;
+		}
+		else if (PointId == ActiveGhostRow.Affair3PointId)
+		{
+			AffairIndex = 2;
+		}
+		if (AffairIndex != INDEX_NONE)
+		{
+			CompleteAffair(AffairIndex);
+			bMatched = true;
+		}
+	}
+	return bMatched;
+}
+
+bool UXunGhostSubsystem::RecordTrueAnchorPoint(FName PointId)
+{
+	if (PointId.IsNone())
+	{
+		return false;
+	}
+	RecordedTrueAnchorPointId = PointId;
+	return true;
+}
+
+FName UXunGhostSubsystem::GetRecordedTrueAnchorPointId() const
+{
+	return RecordedTrueAnchorPointId;
+}
+
+void UXunGhostSubsystem::ResetRecordedTrueAnchor()
+{
+	RecordedTrueAnchorPointId = NAME_None;
+}
+
+bool UXunGhostSubsystem::NotifyTabooPointTriggered(FName PointId)
+{
+	if (!bHasActiveGhostRow || bWakenActive || PointId.IsNone() || PointId != ActiveGhostRow.TabooPointId)
+	{
+		return false;
+	}
+	ApplyTabooViolation();
+	return true;
+}
+
+bool UXunGhostSubsystem::FindGhostRowForPoint(FName PointId, FName& OutRowName, FGhostRow& OutRow) const
+{
+	if (PointId.IsNone())
+	{
+		return false;
+	}
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UXunDataSubsystem* DataSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunDataSubsystem>() : nullptr;
+	const auto MatchesPoint = [](const FGhostRow& Row, FName Point)
+	{
+		return Point == Row.TrueAnchorPointId || Point == Row.Affair1PointId || Point == Row.Affair2PointId || Point == Row.Affair3PointId;
+	};
+	if (bHasActiveGhostRow && MatchesPoint(ActiveGhostRow, PointId))
+	{
+		OutRowName = ActiveGhostRowName;
+		OutRow = ActiveGhostRow;
+		return true;
+	}
+	if (!DataSubsystem)
+	{
+		return false;
+	}
+	for (const FName RowName : DataSubsystem->GetRowNames(UXunDataSubsystem::TableKeyGhosts))
+	{
+		FGhostRow CandidateRow;
+		if (DataSubsystem->FindGhostRow(RowName, CandidateRow) && MatchesPoint(CandidateRow, PointId))
+		{
+			OutRowName = RowName;
+			OutRow = CandidateRow;
+			return true;
+		}
+	}
+	return false;
 }
 
 int32 UXunGhostSubsystem::ApplyTabooViolation()
@@ -265,6 +369,7 @@ void UXunGhostSubsystem::ResetAll()
 	bHasActiveGhostRow = false;
 	ActiveGhostRow = FGhostRow();
 	ActiveGhostRowName = NAME_None;
+	RecordedTrueAnchorPointId = NAME_None;
 	CompletedAffairMask = 0;
 	AffairProgress = 0;
 	RecoveryLevel = 0;

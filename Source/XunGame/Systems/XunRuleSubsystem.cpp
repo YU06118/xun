@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "Systems/XunWineSubsystem.h"
 #include "TimerManager.h"
+#include "UObject/UObjectGlobals.h"
 
 namespace
 {
@@ -16,32 +17,164 @@ void UXunRuleSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	OnRetributionDue.AddDynamic(this, &UXunRuleSubsystem::HandleRetributionDueLog);
+	PreLoadMapHandle = FCoreUObjectDelegates::PreLoadMap.AddUObject(this, &UXunRuleSubsystem::HandlePreLoadMap);
+	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UXunRuleSubsystem::HandlePostLoadMapWithWorld);
 	if (UWorld* World = GetGameWorld())
 	{
-		FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UXunRuleSubsystem::TickRuleTriggers, 0.1f);
-		World->GetTimerManager().SetTimer(RuleTriggerTickHandle, Delegate, 0.1f, true);
+		RebindWorldTimers(World);
 	}
 }
 
 void UXunRuleSubsystem::Deinitialize()
 {
 	OnRetributionDue.RemoveDynamic(this, &UXunRuleSubsystem::HandleRetributionDueLog);
-	if (UWorld* World = GetGameWorld())
+	if (PreLoadMapHandle.IsValid())
 	{
-		FTimerManager& TimerManager = World->GetTimerManager();
-		TimerManager.ClearTimer(RuleTriggerTickHandle);
-		for (FTimerHandle& Handle : ActiveMarkTimers)
-		{
-			TimerManager.ClearTimer(Handle);
-		}
+		FCoreUObjectDelegates::PreLoadMap.Remove(PreLoadMapHandle);
+		PreLoadMapHandle.Reset();
 	}
-	ActiveMarkTimers.Reset();
+	if (PostLoadMapHandle.IsValid())
+	{
+		FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
+		PostLoadMapHandle.Reset();
+	}
+	ClearBoundWorldTimers();
+	PreLoadMarkRemainingSeconds.Reset();
+	bPreLoadInProgress = false;
 	ActiveMarks.Reset();
 	GhostDomainRowName = NAME_None;
 	bRecoveryTwoHalvingActive = false;
+	bRuleNighttime = false;
+	bPlayerInShelter = false;
+	ResetTriggerStates();
 	ClearR1Penalty();
 	CollectedRuleRowNames.Reset();
 	Super::Deinitialize();
+}
+
+void UXunRuleSubsystem::HandlePreLoadMap(const FString& MapName)
+{
+	UWorld* BoundWorld = TimerBindingWorld.Get();
+	if (!BoundWorld || BoundWorld != GetGameWorld() || !BoundWorld->IsGameWorld())
+	{
+		return;
+	}
+	PreLoadMarkRemainingSeconds.Reset();
+	PreLoadMarkRemainingSeconds.Reserve(ActiveMarks.Num());
+	FTimerManager& TimerManager = BoundWorld->GetTimerManager();
+	for (int32 Index = 0; Index < ActiveMarks.Num(); ++Index)
+	{
+		float Remaining = -1.0f;
+		if (ActiveMarkTimers.IsValidIndex(Index) && ActiveMarkTimers[Index].IsValid())
+		{
+			Remaining = TimerManager.GetTimerRemaining(ActiveMarkTimers[Index]);
+		}
+		PreLoadMarkRemainingSeconds.Add(Remaining);
+	}
+	bPreLoadInProgress = true;
+	ClearBoundWorldTimers();
+}
+
+void UXunRuleSubsystem::HandlePostLoadMapWithWorld(UWorld* LoadedWorld)
+{
+	if (!LoadedWorld)
+	{
+		RebindWorldTimers(GetGameWorld());
+		return;
+	}
+	if (!LoadedWorld->IsGameWorld())
+	{
+		return;
+	}
+	const UGameInstance* OwnerGameInstance = GetGameInstance();
+	if (LoadedWorld->GetGameInstance() != OwnerGameInstance && LoadedWorld != GetGameWorld())
+	{
+		return;
+	}
+	RebindWorldTimers(LoadedWorld);
+}
+
+void UXunRuleSubsystem::RebindWorldTimers(UWorld* NewWorld)
+{
+	TArray<float> RemainingByIndex;
+	RemainingByIndex.Reserve(ActiveMarks.Num());
+	FTimerManager* OldTimerManager = nullptr;
+	if (UWorld* OldWorld = TimerBindingWorld.Get())
+	{
+		OldTimerManager = &OldWorld->GetTimerManager();
+	}
+	for (int32 Index = 0; Index < ActiveMarks.Num(); ++Index)
+	{
+		float Remaining = -1.0f;
+		if (bPreLoadInProgress && PreLoadMarkRemainingSeconds.IsValidIndex(Index))
+		{
+			Remaining = PreLoadMarkRemainingSeconds[Index];
+		}
+		else if (OldTimerManager && ActiveMarkTimers.IsValidIndex(Index) && ActiveMarkTimers[Index].IsValid())
+		{
+			Remaining = OldTimerManager->GetTimerRemaining(ActiveMarkTimers[Index]);
+		}
+		RemainingByIndex.Add(Remaining >= 0.0f ? Remaining : FMath::Max(0.01f, ActiveMarks[Index].DelaySeconds));
+	}
+	ClearBoundWorldTimers();
+	TArray<FTimerHandle> NewHandles;
+	TArray<int32> NewSerials;
+	NewHandles.Reserve(ActiveMarks.Num());
+	NewSerials.Reserve(ActiveMarks.Num());
+	FTimerManager* NewTimerManager = NewWorld ? &NewWorld->GetTimerManager() : nullptr;
+	for (int32 Index = 0; Index < ActiveMarks.Num(); ++Index)
+	{
+		FTimerHandle NewHandle;
+		const int32 Serial = ++NextMarkSerial;
+		if (NewTimerManager)
+		{
+			FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UXunRuleSubsystem::HandleRetributionTimer, Serial);
+			NewTimerManager->SetTimer(NewHandle, Delegate, FMath::Max(0.01f, RemainingByIndex[Index]), false);
+		}
+		NewHandles.Add(NewHandle);
+		NewSerials.Add(Serial);
+	}
+	ActiveMarkTimers = MoveTemp(NewHandles);
+	ActiveMarkSerials = MoveTemp(NewSerials);
+	if (NewTimerManager)
+	{
+		FTimerDelegate TickDelegate = FTimerDelegate::CreateUObject(this, &UXunRuleSubsystem::TickRuleTriggers, 0.1f);
+		NewTimerManager->SetTimer(RuleTriggerTickHandle, TickDelegate, 0.1f, true);
+	}
+	TimerBindingWorld = NewWorld;
+	PreLoadMarkRemainingSeconds.Reset();
+	bPreLoadInProgress = false;
+}
+
+void UXunRuleSubsystem::ClearBoundWorldTimers()
+{
+	if (UWorld* BoundWorld = TimerBindingWorld.Get())
+	{
+		FTimerManager& TimerManager = BoundWorld->GetTimerManager();
+		if (RuleTriggerTickHandle.IsValid())
+		{
+			TimerManager.ClearTimer(RuleTriggerTickHandle);
+		}
+		for (FTimerHandle& Handle : ActiveMarkTimers)
+		{
+			if (Handle.IsValid())
+			{
+				TimerManager.ClearTimer(Handle);
+			}
+		}
+	}
+	RuleTriggerTickHandle.Invalidate();
+	ActiveMarkTimers.Reset();
+	ActiveMarkSerials.Reset();
+}
+
+UWorld* UXunRuleSubsystem::GetTimerWorld() const
+{
+	if (UWorld* BoundWorld = TimerBindingWorld.Get())
+	{
+		return BoundWorld;
+	}
+	return GetGameWorld();
 }
 
 void UXunRuleSubsystem::EnterGhostDomain(FName GhostRowName)
@@ -70,7 +203,7 @@ bool UXunRuleSubsystem::RegisterViolation(FName RuleRowName, float DelaySeconds)
 	{
 		return false;
 	}
-	UWorld* World = GetGameWorld();
+	UWorld* World = GetTimerWorld();
 	if (!World)
 	{
 		return false;
@@ -80,10 +213,12 @@ bool UXunRuleSubsystem::RegisterViolation(FName RuleRowName, float DelaySeconds)
 	Mark.bHalved = bRecoveryTwoHalvingActive;
 	Mark.DelaySeconds = bRecoveryTwoHalvingActive ? DelaySeconds * 0.5f : DelaySeconds;
 	FTimerHandle Handle;
-	FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UXunRuleSubsystem::HandleRetributionTimer, RuleRowName);
+	const int32 Serial = ++NextMarkSerial;
+	FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UXunRuleSubsystem::HandleRetributionTimer, Serial);
 	World->GetTimerManager().SetTimer(Handle, Delegate, Mark.DelaySeconds, false);
 	ActiveMarks.Add(Mark);
 	ActiveMarkTimers.Add(Handle);
+	ActiveMarkSerials.Add(Serial);
 	UE_LOG(LogTemp, Warning, TEXT("[XunRule] violation registered row=%s remaining=%.3f"), *RuleRowName.ToString(), Mark.DelaySeconds);
 	return true;
 }
@@ -132,31 +267,35 @@ float UXunRuleSubsystem::GetRemainingDelaySeconds(FName RuleRowName) const
 	{
 		return -1.0f;
 	}
-	if (!ActiveMarkTimers.IsValidIndex(MarkIndex))
+	if (ActiveMarkTimers.IsValidIndex(MarkIndex) && ActiveMarkTimers[MarkIndex].IsValid())
 	{
-		return ActiveMarks[MarkIndex].DelaySeconds;
+		if (const UWorld* World = GetTimerWorld())
+		{
+			return World->GetTimerManager().GetTimerRemaining(ActiveMarkTimers[MarkIndex]);
+		}
 	}
-	const UWorld* World = GetGameWorld();
-	if (!World)
-	{
-		return -1.0f;
-	}
-	return World->GetTimerManager().GetTimerRemaining(ActiveMarkTimers[MarkIndex]);
+	return -1.0f;
 }
 
 int32 UXunRuleSubsystem::ClearAllMarksAtShrine()
 {
 	const int32 ClearedCount = ActiveMarks.Num();
-	if (UWorld* World = GetGameWorld())
+	if (UWorld* World = GetTimerWorld())
 	{
 		FTimerManager& TimerManager = World->GetTimerManager();
 		for (FTimerHandle& Handle : ActiveMarkTimers)
 		{
-			TimerManager.ClearTimer(Handle);
+			if (Handle.IsValid())
+			{
+				TimerManager.ClearTimer(Handle);
+			}
 		}
 	}
 	ActiveMarks.Reset();
 	ActiveMarkTimers.Reset();
+	ActiveMarkSerials.Reset();
+	PreLoadMarkRemainingSeconds.Reset();
+	bPreLoadInProgress = false;
 	return ClearedCount;
 }
 
@@ -171,7 +310,7 @@ void UXunRuleSubsystem::SetRecoveryTwoDelayHalving(bool bActive)
 	{
 		return;
 	}
-	UWorld* World = GetGameWorld();
+	UWorld* World = GetTimerWorld();
 	if (!World)
 	{
 		return;
@@ -197,7 +336,8 @@ void UXunRuleSubsystem::SetRecoveryTwoDelayHalving(bool bActive)
 		Mark.bHalved = true;
 		Mark.DelaySeconds = FMath::Max(0.0f, RemainingSeconds * 0.5f);
 		FTimerHandle NewHandle;
-		FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UXunRuleSubsystem::HandleRetributionTimer, Mark.RuleRowName);
+		const int32 Serial = ++NextMarkSerial;
+		FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UXunRuleSubsystem::HandleRetributionTimer, Serial);
 		TimerManager.SetTimer(NewHandle, Delegate, FMath::Max(0.01f, Mark.DelaySeconds), false);
 		if (ActiveMarkTimers.IsValidIndex(Index))
 		{
@@ -206,6 +346,14 @@ void UXunRuleSubsystem::SetRecoveryTwoDelayHalving(bool bActive)
 		else
 		{
 			ActiveMarkTimers.Add(NewHandle);
+		}
+		if (ActiveMarkSerials.IsValidIndex(Index))
+		{
+			ActiveMarkSerials[Index] = Serial;
+		}
+		else
+		{
+			ActiveMarkSerials.Add(Serial);
 		}
 	}
 }
@@ -239,6 +387,11 @@ int32 UXunRuleSubsystem::GetCollectedRuleCount() const
 TArray<FName> UXunRuleSubsystem::GetCollectedRuleRowNames() const
 {
 	return CollectedRuleRowNames;
+}
+
+void UXunRuleSubsystem::ResetRuleTriggerStates()
+{
+	ResetTriggerStates();
 }
 
 void UXunRuleSubsystem::ResetAll()
@@ -277,20 +430,22 @@ float UXunRuleSubsystem::GetScreenGreyFactor() const
 	return bR1PenaltyActive ? 1.0f : 0.0f;
 }
 
-void UXunRuleSubsystem::HandleRetributionTimer(FName RuleRowName)
+void UXunRuleSubsystem::HandleRetributionTimer(int32 MarkSerial)
 {
-	const int32 MarkIndex = ActiveMarks.IndexOfByPredicate([RuleRowName](const FXunRetributionMark& Mark)
-	{
-		return Mark.RuleRowName == RuleRowName;
-	});
-	if (MarkIndex == INDEX_NONE)
+	const int32 MarkIndex = ActiveMarkSerials.IndexOfByKey(MarkSerial);
+	if (MarkIndex == INDEX_NONE || !ActiveMarks.IsValidIndex(MarkIndex))
 	{
 		return;
 	}
+	const FName RuleRowName = ActiveMarks[MarkIndex].RuleRowName;
 	ActiveMarks.RemoveAt(MarkIndex);
 	if (ActiveMarkTimers.IsValidIndex(MarkIndex))
 	{
 		ActiveMarkTimers.RemoveAt(MarkIndex);
+	}
+	if (ActiveMarkSerials.IsValidIndex(MarkIndex))
+	{
+		ActiveMarkSerials.RemoveAt(MarkIndex);
 	}
 	ApplyRetributionEffect(RuleRowName);
 	OnRetributionDue.Broadcast(RuleRowName);
@@ -404,6 +559,10 @@ bool UXunRuleSubsystem::NotifyPuppetDialogueCompleted(bool bNighttime)
 
 bool UXunRuleSubsystem::NotifyPlayerLeftShelterAtNight(int32 StepCount)
 {
+	if (!bRuleNighttime)
+	{
+		return false;
+	}
 	const int32 ThresholdSteps = FMath::RoundToInt(GetTriggerNumericValue(FName(TEXT("R1-02"))));
 	if (ThresholdSteps <= 0 || StepCount < ThresholdSteps)
 	{
@@ -415,11 +574,45 @@ bool UXunRuleSubsystem::NotifyPlayerLeftShelterAtNight(int32 StepCount)
 
 void UXunRuleSubsystem::NotifyPlayerEnteredShelter()
 {
+	bPlayerInShelter = true;
 	UE_LOG(LogTemp, Log, TEXT("[XunRule] shelter entered"));
+}
+
+void UXunRuleSubsystem::SetPlayerInShelter(bool bInShelter)
+{
+	bPlayerInShelter = bInShelter;
+}
+
+bool UXunRuleSubsystem::IsPlayerInShelter() const
+{
+	return bPlayerInShelter;
+}
+
+void UXunRuleSubsystem::SetNighttime(bool bNight)
+{
+	if (bRuleNighttime == bNight)
+	{
+		return;
+	}
+	bRuleNighttime = bNight;
+	if (!bRuleNighttime)
+	{
+		NotifyVillagerFollowStopped();
+		NotifyPlayerEnteredShelter();
+	}
+}
+
+bool UXunRuleSubsystem::IsNighttime() const
+{
+	return bRuleNighttime;
 }
 
 bool UXunRuleSubsystem::NotifyNameCalledAndAnsweredAtNight()
 {
+	if (!bRuleNighttime)
+	{
+		return false;
+	}
 	UE_LOG(LogTemp, Warning, TEXT("[XunRule] trigger row=R1-02 name_answered"));
 	return TryRegisterRuleTrigger(FName(TEXT("R1-02")));
 }

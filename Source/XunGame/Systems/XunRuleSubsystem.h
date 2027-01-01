@@ -93,6 +93,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Xun|Rule")
 	void ResetAll();
 
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	void ResetRuleTriggerStates();
+
 	UFUNCTION(BlueprintCallable, Category = "Xun|Rule")
 	void ClearR1Penalty();
 
@@ -122,6 +125,18 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
 	void NotifyPlayerEnteredShelter();
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	void SetPlayerInShelter(bool bInShelter);
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Rule|Trigger")
+	bool IsPlayerInShelter() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
+	void SetNighttime(bool bNight);
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Rule|Trigger")
+	bool IsNighttime() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Xun|Rule|Trigger")
 	bool NotifyNameCalledAndAnsweredAtNight();
@@ -157,20 +172,39 @@ private:
 	bool TryRegisterRuleTrigger(FName RuleRowName);
 	float GetTriggerNumericValue(FName RuleRowName) const;
 	void ResetTriggerStates();
-	void HandleRetributionTimer(FName RuleRowName);
+	void HandleRetributionTimer(int32 MarkSerial);
 	void ApplyRetributionEffect(FName RuleRowName);
+	void HandlePreLoadMap(const FString& MapName);
+	void HandlePostLoadMapWithWorld(UWorld* LoadedWorld);
+	void RebindWorldTimers(UWorld* NewWorld);
+	void ClearBoundWorldTimers();
+	UWorld* GetTimerWorld() const;
 
 	UFUNCTION()
 	void HandleRetributionDueLog(FName RuleRowName);
 
 	UWorld* GetGameWorld() const;
 
+	FDelegateHandle PreLoadMapHandle;
+	FDelegateHandle PostLoadMapHandle;
+	TWeakObjectPtr<UWorld> TimerBindingWorld;
 	FTimerHandle RuleTriggerTickHandle;
+	TArray<FTimerHandle> ActiveMarkTimers;
+	TArray<int32> ActiveMarkSerials;
+	TArray<float> PreLoadMarkRemainingSeconds;
+	int32 NextMarkSerial = 0;
+	bool bPreLoadInProgress = false;
 	float VillagerFollowDistanceCm = 0.0f;
 	bool bVillagerFollowTriggered = false;
 	bool bSecondMoonActive = false;
 	float SecondMoonElapsed = 0.0f;
 	float SecondMoonGraceSeconds = 0.0f;
+
+	UPROPERTY(Transient)
+	bool bRuleNighttime = false;
+
+	UPROPERTY(Transient)
+	bool bPlayerInShelter = false;
 
 	UPROPERTY(Transient)
 	FName GhostDomainRowName;
@@ -186,6 +220,4 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<FName> CollectedRuleRowNames;
-
-	TArray<FTimerHandle> ActiveMarkTimers;
 };

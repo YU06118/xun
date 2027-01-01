@@ -121,12 +121,11 @@ void AXunCh1RuleTestDirector::SetNight(bool bNewNight)
 	NightStepCount = 0;
 	bWasOutsideShelterAtNight = false;
 	bHasLastNightPlayerLocation = false;
-	if (!bNight)
+	if (const UGameInstance* GameInstance = GetGameInstance())
 	{
-		const UGameInstance* GameInstance = GetGameInstance();
-		if (UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr)
+		if (UXunRuleSubsystem* RuleSubsystem = GameInstance->GetSubsystem<UXunRuleSubsystem>())
 		{
-			RuleSubsystem->NotifyPlayerEnteredShelter();
+			RuleSubsystem->SetNighttime(bNight);
 		}
 	}
 	ApplyNightLighting();
@@ -219,11 +218,28 @@ bool AXunCh1RuleTestDirector::RaiseSecondMoon()
 void AXunCh1RuleTestDirector::MarkTrueAnchor(FName PointId)
 {
 	TrueAnchorPointId = PointId;
+	if (const UGameInstance* GameInstance = GetGameInstance())
+	{
+		if (UXunGhostSubsystem* GhostSubsystem = GameInstance->GetSubsystem<UXunGhostSubsystem>())
+		{
+			GhostSubsystem->RecordTrueAnchorPoint(PointId);
+		}
+	}
 	ShowMessage(FString::Printf(TEXT("白盒：记录真实锚点 %s（不写磁盘存档）"), *PointId.ToString()));
 }
 
 FName AXunCh1RuleTestDirector::GetTrueAnchorPointId() const
 {
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UXunGhostSubsystem* GhostSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunGhostSubsystem>() : nullptr;
+	if (GhostSubsystem)
+	{
+		const FName Recorded = GhostSubsystem->GetRecordedTrueAnchorPointId();
+		if (!Recorded.IsNone())
+		{
+			return Recorded;
+		}
+	}
 	return TrueAnchorPointId;
 }
 
@@ -236,6 +252,13 @@ void AXunCh1RuleTestDirector::ResetDirectorState()
 {
 	bVillagerFollowEnabled = false;
 	TrueAnchorPointId = NAME_None;
+	if (const UGameInstance* GameInstance = GetGameInstance())
+	{
+		if (UXunGhostSubsystem* GhostSubsystem = GameInstance->GetSubsystem<UXunGhostSubsystem>())
+		{
+			GhostSubsystem->ResetRecordedTrueAnchor();
+		}
+	}
 	if (VillagerFollowerActor && bHasInitialVillagerLocation)
 	{
 		VillagerFollowerActor->SetActorLocation(InitialVillagerLocation);
@@ -277,6 +300,10 @@ void AXunCh1RuleTestDirector::TickNightShelterSteps()
 		NightWalkAccumCm = 0.0f;
 		NightStepCount = 0;
 		bHasLastNightPlayerLocation = false;
+		if (RuleSubsystem)
+		{
+			RuleSubsystem->SetPlayerInShelter(true);
+		}
 		return;
 	}
 	if (!bWasOutsideShelterAtNight)
@@ -286,6 +313,10 @@ void AXunCh1RuleTestDirector::TickNightShelterSteps()
 		NightStepCount = 0;
 		bHasLastNightPlayerLocation = true;
 		LastNightPlayerLocation = PlayerLocation;
+		if (RuleSubsystem)
+		{
+			RuleSubsystem->SetPlayerInShelter(false);
+		}
 		return;
 	}
 	if (bHasLastNightPlayerLocation && StepLengthCm > 0.0f)
@@ -367,7 +398,7 @@ bool AXunCh1RuleTestDirector::HandleTestSwitch(FName PointId)
 	if (SwitchId == TEXT("TEST_CallName"))
 	{
 		UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr;
-		if (bNight && RuleSubsystem)
+		if (RuleSubsystem && RuleSubsystem->IsNighttime())
 		{
 			RuleSubsystem->NotifyNameCalledAndAnsweredAtNight();
 			ShowMessage(TEXT("白盒：夜里听见叫名并应答"));

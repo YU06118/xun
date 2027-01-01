@@ -1,3 +1,4 @@
+// 模块：主祟行当与复苏子系统
 #pragma once
 
 #include "CoreMinimal.h"
@@ -57,6 +58,21 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Xun|Ghost")
 	bool IsInRole() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Ghost")
+	bool InteractGhostRolePoint(FName PointId);
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Ghost")
+	bool RecordTrueAnchorPoint(FName PointId);
+
+	UFUNCTION(BlueprintPure, Category = "Xun|Ghost")
+	FName GetRecordedTrueAnchorPointId() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Ghost")
+	void ResetRecordedTrueAnchor();
+
+	UFUNCTION(BlueprintCallable, Category = "Xun|Ghost")
+	bool NotifyTabooPointTriggered(FName PointId);
 
 	UFUNCTION(BlueprintCallable, Category = "Xun|Ghost")
 	int32 ApplyTabooViolation();
@@ -129,6 +145,7 @@ private:
 	void HandleWakenTimerFinished();
 	void ClearWakenTimer();
 	void SyncRuleDelayHalving();
+	bool FindGhostRowForPoint(FName PointId, FName& OutRowName, FGhostRow& OutRow) const;
 	UWorld* GetGameWorld() const;
 	UXunRuleSubsystem* GetRuleSubsystem() const;
 
@@ -158,6 +175,9 @@ private:
 
 	UPROPERTY(Transient)
 	bool bPressLineUsedThisEncounter = false;
+
+	UPROPERTY(Transient)
+	FName RecordedTrueAnchorPointId;
 
 	FTimerHandle WakenTimerHandle;
 };

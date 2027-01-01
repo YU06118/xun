@@ -349,7 +349,6 @@ bool AXunPlayerCharacter::TryInteract()
 	UXunPrologueSubsystem* PrologueSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunPrologueSubsystem>() : nullptr;
 	UXunRuleSubsystem* RuleSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunRuleSubsystem>() : nullptr;
 	UXunGhostSubsystem* GhostSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunGhostSubsystem>() : nullptr;
-	UXunDataSubsystem* DataSubsystem = GameInstance ? GameInstance->GetSubsystem<UXunDataSubsystem>() : nullptr;
 	AXunCh1RuleTestDirector* Director = nullptr;
 	if (World)
 	{
@@ -399,7 +398,7 @@ bool AXunPlayerCharacter::TryInteract()
 			PrologueSubsystem->TryOpenFieldDummyGate(Interactable->GetLinkedMonsterRowName());
 			if (RuleSubsystem)
 			{
-				RuleSubsystem->NotifyPuppetDialogueCompleted(Director ? Director->IsNight() : false);
+				RuleSubsystem->NotifyPuppetDialogueCompleted(RuleSubsystem->IsNighttime());
 			}
 			break;
 		case EXunInteractKind::HighGround:
@@ -416,37 +415,9 @@ bool AXunPlayerCharacter::TryInteract()
 			}
 			break;
 		case EXunInteractKind::AffairAnchor:
-			if (GhostSubsystem && DataSubsystem)
+			if (GhostSubsystem)
 			{
-				const FName PointId = Interactable->GetInteractPointId();
-				FGhostRow GhostRow;
-				if (DataSubsystem->FindGhostRow(FName(TEXT("Ghost_Ch1_SwapFace")), GhostRow))
-				{
-					if (GhostSubsystem->HasActiveGhostRole() && GhostSubsystem->GetActiveGhostRowName() == FName(TEXT("Ghost_Ch1_SwapFace")))
-					{
-						int32 AffairIndex = INDEX_NONE;
-						if (PointId == GhostRow.Affair1PointId)
-						{
-							AffairIndex = 0;
-						}
-						else if (PointId == GhostRow.Affair2PointId)
-						{
-							AffairIndex = 1;
-						}
-						else if (PointId == GhostRow.Affair3PointId)
-						{
-							AffairIndex = 2;
-						}
-						if (AffairIndex != INDEX_NONE)
-						{
-							GhostSubsystem->CompleteAffair(AffairIndex);
-						}
-					}
-					if (PointId == GhostRow.TrueAnchorPointId && Director)
-					{
-						Director->MarkTrueAnchor(PointId);
-					}
-				}
+				GhostSubsystem->InteractGhostRolePoint(Interactable->GetInteractPointId());
 			}
 			break;
 		case EXunInteractKind::TestSwitch:
